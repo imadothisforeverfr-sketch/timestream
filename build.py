@@ -2,7 +2,27 @@
 # Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 """Turns the cached rivalsvision.com pages in data/raw into data/data.json for the app.
 Only facts (numbers, keys, cooldowns, ability names) are kept, plus counter tags derived here."""
-import re, json, os, time, glob
+import re, json, os, time, glob, shutil, sys
+
+
+def save_json(path, obj, **kw):
+    """Write to a temp file, then swap it in, so a crash can never leave a half-written file."""
+    tmp = '%s.%d.tmp' % (path, os.getpid())
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        json.dump(obj, fh, **kw)
+    os.replace(tmp, path)
+
+
+def load_json(path, default):
+    """A missing or unreadable file gives the default (the problem is logged), never an abort."""
+    if not os.path.exists(path):
+        return default
+    try:
+        with open(path, encoding='utf-8') as fh:
+            return json.load(fh)
+    except Exception as e:
+        print('skipped unreadable file', os.path.basename(path), '-', e)
+        return default
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'data', 'raw')
@@ -102,9 +122,8 @@ def get(prefix):
 
 # ---------- last good copy of each page: if a raw page is missing or changed shape, build from the last good one ----------
 LGF = os.path.join(HERE, 'data', 'lastgood.json')
-try:
-    lastgood = json.load(open(LGF, encoding='utf-8'))
-except Exception:
+lastgood = load_json(LGF, {})
+if not isinstance(lastgood, dict):
     lastgood = {}
 sources = {}  # source -> {'at': last good time, 'stale': True when this build used the saved copy}
 
@@ -126,6 +145,9 @@ def good(name, prefix, ok):
 
 
 learn = good('learn', '/api/learn', lambda v: isinstance(v['heroes'], list))
+if not learn:
+    print('build stopped: no hero list (no fresh page and no saved copy). Run update.py first.')
+    sys.exit(1)
 heroes = []
 for h in learn['heroes']:
     p = os.path.join(RAW, f"h_{h['slug']}.html")
@@ -210,8 +232,8 @@ for h in learn['heroes']:
 # ---------- hand-checked "can it be CC'd" table (data/cc_checked.json) ----------
 import hashlib
 CCF = os.path.join(HERE, 'data', 'cc_checked.json'); FPF = os.path.join(HERE, 'data', 'cc_fingerprint.json')
-cc_tab = json.load(open(CCF, encoding='utf-8')) if os.path.exists(CCF) else {}
-cc_fp = json.load(open(FPF, encoding='utf-8')) if os.path.exists(FPF) else {}
+cc_tab = load_json(CCF, {})
+cc_fp = load_json(FPF, {})
 for h in heroes:
     srcs = h.pop('_imm', [])
     fp = hashlib.sha1('\n'.join(srcs).encode('utf-8')).hexdigest()[:12]
@@ -224,33 +246,36 @@ for h in heroes:
     if row:  # immunity windows for call outs come from the checked table
         h['immune'] = [{'a': e[0], 'd': e[2], 'w': [{'U': 'unstoppable', 'I': 'untouchable', 'D': 'damage', 'P': 'partial'}.get(e[1], '')]}
                        for e in row['x'] if e[1] in ('U', 'I')]
-json.dump(cc_fp, open(FPF, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+save_json(FPF, cc_fp, ensure_ascii=False, indent=1)
 
 # ---------- official marvelrivals.com stat sheets ----------
 KEYMAP = {'mouse-left': 'LMB', 'mouse-right': 'RMB', 'shift': 'Shift', 'space': 'Space', 'passive': 'Passive'}
 norm = lambda s: re.sub(r'[^A-Z]', '', s.upper())
 off = {}
 for f in glob.glob(os.path.join(RAW, 'o_*.json')):
-    o = json.load(open(f, encoding='utf-8'))
-    vs = o.get('variants') or [{}]
-    vi = next((i for i, v in enumerate(vs) if 'BANNER' not in (v.get('name') or '').upper()), 0) if 'HULK' in o.get('nickname', '').upper() else 0
-    v0 = vs[vi]
-    vstats = {s['label']: s['value'] for s in v0.get('stats', [])}
-    multi = len({s.get('variantIndex', 0) for s in o['skills']}) > 1 and 'DEADPOOL' not in o['nickname']
-    oid = os.path.basename(f)[2:-5]
-    rel = lambda u: ('assets/' + re.sub(r'^.*?/img/', '', u)) if u and os.path.exists(os.path.join(HERE, 'data', 'assets', *re.sub(r'^.*?/img/', '', u).split('/'))) else ''
-    pick = lambda kind: next(('assets/heroes/%s/%s' % (oid, x) for x in sorted(os.listdir(os.path.join(HERE, 'data', 'assets', 'heroes', oid))) if x.startswith(kind + '_')), '') if os.path.isdir(os.path.join(HERE, 'data', 'assets', 'heroes', oid)) else ''
-    img = {'portrait': rel(v0.get('portrait')), 'avatar': pick('avatar'), 'card': pick('card-image')}
-    tups = [{'n': t.get('name', '').title(), 'ic': rel(t.get('avatar'))} for t in o.get('teamups', [])]
-    skills = []
-    for s in o['skills']:
-        if multi and s.get('variantIndex', 0) != vi:
-            continue
-        rows = [[st['label'].title(), (st['value'] + (' ' + st['unit'] if st.get('unit') else '')).strip()]
-                for st in s.get('stats', []) if st.get('value')]
-        skills.append({'n': s['name'].title(), 'k': KEYMAP.get(s.get('key', ''), (s.get('key') or '').upper()), 'st': rows,
-                       'team': s.get('type') == 'teamup', 'ic': rel(s.get('icon'))})
-    off[norm(o['nickname'])] = {'hp': vstats.get('HEALTH', ''), 'speed': vstats.get('MOVEMENT SPEED', ''), 'skills': skills, 'img': img, 'tups': tups}
+    try:
+        o = json.load(open(f, encoding='utf-8'))
+        vs = o.get('variants') or [{}]
+        vi = next((i for i, v in enumerate(vs) if 'BANNER' not in (v.get('name') or '').upper()), 0) if 'HULK' in o.get('nickname', '').upper() else 0
+        v0 = vs[vi]
+        vstats = {s['label']: s['value'] for s in v0.get('stats', [])}
+        multi = len({s.get('variantIndex', 0) for s in o['skills']}) > 1 and 'DEADPOOL' not in o['nickname']
+        oid = os.path.basename(f)[2:-5]
+        rel = lambda u: ('assets/' + re.sub(r'^.*?/img/', '', u)) if u and os.path.exists(os.path.join(HERE, 'data', 'assets', *re.sub(r'^.*?/img/', '', u).split('/'))) else ''
+        pick = lambda kind: next(('assets/heroes/%s/%s' % (oid, x) for x in sorted(os.listdir(os.path.join(HERE, 'data', 'assets', 'heroes', oid))) if x.startswith(kind + '_')), '') if os.path.isdir(os.path.join(HERE, 'data', 'assets', 'heroes', oid)) else ''
+        img = {'portrait': rel(v0.get('portrait')), 'avatar': pick('avatar'), 'card': pick('card-image')}
+        tups = [{'n': t.get('name', '').title(), 'ic': rel(t.get('avatar'))} for t in o.get('teamups', [])]
+        skills = []
+        for s in o['skills']:
+            if multi and s.get('variantIndex', 0) != vi:
+                continue
+            rows = [[st['label'].title(), (st['value'] + (' ' + st['unit'] if st.get('unit') else '')).strip()]
+                    for st in s.get('stats', []) if st.get('value')]
+            skills.append({'n': s['name'].title(), 'k': KEYMAP.get(s.get('key', ''), (s.get('key') or '').upper()), 'st': rows,
+                           'team': s.get('type') == 'teamup', 'ic': rel(s.get('icon'))})
+        off[norm(o['nickname'])] = {'hp': vstats.get('HEALTH', ''), 'speed': vstats.get('MOVEMENT SPEED', ''), 'skills': skills, 'img': img, 'tups': tups}
+    except Exception as e:
+        print('skipped hero sheet', os.path.basename(f), '-', e)
 for h in heroes:
     h['off'] = off.get(norm(h['name']))
     o_ = h['off'] or {}
@@ -313,7 +338,7 @@ if s and an:
     st = (get(f'/api/players/{pid}/verdict') or {}).get('standing', {})
     player = {
         'rank': ((s.get('rank') or {}).get('observed') or {}).get('name'),
-        'heroes': [{'n': x['entity']['name'], 'r': x['entity'].get('role', ''), 'g': x['matches'], 'w': x['wins'], 'l': x['losses'], 'kda': round(x['kda'] or 0, 2)} for x in s['heroes']],
+        'heroes': [{'n': x['entity']['name'], 'r': x['entity'].get('role', ''), 'g': x['matches'], 'w': x['wins'], 'l': x['losses'], 'kda': round(x['kda'] or 0, 2)} for x in s['heroes'] if (x.get('entity') or {}).get('name')],
         'areas': [{'l': a['label'], 'v': (a.get('rating') or {}).get('text', '')} for a in st.get('areas', [])],
         # each rated area: label, your number, typical number for your group, RivalsVision's rating (0 = typical, below 0 = worse)
         'best': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text'), 'stat': x.get('stat', ''),
@@ -357,13 +382,49 @@ if s:
     player['statsScope'] = (s.get('season') or {}).get('name', '') if isinstance(s.get('season'), dict) else ''
     prof = (s.get('proficiency') or {}).get('heroes') or []
     player['prof'] = sorted([{'id': str(x['hero_id']), 'lv': x.get('level') or 0, 't': x.get('tier') or ''} for x in prof], key=lambda x: -x['lv'])
+    # the profile page also carries a level per hero inside its hero stats; if that is higher (newer) than the proficiency list, use it
+    byid = {p_['id']: p_ for p_ in player['prof']}
+    for x in s.get('heroes') or []:
+        pl = (x.get('proficiency') or {}).get('level')
+        if pl and str(x.get('hero')) in byid and pl > byid[str(x['hero'])]['lv']:
+            byid[str(x['hero'])].update(lv=pl, t=(x['proficiency'].get('tier') or ''))
+    player['prof'].sort(key=lambda x: -x['lv'])
+    # when RivalsVision itself last read this profile (unix seconds), so the app can tell stale source data from an app bug
+    cc_ = s.get('current_competitive') or {}; ps_ = s.get('proficiency_status') or {}; pr_ = s.get('proficiency') or {}
+    player['srcAt'] = {'profile': cc_.get('fetched_at') or cc_.get('observed_at'), 'profileExpires': cc_.get('expires_at'),
+                       'prof': ps_.get('fetched_at') or pr_.get('observed_at'), 'built': s.get('generated_at')}
 
 # ---------- your pool, per season, built from your own results ----------
 HISTF = os.path.join(HERE, 'data', 'history.json')
-try:
-    hist = json.load(open(HISTF, encoding='utf-8'))
-except Exception:
-    hist = {}
+HIST_LOCKED = False  # set when history.json exists but cannot be read: then it is never overwritten
+hist = {}
+if os.path.exists(HISTF):
+    try:
+        hist = json.load(open(HISTF, encoding='utf-8'))
+        if not isinstance(hist, dict): raise ValueError('not an object')
+    except Exception as e:
+        print('history.json unreadable:', e)
+        try: shutil.copyfile(HISTF, HISTF + '.bad')
+        except Exception: pass
+        try:
+            hist = json.load(open(HISTF + '.bak', encoding='utf-8'))
+            if not isinstance(hist, dict): raise ValueError('not an object')
+            print('using history.json.bak instead')
+        except Exception:
+            hist = {}
+            HIST_LOCKED = True
+            print('no usable backup: this build will NOT save history (the damaged file is kept as history.json.bad)')
+
+
+def save_hist():
+    if HIST_LOCKED:
+        return
+    try:
+        if os.path.exists(HISTF): shutil.copyfile(HISTF, HISTF + '.bak')
+    except Exception:
+        pass
+    save_json(HISTF, hist)
+
 if hist.get('pid', pid) != pid:
     hist = {}  # different player: start their history fresh
 hist['pid'] = pid
@@ -428,7 +489,7 @@ if s:
             pass  # same level: keep the older reading so the next level-up counts every game since it
         else:
             rec['lv'] = lv
-json.dump(hist, open(HISTF, 'w', encoding='utf-8'))
+save_hist()
 if player is not None:
     pace = {}
     for hid, rec in hist['prof'].items():
@@ -658,19 +719,6 @@ pool = {'seasons': seasons, 'from': cur['name'] if cur else '', 'pinned': pinned
         'current': list(dict.fromkeys([e['id'] for e in (cur['ranked'] if cur else []) if e['pool']] + pinned)),
         'rule': f'{POOL_MIN_GAMES}+ games and {POOL_WR}%+ win rate or {POOL_KDA}+ KDA'}
 
-# ---------- your in-game sens, read (never written) from the game's settings file ----------
-my_sens = {}
-if pid and CFG.get('read_game_settings', False):
-    gs = CFG.get('game_settings') or os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Marvel', 'Saved', 'Saved', 'Config', str(pid), 'MarvelUserSetting.json')
-    try:
-        uc = json.loads(json.load(open(gs, encoding='utf-8'))['RemoteUserSetting']['UserControl'])
-        for k, v in uc.items():
-            v = json.loads(v)
-            if 'MouseHorizontalSensitivity' in v:
-                my_sens[k] = {'h': round(v['MouseHorizontalSensitivity'], 2), 'v': round(v.get('MouseVerticalSensitivity', 0), 2)}
-    except Exception as e:
-        print('game settings not read:', e)
-
 # proficiency tiers and their level ranges, as RivalsVision lists them
 prof_tiers = [['Agent', 1, 4], ['Knight', 5, 9], ['Captain', 10, 14], ['Centurion', 15, 19], ['Lord', 20, 24], ['Count', 25, 29],
               ['Colonel', 30, 34], ['Warrior', 35, 39], ['Elite', 40, 44], ['Guardian', 45, 49], ['Champion', 50, 70]]
@@ -788,12 +836,12 @@ if player is not None and hist['matches']:
             'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt,
             'maps': by('map'), 'mapModes': by('mm'), 'queues': by('mode'),
             'roles': roles, 'rolesN': len(l20)}
-json.dump(lastgood, open(LGF, 'w', encoding='utf-8'))
-data = {'sources': sources, 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
+save_json(LGF, lastgood)
+data = {'sources': sources, 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'metaMin': (mh or {}).get('minimum_samples') or 30,
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
         'player': player, 'built': time.strftime('%Y-%m-%d %H:%M')}
-json.dump(hist, open(HISTF, 'w', encoding='utf-8'))  # again: season totals added above
-json.dump(data, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False)
+save_hist()  # again: season totals added above
+save_json(OUT, data, ensure_ascii=False)
 print('built', len(heroes), 'heroes ->', OUT)

@@ -586,6 +586,8 @@ namespace RivalsCompanion
             statePath = System.IO.Path.Combine(root, "data", "state.json");
             cfg = ReadJson(cfgPath) ?? new Dictionary<string, object>();
             state = ReadJson(statePath) ?? new Dictionary<string, object>();
+            cfgBad = badFiles.Contains(cfgPath); stateBad = badFiles.Contains(statePath);
+            if (badFiles.Count > 0) loadNotice = "Couldn't read " + string.Join(" and ", badFiles.Select(System.IO.Path.GetFileName)) + " (a typo or damaged file). It was left as it is and a copy is saved next to it as .bad. This session runs on defaults and will not overwrite it. Fix the typo (or delete the file) and restart.";
             pool = J.SL(cfg, "my_pool");
             if (state.ContainsKey("hero")) sel = J.S(state, "hero");
             if (state.ContainsKey("page")) page = J.S(state, "page");
@@ -645,6 +647,7 @@ namespace RivalsCompanion
             Loaded += (s, e) =>
             {
                 if (SelfTest) return;
+                if (loadNotice != "") MessageBox.Show(loadNotice, AppName(), MessageBoxButton.OK, MessageBoxImage.Warning);
                 if (Environment.GetCommandLineArgs().Contains("--update-now")) CheckForUpdate(true, m => { if (pendingUpdate != null) UpdateNow(); });
                 var ut = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
                 ut.Tick += (s1, e1) => { ut.Interval = TimeSpan.FromHours(6); MaybeCheckForUpdate(); };
@@ -779,10 +782,41 @@ namespace RivalsCompanion
 
         static double Num(object o, string k, double d) { var v = J.N(o, k); return double.IsNaN(v) ? d : v; }
 
+        // Files that exist but would not parse are never overwritten: a .bad copy is kept and saving that file is skipped.
+        readonly List<string> badFiles = new List<string>();
+        bool cfgBad, stateBad; string loadNotice = "";
         Dictionary<string, object> ReadJson(string p)
         {
-            try { return js.DeserializeObject(File.ReadAllText(p)) as Dictionary<string, object>; } catch { return null; }
+            if (!File.Exists(p)) return null;
+            string text = null;
+            for (int i = 0; i < 4 && text == null; i++)
+            {
+                try { text = File.ReadAllText(p); } catch { System.Threading.Thread.Sleep(150); }   // briefly locked: try again
+            }
+            if (text == null) { if (p != dataPath && !badFiles.Contains(p)) badFiles.Add(p); return null; }   // unreadable: treat like a bad file, never overwrite
+            try { var d = js.DeserializeObject(text) as Dictionary<string, object>; if (d != null) return d; } catch { }
+            if (text.Trim().Length > 0)
+            {
+                if (p != dataPath && !badFiles.Contains(p)) badFiles.Add(p);
+                try { File.Copy(p, p + ".bad", true); } catch { }
+            }
+            return null;
         }
+
+        // Atomic save: write a temp file, then swap it in. Refuses while the file on disk is one we could not read.
+        void WriteJsonFile(string path, object o, bool bad, bool keepBak = false)
+        {
+            if (bad) throw new IOException(System.IO.Path.GetFileName(path) + " could not be read, so it was not changed (a copy is saved as " + System.IO.Path.GetFileName(path) + ".bad if it was damaged). Fix it and restart.");
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, js.Serialize(o));
+            if (File.Exists(path))
+            {
+                if (keepBak) { try { File.Copy(path, path + ".bak", true); } catch { } }
+                File.Replace(tmp, path, null);
+            }
+            else File.Move(tmp, path);
+        }
+        public void WriteCfg() { WriteJsonFile(cfgPath, cfg, cfgBad); }
 
         void LoadStyles()
         {
@@ -806,10 +840,86 @@ namespace RivalsCompanion
             ApplyRank();
             var pc = J.SL(J.G(D, "pool"), "current");
             pool = pc.Count > 0 ? pc : J.SL(cfg, "my_pool");
-            byId = heroes.ToDictionary(h => h.Id, h => h);
+            byId = new Dictionary<string, Hero>(); foreach (var hh in heroes) byId[hh.Id] = hh;
             if (!byId.ContainsKey(sel) && heroes.Count > 0) sel = heroes[0].Id;
             enemies = enemies.Where(byId.ContainsKey).Take(6).ToList();
             if (!byId.ContainsKey(meId) && heroes.Count > 0) meId = heroes[0].Id;
+            ApplyManualProf();
+        }
+
+        // ------------------------------------------------------------ manual proficiency levels
+        // RivalsVision's proficiency can be days old. A level typed here (state.json "profManual": hero id -> {lv, at}) is shown instead of the
+        // source level until RivalsVision's own level reaches it. It is merged into the loaded data in memory only: data.json is never changed.
+        int ProfMaxLv()
+        {
+            int m = 70;
+            var t = J.A(D, "profTiers");
+            if (t.Length > 0) { var last = J.Arr(t[t.Length - 1]); if (last.Length >= 3) { double v; if (double.TryParse(Convert.ToString(last[2], CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 1) m = (int)v; } }
+            return m;
+        }
+        string TierOfLevel(int lv)
+        {
+            foreach (var t in J.A(D, "profTiers"))
+            {
+                var a = J.Arr(t); if (a.Length < 3) continue;
+                double lo, hi;
+                if (double.TryParse(Convert.ToString(a[1], CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out lo) && double.TryParse(Convert.ToString(a[2], CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out hi) && lv >= lo && lv <= hi) return Convert.ToString(a[0]);
+            }
+            return "";
+        }
+        Dictionary<string, object> ManualProf()
+        {
+            return state.ContainsKey("profManual") ? state["profManual"] as Dictionary<string, object> : null;
+        }
+        int ManualCount() { var m = ManualProf(); return m == null ? 0 : m.Count; }
+        void ApplyManualProf()
+        {
+            var man = ManualProf(); var pl = J.O(J.G(D, "player"));
+            if (man == null || man.Count == 0 || pl == null) return;
+            var list = J.A(pl, "prof").ToList(); bool dropped = false;
+            foreach (var id in man.Keys.ToList())
+            {
+                double ml = J.N(man[id], "lv");
+                if (double.IsNaN(ml) || ml < 1) { man.Remove(id); dropped = true; continue; }
+                var x = list.FirstOrDefault(e => J.S(e, "id") == id) as Dictionary<string, object>;
+                double src = x == null ? 0 : J.N(x, "lv"); if (double.IsNaN(src)) src = 0;
+                if (src >= ml) { man.Remove(id); dropped = true; continue; }   // RivalsVision caught up: its level wins again
+                int lv = (int)Math.Min(ml, ProfMaxLv()); string tier = TierOfLevel(lv);
+                if (x == null) { x = new Dictionary<string, object> { { "id", id } }; list.Add(x); }
+                x["srcLv"] = src; x["lv"] = lv; x["t"] = tier == "" ? J.S(x, "t") : tier; x["man"] = true;
+            }
+            pl["prof"] = list.ToArray();
+            if (dropped) { if (man.Count == 0) state.Remove("profManual"); SaveState(); }
+        }
+        // Sets (or, for a level at or below RivalsVision's own, removes) one manual level. Invalid input is ignored. Returns true when something changed.
+        bool SetManualProf(string id, string text)
+        {
+            int lv; if (!int.TryParse((text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out lv) || Get(id) == null) return false;
+            lv = Math.Max(1, Math.Min(ProfMaxLv(), lv));
+            var cur = J.A(J.G(D, "player"), "prof").FirstOrDefault(e => J.S(e, "id") == id);
+            double src = cur == null ? 0 : (J.G(cur, "srcLv") != null ? J.N(cur, "srcLv") : J.N(cur, "lv")); if (double.IsNaN(src)) src = 0;
+            var man = ManualProf();
+            if (lv <= src) { if (man == null || !man.Remove(id)) return false; if (man.Count == 0) state.Remove("profManual"); }
+            else
+            {
+                if (man == null) { man = new Dictionary<string, object>(); state["profManual"] = man; }
+                man[id] = new Dictionary<string, object> { { "lv", lv }, { "at", DateTime.Now.ToString("yyyy-MM-dd HH:mm") } };
+            }
+            CommitManualProf();
+            return true;
+        }
+        void ClearManualProf(string id)
+        {
+            var man = ManualProf(); if (man == null) return;
+            if (id == null) man.Clear(); else man.Remove(id);
+            if (man.Count == 0) state.Remove("profManual");
+            CommitManualProf();
+        }
+        void CommitManualProf()
+        {
+            try { if (!SelfTest && File.Exists(statePath)) File.Copy(statePath, statePath + ".bak", true); } catch { }   // keep the last good state next to it
+            SaveState();                // atomic write; refused while state.json is one we could not read
+            LoadData();                 // source levels again, then the manual ones on top
         }
 
         Hero Get(string id)
@@ -2009,13 +2119,8 @@ namespace RivalsCompanion
                 new[] {"The ult (Q)", "Every hero has a big ability that charges as you fight. Every ult has a voice line, and the enemy hears it too, so learn the lines."},
                 new[] {"Team-ups", "Some heroes get a bonus ability when a certain teammate is on the team. The hero page lists them."},
                 new[] {"Play together", "Most fights are won by the team that arrives together. Walking in alone, even on a strong hero, usually means dying first."} }));
-            left.Children.Add(card("How to use Timestream", new[] {
-                new[] {"Heroes", "Everything about one hero: combos, abilities, what stops them, and what to say on comms."},
-                new[] {"Who counters me", "Pick the hero you're playing. It lists the enemy heroes that give you trouble and why."},
-                new[] {"Counter pick", "Add the enemy heroes. It shows who to swap to, what to call out, and which of their moves can't be stopped."},
-                new[] {"Tier & meta", "Which heroes are winning right now. Pick a rank to see numbers for players at that level."},
-                new[] {"My pool / Proficiency / Ranked plan / Sens", "Your own heroes, levels, rank goal and mouse settings."},
-                new[] {"In game", "F8 shows or hides this window over the game. Esc goes back to the game. Keys 1 to 9 switch tabs, and typing searches."} }));
+            left.Children.Add(GuideSafeCard());
+            left.Children.Add(GuideTabsCard());
             right.Children.Add(card("Words you'll hear", new[] {
                 new[] {"CC (crowd control)", "Anything that stops an enemy from acting: stuns, hooks, knock-ups, freezes, sleeps, pulls, roots, slows."},
                 new[] {"Unstoppable", "CC doesn't work on them for a moment. You can still shoot them, so save your stun."},
@@ -2029,6 +2134,7 @@ namespace RivalsCompanion
                 new[] {"Focus", "Everyone shoots the same target. Calls like \"focus Luna\" win fights."},
                 new[] {"Ult tracking", "Remembering which enemy ults were just used. Right after a big enemy ult is the best time to fight."},
                 new[] {"Stagger", "Teammates arriving one at a time after a lost fight. Wait and group up instead of walking in alone."} }));
+            right.Children.Add(GuideStatsFold()); right.Children.Add(GuideNumbersFold()); right.Children.Add(GuideProfFold()); right.Children.Add(GuideProblemsFold());
             g.Children.Add(U.At(left, 0)); g.Children.Add(U.At(right, 1));
             sp.Children.Add(R(g));
             return U.Scroll(sp);
@@ -2047,13 +2153,17 @@ namespace RivalsCompanion
             bg.Children.Add(wm);
             var plrf = RefreshButton("your ranked plan"); plrf.HorizontalAlignment = HorizontalAlignment.Right; plrf.VerticalAlignment = VerticalAlignment.Top; plrf.Margin = new Thickness(0, 16, 20, 0);
             bg.Children.Add(plrf);
+            var plAge = SourceAge(false); plAge.Margin = new Thickness(0);
+            var plPill = new Border { Child = plAge, Background = P.B("#0A0B12", 0.72), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 2, 8, 3), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 54, 22, 0) };
+            bg.Children.Add(plPill);
             string crestNow = null;
             if (p != null) { var cp0 = J.G(p, "comp"); crestNow = J.S(cp0, "name") != "" ? J.S(cp0, "name") : J.S(p, "rank"); }
-            var crestRow = CrestPair(crestNow, GoalName());
+            bool atTop = CurLevel() >= TopLevel;
+            var crestRow = CrestPair(crestNow, atTop ? null : GoalName());
             if (crestRow != null) { crestRow.HorizontalAlignment = HorizontalAlignment.Right; crestRow.VerticalAlignment = VerticalAlignment.Bottom; crestRow.Margin = new Thickness(0, 0, 34, 12); bg.Children.Add(crestRow); }
             var bl = new StackPanel { Margin = new Thickness(30, 24, 0, 0) };
             var goal = U.Slant(U.H("SEASON GOAL", 13, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -14); goal.HorizontalAlignment = HorizontalAlignment.Left; bl.Children.Add(goal);
-            var tt = U.H("ROAD TO " + GoalName().ToUpperInvariant(), 52, Brushes.White); tt.RenderTransform = new SkewTransform(-8, 0); tt.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.6 };
+            var tt = U.H(atTop ? "YOU ARE AT THE TOP" : "ROAD TO " + GoalName().ToUpperInvariant(), 52, Brushes.White); tt.RenderTransform = new SkewTransform(-8, 0); tt.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.6 };
             bl.Children.Add(tt);
             string sub;
             if (p == null) sub = J.S(cfg, "player_id") == "" ? "Add your UID with the 👤 PLAYER button to get your own plan" : "Getting your profile… press UPDATE if this stays empty";
@@ -2194,6 +2304,7 @@ namespace RivalsCompanion
             var poolTop = U.Cols(1, -140); poolTop.Children.Add(U.At(U.Section("My pool"), 0));
             var prf = RefreshButton("your pool"); prf.HorizontalAlignment = HorizontalAlignment.Right; prf.VerticalAlignment = VerticalAlignment.Top; poolTop.Children.Add(U.At(prf, 1));
             head.Children.Add(poolTop);
+            head.Children.Add(SourceAge(false));
             head.Children.Add(U.T("Built from your own results and updated with every stats refresh. A hero joins when you have " + J.S(pd, "rule") + ". Your current pool comes from " + J.S(pd, "from") + " ranked, plus anything you pin in config.json (\"my_pool\", shown with a pin).", 13.5, P.Dim));
             var pinned = J.SL(pd, "pinned");
             var cg = U.Cols(1, 1, 1); int ci = 0;
@@ -2285,10 +2396,21 @@ namespace RivalsCompanion
             var head = new StackPanel();
             head.Children.Add(U.Section("Proficiency"));
             head.Children.Add(U.T("Your in-game hero proficiency, from your public profile (UID " + J.S(cfg, "player_id") + "). Higher level = more time and mastery on that hero.", 13.5, P.Dim));
-            var links = U.Row(U.Button("RIVALSDATA ↗", () => Open("https://rivalsdata.com/player/" + J.S(cfg, "player_id"))), U.Button("RIVALSVISION ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all")));
+            var rvb = U.Button("REFRESH ON RIVALSVISION ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all"));
+            rvb.ToolTip = "Opens your profile on RivalsVision in your browser. Timestream only shows what RivalsVision has saved about you. RivalsVision updates a profile on its side (when its own page is opened, or with its own sync button if it shows one). After that, press ⟳ REFRESH here to pick it up.";
+            var links = U.Row(U.Button("RIVALSDATA ↗", () => Open("https://rivalsdata.com/player/" + J.S(cfg, "player_id"))), rvb);
             links.Children.Add(RefreshButton("your proficiency"));
             links.Margin = new Thickness(-5, 8, 0, 0);
             head.Children.Add(links);
+            head.Children.Add(SourceAge(true));
+            var hint = U.Row(U.T("Level out of date? Click − / + or the level to set it by hand until RivalsVision catches up.", 11.5, P.Dim2));
+            if (ManualCount() > 0)
+            {
+                var clr = U.T("   Clear all manual levels", 11.5, P.Orange, FontWeights.Bold);
+                U.Click(clr, () => { ClearManualProf(null); Show("prof"); });
+                hint.Children.Add(clr);
+            }
+            hint.Margin = new Thickness(0, 2, 0, 0); head.Children.Add(hint);
             sp.Children.Add(U.Card(head));
             if (prof.Length == 0) { sp.Children.Add(U.Card(U.T(J.S(cfg, "player_id") == "" ? "Add your Marvel Rivals UID with the 👤 PLAYER button (top bar) to see this." : "No proficiency data yet. Press UPDATE.", 14, P.Dim))); return U.Scroll(sp); }
             double max = Math.Max(1, prof.Max(x => J.N(x, "lv")));
@@ -2300,7 +2422,7 @@ namespace RivalsCompanion
                 foreach (var x in prof.Where(x => { var hh = Get(J.S(x, "id")); return hh != null && hh.Is(role); }).OrderByDescending(x => J.N(x, "lv")))
                 {
                     var h = Get(J.S(x, "id")); double lv = J.N(x, "lv"); string tier = J.S(x, "t");
-                    var row = U.Cols(-50, 1, -64);
+                    var row = U.Cols(-50, 1, -128);
                     row.Children.Add(U.At(U.Avatar(h, 40), 0));
                     var info = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
                     var nr = U.Row(U.H(h.Name, 16, P.Text));
@@ -2308,7 +2430,31 @@ namespace RivalsCompanion
                     info.Children.Add(nr);
                     info.Children.Add(U.Bar(lv / max, P.G(0, "#A855F7", "#EC4899"), 5));
                     row.Children.Add(U.At(info, 1));
-                    var lvBox = U.Col(U.H("LV " + lv, 16, ProfColor(tier)), U.T(tier.ToUpperInvariant(), 10, ProfColor(tier), FontWeights.Bold));
+                    string hid0 = h.Id; bool isMan = J.G(x, "man") is bool && (bool)J.G(x, "man"); int lvI = (int)lv;
+                    Func<string, string, Action, Border> mini = (t0, tip, act) => { var tb0 = U.H(t0, 15, P.Text); tb0.HorizontalAlignment = HorizontalAlignment.Center; tb0.VerticalAlignment = VerticalAlignment.Center; var b0 = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Background = P.Panel2, Child = tb0, ToolTip = tip, VerticalAlignment = VerticalAlignment.Center }; U.Click(b0, act); return b0; };
+                    var lvHold = new Border { MinWidth = 54, Margin = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+                    var lvTxt = U.H("LV " + lvI, 16, isMan ? P.Orange : ProfColor(tier)); lvTxt.HorizontalAlignment = HorizontalAlignment.Center; lvTxt.ToolTip = "Click to type your level by hand";
+                    lvHold.Child = lvTxt;
+                    U.Click(lvHold, () =>
+                    {
+                        var box = new TextBox { Text = lvI.ToString(), FontSize = 15, Width = 48, MaxLength = 3, Padding = new Thickness(2), HorizontalContentAlignment = HorizontalAlignment.Center, Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.B("#FF7A1A") };
+                        box.MouseLeftButtonUp += (s9, e9) => e9.Handled = true;
+                        bool done = false;
+                        Action commit = () => { if (done) return; done = true; if (SetManualProf(hid0, box.Text)) Show(page); else Show(page); };
+                        box.KeyDown += (s9, e9) => { if (e9.Key == Key.Enter) { commit(); e9.Handled = true; } else if (e9.Key == Key.Escape) { done = true; Show(page); e9.Handled = true; } };
+                        box.LostKeyboardFocus += (s9, e9) => commit();
+                        lvHold.Child = box; box.Focus(); box.SelectAll();
+                    });
+                    var lvLine = U.Row(mini("−", "One level lower", () => { if (SetManualProf(hid0, (lvI - 1).ToString())) Show(page); }), lvHold, mini("+", "One level higher (use when RivalsVision's level is behind the game)", () => { if (SetManualProf(hid0, (lvI + 1).ToString())) Show(page); }));
+                    var lvBox = U.Col(lvLine, U.T(tier.ToUpperInvariant(), 10, ProfColor(tier), FontWeights.Bold));
+                    if (isMan)
+                    {
+                        var rs = U.T("↺ RESET · RV says LV " + (int)J.N(x, "srcLv"), 10, P.Orange, FontWeights.Bold);
+                        rs.ToolTip = "Go back to RivalsVision's level. A manual level also drops by itself once RivalsVision reaches it.";
+                        U.Click(rs, () => { ClearManualProf(hid0); Show(page); });
+                        lvBox.Children.Add(rs);
+                        var mk = U.Slant(U.H("MANUAL", 10, P.Black), P.Orange, new Thickness(6, 1, 6, 1), -12); mk.Margin = new Thickness(8, 0, 0, 0); nr.Children.Add(mk);
+                    }
                     lvBox.VerticalAlignment = VerticalAlignment.Center;
                     row.Children.Add(U.At(lvBox, 2));
                     var rb = new Border { Child = row, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 2, 0, 2), Background = P.B("#1E2135", 0.5) };
@@ -2727,7 +2873,7 @@ namespace RivalsCompanion
                 if (!double.IsNaN(level)) { var pb = U.Col(U.H("LV " + level, 30, ProfColor(tierName)), U.T(tierName.ToUpperInvariant() + " PROFICIENCY", 11, ProfColor(tierName), FontWeights.Bold)); pb.VerticalAlignment = VerticalAlignment.Center; pb.HorizontalAlignment = HorizontalAlignment.Right; hd.Children.Add(U.At(pb, 2)); }
                 var openHero = U.Button("HERO GUIDE ↗", () => SelectHero(hero.Id)); openHero.Margin = new Thickness(0, 10, 0, 0); openHero.HorizontalAlignment = HorizontalAlignment.Left;
                 var srow = U.Row(openHero, RefreshButton("your stats")); srow.Margin = new Thickness(-5, 10, 0, 0); openHero.Margin = new Thickness(0);
-                right.Children.Add(U.Card(U.Col(hd, srow)));
+                right.Children.Add(U.Card(U.Col(hd, srow, SourceAge(true))));
                 if (pastSeason || selScope == "all") right.Children.Add(Safe("season summary", () => SeasonCard(selSeason, qpMode)));
 
                 // numbers
@@ -3032,7 +3178,31 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ rank countdown
-        static readonly string[] GoalList = { "Gold I", "Platinum I", "Diamond III", "Diamond I", "Grandmaster III", "Grandmaster I", "Celestial III", "Celestial I", "Eternity" };
+        // Bronze..Eternity have divisions III, II, I (levels 1-24); One Above All is a single rank on top (level 25).
+        const int TopLevel = 25;
+        static string[] GoalsAhead(int cur)
+        {
+            var l = new List<string>();
+            for (int i = Math.Max(1, cur + 1); i <= TopLevel; i++) l.Add(RankName(i));
+            return l.ToArray();
+        }
+        // The player's current rank level: from the ranked score when known, else from the rank name; 0 = unranked/unknown.
+        int CurLevel()
+        {
+            var p = J.G(D, "player"); if (p == null) return 0;
+            var c = J.G(p, "comp"); double s = J.N(c, "score");
+            if (!double.IsNaN(s) && s >= 3000) return Math.Min(TopLevel, (int)Math.Floor((s - 3000) / 100) + 1);
+            int lv = RankLevel(J.S(c, "name") != "" ? J.S(c, "name") : J.S(p, "rank"));
+            return lv > 0 ? lv : 0;
+        }
+        // A goal always lies ahead of the current rank: one already reached (or an old saved one) moves up to the next rank.
+        string ResolveGoal(string cand)
+        {
+            int cur = CurLevel(), g = RankLevel(cand);
+            if (g < 1) g = RankLevel("Celestial III");
+            if (g <= cur) g = Math.Min(TopLevel, cur + 1);
+            return RankName(g);
+        }
         static readonly string[] RankTiers = { "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Grandmaster", "Celestial", "Eternity" };
         static string RankName(int level)
         {
@@ -3045,7 +3215,7 @@ namespace RivalsCompanion
         {
             int lv = RankLevel(rank);
             if (lv < 1) return null;
-            var bmp = U.Bmp("assets/rank/" + RankTiers[(lv - 1) / 3].ToLowerInvariant() + "-88.webp", (int)(size * 2));
+            var bmp = U.Bmp("assets/rank/" + (lv >= TopLevel ? "one-above-all" : RankTiers[(lv - 1) / 3].ToLowerInvariant()) + "-88.webp", (int)(size * 2));
             if (bmp == null) return null;
             var col = new StackPanel { Margin = new Thickness(8, 0, 8, 0) };
             col.Children.Add(new Image { Source = bmp, Width = size, Height = size, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center });
@@ -3056,7 +3226,7 @@ namespace RivalsCompanion
         static FrameworkElement CrestPair(string now, string goal)
         {
             var a = Crest(now, 64, now == null ? "" : now.ToUpperInvariant());
-            var b = Crest(goal, 88, goal.ToUpperInvariant());
+            var b = goal == null ? null : Crest(goal, 88, goal.ToUpperInvariant());
             if (a == null && b == null) return null;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             if (a != null) { row.Children.Add(a); if (b != null) { var ar = U.H("➜", 26, P.B("#FFFFFF", 0.8)); ar.VerticalAlignment = VerticalAlignment.Top; ar.Margin = new Thickness(0, 22, 0, 0); row.Children.Add(ar); } }
@@ -3066,6 +3236,7 @@ namespace RivalsCompanion
 
         static int RankLevel(string name)
         {
+            if ((name ?? "").Trim().StartsWith("One Above", StringComparison.OrdinalIgnoreCase)) return TopLevel;
             var parts = (name ?? "").Trim().Split(' ');
             int t = Array.FindIndex(RankTiers, x => x.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
             if (t < 0) return -1;
@@ -3075,8 +3246,7 @@ namespace RivalsCompanion
 
         string GoalName()
         {
-            if (RankLevel(rankGoal) > 0) return rankGoal;
-            var g = J.S(cfg, "rank_goal"); return RankLevel(g) > 0 ? g : "Celestial III";
+            return ResolveGoal(RankLevel(rankGoal) > 0 ? rankGoal : J.S(cfg, "rank_goal"));
         }
 
         UIElement Countdown(object p)
@@ -3086,15 +3256,22 @@ namespace RivalsCompanion
             string goalName = GoalName();
             int goal = RankLevel(goalName);
             var sp = new StackPanel();
-            var hdr = U.Wrap();
+            var hdr = new StackPanel();
+            if (CurLevel() >= TopLevel)
+            {
+                hdr.Children.Add(U.Section("Countdown"));
+                hdr.Children.Add(U.T("You are at the top rank, One Above All. There is no rank ahead to count down to.", 14, P.Dim));
+                return U.Card(hdr);
+            }
             hdr.Children.Add(U.Section("Countdown to " + goalName));
-            var goals = U.Row(U.T("GOAL  ", 11.5, P.Dim, FontWeights.Bold));
-            goals.Margin = new Thickness(20, 0, 0, 8);
-            foreach (var gname in GoalList)
+            var goals = U.Wrap();
+            goals.Margin = new Thickness(0, 0, 0, 8);
+            goals.Children.Add(U.T("GOAL  ", 11.5, P.Dim, FontWeights.Bold));
+            foreach (var gname in GoalsAhead(CurLevel()))
             {
                 bool on = gname == goalName; string gg = gname;
                 var b = U.Slant(U.H(gname.ToUpperInvariant(), 13, on ? P.Black : P.Dim), on ? (Brush)P.G(0, "#A855F7", "#EC4899") : P.Panel2, new Thickness(10, 4, 10, 4), -12);
-                b.Margin = new Thickness(3, 0, 3, 0);
+                b.Margin = new Thickness(3, 3, 3, 3);
                 U.Click(b, () => { rankGoal = gg; Show("plan"); });
                 goals.Children.Add(b);
             }
@@ -3124,11 +3301,7 @@ namespace RivalsCompanion
         string SensNote(Hero h)
         {
             string cm = double.IsNaN(h.Sens) ? "" : (914.4 / (1600 * h.Sens * 0.0175)).ToString("0.0", CultureInfo.InvariantCulture) + " cm/360";
-            var g = J.G(J.G(D, "mySens"), h.Id);
-            if (g == null) return cm;
-            double gh = J.N(g, "h"), gv = J.N(g, "v");
-            if (!double.IsNaN(h.Sens) && Math.Abs(gh - h.Sens) < 0.006 && Math.Abs(gv - h.Sens) < 0.006) return "✔ matches your game · " + cm;
-            return "⚠ game file has " + gh.ToString("0.00", CultureInfo.InvariantCulture) + (Math.Abs(gh - gv) > 0.006 ? " / " + gv.ToString("0.00", CultureInfo.InvariantCulture) : "") + " (saved " + J.S(D, "mySensAt") + ")";
+            return cm;
         }
 
         // "Can you CC it?" from the hand-checked table
@@ -3291,10 +3464,6 @@ namespace RivalsCompanion
                 m.Items.Add("Refresh stats", null, (s, e) => UpdateData(true));
                 m.Items.Add("Settings", null, (s, e) => { FromTray(); ShowSettings(); });
                 m.Items.Add("Play Rivals", null, (s, e) => LaunchGame());
-                var skipFile = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skip-launcher.on");
-                var skip = new System.Windows.Forms.ToolStripMenuItem("Skip Rivals launcher (Steam)") { CheckOnClick = true, Checked = System.IO.File.Exists(skipFile) };
-                skip.CheckedChanged += (s, e) => { try { if (skip.Checked) System.IO.File.WriteAllText(skipFile, "on"); else System.IO.File.Delete(skipFile); } catch { } };
-                m.Items.Add(skip);
                 m.Items.Add(new System.Windows.Forms.ToolStripSeparator());
                 m.Items.Add("Quit", null, (s, e) => Close());
                 tray.ContextMenuStrip = m;
@@ -3524,6 +3693,36 @@ namespace RivalsCompanion
         double QuickMins() { var v = J.N(cfg, "quick_refresh_minutes"); return double.IsNaN(v) ? 60 : v; }
         double FullHours() { var v = J.N(cfg, "full_refresh_hours"); return double.IsNaN(v) ? 12 : v; }
         // "⟳ REFRESH" for pages built from your stats: pulls fresh stats now (same as the hourly refresh); the page redraws when done
+        // When RivalsVision itself last read your profile / proficiency (from the page's own timestamps, saved by build.py as player.srcAt).
+        // Tells stale source data apart from an app bug. Orange when its own cache has expired or is older than 3 hours.
+        static string AgoText(double secs)
+        {
+            double m = secs / 60;
+            return m < 1.5 ? "just now" : m < 90 ? Math.Round(m) + " min ago" : m < 36 * 60 ? Math.Round(m / 60, 1) + " h ago" : Math.Round(m / 1440, 1) + " days ago";
+        }
+        FrameworkElement SourceAge(bool withProf)
+        {
+            var sa = J.G(J.G(D, "player"), "srcAt");
+            double nowS = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            double pf = J.N(sa, "profile"), ex = J.N(sa, "profileExpires"), pr = J.N(sa, "prof");
+            int manN = ManualCount();
+            if (double.IsNaN(pf) || pf <= 0)
+            {
+                if (manN == 0) return new TextBlock { Height = 0 };
+                var mt = U.T("Manual levels in use (" + manN + ")", 11.5, P.Orange); mt.Margin = new Thickness(0, 4, 0, 0); return mt;
+            }
+            string txt = "RivalsVision last read your profile " + AgoText(nowS - pf);
+            bool warn = nowS - pf > 3 * 3600 || (!double.IsNaN(ex) && ex > 0 && ex < nowS);
+            bool profOld = withProf && !double.IsNaN(pr) && pr > 0 && nowS - pr > 3 * 3600;
+            if (withProf && !double.IsNaN(pr) && pr > 0) txt += "  ·  proficiency levels read " + AgoText(nowS - pr);
+            if (manN > 0) txt += "  ·  manual levels in use (" + manN + ")";
+            var t = U.T(txt + (warn || profOld ? "  ⚠" : ""), 11.5, warn || profOld || manN > 0 ? P.Orange : P.Dim2);
+            t.Margin = new Thickness(0, 4, 0, 0);
+            t.ToolTip = "These times come from RivalsVision's own page data, not from Timestream. Timestream shows what RivalsVision has; if it is old, RivalsVision has not refreshed your profile yet. Open your profile on RivalsVision (REFRESH ON RIVALSVISION on the Proficiency page), then press ⟳ REFRESH here.";
+            return t;
+        }
+
+        DateTime lastRefreshPress = DateTime.MinValue;
         FrameworkElement RefreshButton(string what)
         {
             bool busy = updater != null && !updater.HasExited;
@@ -3531,6 +3730,8 @@ namespace RivalsCompanion
             var b = U.Button(busy ? "REFRESHING…" : "⟳ REFRESH", () =>
             {
                 if (updater != null && !updater.HasExited) { SetStatus("Already refreshing, hang on…"); return; }
+                if ((DateTime.Now - lastRefreshPress).TotalSeconds < 15) { SetStatus("Just refreshed. Wait a few seconds before pressing again (kind to RivalsVision)."); return; }
+                lastRefreshPress = DateTime.Now;
                 UpdateData(true, what != "the win rates"); Show(page);   // pages built from your games only need your profile page (about 2 s); the win rates need the ranked pages too (about 10 s)
             });
             b.ToolTip = "Get your latest games and rebuild " + what + " now. Updated " + (ago < 1 ? "just now" : ago < 90 ? Math.Round(ago) + " min ago" : ago < 1e8 ? Math.Round(ago / 60, 1) + " h ago" : "never") + ".";
@@ -3753,7 +3954,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.2.0";                 // release.py bumps this
+        public const string AppVer = "1.2.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3858,9 +4059,6 @@ namespace RivalsCompanion
             var sizes = new[] { 0.9, 1.0, 1.1, 1.25, 1.4 };
             double nearest = sizes.OrderBy(x => Math.Abs(x - scaleWide)).First();
             sp.Children.Add(pills("Text size", new[] { "SMALL", "NORMAL", "LARGE", "LARGER", "HUGE" }, sizes.Cast<object>().ToArray(), str(nearest), o => newScale = Convert.ToDouble(o)));
-            var skipFile = System.IO.Path.Combine(root, "skip-launcher.on");
-            bool hasLauncher = File.Exists(System.IO.Path.Combine(root, "with-rivals.cmd")); bool newSkip = File.Exists(skipFile);
-            if (hasLauncher) sp.Children.Add(tog("Skip the Rivals launcher when starting from Steam", newSkip, b => newSkip = b));
             sp.Children.Add(tog("Read the end-of-match screen automatically (off by default; see the MATCH tab for what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
 
             // ---- DATA
@@ -3901,7 +4099,7 @@ namespace RivalsCompanion
                 if (!Notice("Reset settings", "Put every setting on this page back to how it was when you installed " + AppName() + "? Your player, rank goal and pool stay.", "Reset", "Cancel")) return;
                 foreach (var kv in SettingDefaults) cfg[kv.Key] = kv.Value;
                 topmost = false; Topmost = false; scaleWide = 1.0; scaleTall = 1.3; CheckNarrow();
-                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { }
+                try { WriteCfg(); } catch { }
                 ChangeHotkey("F8"); w.Close(); BuildShell(); Show(page); UpdateData(true);
             }));
             sp.Children.Add(more);
@@ -3915,8 +4113,7 @@ namespace RivalsCompanion
                 if (herr != null) { status.Text = herr; status.Foreground = P.Yellow; return; }
                 bool poolChanged = new[] { "pool_min_games", "pool_min_winrate", "pool_min_kda" }.Any(k => str(J.G(cfg, k)) != str(v[k]));
                 foreach (var kv in v) cfg[kv.Key] = kv.Value;
-                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch (Exception ex) { status.Text = "Couldn't save: " + ex.Message; status.Foreground = P.Red; return; }
-                if (hasLauncher) try { if (newSkip) File.WriteAllText(skipFile, "on"); else if (File.Exists(skipFile)) File.Delete(skipFile); } catch { }
+                try { WriteCfg(); } catch (Exception ex) { status.Text = "Couldn't save: " + ex.Message; status.Foreground = P.Red; return; }
                 topmost = newTop; Topmost = topmost;
                 if (Math.Abs(newScale - nearest) > 0.001) { scaleTall = Math.Round(1.3 * newScale, 2); scaleWide = newScale; CheckNarrow(); }
                 SaveState();
@@ -4042,7 +4239,9 @@ namespace RivalsCompanion
                     req.UserAgent = "Timestream-updater"; req.Timeout = 30000; req.ReadWriteTimeout = 30000;
                     using (var resp = (System.Net.HttpWebResponse)req.GetResponse())
                     {
-                        if (!resp.ResponseUri.Host.EndsWith("github.com") && !resp.ResponseUri.Host.EndsWith("githubusercontent.com")) throw new Exception("unexpected download address");
+                        var ru = resp.ResponseUri; string rh = ru.Host.ToLowerInvariant();
+                        bool hostOk = rh == "github.com" || rh.EndsWith(".github.com") || rh == "objects.githubusercontent.com" || rh == "release-assets.githubusercontent.com";
+                        if (ru.Scheme != Uri.UriSchemeHttps || !hostOk) throw new Exception("unexpected download address");
                         long len = resp.ContentLength > 0 ? resp.ContentLength : u.Size; long got = 0; int lastPct = -1;
                         using (var inp = resp.GetResponseStream()) using (var outp = File.Create(file))
                         {
@@ -4056,6 +4255,7 @@ namespace RivalsCompanion
                         }
                     }
                     var fi = new FileInfo(file);
+                    if (u.Sha == null && u.Size <= 0) throw new Exception("the release lists no checksum and no size, so it can't be verified");
                     if (u.Size > 0 && fi.Length != u.Size) throw new Exception("the download was incomplete");
                     if (u.Sha != null)
                     {
@@ -4289,8 +4489,9 @@ namespace RivalsCompanion
 
             // 2. Rank goal
             sp.Children.Add(lab("2.  YOUR RANK GOAL THIS SEASON"));
-            var goals = GoalList;
-            string goal = rankGoal != "" ? rankGoal : (J.S(cfg, "rank_goal") != "" ? J.S(cfg, "rank_goal") : "Diamond III");
+            var goals = GoalsAhead(CurLevel());
+            if (goals.Length == 0) goals = new[] { RankName(TopLevel) };
+            string goal = ResolveGoal(rankGoal != "" ? rankGoal : (J.S(cfg, "rank_goal") != "" ? J.S(cfg, "rank_goal") : "Diamond III"));
             var gw = U.Wrap(); var gb = new List<Border>();
             foreach (var gname in goals)
             {
@@ -4303,10 +4504,7 @@ namespace RivalsCompanion
             sp.Children.Add(gw);
 
             // 3. Permissions
-            sp.Children.Add(lab("3.  PERMISSIONS"));
-            var readGame = U.Toggle(new CheckBox { IsChecked = J.G(cfg, "read_game_settings") is bool && (bool)J.G(cfg, "read_game_settings"), Foreground = P.Text, Margin = new Thickness(0, 4, 0, 4),
-                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = P.Text, FontSize = 13, Text = "Read my Marvel Rivals settings file to show my in-game sensitivity per hero. Read-only: Timestream never changes game files. Needs your UID." } });
-            sp.Children.Add(readGame);
+            sp.Children.Add(lab("3.  THIS PC"));
             bool installed = root.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase);
             var install = U.Toggle(new CheckBox { IsChecked = true, Foreground = P.Text, Margin = new Thickness(0, 8, 0, 4),
                 Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = P.Text, FontSize = 13, Text = "Install " + AppName() + " on this PC (recommended): adds Desktop and Start menu shortcuts, and you can remove it later in Windows Settings > Apps." } });
@@ -4314,7 +4512,7 @@ namespace RivalsCompanion
             if (first && !installed && J.S(cfg, "player_id") == "") sp.Children.Add(install);
             else if (!ShortcutExists() || !first) sp.Children.Add(shortcut);
             if (!upgrade) matchBox = AddMatchFeature(sp, para, lab, false);
-            var priv = para("Nothing about you is sent anywhere. Timestream only downloads public pages: RivalsVision (heroes and your public profile), rivalstracker.com (win rates) and marvelrivals.com (hero art).");
+            var priv = para("Timestream only downloads public pages: RivalsVision (heroes and your public profile), rivalstracker.com (win rates) and marvelrivals.com (hero art), plus a daily GitHub check for the newest version. Nothing about you is sent, except a message you send yourself with the FEEDBACK button.");
             priv.FontSize = 11.5; priv.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(priv);
 
             var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(status);
@@ -4324,10 +4522,10 @@ namespace RivalsCompanion
                 string uid = UidFrom(uidBox.Text);
                 if (uidBox.Text.Trim() != "" && uid == "") { status.Text = "The UID should be a number. Clear the box to skip it."; status.Foreground = P.Yellow; return; }
                 string old = J.S(cfg, "player_id");
-                cfg["player_id"] = uid; cfg["rank_goal"] = goal; cfg["read_game_settings"] = readGame.IsChecked == true && uid != ""; cfg["setup_done"] = true; cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer; cfg["match_auto"] = matchBox != null && matchBox.IsChecked == true;
+                cfg["player_id"] = uid; cfg["rank_goal"] = goal; cfg.Remove("read_game_settings"); cfg["setup_done"] = true; cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer; cfg["match_auto"] = matchBox != null && matchBox.IsChecked == true;
                 if (uid != old) { cfg.Remove("tracker_url"); cfg["my_pool"] = new string[0]; }
                 rankGoal = goal;
-                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch (Exception ex) { status.Text = "Couldn't save settings: " + ex.Message; status.Foreground = P.Red; return; }
+                try { WriteCfg(); } catch (Exception ex) { status.Text = "Couldn't save settings: " + ex.Message; status.Foreground = P.Red; return; }
                 SaveState(); ApplyMatchAuto();
                 if (install.Parent != null && install.IsChecked == true)
                 {
@@ -4346,7 +4544,7 @@ namespace RivalsCompanion
             if (!first) btns.Children.Add(U.Button("CANCEL", () => w.Close()));
             btns.Children.Add(go);
             sp.Children.Add(btns);
-            w.Closed += (s0, e0) => { if (!SelfTest && first && !(J.G(cfg, "setup_done") is bool)) { cfg["setup_done"] = true; cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer; try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { } if (refreshTimer == null) { UpdateData(!File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"))); StartRefreshTimer(); } } };
+            w.Closed += (s0, e0) => { if (!SelfTest && first && !(J.G(cfg, "setup_done") is bool)) { cfg["setup_done"] = true; cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer; try { WriteCfg(); } catch { } if (refreshTimer == null) { UpdateData(!File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"))); StartRefreshTimer(); } } };
             if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
             w.ShowDialog();
         }
@@ -4421,6 +4619,8 @@ namespace RivalsCompanion
                         var sv = PageScroll(content);
                         if (part > 0) { if (sv == null || sv.VerticalOffset >= sv.ScrollableHeight - 1) break; sv.ScrollToVerticalOffset(sv.VerticalOffset + sv.ViewportHeight * 0.9); UpdateLayout(); }
                         var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                        var bgv = new DrawingVisual(); using (var dc = bgv.RenderOpen()) dc.DrawRectangle(P.Bg, null, new Rect(0, 0, bmp.Width, bmp.Height));
+                        bmp.Render(bgv);   // the window's own dark background is not part of its content, so draw it first
                         bmp.Render(root);
                         var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
                         using (var f = File.Create(System.IO.Path.Combine(dir, (++n).ToString("00") + "-" + name + (part > 0 ? "-" + part : "") + ".png"))) enc.Save(f);
@@ -4432,6 +4632,7 @@ namespace RivalsCompanion
             shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
             var pp = heroes.FirstOrDefault(x => x.Name == "Peni Parker"); if (pp != null) shot("hero-creators", () => { SelectHero(pp.Id); Show("heroes"); });
+            foreach (var cn in new[] { "Spider-Man", "Wolverine", "Gambit" }) { var ch = heroes.FirstOrDefault(x => x.Name == cn); if (ch != null) shot("hero-creators-" + cn.ToLower(), () => { SelectHero(ch.Id); Show("heroes"); }); }
             var favBefore = state.ContainsKey("favorites") ? state["favorites"] : null;
             shot("heroes-favorites", () => { state["favorites"] = new[] { "1036", "1029", "1050" }; roleFilter = "All"; Show("heroes"); });
             shot("heroes-fav-filter", () => { roleFilter = "Fav"; Show("heroes"); });
@@ -4448,6 +4649,17 @@ namespace RivalsCompanion
             shot("meta", () => Show("meta"));
             shot("pool", () => Show("pool"));
             shot("prof", () => Show("prof"));
+            shot("prof-manual", () =>
+            {
+                var keepM = state.ContainsKey("profManual") ? state["profManual"] : null;
+                try
+                {
+                    state.Remove("profManual");
+                    foreach (var x in J.A(J.G(D, "player"), "prof").Where(x => J.N(x, "lv") < 60).Take(2)) SetManualProf(J.S(x, "id"), ((int)J.N(x, "lv") + 2).ToString());
+                    Show("prof");
+                }
+                finally { if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
+            });
             shot("stats", () => { statsHero = null; statsMode = "ranked"; Show("stats"); });
             shot("stats-custom", () => { statsHero = "1036"; statsMode = "ranked"; state["profMode"] = new Dictionary<string, object> { { "1036", "custom" } }; Show("stats"); });
             shot("stats-qp", () => { state.Remove("profMode"); }); shot("stats-qp", () => { statsHero = null; statsMode = "qp"; Show("stats"); });
@@ -4458,7 +4670,22 @@ namespace RivalsCompanion
             shot("plan", () => Show("plan"));
             shot("sens", () => Show("sens"));
             shot("guide", () => Show("guide"));
+            shot("guide-open", () => { guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
             shot("match", () => Show("match"));
+            shot("match-preview", () =>
+            {
+                var rows = new List<PlayerRow>(); string[] nm = { "Brasi Tax", "N3kO_Ca1ico", "Ryyu-", "UlostCa11_988", "Gonkimus", "AsianL0ver_988" };
+                for (int i = 0; i < 12; i++)
+                {
+                    var r = new PlayerRow { Team = i < 6 ? 0 : 1, Name = nm[i % nm.Length], HeroId = heroes[i % heroes.Count].Id, K = i + 3, D = 2, A = 3, Damage = 1000 * i + 4000, Healing = 0, Blocked = 500 };
+                    if (i % 6 == 1 || i % 6 == 2 || i % 6 == 3 || i % 6 == 5) r.Low.Add("name");
+                    if (i % 6 == 3) r.NameAlt = "UlostCall_988"; if (i == 4) r.Low.Add("damage");
+                    rows.Add(r);
+                }
+                testSavedNames = new List<string> { "N3k0_Calico", "Ryyu_", "AsianL0ver_988" };
+                curRows = rows; curRead = new MatchRead { Rows = rows }; curResult = "Victory"; curStamp = "2026-12-12 12:00"; matchMsg = "12 players read. Orange boxes are the ones I'm not sure about."; matchMsgBrush = P.Green; Show("match");
+            });
+            curRows = null; curRead = null; testSavedNames = null; matchMsg = "";
             shot("notes", () => Show("notes"));
             shot("search-bucky", () => { Show("heroes"); search.Text = "bucky"; OnSearch(); });
             Action<string, Action> dlg = (name, open) =>
@@ -4581,6 +4808,34 @@ namespace RivalsCompanion
                         if (J.N(pv, "pts") != 12 || J.N(pv, "lv") != lv) throw new Exception("points not saved with level " + lv);
                     }
                     finally { if (keep == null) state.Remove("profPts"); else state["profPts"] = keep; }
+                });
+                step(L + "proficiency: manual levels override the source, clamp, drop when the source catches up, reset", () =>
+                {
+                    var prof0 = J.A(J.G(D, "player"), "prof").FirstOrDefault(x => J.N(x, "lv") >= 1 && J.N(x, "lv") < 60);
+                    if (prof0 == null) return;
+                    string hid = J.S(prof0, "id"); int src = (int)J.N(prof0, "lv");
+                    var keepM = state.ContainsKey("profManual") ? state["profManual"] : null;
+                    Func<object> now = () => J.A(J.G(D, "player"), "prof").FirstOrDefault(x => J.S(x, "id") == hid);
+                    try
+                    {
+                        state.Remove("profManual"); LoadData();
+                        if (SetManualProf(hid, "abc") || SetManualProf(hid, "")) throw new Exception("invalid input was accepted");
+                        if (!SetManualProf(hid, (src + 2).ToString())) throw new Exception("manual level not saved");
+                        if (J.N(now(), "lv") != src + 2 || !(J.G(now(), "man") is bool) || J.N(now(), "srcLv") != src) throw new Exception("manual level not applied over the source");
+                        if (J.S(now(), "t") != TierOfLevel(src + 2)) throw new Exception("tier not derived from the level");
+                        Show("prof");
+                        var allT = new List<string>(); Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                        allT = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        if (!allT.Any(t => t == "MANUAL") || !allT.Any(t => t.StartsWith("↺ RESET")) || !allT.Any(t => t.Contains("manual levels in use")) || !allT.Any(t => t.Contains("Clear all manual levels"))) throw new Exception("manual markers missing on the page");
+                        if (!SetManualProf(hid, "999") || J.N(now(), "lv") != ProfMaxLv()) throw new Exception("level not clamped to " + ProfMaxLv());
+                        ClearManualProf(hid);
+                        if (J.N(now(), "lv") != src || J.G(now(), "man") != null) throw new Exception("reset did not restore the source level");
+                        state["profManual"] = new Dictionary<string, object> { { hid, new Dictionary<string, object> { { "lv", src }, { "at", "x" } } } };
+                        LoadData();
+                        if (ManualCount() != 0 || J.N(now(), "lv") != src) throw new Exception("a manual level at or below the source was not dropped");
+                    }
+                    finally { if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
                 });
                 step(L + "stats: CUSTOM numbers change the time (bigger numbers, less time), AUTO goes back", () =>
                 {
@@ -4818,7 +5073,7 @@ namespace RivalsCompanion
                 var rb = RestoreBounds;
                 if (!rb.IsEmpty) { state["w"] = rb.Width; state["h"] = rb.Height; state["x"] = rb.Left; state["y"] = rb.Top; }
                 state["max"] = (WindowState == WindowState.Maximized).ToString();
-                File.WriteAllText(statePath, js.Serialize(state));
+                WriteJsonFile(statePath, state, stateBad);
             }
             catch { }
         }
@@ -4859,7 +5114,7 @@ namespace RivalsCompanion
             try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + System.IO.Path.GetDirectoryName(inst) + "\"") { UseShellExecute = true }); } catch { };
         }
 
-        // Starts Timestream if it isn't running, then the game command Steam passed in (or the game itself when "Skip Rivals launcher" is on).
+        // Starts Timestream if it isn't running, then runs the game command Steam passed in (Steam's own launcher), unchanged.
         static void WithRivals(string root)
         {
             try
@@ -4872,11 +5127,6 @@ namespace RivalsCompanion
                 string exe, argv = "";
                 if (rest.StartsWith("\"")) { int q = rest.IndexOf('"', 1); if (q < 0) return; exe = rest.Substring(1, q - 1); argv = rest.Substring(q + 1).Trim(); }
                 else { int sp = rest.IndexOf(' '); exe = sp < 0 ? rest : rest.Substring(0, sp); argv = sp < 0 ? "" : rest.Substring(sp + 1).Trim(); }
-                if (File.Exists(System.IO.Path.Combine(root, "skip-launcher.on")) && System.IO.Path.GetFileName(exe).Equals("MarvelRivals_Launcher.exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    string game = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exe), @"MarvelGame\Marvel\Binaries\Win64\Marvel-Win64-Shipping.exe");
-                    if (File.Exists(game)) { exe = game; argv = ""; }
-                }
                 var p = Process.Start(new ProcessStartInfo(exe, argv) { WorkingDirectory = System.IO.Path.GetDirectoryName(exe), UseShellExecute = false });
                 if (p != null) p.WaitForExit();      // Steam counts the game as running while this launcher is
             }
@@ -4885,6 +5135,7 @@ namespace RivalsCompanion
 
         static Mutex appMutex; // held while the app runs; the installer and uninstaller look for it
 
+        static bool errorShown;
         [STAThread]
         public static void Main(string[] args)
         {
@@ -4894,7 +5145,10 @@ namespace RivalsCompanion
             {
                 try { File.AppendAllText(System.IO.Path.Combine(root, "data", "error.log"), DateTime.Now + " " + e.Exception + "\r\n"); } catch { }
                 if (args.Contains("--selftest") || args.Contains("--shots")) { e.Handled = true; return; }
+                if (errorShown) { e.Handled = true; return; }   // a repeating error must not stack dialogs
+                errorShown = true;
                 MainWindow.Notice("Something went wrong", e.Exception.Message + "\n\nThe details are saved in data\\error.log. Sending feedback (FEEDBACK button) with what you clicked helps get it fixed.");
+                errorShown = false;
                 e.Handled = true;
             };
             if (args.Contains("--uninstall")) { Uninstall(root); return; }

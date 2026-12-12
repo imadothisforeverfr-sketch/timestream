@@ -1,0 +1,51 @@
+{
+  "about": "Twitch channels of players who are very good with one hero or known one-tricks. Only entries where the channel and the hero were both confirmed from public pages. Add more by hero id.",
+  "checked": "2026-12-12",
+  "1042": [
+    {
+      "n": "CringeAlarm",
+      "u": "https://www.twitch.tv/cringealarm"
+    },
+    {
+      "n": "FullMetalLamp",
+      "u": "https://www.twitch.tv/fullmetallamp"
+    }
+  ],
+  "1065": [
+    {
+      "n": "CringeAlarm",
+      "u": "https://www.twitch.tv/cringealarm"
+    }
+  ],
+  "1021": [
+    {
+      "n": "Arrge",
+      "u": "https://www.twitch.tv/arrge"
+    }
+  ],
+  "1014": [
+    {
+      "n": "PirateKingMomo",
+      "u": "https://www.twitch.tv/piratekingmomo"
+    }
+  ],
+  "1020": [
+    {
+      "n": "Dinamation",
+      "u": "https://www.twitch.tv/dinamation"
+    }
+  ],
+  "1049": [
+    {
+      "n": "TeamCaptain",
+      "u": "https://www.twitch.tv/teamcaptain001"
+    }
+  ],
+  "1036": [
+    {
+      "n": "Necros",
+      "u": "https://www.twitch.tv/necros",
+      "note": "channel confirmed live 2026-12-12 (Marvel Rivals stream); Spider-Man from press articles only, so treat as unverified"
+    }
+  ]
+}

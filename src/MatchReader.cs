@@ -34,6 +34,15 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.2.1", "2026-12-12", "More creators, safer saving and manual proficiency",
+                "Proficiency: RivalsVision's levels can be days old, so you can now set a hero's level by hand (click the level, or − / +). Manual levels are marked MANUAL, have a RESET, show in every page that uses your proficiency, and drop on their own once RivalsVision reaches them. They are saved in state.json; RivalsVision's data is never changed.",
+                "The \"Skip Rivals launcher\" option is gone: Timestream never starts the game executable itself, only Steam's normal launch.",
+                "Safety and reliability: Timestream no longer reads Marvel Rivals' settings file at all (the optional in-game sensitivity check is gone; your own sens list stays). A typo in config.json or state.json is no longer overwritten (a .bad copy is kept and you get a message), data files are saved safely, one bad data file no longer stops a refresh, and update downloads are checked more strictly.",
+                "Proficiency, My Pool, Stats and Ranked Plan now say when RivalsVision last read your profile and your proficiency levels (from its own page data; orange when old or expired), so stale source data is not mistaken for an app bug. New REFRESH ON RIVALSVISION button on the Proficiency page; REFRESH buttons now wait a few seconds between presses.",
+                "Hero pages: Twitch buttons added for more heroes (Spider-Man, Wolverine, and a second Peni Parker player). Only channels confirmed from public pages are listed.",
+                "GUIDE tab grown: a plain \"Is this safe for my account?\" box, what each tab does, a glossary of stat and rank words (anything the sources don't define is marked \"our reading\"), and common problems.",
+                "Ranked Plan: the goal picker now lists every division (Gold III, Gold II, Gold I, Platinum III...) up to One Above All, and only ranks ahead of you. A goal you have already reached moves up to your next rank, and at the top rank the page says so.",
+                "Match reader: player names are now read a second way (the name cell enlarged) and compared with the first read. A name is marked orange whenever the two reads disagree or the spelling is easy to misread (O/0, l/I/1, S/5, B/8, Z/2, a hyphen that may be an underscore). Under a flagged name you get one-click suggestions: your saved spelling of that player from earlier games, or the other reading. Clicking a name box selects it so you can type straight over it."),
             new PatchNote("1.2.0", "2026-12-12", "Matchup helper, rank crests and streamer links",
                 "Hero pages: \"Learn advanced tech\" now has one-click Twitch buttons for players who are very good with that hero or known one-tricks. Only channels confirmed from public pages are listed, so it starts small (Peni Parker, Rogue, Hawkeye, The Punisher, Mantis) and grows with updates.",
                 "Your own picks still work: add them under \"creators\" in config.json.",
@@ -73,7 +82,7 @@ namespace RivalsCompanion
             finally
             {
                 cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer;
-                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { }
+                try { WriteCfg(); } catch { }
                 SaveState(); ApplyMatchAuto();
                 if (refreshTimer == null) StartRefreshTimer();
             }
@@ -176,6 +185,7 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ reading
+        List<string> testSavedNames;   // --shots / self-test only: pretend these names are in the saved games
         MatchRead curRead; List<PlayerRow> curRows; string curResult = ""; string curStamp = "";
         volatile bool matchBusy; string matchMsg = ""; Brush matchMsgBrush = null;
         DispatcherTimer autoTimer; DateTime lastAuto = DateTime.MinValue; bool balloonHooked;
@@ -238,8 +248,8 @@ namespace RivalsCompanion
                 {
                     matchBusy = false;
                     if (err != null) { SetMatchMsg(err, P.Red); return; }
-                    if (auto && res.Rows.Count < 8) return;               // not the scoreboard (yet): say nothing
-                    if (auto) lastAuto = DateTime.Now;
+                    if (auto) lastAuto = DateTime.Now;                    // also after a miss: don't re-read every few seconds while the same screen is up
+                    if (auto && (res.Rows.Count < 8 || curRows != null)) { ScreenReader.DisposeIcons(res.Rows); return; }   // not the scoreboard (yet), or you have an unsaved read or edits on screen: say nothing, change nothing
                     LoadRead(res);
                     if (auto && tray != null) { try { tray.ShowBalloonTip(8000, AppName(), "Scoreboard read. Click here to check it and save it.", System.Windows.Forms.ToolTipIcon.Info); } catch { } }
                     else { BringUp(); Show("match"); }
@@ -249,10 +259,10 @@ namespace RivalsCompanion
 
         void LoadRead(MatchRead r)
         {
-            curRead = r; curRows = r.Rows; curResult = r.Result; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            ScreenReader.DisposeIcons(curRows); curRead = r; curRows = r.Rows; curResult = r.Result; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
             string n = r.Rows.Count + " players read" + (r.Note != "" ? ". " + r.Note : ".");
-            int low = r.Rows.Sum(x => x.Low.Count);
-            SetMatchMsg(n + (low > 0 ? " Orange boxes are the ones I'm not sure about: please check them." : " Everything looks consistent, but have a quick look."), r.Rows.Count == 12 ? P.Green : P.Yellow);
+            int low = r.Rows.Sum(x => x.Low.Count), lowNames = r.Rows.Count(x => x.Low.Contains("name"));
+            SetMatchMsg(n + (low > 0 ? " Orange boxes are the ones I'm not sure about: please check them." + (lowNames > 0 ? " " + lowNames + " name" + (lowNames == 1 ? "" : "s") + " to check: click a yellow ↺ suggestion under it, or just type over it." : "") :" Everything looks consistent, but have a quick look."), r.Rows.Count == 12 ? P.Green : P.Yellow);
             if (page == "match") Show("match");
         }
 
@@ -277,7 +287,7 @@ namespace RivalsCompanion
         // user's end-screen words (Victory / Defeat), and throws the picture away. Only then does it read the scoreboard.
         void AutoTick()
         {
-            if (!MatchAutoOn || matchBusy || (DateTime.Now - lastAuto).TotalSeconds < 120) return;
+            if (!MatchAutoOn || matchBusy || curRows != null || (DateTime.Now - lastAuto).TotalSeconds < 120) return;
             var fg = GetForegroundWindow(); if (!IsGameTitle(WindowTitle(fg))) return;
             matchBusy = true; var markers = Markers();
             var th = new Thread(() =>
@@ -319,7 +329,7 @@ namespace RivalsCompanion
             {
                 var d = new Dictionary<string, object>();
                 foreach (var kv in iconTpl) d[kv.Key] = kv.Value.Select(f => { var b = new byte[f.Length * 4]; Buffer.BlockCopy(f, 0, b, 0, b.Length); return Convert.ToBase64String(b); }).ToArray();
-                File.WriteAllText(TplPath, js.Serialize(d));
+                WriteJsonFile(TplPath, d, badFiles.Contains(TplPath), true);
             }
             catch { }
         }
@@ -387,10 +397,10 @@ namespace RivalsCompanion
             LearnIcons();
             var list = LoadHistory();
             var players = curRows.Select(r => (object)new Dictionary<string, object> { { "team", r.Team }, { "name", r.Name }, { "hero", r.HeroId }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "damage", r.Damage }, { "healing", r.Healing }, { "blocked", r.Blocked } }).ToArray();
-            list.Insert(0, new Dictionary<string, object> { { "at", curStamp }, { "result", curResult }, { "players", players } });
-            try { File.WriteAllText(HistPath, js.Serialize(new Dictionary<string, object> { { "matches", list.ToArray() } })); }
+            list.Insert(0, new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") }, { "at", curStamp }, { "result", curResult }, { "players", players } });
+            try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); }
             catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return; }
-            curRows = null; curRead = null;
+            ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null;
             SetMatchMsg("Saved ✔ It is in your list below, and the hero icons were learned for next time.", P.Green);
             Show("match");
         }
@@ -403,15 +413,17 @@ namespace RivalsCompanion
                 var r = new PlayerRow { Team = (int)J.N(po, "team"), Name = J.S(po, "name"), HeroId = J.S(po, "hero"), K = (int)J.N(po, "k"), D = (int)J.N(po, "d"), A = (int)J.N(po, "a"), Damage = (long)J.N(po, "damage"), Healing = (long)J.N(po, "healing"), Blocked = (long)J.N(po, "blocked") };
                 rows.Add(r);
             }
-            curRead = new MatchRead { Rows = rows }; curRows = rows; curResult = J.S(m, "result"); curStamp = J.S(m, "at");
+            ScreenReader.DisposeIcons(curRows); curRead = new MatchRead { Rows = rows }; curRows = rows; curResult = J.S(m, "result"); curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");   // saving again is a new copy with its own time and id
             SetMatchMsg("Opened a saved game. Change anything and save again to add it as a new copy.", P.Dim);
             Show("match");
         }
 
         void DeleteSaved(object m)
         {
-            var list = LoadHistory(); list.RemoveAll(x => J.S(x, "at") == J.S(m, "at") && J.A(x, "players").Length == J.A(m, "players").Length);
-            try { File.WriteAllText(HistPath, js.Serialize(new Dictionary<string, object> { { "matches", list.ToArray() } })); } catch { }
+            var list = LoadHistory(); string did = J.S(m, "id");
+            if (did != "") list.RemoveAll(x => J.S(x, "id") == did);          // entries saved by this version have an id
+            else list.RemoveAll(x => J.S(x, "id") == "" && J.S(x, "at") == J.S(m, "at") && J.A(x, "players").Length == J.A(m, "players").Length);   // older entries: by time and size
+            try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); } catch (Exception ex) { SetMatchMsg("Couldn't delete: " + ex.Message, P.Red); return; }
             Show("match");
         }
 
@@ -447,7 +459,6 @@ namespace RivalsCompanion
             foreach (var m in hist.Take(30))
             {
                 var mm = m; var ps = J.A(mm, "players");
-                var me = ps.FirstOrDefault(p => J.S(p, "name") != "" && false);
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
                 var del = U.Button("DELETE", () => DeleteSaved(mm)); DockPanel.SetDock(del, Dock.Right); row.Children.Add(del);
                 var open = U.Button("OPEN", () => OpenSaved(mm)); DockPanel.SetDock(open, Dock.Right); row.Children.Add(open);
@@ -462,7 +473,7 @@ namespace RivalsCompanion
         void SetMatchAuto(bool on)
         {
             cfg["match_auto"] = on;
-            try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { }
+            try { WriteCfg(); } catch { }
             if (on) StartMatchAuto();
         }
 
@@ -490,6 +501,10 @@ namespace RivalsCompanion
             for (int i = 0; i < hd.Length; i++) { var t = U.T(hd[i], 11.5, P.Dim2, FontWeights.Bold); t.Margin = new Thickness(6, 0, 0, 0); Grid.SetColumn(t, i); hg.Children.Add(t); }
             var table = new StackPanel(); table.Children.Add(hg);
             int lastTeam = -1;
+            // names from your saved games, newest first: a read name that is close to one of them gets a one-click "use my saved spelling"
+            var savedNames = new List<string>();
+            try { foreach (var m in LoadHistory()) foreach (var po in J.A(m, "players")) { string sn = J.S(po, "name"); if (sn != "" && !savedNames.Contains(sn)) savedNames.Add(sn); } } catch { }
+            if (testSavedNames != null) savedNames.AddRange(testSavedNames);          // --shots only
             foreach (var r in curRows)
             {
                 var pr = r;
@@ -507,6 +522,28 @@ namespace RivalsCompanion
                 Func<long, string> num = v => v < 0 ? "" : v.ToString(CultureInfo.InvariantCulture);
                 Func<string, long> parse = s => { long v; return long.TryParse(new string((s ?? "").Where(char.IsDigit).ToArray()), out v) ? v : -1; };
                 cell(1, "name", r.Name, s => pr.Name = s);
+                {
+                    // name box + one-click fixes underneath: your saved spelling, or the other way the screen was read
+                    var nf = g.Children[g.Children.Count - 1] as Border; var ntb = nf.Child as TextBox;
+                    ntb.GotKeyboardFocus += (s, e) => ntb.SelectAll();                      // type straight over a wrong name
+                    string saved = ScreenReader.SavedSpelling(r.Name, savedNames);
+                    var opts = new List<KeyValuePair<string, string>>();
+                    if (saved != null) opts.Add(new KeyValuePair<string, string>("saved", saved));
+                    if (r.Low.Contains("name") && !string.IsNullOrEmpty(r.NameAlt) && r.NameAlt != r.Name && r.NameAlt != saved) opts.Add(new KeyValuePair<string, string>("other read", r.NameAlt));
+                    if (opts.Count > 0)
+                    {
+                        g.Children.Remove(nf); var col = new StackPanel(); col.Children.Add(nf); Grid.SetColumn(col, 1); g.Children.Add(col);
+                        var chips = new StackPanel { Margin = new Thickness(6, 1, 0, 0) }; col.Children.Add(chips);
+                        foreach (var o in opts)
+                        {
+                            string val = o.Value;
+                            var chip = U.T("↺ " + (o.Key == "saved" ? "saved: " : "other read: ") + val, 11.5, P.Yellow, FontWeights.SemiBold);
+                            chip.ToolTip = o.Key == "saved" ? "Use the spelling from your saved games" : "Use the other reading of this name";
+                            U.Click(chip, () => { ntb.Text = val; pr.Name = val; pr.Low.Remove("name"); nf.BorderBrush = P.Line; chips.Visibility = Visibility.Collapsed; });
+                            chips.Children.Add(chip);
+                        }
+                    }
+                }
                 // hero: type the name; the box next to it shows who it is
                 var hero = byId.ContainsKey(r.HeroId ?? "") ? byId[r.HeroId] : null;
                 var htb = new TextBox { Text = hero != null ? hero.Name : "", FontSize = 13 }; var hf = U.Field(htb); hf.Margin = new Thickness(3, 0, 3, 0); htb.Padding = new Thickness(6, 4, 6, 4);
@@ -517,6 +554,7 @@ namespace RivalsCompanion
                 Grid.SetColumn(hf, 2); g.Children.Add(hf);
                 cell(3, "k", r.K < 0 ? "" : "" + r.K, s => pr.K = (int)parse(s)); cell(4, "d", r.D < 0 ? "" : "" + r.D, s => pr.D = (int)parse(s)); cell(5, "a", r.A < 0 ? "" : "" + r.A, s => pr.A = (int)parse(s));
                 cell(6, "damage", num(r.Damage), s => pr.Damage = parse(s)); cell(7, "healing", num(r.Healing), s => pr.Healing = parse(s)); cell(8, "blocked", num(r.Blocked), s => pr.Blocked = parse(s));
+                foreach (UIElement ge in g.Children) if (Grid.GetColumn(ge) != 0) ((FrameworkElement)ge).VerticalAlignment = VerticalAlignment.Top;   // a row with suggestion links is taller: keep its other boxes the normal size
                 table.Children.Add(g);
             }
             c.Children.Add(new ScrollViewer { Content = table, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
@@ -524,7 +562,7 @@ namespace RivalsCompanion
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 10, 0, 0); c.Children.Add(note);
             var bar = U.Wrap(); bar.Margin = new Thickness(0, 12, 0, 0);
             bar.Children.Add(U.Button("SAVE THIS GAME", SaveCurrent, true));
-            var d1 = U.Button("DISCARD", () => { curRows = null; curRead = null; SetMatchMsg("", P.Dim); Show("match"); }); bar.Children.Add(d1);
+            var d1 = U.Button("DISCARD", () => { ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; SetMatchMsg("", P.Dim); Show("match"); }); bar.Children.Add(d1);
             var rv = U.Button("RIVALSVISION ↗", () => { Open("https://rivalsvision.com/"); }); bar.Children.Add(rv);
             var names = U.Button("COPY ALL NAMES", () => { try { Clipboard.SetText(string.Join("\r\n", curRows.Select(x => x.Name))); SetMatchMsg("Names copied: paste them one at a time into RivalsVision's search.", P.Dim); } catch { } }); bar.Children.Add(names);
             c.Children.Add(bar);

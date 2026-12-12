@@ -29,6 +29,7 @@ namespace RivalsCompanion
     {
         public int Team;                                   // 0 = top block, 1 = bottom block
         public string Name = "", HeroId = "", Uid = "";
+        public string NameAlt;                             // the other reading of the name (full-frame vs cell re-read), shown as a one-click suggestion
         public int K = -1, D = -1, A = -1;
         public long Damage = -1, Healing = -1, Blocked = -1;
         public HashSet<string> Low = new HashSet<string>(); // fields to double-check: name, hero, k, d, a, damage, healing, blocked
@@ -306,6 +307,18 @@ namespace RivalsCompanion
             double firstNumX = hasKda ? kdas.Min(t => t.L) : (kdaCols.Length == 3 ? kdaCols[0] - medH * 1.2 : (cc.Count > 0 ? cc[0] - medH * 1.2 : shot.Width * 0.5));
             double nameRight = Math.Min(firstNumX, hasKda ? kdas.Min(t => t.L) : firstNumX) - medH * 0.4;
 
+            // where the name column starts: the typical left edge of the first name word
+            double nameLeftMed = 0;
+            {
+                var lefts = new List<double>();
+                foreach (var cl in cand)
+                {
+                    var nw = cl.Where(w => w.R <= nameRight + medH * 0.5 && !(w.Text.Length < 3 && IsNumeric(w))).OrderBy(w => w.X).ToList();
+                    if (nw.Count > 1 && nw[0].Text.Length <= 2 && nw[1].X - nw[0].R > medH * 0.5) nw.RemoveAt(0);
+                    if (nw.Count > 0) lefts.Add(nw[0].X);
+                }
+                if (lefts.Count >= 4) { lefts.Sort(); nameLeftMed = lefts[lefts.Count / 4 * 1 + (lefts.Count > 6 ? 1 : 0)]; }   // lower quartile: a name that starts further right is a trimmed read, not a new column
+            }
             // per-row values
             double tolCol = medH * 3.0;
             for (int ri = 0; ri < nr; ri++)
@@ -384,13 +397,11 @@ namespace RivalsCompanion
                 if (nameWords.Count > 1 && nameWords[0].Text.Length <= 2 && nameWords[1].X - nameWords[0].R > medH * 0.5) nameWords.RemoveAt(0);
                 string n1 = string.Join(" ", nameWords.Select(w => w.Text));
                 double nl = nameWords.Count > 0 ? nameWords[0].X : nameRight - medH * 8;
-                string n2 = "";
-                if (opt.Verify && nameRight - nl > medH)
-                    n2 = CellText(shot, new Rectangle((int)(nl - medH * 0.3), (int)(y0 - rowH / 2), (int)(nameRight - nl + medH * 0.3), (int)rowH)).Trim();
-                pr.Name = n1.Length > 0 ? n1 : n2;
-                if (pr.Name.Length < 2) pr.Low.Add("name");
-                else if (n2.Length > 0 && Norm(n1) != Norm(n2)) pr.Low.Add("name");
-                else if (Regex.IsMatch(pr.Name, @"[^\p{L}\p{N}_\-\. ]")) pr.Low.Add("name");
+                // names are left-aligned in one column: a stray word further left (a badge, a rank) isn't part of the name, and a name OCR missed still has a known start
+                if (nameLeftMed > 0 && nameWords.Count > 1 && nameWords[0].X < nameLeftMed - medH * 1.2) { nameWords.RemoveAt(0); n1 = string.Join(" ", nameWords.Select(w => w.Text)); }
+                double nl2 = nameLeftMed > 0 ? nameLeftMed : nl;
+                if (nameWords.Count > 0 && nameLeftMed > 0 && nameWords[0].X > nl2 + medH * 0.6) nl2 = nameWords[0].X;
+                PickName(shot, opt, pr, n1, new Rectangle((int)(nl2 - medH * 0.3), (int)(y0 - rowH / 2), (int)Math.Max(1, nameRight - nl2 + medH * 0.3), (int)rowH), res.Log);
                 // hero icon: the square just left of the name
                 // the hero's picture sits a fixed distance left of the name (the scoreboard's layout never changes)
                 int ih = (int)Math.Round(rowH * 0.95), iw = (int)Math.Round(rowH * 1.6), ix = (int)(nl - rowH * 5.9);
@@ -409,6 +420,114 @@ namespace RivalsCompanion
             if (res.Rows.Count != 12) res.Note += (res.Note.Length > 0 ? " " : "") + "I found " + res.Rows.Count + " players instead of 12. Check the table below.";
             log("rows: " + res.Rows.Count + ", teams split " + split + "/" + (nr - split));
             return res;
+        }
+
+
+        // ------------------------------------------------------------ names
+        // Reads the name cell a few different ways, takes the reading most of them agree on, and flags (Low "name") whenever it can't be sure:
+        // fewer than two readings, readings that disagree, or a spelling where OCR often mixes up look-alikes (O/0, l/I/1, S/5, B/8, Z/2) or drops a separator.
+        static void PickName(Bitmap shot, ReadOptions opt, PlayerRow pr, string n1, Rectangle rc, List<string> log)
+        {
+            var reads = new List<string>(); if (n1.Length > 0) reads.Add(n1.Trim());
+            if (opt.Verify && rc.Width > 8)
+            {
+                int cells = 0;
+                var tight = new Rectangle(rc.X, rc.Y, Math.Min(rc.Width, (int)(rc.Height * 2.7)), rc.Height);
+                // the usual two re-reads; when the engine returns nothing for a short or faint name, fall back to a bigger enlargement and a tighter crop
+                foreach (var v in new[] { new object[] { rc, 3, 1 }, new object[] { rc, 4, 0 }, new object[] { rc, 6, 0 }, new object[] { tight, 4, 1 }, new object[] { tight, 6, 0 } })
+                {
+                    if (cells >= 2) break;
+                    string t = CellTextOne(shot, (Rectangle)v[0], (int)v[1], (int)v[2]).Trim(); if (t.Length > 0) { reads.Add(t); cells++; if (cells == 1 && reads.Count == 2 && reads[0].Replace('_', '-') == t.Replace('_', '-')) break; }   // both readings agree: a third would only cost time
+                }
+            }
+            log.Add("name reads: " + string.Join(" | ", reads));
+            pr.Name = reads.Count > 0 ? reads[0] : "";
+            bool dissent = reads.Count < 2;
+            if (reads.Count > 1)
+            {
+                // readings that differ only in _ / - count as the same (the cell re-read turns an underscore into a hyphen); prefer the underscore spelling
+                var groups = reads.GroupBy(x => x.Replace('_', '-')).OrderByDescending(g => g.Count()).ToList();
+                var top = groups.Where(g => g.Count() == groups[0].Count()).FirstOrDefault(g => g.Contains(reads[0])) ?? groups[0];
+                pr.Name = top.FirstOrDefault(x => x.Contains("_")) ?? top.First();
+                dissent = top.Count() < reads.Count;
+                var other = reads.FirstOrDefault(x => x.Replace('_', '-') != pr.Name.Replace('_', '-'));
+                if (other != null)
+                {
+                    if (other.Length == pr.Name.Length) { var ch = other.ToCharArray(); for (int i = 0; i < ch.Length; i++) if (ch[i] == '-' && pr.Name[i] == '_') ch[i] = '_'; other = new string(ch); }
+                    pr.NameAlt = other;
+                }
+            }
+            if (dissent || pr.Name.Length < 2 || NameRisky(pr.Name)) pr.Low.Add("name");
+        }
+
+        // spellings where OCR commonly guesses wrong: digits mixed into letters, runs of l/I/1, O next to lowercase or digits, a hyphen (could be an underscore), odd symbols
+        public static bool NameRisky(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return true;
+            string rest = Regex.Replace(n, @"[_\-]?\d+$", "");                    // a number tacked on the end (Arsenic14, Name_988) is normal
+            if (Regex.IsMatch(rest, @"\d") && Regex.IsMatch(rest, @"\p{L}")) return true;
+            if (Regex.IsMatch(rest, @"[lI1|]{2,}")) return true;
+            if (Regex.IsMatch(n, @"[a-z]O|[a-z]I|I[a-z]|\dO|O\d")) return true;
+            if (n.Contains("-") || n.Contains(".")) return true;
+            if (Regex.IsMatch(n, @"[^\p{L}\p{N}_\-\. ]")) return true;
+            return false;
+        }
+
+        // The cut-out hero pictures are only needed while the preview is on screen: free them when the rows are replaced, saved or discarded.
+        public static void DisposeIcons(IEnumerable<PlayerRow> rows)
+        {
+            if (rows == null) return;
+            foreach (var r in rows) if (r.IconBmp != null) { try { r.IconBmp.Dispose(); } catch { } r.IconBmp = null; }
+        }
+
+        // ------------------------------------------------------------ names from history
+        // Look-alike-proof key: case, separators and spaces dropped; O/0, l/I/1/i, S/5, B/8, Z/2 each merged into one letter.
+        public static string NameKey(string n)
+        {
+            var sb = new StringBuilder();
+            foreach (char c0 in (n ?? "").ToLowerInvariant())
+            {
+                char c = c0;
+                if (c == '_' || c == '-' || c == '.' || c == ' ') continue;
+                if (c == '0') c = 'o'; else if (c == '1' || c == 'i' || c == '|' || c == '!') c = 'l'; else if (c == '5') c = 's'; else if (c == '8') c = 'b'; else if (c == '2') c = 'z';
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        static int EditDist(string a, string b)
+        {
+            var d = new int[a.Length + 1, b.Length + 1];
+            for (int i = 0; i <= a.Length; i++) d[i, 0] = i; for (int j = 0; j <= b.Length; j++) d[0, j] = j;
+            for (int i = 1; i <= a.Length; i++) for (int j = 1; j <= b.Length; j++) d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            return d[a.Length, b.Length];
+        }
+
+        // The saved spelling closest to a read name (same after merging look-alikes, or one letter off for names of 5+ characters), or null.
+        // `saved` holds names from saved matches, most recent first; the read name itself is never suggested back.
+        public static string SavedSpelling(string read, IEnumerable<string> saved)
+        {
+            string k = NameKey(read); if (k.Length < 2) return null;
+            string best = null; int bd = int.MaxValue;
+            foreach (var s in saved)
+            {
+                if (string.IsNullOrEmpty(s) || s == read) continue;
+                string k2 = NameKey(s); if (k2.Length < 2 || Math.Abs(k2.Length - k.Length) > 1) continue;
+                int d = EditDist(k, k2); if (d > (k.Length >= 5 ? 1 : 0)) continue;
+                if (d < bd) { bd = d; best = s; }
+            }
+            return best;
+        }
+
+        static string CellTextOne(Bitmap shot, Rectangle r, int scale, int mode)
+        {
+            using (var p = Prep(shot, r, scale, mode))
+            {
+                if (p == null) return "";
+                var ws = Ocr(p); if (ws.Count == 0) return "";
+                double my = ws.Average(x => x.Cy);
+                return string.Join(" ", ws.OrderBy(w => w.Cy > my + 5 ? 1 : 0).ThenBy(w => w.X).Select(w => w.Text));
+            }
         }
 
         static string Norm(string s) { return new string((s ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray()); }

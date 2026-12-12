@@ -6,7 +6,14 @@ import urllib.request, os, re, json, time, sys, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'data', 'raw')
-TMP = os.path.join(HERE, 'data', 'raw_new')
+TMP = os.path.join(HERE, 'data', 'raw_new_%d' % os.getpid())  # one folder per run, so two runs never delete each other's files
+try:  # tidy folders left behind by a run that was killed (older than an hour)
+    for _d in os.listdir(os.path.join(HERE, 'data')):
+        _p = os.path.join(HERE, 'data', _d)
+        if _d.startswith('raw_new') and _p != TMP and os.path.isdir(_p) and time.time() - os.path.getmtime(_p) > 3600:
+            shutil.rmtree(_p, ignore_errors=True)
+except Exception:
+    pass
 CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8-sig'))
 BASE = 'https://rivalsvision.com'
 UA = {'User-Agent': 'RivalsCompanion/1.0 (personal offline cache)'}
@@ -99,13 +106,16 @@ def fetch_assets(log=print):
         log(f'hero index skipped: {e}')
     for f in os.listdir(RAW):
         if f.startswith('o_') and f.endswith('.json'):
-            o = json.load(open(os.path.join(RAW, f), encoding='utf-8'))
-            for v in o.get('variants', [])[:1]:
-                if v.get('portrait'): urls.add(v['portrait'])
-            for s in o.get('skills', []):
-                if s.get('icon'): urls.add(s['icon'])
-            for t in o.get('teamups', []):
-                if t.get('avatar'): urls.add(t['avatar'])
+            try:
+                o = json.load(open(os.path.join(RAW, f), encoding='utf-8'))
+                for v in o.get('variants', [])[:1]:
+                    if v.get('portrait'): urls.add(v['portrait'])
+                for s in o.get('skills', []):
+                    if s.get('icon'): urls.add(s['icon'])
+                for t in o.get('teamups', []):
+                    if t.get('avatar'): urls.add(t['avatar'])
+            except Exception as e:
+                log(f'skipped unreadable hero sheet {f}: {e}')
     got = 0
     def dest(u):
         rel = re.sub(r'^.*?/img/', '', u) if '/img/' in u else u
