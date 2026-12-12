@@ -175,6 +175,29 @@ def build(log):
     spec.loader.exec_module(importlib.util.module_from_spec(spec))
 
 
+def run_player(log=print):
+    """While Marvel Rivals is running: only your profile page (1 request), so every match gets saved before it drops
+    out of the 25 recent matches the page lists."""
+    pid = str(CFG.get('player_id') or '')
+    if not pid:
+        log('no player id set'); return 1
+    os.makedirs(TMP, exist_ok=True)
+    P.left(1 + BUILD_W)
+    try:
+        fetch(f"/player/{pid}?season=all", 'player_all.html', log)
+    except Exception as e:
+        shutil.rmtree(TMP, ignore_errors=True)
+        log(f'skip profile: {e}'); return 1
+    for f in os.listdir(TMP):
+        shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
+    shutil.rmtree(TMP, ignore_errors=True)
+    log('building')
+    build(log)
+    P.step(BUILD_W)
+    log('done')
+    return 0
+
+
 def run(log=print, quick=False):
     """quick: only the ranked meta, tier list and your profile (3 pages, a few seconds).
     full: also every hero page on both sites and any new art (about 2-3 minutes)."""
@@ -253,4 +276,6 @@ def run(log=print, quick=False):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
+    if '--player' in sys.argv:
+        sys.exit(run_player())
     run(quick='--quick' in sys.argv)

@@ -76,6 +76,10 @@ namespace RivalsCompanion
         public object Raw;
         public string Id, Name, Role, Slug, Hp, Tier, Speed;
         public List<string> Roles, Stopped, Unreliable, UltStop, Mu;
+        // Deadpool: players pick his role each match, so he belongs under every role he can play
+        public bool Multi { get { return Roles != null && Roles.Distinct().Count() > 1; } }
+        public bool Is(string role) { return Role == role || (Roles != null && Roles.Contains(role)); }
+        public string RoleLabel { get { return Multi ? "Multi-role (" + string.Join(" / ", Roles.Distinct()) + ")" : Role; } }
         public double Sens = double.NaN, Wr = double.NaN, Pr = double.NaN, Br = double.NaN; public int G;
         public double Wr0 = double.NaN, Pr0 = double.NaN, Br0 = double.NaN;
         public Dictionary<string, List<string>> Provides = new Dictionary<string, List<string>>();
@@ -417,6 +421,15 @@ namespace RivalsCompanion
             foreach (var c in e.Stopped) if (me.Provides.ContainsKey(c)) d[c] = me.Provides[c];
             return d;
         }
+        // tank / DPS / support / flex counts: a multi-role hero counts once, as flex, not under every role
+        public static int[] RoleCounts(IEnumerable<Hero> team)
+        {
+            var r = new int[4];
+            foreach (var e in team)
+                if (e.Multi) r[3]++; else if (e.Role == "Vanguard") r[0]++; else if (e.Role == "Duelist") r[1]++; else if (e.Role == "Strategist") r[2]++;
+            return r;
+        }
+
         public static double Score(Hero c, List<Hero> enemies, out int hits)
         {
             double s = 0; hits = 0;
@@ -1093,7 +1106,7 @@ namespace RivalsCompanion
                 row.Children.Add(U.At(U.Avatar(h, 38), 0));
                 var name = U.H(h.Name, 16, on ? P.Text : P.B("#D6D9E6"));
                 name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
-                var sub = U.T((pool.Contains(h.Id) ? "★ " : "") + h.Role + (double.IsNaN(h.Sens) ? "" : "  ·  sens " + h.Sens.ToString("0.00", CultureInfo.InvariantCulture)), 11.5, pool.Contains(h.Id) ? P.Yellow : P.Dim);
+                var sub = U.T((pool.Contains(h.Id) ? "★ " : "") + (h.Multi ? "Multi-role" : h.Role) + (double.IsNaN(h.Sens) ? "" : "  ·  sens " + h.Sens.ToString("0.00", CultureInfo.InvariantCulture)), 11.5, pool.Contains(h.Id) ? P.Yellow : P.Dim);
                 sub.TextWrapping = TextWrapping.NoWrap; sub.TextTrimming = TextTrimming.CharacterEllipsis;
                 var nm = U.Col(name, sub); nm.Margin = new Thickness(8, 0, 2, 0); nm.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(U.At(nm, 1));
@@ -1443,7 +1456,7 @@ namespace RivalsCompanion
             var b = new Border { Child = row, Background = P.Panel2, BorderBrush = P.RoleB(h.Role), BorderThickness = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 3, 12, 3), Margin = new Thickness(0, 3, 6, 3) };
             string id = h.Id;
             U.Click(b, () => SelectHero(id));
-            b.ToolTip = h.Role + (h.Tier != "" ? " · tier " + h.Tier : "") + (double.IsNaN(h.Wr) ? "" : " · " + Pct(h.Wr) + " WR");
+            b.ToolTip = h.RoleLabel + (h.Tier != "" ? " · tier " + h.Tier : "") + (double.IsNaN(h.Wr) ? "" : " · " + Pct(h.Wr) + " WR");
             return b;
         }
 
@@ -1486,7 +1499,7 @@ namespace RivalsCompanion
             {
                 var col = new StackPanel();
                 col.Children.Add(U.Section(role + "s that counter you", P.G(90, P.RoleHex(role), P.RoleHex(role))));
-                var list = heroes.Where(t => t.Role == role && t.Id != me.Id).Select(t =>
+                var list = heroes.Where(t => t.Is(role) && t.Id != me.Id).Select(t =>
                 {
                     var a = Logic.Answers(t, me);
                     int hard = a.Keys.Count(k => k != "shield" && k != "barrier");
@@ -1632,7 +1645,7 @@ namespace RivalsCompanion
                 hdr.Margin = new Thickness(2, 0, 0, 6);
                 sec.Children.Add(hdr);
                 var w = U.Wrap();
-                foreach (var h in all.Where(x => x.Role == role))
+                foreach (var h in all.Where(x => x.Is(role)))
                 {
                     bool on = isOn(h);
                     var av = U.Avatar(h, 56); av.HorizontalAlignment = HorizontalAlignment.Center;
@@ -1711,7 +1724,7 @@ namespace RivalsCompanion
             {
                 var rs = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
                 rs.Children.Add(U.H(role.ToUpperInvariant(), 14, P.RoleB(role)));
-                var list = heroes.Where(c => c.Role == role).Select(c => { int hits; double s = Logic.Score(c, en, out hits); if (pool.Contains(c.Id)) s += 0.75; return new { c, s, hits }; }).OrderByDescending(x => x.s).Take(5).ToList();
+                var list = heroes.Where(c => c.Is(role)).Select(c => { int hits; double s = Logic.Score(c, en, out hits); if (pool.Contains(c.Id)) s += 0.75; return new { c, s, hits }; }).OrderByDescending(x => x.s).Take(5).ToList();
                 foreach (var x in list) rs.Children.Add(PickRow(x.c, x.hits, en));
                 rg.Children.Add(U.At(rs, col++));
             }
@@ -1729,7 +1742,8 @@ namespace RivalsCompanion
             if (pool.Count == 0) { var ph = U.T(J.S(cfg, "player_id") == "" ? "Add your UID with the 👤 PLAYER button and your best heroes show up here." : "No pool yet: play a few games, then press UPDATE.", 12.5, P.Dim); ph.TextWrapping = TextWrapping.Wrap; side.Children.Add(ph); }
             var shape = U.Section("Team shape"); ((FrameworkElement)shape).Margin = new Thickness(0, 12, 0, 8);
             side.Children.Add(shape);
-            side.Children.Add(U.T(en.Count(e => e.Role == "Vanguard") + " tank  ·  " + en.Count(e => e.Role == "Duelist") + " DPS  ·  " + en.Count(e => e.Role == "Strategist") + " support", 15, P.Text, FontWeights.SemiBold));
+            var rc = Logic.RoleCounts(en);
+            side.Children.Add(U.T(rc[0] + " tank  ·  " + rc[1] + " DPS  ·  " + rc[2] + " support" + (rc[3] > 0 ? "  ·  " + rc[3] + " flex" : ""), 15, P.Text, FontWeights.SemiBold));
             int dive = en.Count(e => (e.Tags.Contains("dash") || e.Tags.Contains("flight")) && e.Role != "Strategist");
             if (dive >= 3) side.Children.Add(Bullet("Dive comp: stay close to your tank and supports and save CC for their engage."));
             if (en.Any(e => e.Tags.Contains("anti-heal"))) side.Children.Add(Bullet("They bring anti-heal: fight in short bursts and use cover."));
@@ -1761,7 +1775,7 @@ namespace RivalsCompanion
             foreach (var e in en)
             {
                 var s = new StackPanel();
-                var head = U.Row(U.Avatar(e, 48), U.Col(U.H(e.Name.ToUpperInvariant(), 22, P.Text), U.T(e.Role + (e.Hp != "" ? "  ·  " + e.Hp : ""), 11.5, P.Dim)));
+                var head = U.Row(U.Avatar(e, 48), U.Col(U.H(e.Name.ToUpperInvariant(), 22, P.Text), U.T(e.RoleLabel + (e.Hp != "" ? "  ·  " + e.Hp : ""), 11.5, P.Dim)));
                 ((FrameworkElement)head.Children[1]).Margin = new Thickness(12, 0, 0, 0);
                 head.Margin = new Thickness(0, 0, 0, 10);
                 s.Children.Add(head);
@@ -2135,7 +2149,7 @@ namespace RivalsCompanion
                 {
                     var h = Get(id); if (h == null) continue;
                     var played = J.SL(J.G(pd, "roles"), id); // Deadpool: the role(s) you played him as
-                    if (played.Count > 0 ? played.Contains(role) : h.Role == role) w.Children.Add(HeroPill(h, pinned.Contains(id) ? "  📌" : ""));
+                    if (played.Count > 0 ? played.Contains(role) : h.Is(role)) w.Children.Add(HeroPill(h, pinned.Contains(id) ? "  📌" : ""));
                 }
                 if (w.Children.Count == 0) w.Children.Add(U.T("Nobody yet", 13, P.Dim2));
                 col.Children.Add(w);
@@ -2226,7 +2240,7 @@ namespace RivalsCompanion
             {
                 var col = new StackPanel();
                 col.Children.Add(U.Section(role, P.G(90, P.RoleHex(role), P.RoleHex(role))));
-                foreach (var x in prof.Where(x => { var hh = Get(J.S(x, "id")); return hh != null && hh.Role == role; }).OrderByDescending(x => J.N(x, "lv")))
+                foreach (var x in prof.Where(x => { var hh = Get(J.S(x, "id")); return hh != null && hh.Is(role); }).OrderByDescending(x => J.N(x, "lv")))
                 {
                     var h = Get(J.S(x, "id")); double lv = J.N(x, "lv"); string tier = J.S(x, "t");
                     var row = U.Cols(-50, 1, -64);
@@ -2329,7 +2343,7 @@ namespace RivalsCompanion
             if (tiles.Children.Count > 0) sp.Children.Add(tiles);
             else sp.Children.Add(U.T("Nothing saved for " + J.S(se, "name") + (qpMode ? " quick play" : " ranked") + ".", 13, P.Dim2));
             var note = U.T(qpMode
-                ? "Quick play numbers are the matches Timestream has saved. Seasons before you installed it only have what was still in your recent matches."
+                ? "Quick play numbers are the matches Timestream has saved (every 20 minutes while you play, and when the game closes). Seasons before you installed it only have what was still in your recent matches."
                 : "Season totals and ranks come from your RivalsVision profile. Hero numbers for older seasons are the ones Timestream saved while that season was current; from now on every season is kept.", 11.5, P.Dim2);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(note);
             return U.Card(sp);
@@ -2382,7 +2396,7 @@ namespace RivalsCompanion
                 U.Click(tb, () => { statsMode = mm; state["statsMode"] = mm; SaveState(); Show("stats"); });
                 modeRow.Children.Add(tb);
             }
-            var modeNote = U.T(qpMode ? "Quick Play numbers come from the matches Timestream has saved this season (every refresh adds your newest games)." : "Ranked numbers are RivalsVision's totals for your latest ranked season.", 12, P.Dim2);
+            var modeNote = U.T(qpMode ? "Quick Play numbers come from the matches Timestream has saved this season. Keep Timestream open while you play: it saves your games every 20 minutes and when the game closes." : "Ranked numbers are RivalsVision's totals for your latest ranked season.", 12, P.Dim2);
             modeNote.VerticalAlignment = VerticalAlignment.Center; modeNote.TextWrapping = TextWrapping.Wrap; modeNote.MaxWidth = 520; modeRow.Children.Add(modeNote);
             sp.Children.Add(modeRow);
             if (seasonList.Length > 0)
@@ -3225,13 +3239,27 @@ namespace RivalsCompanion
             first.Start();
         }
 
+        // while Marvel Rivals runs, your profile is pulled every 20 minutes and once more after the game closes,
+        // so every match is saved before it drops out of the 25 recent matches RivalsVision lists
+        bool rivalsWasRunning;
+        static bool RivalsRunning()
+        {
+            try { foreach (var n in new[] { "Marvel-Win64-Shipping", "Marvel" }) { var ps = Process.GetProcessesByName(n); bool any = ps.Length > 0; foreach (var x in ps) x.Dispose(); if (any) return true; } } catch { }
+            return false;
+        }
+        double PlayingMins() { var v = J.N(cfg, "playing_refresh_minutes"); return double.IsNaN(v) ? 20 : v; }
+
         void RefreshIfDue()
         {
             if (updater != null && !updater.HasExited) return;
             double full = MinsSince(System.IO.Path.Combine(root, "data", "last_full.txt"));
             double quick = MinsSince(dataPath);
+            bool playing = RivalsRunning(), justClosed = rivalsWasRunning && !playing;
+            rivalsWasRunning = playing;
+            bool hasPlayer = J.S(cfg, "player_id") != "";
             if (FullHours() > 0 && full > FullHours() * 60) UpdateData(false);
             else if (QuickMins() > 0 && quick > QuickMins()) UpdateData(true);
+            else if (hasPlayer && (justClosed || (playing && PlayingMins() > 0 && quick > PlayingMins()))) UpdateData(true, true);
             else SetStatus("");
         }
 
@@ -3245,7 +3273,8 @@ namespace RivalsCompanion
 
         void UpdateData() { UpdateData(false); }
 
-        void UpdateData(bool quick)
+        void UpdateData(bool quick) { UpdateData(quick, false); }
+        void UpdateData(bool quick, bool playerOnly)
         {
             if (updater != null && !updater.HasExited) return;
             firstRun = !quick && !File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"));
@@ -3254,13 +3283,13 @@ namespace RivalsCompanion
             else if (py == "" || !File.Exists(py)) py = File.Exists(@"C:\Python313\python.exe") ? @"C:\Python313\python.exe" : "python";
             try
             {
-                var psi = new ProcessStartInfo(py, "-I -u \"" + System.IO.Path.Combine(root, "update.py") + "\"" + (quick ? " --quick" : ""))
+                var psi = new ProcessStartInfo(py, "-I -u \"" + System.IO.Path.Combine(root, "update.py") + "\"" + (playerOnly ? " --player" : quick ? " --quick" : ""))
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root
                 };
                 psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
                 updater = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                updStart = DateTime.Now; progShown = 0; progMsg = ""; progLabel = quick ? "Refreshing stats" : firstRun ? "Getting hero data and pictures" : "Full update";
+                updStart = DateTime.Now; progShown = 0; progMsg = ""; progLabel = playerOnly ? "Saving your latest matches" : quick ? "Refreshing stats" : firstRun ? "Getting hero data and pictures" : "Full update";
                 updater.OutputDataReceived += (s, e) => { if (e.Data != null) { string line = e.Data; Dispatcher.BeginInvoke(new Action(() => OnUpdateLine(line))); } };
                 updater.ErrorDataReceived += (s, e) => { };
                 updater.Exited += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
@@ -3405,7 +3434,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.7";                 // release.py bumps this
+        public const string AppVer = "1.0.8";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4288,6 +4317,40 @@ namespace RivalsCompanion
                 foreach (var q in new[] { false, true }) step(L + "pool qp=" + q, () => { poolQp = q; Show("pool"); });
                 foreach (var t in new[] { "spi", "sue", "bucky", "zzz", "stun", "" }) step(L + "search '" + t + "'", () => { search.Text = t; OnSearch(); });
             }
+            step("multi-role hero (Deadpool): under every role, counted once", () =>
+            {
+                var mh = heroes.FirstOrDefault(x => x.Multi);
+                if (mh == null) throw new Exception("no hero with several roles in the data");
+                foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" }) if (!mh.Is(role)) throw new Exception(mh.Name + " not a " + role);
+                var tank = heroes.First(x => !x.Multi && x.Role == "Vanguard");
+                var rc = Logic.RoleCounts(new List<Hero> { mh, tank });
+                if (rc[0] != 1 || rc[1] != 0 || rc[2] != 0 || rc[3] != 1) throw new Exception("team shape counts " + string.Join(",", rc));
+                // the hero picker lists the hero once per role column
+                string rf = roleFilter, st = search.Text; var en0 = enemies; bool po = pickerOpen;
+                try
+                {
+                    roleFilter = "All"; search.Text = ""; enemies = new List<string>(); pickerOpen = true; Show("counter");
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    int n = all((DependencyObject)Content).OfType<TextBlock>().Count(t => t.Text == mh.Name);
+                    if (n < 3) throw new Exception("picker shows " + mh.Name + " " + n + " times, expected one per role");
+                    foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+                    {
+                        roleFilter = role; var f = Filtered(false);
+                        if (!f.Contains(mh)) throw new Exception(role + " filter leaves out " + mh.Name);
+                    }
+                }
+                finally { roleFilter = rf; search.Text = st; enemies = en0; pickerOpen = po; }
+                // pool: each game counts once, under the role it was played as
+                foreach (var sea in J.A(J.G(D, "pool"), "seasons"))
+                    foreach (var md in new[] { "ranked", "qp" })
+                    {
+                        var es = J.A(sea, md).Where(e => J.S(e, "id") == mh.Id).ToList();
+                        if (es.Select(e => J.S(e, "role")).Distinct().Count() != es.Count) throw new Exception(J.S(sea, "name") + " " + md + ": " + mh.Name + " has a role listed twice");
+                        double sum = J.A(sea, md).Sum(e => J.N(e, "g")), tot = J.N(sea, md + "Games");
+                        if (!double.IsNaN(tot) && sum != tot) throw new Exception(J.S(sea, "name") + " " + md + " games " + sum + " != total " + tot);
+                    }
+            });
             foreach (var h in heroes) step("callouts " + h.Name, () => { var c = Logic.Callouts(h); if (c.Any(x => x[0].Contains("  ") || x[1].Contains("the  ") || x[1].Contains("during the until"))) throw new Exception("odd wording: " + string.Join(" | ", c.Select(x => x[0] + " - " + x[1]))); });
             step("feedback window: click every type pill", () => { ShowFeedback(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
             step("player window: click every rank goal pill", () => { ShowSetup(false); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
