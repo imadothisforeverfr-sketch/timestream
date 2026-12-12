@@ -998,7 +998,7 @@ namespace RivalsCompanion
         {
             string q = search == null ? "" : search.Text.Trim().ToLowerInvariant();
             return heroes.Where(h =>
-                (allRoles || roleFilter == "All" || (roleFilter == "Pool" ? pool.Contains(h.Id) : h.Roles.Contains(roleFilter))) &&
+                (allRoles || roleFilter == "All" || (roleFilter == "Pool" ? pool.Contains(h.Id) : roleFilter == "Fav" ? IsFav(h.Id) : h.Roles.Contains(roleFilter))) &&
                 (q == "" || h.Name.ToLowerInvariant().Contains(q) || Logic.Short(h).ToLowerInvariant().Contains(q) || h.Abil.Any(a => J.S(a, "n").ToLowerInvariant().Contains(q)))).ToList();
         }
 
@@ -1023,10 +1023,10 @@ namespace RivalsCompanion
             if (narrow) { g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); g.RowDefinitions.Add(new RowDefinition()); }
             var left = new DockPanel();
             var pills = U.Wrap(); pills.Margin = new Thickness(0, 0, 0, 10);
-            foreach (var r in new[] { "All", "Pool", "Vanguard", "Duelist", "Strategist" })
+            foreach (var r in new[] { "All", "Fav", "Pool", "Vanguard", "Duelist", "Strategist" })
             {
                 bool on = r == roleFilter;
-                var c = U.Chip(r == "Pool" ? "★ My pool" : r, on ? P.Black : (r == "All" || r == "Pool" ? P.Text : P.RoleB(r)),
+                var c = U.Chip(r == "Pool" ? "★ My pool" : r == "Fav" ? "♥ Favorites" : r, on ? P.Black : (r == "All" || r == "Pool" ? P.Text : r == "Fav" ? P.B("#FF5C8A") : P.RoleB(r)),
                                on ? (Brush)P.Hot : P.Panel2, on ? null : P.Line, 12.5);
                 string rr = r;
                 U.Click(c, () => { roleFilter = rr; Show("heroes"); });
@@ -1048,18 +1048,54 @@ namespace RivalsCompanion
             return g;
         }
 
+        // ---- favorites: starred on the Heroes tab only (the heart on each hero in the list), saved per PC in state
+        List<string> Favs() { var l = J.SL(state, "favorites"); return l; }
+        bool IsFav(string id) { return Favs().Contains(id); }
+        void ToggleFav(string id)
+        {
+            var l = Favs(); if (l.Contains(id)) l.Remove(id); else l.Add(id);
+            state["favorites"] = l.ToArray(); SaveState();
+        }
+
         void FillHeroList()
         {
             heroList.Children.Clear();
-            foreach (var h in Filtered())
+            var list = Filtered();
+            var favs = Favs();
+            bool split = roleFilter == "All" && list.Any(h => favs.Contains(h.Id));
+            if (split)
+            {
+                AddListHeader("♥ MY FAVORITES", P.B("#FF5C8A"));
+                foreach (var h in list.Where(h => favs.Contains(h.Id))) AddHeroRow(h);
+                AddListHeader("ALL HEROES", P.Dim);
+                list = list.Where(h => !favs.Contains(h.Id)).ToList();
+            }
+            if (roleFilter == "Fav" && list.Count == 0)
+            {
+                var t = U.T("No favorites yet. Click the ♡ next to any hero (in All) to add it here.", 13, P.Dim);
+                t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(6, 6, 6, 6); heroList.Children.Add(t);
+            }
+            foreach (var h in list) AddHeroRow(h);
+        }
+
+        void AddListHeader(string text, Brush b)
+        {
+            var t = U.T(text, 11.5, b, FontWeights.Bold); t.Margin = new Thickness(8, heroList.Children.Count == 0 ? 2 : 10, 0, 4);
+            if (narrow) { t.Width = 9999; t.MaxWidth = 2000; }
+            heroList.Children.Add(t);
+        }
+
+        void AddHeroRow(Hero h)
+        {
             {
                 bool on = h.Id == sel;
-                var row = U.Cols(-46, 1, -46);
+                var row = U.Cols(-44, 1, -32, -24);
                 row.Children.Add(U.At(U.Avatar(h, 38), 0));
                 var name = U.H(h.Name, 16, on ? P.Text : P.B("#D6D9E6"));
                 name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
                 var sub = U.T((pool.Contains(h.Id) ? "★ " : "") + h.Role + (double.IsNaN(h.Sens) ? "" : "  ·  sens " + h.Sens.ToString("0.00", CultureInfo.InvariantCulture)), 11.5, pool.Contains(h.Id) ? P.Yellow : P.Dim);
-                var nm = U.Col(name, sub); nm.Margin = new Thickness(10, 0, 4, 0); nm.VerticalAlignment = VerticalAlignment.Center;
+                sub.TextWrapping = TextWrapping.NoWrap; sub.TextTrimming = TextTrimming.CharacterEllipsis;
+                var nm = U.Col(name, sub); nm.Margin = new Thickness(8, 0, 2, 0); nm.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(U.At(nm, 1));
                 if (h.Tier != "")
                 {
@@ -1067,6 +1103,13 @@ namespace RivalsCompanion
                     tb.HorizontalAlignment = HorizontalAlignment.Right; tb.VerticalAlignment = VerticalAlignment.Center;
                     row.Children.Add(U.At(tb, 2));
                 }
+                bool fav = IsFav(h.Id);
+                var heart = new TextBlock { Text = fav ? "♥" : "♡", FontSize = 19, Foreground = fav ? P.B("#FF5C8A") : P.Dim2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    Cursor = Cursors.Hand, ToolTip = fav ? "Remove from favorites" : "Add to favorites", Background = Brushes.Transparent, Padding = new Thickness(2, 0, 0, 2) };
+                string hid = h.Id;
+                heart.MouseLeftButtonDown += (s0, e0) => e0.Handled = true;
+                heart.MouseLeftButtonUp += (s0, e0) => { e0.Handled = true; ToggleFav(hid); FillHeroList(); };
+                row.Children.Add(U.At(heart, 3));
                 var b = new Border
                 {
                     Child = row, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 1, 4, 1), CornerRadius = new CornerRadius(10),
@@ -1798,6 +1841,7 @@ namespace RivalsCompanion
                 sorts.Children.Add(b);
             }
             headRow.Children.Add(sorts);
+            var mrf = RefreshButton("the win rates"); mrf.Margin = new Thickness(6, 0, 0, 10); mrf.VerticalAlignment = VerticalAlignment.Center; headRow.Children.Add(mrf);
             mt.Children.Add(headRow);
             var rp = U.Wrap(); rp.Margin = new Thickness(0, 0, 0, 6);
             rp.Children.Add(U.T("RANK  ", 11.5, P.Dim, FontWeights.Bold));
@@ -1936,6 +1980,8 @@ namespace RivalsCompanion
             bg.Children.Add(new Rectangle { Fill = P.Halftone(0.09) });
             var wm = U.H(GoalName().Split(' ')[0].ToUpperInvariant(), 190, P.B("#FFFFFF", 0.07)); wm.TextWrapping = TextWrapping.NoWrap; wm.HorizontalAlignment = HorizontalAlignment.Right; wm.Margin = new Thickness(0, -30, -40, 0); wm.RenderTransform = new SkewTransform(-12, 0);
             bg.Children.Add(wm);
+            var plrf = RefreshButton("your ranked plan"); plrf.HorizontalAlignment = HorizontalAlignment.Right; plrf.VerticalAlignment = VerticalAlignment.Top; plrf.Margin = new Thickness(0, 16, 20, 0);
+            bg.Children.Add(plrf);
             var bl = new StackPanel { Margin = new Thickness(30, 24, 0, 0) };
             var goal = U.Slant(U.H("SEASON GOAL", 13, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -14); goal.HorizontalAlignment = HorizontalAlignment.Left; bl.Children.Add(goal);
             var tt = U.H("ROAD TO " + GoalName().ToUpperInvariant(), 52, Brushes.White); tt.RenderTransform = new SkewTransform(-8, 0); tt.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.6 };
@@ -2074,7 +2120,9 @@ namespace RivalsCompanion
             var pd = J.G(D, "pool");
             var seasons = J.A(pd, "seasons");
             var head = new StackPanel();
-            head.Children.Add(U.Section("My pool"));
+            var poolTop = U.Cols(1, -140); poolTop.Children.Add(U.At(U.Section("My pool"), 0));
+            var prf = RefreshButton("your pool"); prf.HorizontalAlignment = HorizontalAlignment.Right; prf.VerticalAlignment = VerticalAlignment.Top; poolTop.Children.Add(U.At(prf, 1));
+            head.Children.Add(poolTop);
             head.Children.Add(U.T("Built from your own results and updated with every stats refresh. A hero joins when you have " + J.S(pd, "rule") + ". Your current pool comes from " + J.S(pd, "from") + " ranked, plus anything you pin in config.json (\"my_pool\", shown with a pin).", 13.5, P.Dim));
             var pinned = J.SL(pd, "pinned");
             var cg = U.Cols(1, 1, 1); int ci = 0;
@@ -2167,6 +2215,7 @@ namespace RivalsCompanion
             head.Children.Add(U.Section("Proficiency"));
             head.Children.Add(U.T("Your in-game hero proficiency, from your public profile (UID " + J.S(cfg, "player_id") + "). Higher level = more time and mastery on that hero.", 13.5, P.Dim));
             var links = U.Row(U.Button("RIVALSDATA ↗", () => Open("https://rivalsdata.com/player/" + J.S(cfg, "player_id"))), U.Button("RIVALSVISION ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all")));
+            links.Children.Add(RefreshButton("your proficiency"));
             links.Margin = new Thickness(-5, 8, 0, 0);
             head.Children.Add(links);
             sp.Children.Add(U.Card(head));
@@ -2257,7 +2306,8 @@ namespace RivalsCompanion
                 tl.Margin = new Thickness(14, 0, 0, 0); tl.VerticalAlignment = VerticalAlignment.Center; hd.Children.Add(U.At(tl, 1));
                 if (!double.IsNaN(level)) { var pb = U.Col(U.H("LV " + level, 30, ProfColor(tierName)), U.T(tierName.ToUpperInvariant() + " PROFICIENCY", 11, ProfColor(tierName), FontWeights.Bold)); pb.VerticalAlignment = VerticalAlignment.Center; pb.HorizontalAlignment = HorizontalAlignment.Right; hd.Children.Add(U.At(pb, 2)); }
                 var openHero = U.Button("HERO GUIDE ↗", () => SelectHero(hero.Id)); openHero.Margin = new Thickness(0, 10, 0, 0); openHero.HorizontalAlignment = HorizontalAlignment.Left;
-                right.Children.Add(U.Card(U.Col(hd, openHero)));
+                var srow = U.Row(openHero, RefreshButton("your stats")); srow.Margin = new Thickness(-5, 10, 0, 0); openHero.Margin = new Thickness(0);
+                right.Children.Add(U.Card(U.Col(hd, srow)));
 
                 // numbers
                 if (stt != null)
@@ -2897,6 +2947,21 @@ namespace RivalsCompanion
         // ---- scheduled refresh: quick (meta, tier list, your profile) and full (every hero page + new art)
         double QuickMins() { var v = J.N(cfg, "quick_refresh_minutes"); return double.IsNaN(v) ? 60 : v; }
         double FullHours() { var v = J.N(cfg, "full_refresh_hours"); return double.IsNaN(v) ? 12 : v; }
+        // "⟳ REFRESH" for pages built from your stats: pulls fresh stats now (same as the hourly refresh); the page redraws when done
+        FrameworkElement RefreshButton(string what)
+        {
+            bool busy = updater != null && !updater.HasExited;
+            double ago = MinsSince(dataPath);
+            var b = U.Button(busy ? "REFRESHING…" : "⟳ REFRESH", () =>
+            {
+                if (updater != null && !updater.HasExited) { SetStatus("Already refreshing, hang on…"); return; }
+                UpdateData(true); Show(page);
+            });
+            b.ToolTip = "Get your latest games and rebuild " + what + " now. Updated " + (ago < 1 ? "just now" : ago < 90 ? Math.Round(ago) + " min ago" : ago < 1e8 ? Math.Round(ago / 60, 1) + " h ago" : "never") + ".";
+            if (busy) b.IsEnabled = false;
+            return b;
+        }
+
         double MinsSince(string file)
         {
             try
@@ -3097,7 +3162,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.4";                 // release.py bumps this
+        public const string AppVer = "1.0.5";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3451,7 +3516,7 @@ namespace RivalsCompanion
         // Self-test: click every pill/button in a dialog except the ones that send, save or open a browser.
         int ClickAllPills(Window w)
         {
-            var skip = new[] { "SEND", "LET'S GO", "SAVE", "CHECK", "FIND MY UID ↗", "CANCEL", "CHECK NOW", "UPDATE NOW", "OPEN DATA FOLDER", "UNINSTALL…", "RESET TO DEFAULTS", "👤 PLAYER AND RANK GOAL" };
+            var skip = new[] { "SEND", "LET'S GO", "SAVE", "CHECK", "FIND MY UID ↗", "CANCEL", "CHECK NOW", "UPDATE NOW", "⟳ REFRESH", "REFRESHING…", "OPEN DATA FOLDER", "UNINSTALL…", "RESET TO DEFAULTS", "👤 PLAYER AND RANK GOAL" };
             int n = 0; var q = new Queue<DependencyObject>(); q.Enqueue(w);
             var list = new List<Border>();
             while (q.Count > 0)
@@ -3770,7 +3835,11 @@ namespace RivalsCompanion
             var h0 = heroes.FirstOrDefault(x => x.Name == "Hela") ?? heroes[0];
             shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
-            shot("threats", () => { meId = "1036"; threatPick = false; Show("threats"); });
+            var favBefore = state.ContainsKey("favorites") ? state["favorites"] : null;
+            shot("heroes-favorites", () => { state["favorites"] = new[] { "1036", "1029", "1050" }; roleFilter = "All"; Show("heroes"); });
+            shot("heroes-fav-filter", () => { roleFilter = "Fav"; Show("heroes"); });
+            shot("heroes-fav-empty", () => { state["favorites"] = new string[0]; Show("heroes"); });
+            shot("threats", () => { if (favBefore == null) state.Remove("favorites"); else state["favorites"] = favBefore; roleFilter = "All"; meId = "1036"; threatPick = false; Show("threats"); });
             shot("counter-one", () => { counterOne = true; enemies = new List<string> { h0.Id }; pickerOpen = false; Show("counter"); });
             shot("counter-team", () => { counterOne = false; enemies = heroes.Take(6).Select(x => x.Id).ToList(); pickerOpen = false; Show("counter"); });
             shot("counter-empty", () => { enemies = new List<string>(); pickerOpen = true; Show("counter"); });
@@ -3819,6 +3888,24 @@ namespace RivalsCompanion
                 foreach (var pg in pages) step(L + "page " + pg, () => Show(pg));
                 foreach (var r in RankSlugs) step(L + "rank " + r[0], () => { statRank = r[0]; ApplyRank(); Show("meta"); });
                 foreach (var h in heroes.ToList()) step(L + "stats " + h.Name, () => { statsHero = h.Id; Show("stats"); });
+                step(L + "favorites: heart a hero, it shows in MY FAVORITES and the ♥ filter, then un-heart", () =>
+                {
+                    var before = state.ContainsKey("favorites") ? state["favorites"] : null;
+                    string rf = roleFilter; var h0 = heroes[3];
+                    try
+                    {
+                        state["favorites"] = new string[0];
+                        roleFilter = "All"; search.Text = ""; Show("heroes");
+                        ToggleFav(h0.Id); FillHeroList();
+                        if (!IsFav(h0.Id)) throw new Exception("heart didn't save");
+                        if (!heroList.Children.OfType<TextBlock>().Any(t => t.Text.Contains("MY FAVORITES"))) throw new Exception("no MY FAVORITES section");
+                        roleFilter = "Fav"; Show("heroes");
+                        if (heroList.Children.OfType<Border>().Count() != 1) throw new Exception("♥ filter shows " + heroList.Children.OfType<Border>().Count() + " heroes, expected 1");
+                        ToggleFav(h0.Id);
+                        if (IsFav(h0.Id)) throw new Exception("un-heart didn't save");
+                    }
+                    finally { if (before == null) state.Remove("favorites"); else state["favorites"] = before; SaveState(); roleFilter = rf; }
+                });
                 step(L + "counter pick lists every hero even with the Heroes page on MY POOL", () =>
                 {
                     string rf = roleFilter; roleFilter = "Pool"; counterOne = false; enemies = new List<string>(); pickerOpen = true; search.Text = "";
