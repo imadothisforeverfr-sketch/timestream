@@ -390,6 +390,37 @@ if player is not None:
     player['profPace'] = pace
     cur_sc = (s.get('season') or {}).get('scope') if isinstance(s.get('season'), dict) else s.get('season') if s else None
     player['statsScope'] = hist['names'].get(cur_sc, '') if cur_sc else ''
+    # Quick Play per hero this season: RivalsVision only totals ranked by hero, so these come from the
+    # quick play matches Timestream has saved (every refresh adds the newest ones)
+    live_sc = (s.get('live_scope') if s else None) or cur_sc  # the season being played now (ranked totals may be from an older one)
+    player['qpScope'] = hist['names'].get(live_sc, '') if live_sc else ''
+    qs = {}
+    for m in hist['matches'].values():
+        if m.get('mode') == 'Competitive' or (live_sc and m.get('scope') != live_sc):
+            continue
+        e = qs.setdefault(m['hero'][:4], {'g': 0, 'w': 0, 'l': 0, 'pt': 0, 'k': 0, 'd': 0, 'a': 0, 'top': None})
+        e['g'] += 1; e['w'] += 1 if m.get('win') else 0; e['l'] += 1 if m.get('out') == 'loss' or (m.get('out') == '' and not m.get('win')) else 0
+        e['pt'] += m.get('dur') or 0; e['k'] += m['k']; e['d'] += m['d']; e['a'] += m['a']
+    for e in qs.values():
+        g, mins = max(1, e['g']), e['pt'] / 60
+        if mins >= 20:
+            e['kos10'], e['ast10'] = round(e['k'] / mins * 10, 2), round(e['a'] / mins * 10, 2)
+            if player.get('finRatio'): e['fin10'] = round(e['kos10'] * player['finRatio'], 2)
+        e['kda'] = round((e['k'] + e['a']) / max(1, e['d']), 2)
+        e['k'], e['d'], e['a'] = round(e['k'] / g, 1), round(e['d'] / g, 1), round(e['a'] / g, 1)
+    player['heroStatsQp'] = qs
+    # proficiency counts Quick Play and Competitive alike: per-10-minute rates from both together
+    rates = {}
+    for hid in set(hs) | set(qs):
+        r_, q_ = hs.get(hid) or {}, qs.get(hid) or {}
+        mins = ((r_.get('pt') or 0) + (q_.get('pt') or 0)) / 60
+        if mins < 20: continue
+        kills = (r_.get('k') or 0) * (r_.get('g') or 0) + (q_.get('k') or 0) * (q_.get('g') or 0)
+        assists = (r_.get('a') or 0) * (r_.get('g') or 0) + (q_.get('a') or 0) * (q_.get('g') or 0)
+        e = {'kos10': round(kills / mins * 10, 2), 'ast10': round(assists / mins * 10, 2), 'min': round(mins)}
+        if player.get('finRatio'): e['fin10'] = round(e['kos10'] * player['finRatio'], 2)
+        rates[hid] = e
+    player['profRates'] = rates
     player['recent'] = sorted([{'h': m['hero'][:4], 't': m.get('t') or 0, 'mode': m.get('mode') or '', 'map': m.get('map', ''), 'win': m.get('win'),
                                 'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0)}
                                for m in hist['matches'].values()], key=lambda m: -m['t'])[:300]

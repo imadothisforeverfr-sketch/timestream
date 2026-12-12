@@ -2252,15 +2252,20 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ STATS (one hero: your numbers, matches, proficiency goal)
-        string statsHero;
+        string statsHero, statsMode;
 
         FrameworkElement StatsPage()
         {
             var sp = new StackPanel();
             var p = J.G(D, "player");
-            var hs = J.G(p, "heroStats") as IDictionary<string, object>;
+            if (statsMode == null) statsMode = J.S(state, "statsMode") == "qp" ? "qp" : "ranked";
+            bool qpMode = statsMode == "qp";
+            var hsR = J.G(p, "heroStats") as IDictionary<string, object>;
+            var hsQ = J.G(p, "heroStatsQp") as IDictionary<string, object>;
+            var hs = qpMode ? hsQ : hsR;
+            string scopeName = J.S(p, qpMode ? "qpScope" : "statsScope");
             var prof = J.A(p, "prof");
-            if (p == null || (hs == null && prof.Length == 0))
+            if (p == null || (hsR == null && hsQ == null && prof.Length == 0))
             {
                 sp.Children.Add(U.Card(U.T(J.S(cfg, "player_id") == "" ? "Add your Marvel Rivals UID with the 👤 PLAYER button (top bar) to see your stats." : "No stats yet. Press ⟳ UPDATE.", 14, P.Dim)));
                 return U.Scroll(sp);
@@ -2268,9 +2273,25 @@ namespace RivalsCompanion
             // heroes you have numbers for: played this season first, then by proficiency level
             var ids = new List<string>();
             if (hs != null) ids.AddRange(hs.Keys.OrderByDescending(k => J.N(hs[k], "g")));
+            var other = qpMode ? hsR : hsQ;
+            if (other != null) foreach (var k in other.Keys.OrderByDescending(k => J.N(other[k], "g"))) if (!ids.Contains(k)) ids.Add(k);
             foreach (var x in prof.OrderByDescending(x => J.N(x, "lv"))) { var id0 = J.S(x, "id"); if (!ids.Contains(id0)) ids.Add(id0); }
             ids = ids.Where(i => Get(i) != null).ToList();
             if (statsHero == null || !ids.Contains(statsHero)) statsHero = ids.FirstOrDefault(); // most played this season
+            // RANKED / QUICK PLAY tabs
+            var modeRow = U.Row(); modeRow.Margin = new Thickness(0, 0, 0, 10);
+            foreach (var m in new[] { "ranked", "qp" })
+            {
+                bool on = statsMode == m; string mm = m;
+                string sc = J.S(p, m == "qp" ? "qpScope" : "statsScope");
+                var tb = U.Slant(U.Col(U.H(m == "qp" ? "QUICK PLAY" : "RANKED", 16, on ? P.Black : P.Text), U.T(sc != "" ? sc : "this season", 10.5, on ? P.Black : P.Dim)), on ? (Brush)P.Hot : P.Panel2, new Thickness(16, 4, 16, 4), -12);
+                tb.Margin = new Thickness(0, 0, 8, 0);
+                U.Click(tb, () => { statsMode = mm; state["statsMode"] = mm; SaveState(); Show("stats"); });
+                modeRow.Children.Add(tb);
+            }
+            var modeNote = U.T(qpMode ? "Quick Play numbers come from the matches Timestream has saved this season (every refresh adds your newest games)." : "Ranked numbers are RivalsVision's totals for your latest ranked season.", 12, P.Dim2);
+            modeNote.VerticalAlignment = VerticalAlignment.Center; modeNote.TextWrapping = TextWrapping.Wrap; modeNote.MaxWidth = 520; modeRow.Children.Add(modeNote);
+            sp.Children.Add(modeRow);
             var g = U.Cols(-300, 1);
 
             // left: hero list
@@ -2282,7 +2303,7 @@ namespace RivalsCompanion
                 bool on = id == statsHero;
                 var row = U.Cols(-40, 1, -60);
                 row.Children.Add(U.At(U.Avatar(h, 32), 0));
-                var nm = U.Col(U.H(h.Name, 14, on ? P.Black : P.Text), U.T(st != null ? J.N(st, "g") + " games this season" : "not played this season", 11, on ? P.Black : P.Dim));
+                var nm = U.Col(U.H(h.Name, 14, on ? P.Black : P.Text), U.T(st != null ? J.N(st, "g") + (qpMode ? " quick play games" : " ranked games") : (qpMode ? "no quick play saved" : "no ranked games"), 11, on ? P.Black : P.Dim));
                 nm.Margin = new Thickness(8, 0, 4, 0); row.Children.Add(U.At(nm, 1));
                 if (pr != null) { var lv = U.H("LV " + J.S(pr, "lv"), 13, on ? P.Black : ProfColor(J.S(pr, "t"))); lv.HorizontalAlignment = HorizontalAlignment.Right; lv.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(U.At(lv, 2)); }
                 var b = new Border { Child = row, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 4, 8, 4), Margin = new Thickness(0, 1, 0, 1), Background = on ? (Brush)P.Hot : P.B("#1E2135", 0.5) };
@@ -2302,7 +2323,7 @@ namespace RivalsCompanion
                 // header
                 var hd = U.Cols(-80, 1, -150);
                 hd.Children.Add(U.At(U.Avatar(hero, 68), 0));
-                var tl = U.Col(U.H(hero.Name.ToUpperInvariant(), 34, P.Text), U.T(hero.Role + (J.S(p, "statsScope") != "" ? "  ·  " + J.S(p, "statsScope") : ""), 13, P.RoleB(hero.Role)));
+                var tl = U.Col(U.H(hero.Name.ToUpperInvariant(), 34, P.Text), U.T(hero.Role + "  ·  " + (qpMode ? "Quick Play" : "Ranked") + (scopeName != "" ? "  ·  " + scopeName : ""), 13, P.RoleB(hero.Role)));
                 tl.Margin = new Thickness(14, 0, 0, 0); tl.VerticalAlignment = VerticalAlignment.Center; hd.Children.Add(U.At(tl, 1));
                 if (!double.IsNaN(level)) { var pb = U.Col(U.H("LV " + level, 30, ProfColor(tierName)), U.T(tierName.ToUpperInvariant() + " PROFICIENCY", 11, ProfColor(tierName), FontWeights.Bold)); pb.VerticalAlignment = VerticalAlignment.Center; pb.HorizontalAlignment = HorizontalAlignment.Right; hd.Children.Add(U.At(pb, 2)); }
                 var openHero = U.Button("HERO GUIDE ↗", () => SelectHero(hero.Id)); openHero.Margin = new Thickness(0, 10, 0, 0); openHero.HorizontalAlignment = HorizontalAlignment.Left;
@@ -2315,20 +2336,32 @@ namespace RivalsCompanion
                     double gms = J.N(stt, "g"), w = J.N(stt, "w"), l = J.N(stt, "l"), wr = gms > 0 ? 100 * w / gms : 0, pt = J.N(stt, "pt"), top = J.N(stt, "top");
                     var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
                     tiles.Children.Add(Tile("GAMES", gms.ToString(), P.Text, w + " won · " + l + " lost", Math.Min(1, gms / 50), P.G(0, "#4FA3FF", "#A06BFF")));
-                    tiles.Children.Add(Tile("WIN RATE", Math.Round(wr) + "%", wr >= 50 ? P.Green : P.Red, "this season", wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E")));
+                    tiles.Children.Add(Tile("WIN RATE", Math.Round(wr) + "%", wr >= 50 ? P.Green : P.Red, (qpMode ? "quick play, " : "ranked, ") + (scopeName != "" ? scopeName : "this season"), wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E")));
                     tiles.Children.Add(Tile("KDA", J.N(stt, "kda").ToString("0.0", CultureInfo.InvariantCulture), P.Yellow, J.S(stt, "k") + " kills · " + J.S(stt, "d") + " deaths · " + J.S(stt, "a") + " assists a game", Math.Min(1, J.N(stt, "kda") / 6), P.HotV));
                     tiles.Children.Add(Tile("TIME PLAYED", (int)(pt / 3600) + "h " + (int)(pt % 3600 / 60) + "m", P.Text, double.IsNaN(top) ? "this season" : "top half of the scoreboard in " + top + "% of games", double.IsNaN(top) ? 0 : top / 100, P.G(0, "#FFD23F", "#FF7A1A")));
                     right.Children.Add(tiles);
                 }
-                else right.Children.Add(U.Card(U.T("You haven't played " + hero.Name + " this season, so there are no season numbers yet.", 13.5, P.Dim)));
+                else
+                {
+                    var ot = other != null && other.ContainsKey(statsHero) ? other[statsHero] : null;
+                    var nb = new StackPanel();
+                    nb.Children.Add(U.T(qpMode ? "No quick play games on " + hero.Name + " saved for " + (scopeName != "" ? scopeName : "this season") + " yet." : "No ranked games on " + hero.Name + " in " + (scopeName != "" ? scopeName : "your latest ranked season") + ".", 13.5, P.Dim));
+                    if (ot != null)
+                    {
+                        string om = qpMode ? "ranked" : "qp";
+                        var sw = U.Button("SEE " + (qpMode ? "RANKED" : "QUICK PLAY") + " · " + J.S(ot, "g") + " GAMES", () => { statsMode = om; state["statsMode"] = om; SaveState(); Show("stats"); }, true);
+                        sw.HorizontalAlignment = HorizontalAlignment.Left; sw.Margin = new Thickness(0, 10, 0, 0); nb.Children.Add(sw);
+                    }
+                    right.Children.Add(U.Card(nb));
+                }
 
                 // proficiency goal
                 if (!double.IsNaN(level)) right.Children.Add(U.Card(ProfGoal(hero, (int)level, tierName, J.G(J.G(p, "profPace"), hero.Id))));
 
                 // recent matches on this hero
-                var rec = J.A(p, "recent").Where(m => J.S(m, "h") == hero.Id.Substring(0, 4)).Take(12).ToList();
-                var rm = new StackPanel(); rm.Children.Add(U.Section("Recent matches"));
-                if (rec.Count == 0) rm.Children.Add(U.T("No recent matches on " + hero.Name + " yet. Matches show up here as you play (Timestream keeps the ones it has seen since you installed it).", 13, P.Dim2));
+                var rec = J.A(p, "recent").Where(m => J.S(m, "h") == hero.Id.Substring(0, 4) && (J.S(m, "mode") == "Competitive") != qpMode).Take(12).ToList();
+                var rm = new StackPanel(); rm.Children.Add(U.Section(qpMode ? "Recent quick play matches" : "Recent ranked matches"));
+                if (rec.Count == 0) rm.Children.Add(U.T("No recent " + (qpMode ? "quick play" : "ranked") + " matches on " + hero.Name + " yet. Matches show up here as you play (Timestream keeps the ones it has seen since you installed it).", 13, P.Dim2));
                 foreach (var m in rec)
                 {
                     bool win = J.S(m, "out") == "win"; bool draw = J.S(m, "out") == "draw";
@@ -2348,7 +2381,7 @@ namespace RivalsCompanion
                 var ss = new StackPanel(); ss.Children.Add(U.Section("By season"));
                 int rows = 0;
                 foreach (var sn in J.A(J.G(D, "pool"), "seasons"))
-                    foreach (var mode in new[] { "ranked", "qp" })
+                    foreach (var mode in new[] { qpMode ? "qp" : "ranked" })
                         foreach (var e in J.A(sn, mode).Where(e => J.S(e, "id") == hero.Id))
                         {
                             var r = U.Cols(1, -110, -90, -90);
@@ -2380,45 +2413,66 @@ namespace RivalsCompanion
             var pc = J.G(D, "profCalc");
             var ranks = J.A(pc, "ranks").Select(t => { var a = (t as IEnumerable).Cast<object>().ToList(); return new { N = Convert.ToString(a[0]), Min = Convert.ToInt32(a[1]), Max = Convert.ToInt32(a[2]), Xp = Convert.ToDouble(a[3]) }; }).ToList();
             if (ranks.Count == 0) { sp.Children.Add(U.T("Proficiency data isn't downloaded yet. Press ⟳ UPDATE.", 13.5, P.Dim)); return sp; }
-            var ahead = ranks.Where(t => t.Min > level).ToList();
-            if (ahead.Count == 0) { sp.Children.Add(U.T(hero.Name + " is at the top proficiency tier. Nothing left to unlock.", 13.5, P.Dim)); return sp; }
+            int maxLv = ranks.Max(r => r.Max);
+            var ahead = new List<int>(); for (int gl = (level / 5 + 1) * 5; gl <= maxLv; gl += 5) ahead.Add(gl);
+            if (ahead.Count == 0) { sp.Children.Add(U.T(hero.Name + " is at the max proficiency level (" + maxLv + "). Nothing left to unlock.", 13.5, P.Dim)); return sp; }
             var goals = J.G(state, "profGoals") as IDictionary<string, object>;
-            string goalName = goals != null && goals.ContainsKey(hero.Id) ? Convert.ToString(goals[hero.Id]) : ahead[0].N;
-            var goal = ahead.FirstOrDefault(t => t.N == goalName) ?? ahead[0];
+            int goalLv = ahead[0];
+            if (goals != null && goals.ContainsKey(hero.Id))
+            {
+                var gv = Convert.ToString(goals[hero.Id], CultureInfo.InvariantCulture); int gi;
+                if (int.TryParse(gv, out gi)) goalLv = gi;
+                else { var byName = ranks.FirstOrDefault(r => r.N == gv); if (byName != null) goalLv = byName.Min; } // saved by tier name before 1.0.6
+                if (!ahead.Contains(goalLv)) goalLv = ahead.FirstOrDefault(x => x >= goalLv); if (goalLv == 0) goalLv = ahead[0];
+            }
+            Func<int, string> goalTier = lv => { var r = ranks.FirstOrDefault(x => lv >= x.Min && lv <= x.Max); return r == null ? "" : r.N; };
+            var goal = new { N = goalTier(goalLv) + (ranks.Any(r => r.Min == goalLv) ? "" : " " + goalLv), Min = goalLv };
             // goal pills
             var pills = U.Wrap(); pills.Margin = new Thickness(0, 0, 0, 10);
             var pl = U.T("GOAL", 11.5, P.Dim, FontWeights.Bold); pl.VerticalAlignment = VerticalAlignment.Center; pl.Margin = new Thickness(0, 0, 8, 0); pills.Children.Add(pl);
-            foreach (var t in ahead.Take(6))
+            foreach (var gl in ahead)
             {
-                bool on = t.N == goal.N; string tn = t.N;
-                var b = U.Slant(U.H(t.N.ToUpperInvariant() + " · " + t.Min, 12, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(9, 3, 9, 3), -12);
+                bool on = gl == goalLv; int gsel = gl;
+                var b = U.Slant(U.H(goalTier(gl).ToUpperInvariant() + " · " + gl, 12, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(9, 3, 9, 3), -12);
                 b.Margin = new Thickness(0, 2, 5, 2);
-                U.Click(b, () => { var gd = J.G(state, "profGoals") as IDictionary<string, object>; if (gd == null) { gd = new Dictionary<string, object>(); state["profGoals"] = gd; } gd[hero.Id] = tn; SaveState(); Show("stats"); });
+                U.Click(b, () => { var gd = J.G(state, "profGoals") as IDictionary<string, object>; if (gd == null) { gd = new Dictionary<string, object>(); state["profGoals"] = gd; } gd[hero.Id] = gsel; SaveState(); Show("stats"); });
                 pills.Children.Add(b);
             }
             sp.Children.Add(pills);
             // points already into the current level (the game shows "153 / 240"); RivalsVision only has the level
             var ptsD = J.G(state, "profPts") as IDictionary<string, object>;
-            double ptsNow = ptsD != null && ptsD.ContainsKey(hero.Id) ? Convert.ToDouble(ptsD[hero.Id], CultureInfo.InvariantCulture) : 0;
+            double ptsNow = 0;
+            if (ptsD != null && ptsD.ContainsKey(hero.Id))
+            {
+                var pv = ptsD[hero.Id] as IDictionary<string, object>;
+                if (pv != null) { if (J.N(pv, "lv") == level) ptsNow = J.N(pv, "pts"); } // only counts for the level it was typed at
+                else try { ptsNow = Convert.ToDouble(ptsD[hero.Id], CultureInfo.InvariantCulture); } catch { }
+                if (double.IsNaN(ptsNow)) ptsNow = 0;
+            }
             var cur = ranks.FirstOrDefault(r => level >= r.Min && level <= r.Max) ?? ranks[0];
             ptsNow = Math.Max(0, Math.Min(ptsNow, cur.Xp - 1));
             var ptsBox = new TextBox { Text = ptsNow > 0 ? ptsNow.ToString(CultureInfo.InvariantCulture) : "", Width = 70, FontSize = 13 };
-            Action savePts = () =>
+            double typed = ptsNow; string pid = hero.Id;
+            // saved on every keystroke (kept in this PC's data\state.json, which updates never replace)
+            ptsBox.TextChanged += (o, e) =>
             {
-                double v; if (!double.TryParse(ptsBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) v = 0;
+                double v; if (!double.TryParse(ptsBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v) || v < 0) v = 0;
+                v = Math.Min(v, cur.Xp - 1); typed = v;
                 var pd = J.G(state, "profPts") as IDictionary<string, object>; if (pd == null) { pd = new Dictionary<string, object>(); state["profPts"] = pd; }
-                if (Math.Abs(v - ptsNow) < 0.5) return;
-                pd[hero.Id] = v; SaveState(); Show("stats");
+                pd[pid] = new Dictionary<string, object> { { "lv", level }, { "pts", v } }; SaveState();
             };
-            ptsBox.KeyDown += (o, e) => { if (e.Key == Key.Enter) { savePts(); e.Handled = true; } };
-            ptsBox.LostFocus += (o, e) => savePts();
+            // redraw the estimate with the new points: Enter, or leaving the box while still on this hero's stats
+            Action redraw = () => { if (Math.Abs(typed - ptsNow) >= 0.5 && page == "stats" && statsHero == pid) Show("stats"); };
+            ptsBox.KeyDown += (o, e) => { if (e.Key == Key.Enter) { redraw(); e.Handled = true; } };
+            ptsBox.LostFocus += (o, e) => Dispatcher.BeginInvoke(redraw, DispatcherPriority.Background);
             var ptsRow = U.Row(U.T("POINTS INTO LV " + level + "  ", 11.5, P.Dim, FontWeights.Bold), U.Field(ptsBox), U.T("  / " + cur.Xp + "   (optional, from the game's Proficiency tab)", 12, P.Dim2));
             ptsRow.Margin = new Thickness(0, 0, 0, 10); sp.Children.Add(ptsRow);
 
             // points per 10 minutes for each rank on the way
             var hp = J.G(J.G(pc, "heroes"), hero.Id.Substring(0, 4));
             var avg = J.G(hp, "avg");
-            var st = J.G(J.G(J.G(D, "player"), "heroStats"), hero.Id.Substring(0, 4));
+            var st = J.G(J.G(J.G(D, "player"), "profRates"), hero.Id.Substring(0, 4)); // ranked + quick play together
+            var gst = J.G(J.G(J.G(D, "player"), "heroStats"), hero.Id.Substring(0, 4)) ?? J.G(J.G(J.G(D, "player"), "heroStatsQp"), hero.Id.Substring(0, 4));
             Func<string, double> mine = ty =>
             {
                 double k = J.N(st, "kos10"), a = J.N(st, "ast10"), f = J.N(st, "fin10");
@@ -2437,9 +2491,22 @@ namespace RivalsCompanion
                     if (need <= 0) continue;
                     if (ty == "play") { sum += 10 * rew / need; continue; }
                     double v = mine(ty); bool own = !double.IsNaN(v);
-                    if (!own) { v = J.N(avg, ty); if (double.IsNaN(v)) { anyMissing = true; continue; } anyGeneric = true; }
+                    string who = own ? "yours" : "average player";
+                    if (!own)
+                    {
+                        v = J.N(avg, ty);
+                        if (double.IsNaN(v)) // new hero with no averages yet: the average of other heroes in the same role
+                        {
+                            var same = (J.G(pc, "heroes") as IDictionary<string, object> ?? new Dictionary<string, object>())
+                                .Where(kv => { var hh = Get(kv.Key); return hh != null && hh.Role == hero.Role && !double.IsNaN(J.N(J.G(kv.Value, "avg"), ty)); })
+                                .Select(kv => J.N(J.G(kv.Value, "avg"), ty)).ToList();
+                            if (same.Count == 0) { anyMissing = true; continue; }
+                            v = same.Average(); who = "average " + hero.Role;
+                        }
+                        anyGeneric = true;
+                    }
                     sum += v * rew / need;
-                    string lab = (MissionLabel.ContainsKey(ty) ? MissionLabel[ty] : ty) + (own ? " (yours: " : " (average player: ") + (v >= 100 ? Math.Round(v).ToString("N0") : v.ToString("0.#", CultureInfo.InvariantCulture)) + " per 10 min)";
+                    string lab = (MissionLabel.ContainsKey(ty) ? MissionLabel[ty] : ty) + " (" + who + ": " + (v >= 100 ? Math.Round(v).ToString("N0") : v.ToString("0.#", CultureInfo.InvariantCulture)) + " per 10 min)";
                     if (!used.Contains(lab)) used.Add(lab);
                 }
                 return sum;
@@ -2454,7 +2521,7 @@ namespace RivalsCompanion
                 needTotal += need; minutes += need / pp10 * 10;
             }
             int togo = goal.Min - level;
-            double gameMin = !double.IsNaN(J.N(st, "g")) && J.N(st, "g") > 0 && J.N(st, "pt") > 0 ? J.N(st, "pt") / 60 / J.N(st, "g") : 10;
+            double gameMin = !double.IsNaN(J.N(gst, "g")) && J.N(gst, "g") > 0 && J.N(gst, "pt") > 0 ? J.N(gst, "pt") / 60 / J.N(gst, "g") : 10;
             var tiles = new UniformGrid { Columns = narrow ? 2 : 3 };
             tiles.Children.Add(Tile("NOW", "LV " + level, ProfColor(tierName), tierName + (ptsNow > 0 ? " · " + ptsNow + " / " + cur.Xp : ""), (double)level / 70, P.G(0, "#A855F7", "#EC4899")));
             tiles.Children.Add(Tile("TO " + goal.N.ToUpperInvariant(), needTotal.ToString("N0"), P.Yellow, togo + " level" + (togo == 1 ? "" : "s") + " · points needed", 0, P.HotV));
@@ -2470,9 +2537,10 @@ namespace RivalsCompanion
             // how it was worked out
             if (ok && used.Count + 1 > 0)
             {
-                var how = "Points come from the game's repeatable proficiency missions in Quick Match and Competitive: time played, " + string.Join(", ", used) + ". "
+                var how = "Points come from the game's repeatable proficiency missions in Quick Match and Competitive: time played" + (used.Count > 0 ? ", " + string.Join(", ", used) : "") + ". "
+                    + (st == null ? "You haven't played enough " + hero.Name + " yet (20+ minutes) for your own KOs and assists to count, so this uses the average player. " : "Your numbers are from your ranked and quick play games together. ")
                     + (anyGeneric ? "RivalsVision doesn't split damage, healing or blocked damage by hero, so those use the average player's numbers. " : "")
-                    + (anyMissing ? "One mission has no data yet, so this is on the slow side. " : "")
+                    + (anyMissing ? "A mission for this hero has no numbers yet, so the time is on the long side. " : "")
                     + "Arcade's daily missions aren't counted.";
                 var ht = U.T(how, 12, P.Dim); ht.TextWrapping = TextWrapping.Wrap; ht.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(ht);
             }
@@ -3162,7 +3230,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.5";                 // release.py bumps this
+        public const string AppVer = "1.0.6";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3814,6 +3882,7 @@ namespace RivalsCompanion
         public void RunShots(string dir)
         {
             Directory.CreateDirectory(dir); NoAnim = true; int n = 0;
+            try { File.WriteAllText(System.IO.Path.Combine(dir, "layout.txt"), "w=" + ActualWidth + " h=" + ActualHeight + " scale=" + scale + " wide=" + scaleWide + " tall=" + tall + " narrow=" + narrow); } catch { }
             Action<string, Action> shot = (name, a) =>
             {
                 try
@@ -3846,7 +3915,9 @@ namespace RivalsCompanion
             shot("meta", () => Show("meta"));
             shot("pool", () => Show("pool"));
             shot("prof", () => Show("prof"));
-            shot("stats", () => { statsHero = null; Show("stats"); });
+            shot("stats", () => { statsHero = null; statsMode = "ranked"; Show("stats"); });
+            shot("stats-qp", () => { statsHero = null; statsMode = "qp"; Show("stats"); });
+            shot("stats-dracula", () => { statsHero = "1071"; statsMode = "ranked"; Show("stats"); });
             shot("plan", () => Show("plan"));
             shot("sens", () => Show("sens"));
             shot("guide", () => Show("guide"));
@@ -3906,6 +3977,30 @@ namespace RivalsCompanion
                     }
                     finally { if (before == null) state.Remove("favorites"); else state["favorites"] = before; SaveState(); roleFilter = rf; }
                 });
+                step(L + "stats: proficiency goals step by 5 up to 70, typed points save with their level", () =>
+                {
+                    var prof0 = J.A(J.G(D, "player"), "prof").FirstOrDefault(x => J.N(x, "lv") < 60);
+                    if (prof0 == null) return;
+                    string hid = J.S(prof0, "id"); int lv = (int)J.N(prof0, "lv");
+                    var keep = state.ContainsKey("profPts") ? state["profPts"] : null;
+                    try
+                    {
+                        statsHero = hid; statsMode = "ranked"; Show("stats");
+                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                        var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        var want = new List<string>(); for (int gl = (lv / 5 + 1) * 5; gl <= 70; gl += 5) want.Add(" · " + gl);
+                        var missing = want.Where(w => !texts.Any(t => t.EndsWith(w))).ToList();
+                        if (missing.Count > 0) throw new Exception("goal pills missing" + string.Join(",", missing));
+                        var box = all((DependencyObject)Content).OfType<TextBox>().FirstOrDefault(t => t.Width == 70);
+                        if (box == null) throw new Exception("no points box");
+                        box.Text = "12";
+                        var pv = J.G(J.G(state, "profPts"), hid);
+                        if (J.N(pv, "pts") != 12 || J.N(pv, "lv") != lv) throw new Exception("points not saved with level " + lv);
+                    }
+                    finally { if (keep == null) state.Remove("profPts"); else state["profPts"] = keep; }
+                });
+                step(L + "stats: ranked and quick play tabs", () => { statsMode = "qp"; Show("stats"); statsMode = "ranked"; Show("stats"); });
                 step(L + "counter pick lists every hero even with the Heroes page on MY POOL", () =>
                 {
                     string rf = roleFilter; roleFilter = "Pool"; counterOne = false; enemies = new List<string>(); pickerOpen = true; search.Text = "";
