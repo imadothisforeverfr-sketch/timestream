@@ -62,6 +62,10 @@ ASSET_W, BUILD_W = 0.25, 3.0
 
 
 def fetch(path, name, log):
+    # config.json "rivalsvision": "off" = never ask RivalsVision for anything (the plan if they say no; see HANDOFF).
+    # The rest still updates (rivalstracker win rates, official hero pages, pictures); RivalsVision data stays as last saved.
+    if str(CFG.get('rivalsvision', '')).lower() == 'off':
+        raise RuntimeError('RivalsVision is switched off in config.json')
     body = get_retry(BASE + path)
     if 'vision-boot' not in body:
         raise RuntimeError(f'{path}: no data block in page')
@@ -274,8 +278,12 @@ def run(log=print, quick=False):
                 P.step()
                 log(f'skip {p}: {e}')
     else:
-        heroes = fetch('/heroes', 'heroes.html', log)
-        learn = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>', heroes, re.S).group(1))['reads']['/api/learn']
+        try:
+            heroes = fetch('/heroes', 'heroes.html', log)
+            learn = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>', heroes, re.S).group(1))['reads']['/api/learn']
+        except Exception as e:
+            log(f'skip /heroes: {e}')
+            learn = {'heroes': []}
         nh = len(learn['heroes'])
         P.left(len(pages) + 1 + 2 * nh + 1 + pics_est + BUILD_W)  # their pages, the official pages (about one per hero), pictures, build
         for p, n in pages + [('/insights', 'insights.html')]:

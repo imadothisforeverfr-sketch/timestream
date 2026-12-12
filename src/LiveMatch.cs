@@ -141,7 +141,7 @@ namespace RivalsCompanion
         void LiveCheck(bool byUser)
         {
             string uid = J.S(cfg, "player_id");
-            if (SelfTest || !uidOk.IsMatch(uid) || liveBusy) return;
+            if (SelfTest || !RvLiveOn || !uidOk.IsMatch(uid) || liveBusy) return;
             if (DateTime.Now < liveBackoff) { if (byUser) SetLiveNote("RivalsVision asked us to slow down. Trying again after " + liveBackoff.ToString("HH:mm") + ".", P.Orange); return; }
             if (byUser && (DateTime.Now - livePressed).TotalSeconds < 30) { SetLiveNote("Just checked. Wait a few seconds (kind to RivalsVision).", P.Dim); return; }
             if (byUser) livePressed = DateTime.Now;
@@ -171,14 +171,14 @@ namespace RivalsCompanion
         // Fetches the replay codes of the newest few matches that have a replay and no code yet, one page at a time.
         void FetchMissingCodes(int max)
         {
-            if (liveRows == null || SelfTest) return;
+            if (liveRows == null || SelfTest || !RvLiveOn) return;
             foreach (var r in liveRows.Where(r => r.HasReplay && CodeFor(r.Id) == "" && !liveFetching.Contains(r.Id)).Take(max).ToList()) LoadBoard(r.Id, false);
         }
 
         // Loads a match page (code + scoreboard). openIt: show the scoreboard when it arrives.
         void LoadBoard(string id, bool openIt)
         {
-            if (!matchIdOk.IsMatch(id) || liveFetching.Contains(id)) return;
+            if (!matchIdOk.IsMatch(id) || liveFetching.Contains(id) || !RvLiveOn) return;
             if (openIt) liveOpen = id;
             LiveBoard have; if (liveBoards.TryGetValue(id, out have)) { RenderLive(); return; }
             if (SelfTest || DateTime.Now < liveBackoff) { if (openIt) SetLiveNote(SelfTest ? "" : "RivalsVision asked us to slow down. Try again after " + liveBackoff.ToString("HH:mm") + ".", P.Orange); return; }
@@ -233,9 +233,15 @@ namespace RivalsCompanion
         }
 
         // Runs every 2 minutes, but only does something while the MATCH tab is open and Timestream is the active window.
+        // The switch for what is waiting on RivalsVision's OK (live status, replay codes and scoreboards from its public pages).
+        // config.json "rivalsvision_live": true turns it on; missing or false = off. The public build ships it false (release.py checks);
+        // the developer's own config has it true. If RivalsVision says yes: set it true in the public config.json and release.
+        // If they say no: it stays false, and "rivalsvision": "off" also stops update.py's RivalsVision pages (see HANDOFF).
+        bool RvLiveOn { get { var v = J.G(cfg, "rivalsvision_live"); return v is bool && (bool)v; } }
+
         void StartLiveTimer()
         {
-            if (liveTimer != null || SelfTest) return;
+            if (liveTimer != null || SelfTest || !RvLiveOn) return;
             liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
             liveTimer.Tick += (s, e) => { if (page == "match" && IsActive && WindowState != WindowState.Minimized && J.G(cfg, "live_auto") as bool? != false) LiveCheck(false); };
             liveTimer.Start();
@@ -262,6 +268,14 @@ namespace RivalsCompanion
             if (liveHost == null) return;
             var sp = new StackPanel();
             sp.Children.Add(U.Section("Live match"));
+            if (!RvLiveOn)
+            {
+                var off = U.T("Live status, replay codes and match scoreboards from RivalsVision are switched off in this version while we wait for RivalsVision's OK. "
+                    + "You can still get a match's Replay ID: open the end-of-match scoreboard and press " + MatchHotkeyText() + " (READ MY SCREEN NOW below), and it's read off the screen with a COPY button.", 12.5, P.Dim);
+                off.TextWrapping = TextWrapping.Wrap; off.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(off);
+                PlanSection(sp);
+                liveHost.Child = sp; return;
+            }
             string uid = J.S(cfg, "player_id");
             if (!uidOk.IsMatch(uid))
             {
@@ -547,14 +561,16 @@ namespace RivalsCompanion
             var b = ParseMatchBoot(RvBoot(LiveSampleMatchPage(uid, mid)), uid);
             liveBoards[mid] = b; ReplayCodes[mid] = b.Code; liveOpen = mid;
             planKeep = Tuple.Create(meId, enemies.ToList());
+            rvKeep = J.G(cfg, "rivalsvision_live"); rvKept = true; cfg["rivalsvision_live"] = true;   // memory only, never saved
             meId = "1036"; enemies = new List<string> { "1024", "1029", "1049", "1031", "1037", "1050" }.Where(x => Get(x) != null).ToList(); planOpen = true; planPickMe = false;
             return mid;
         }
-        Tuple<string, List<string>> planKeep;
+        Tuple<string, List<string>> planKeep; object rvKeep; bool rvKept;
         void LiveClearSample()
         {
             liveRows = null; liveStatus = ""; liveChecked = DateTime.MinValue; liveBoards.Clear(); liveOpen = ""; replays = null; liveNote = ""; planOpen = false;
             if (planKeep != null) { meId = planKeep.Item1; enemies = planKeep.Item2; planKeep = null; }
+            if (rvKept) { if (rvKeep == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = rvKeep; rvKept = false; }
         }
     }
 }

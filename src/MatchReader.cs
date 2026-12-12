@@ -34,7 +34,13 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
-            new PatchNote("1.3.1", "2026-12", "Plan this match",
+            new PatchNote("1.3.2", "2026-12", "Second-screen reading and Replay IDs",
+                "Match: READ MY SCREEN NOW reads the screen Marvel Rivals is on, so Timestream can stay open on your other screen (it no longer hides itself unless it's on the same screen). With two or more screens there's a GAME SCREEN picker: AUTO, or pick the screen yourself.",
+                "Match: the match reader picks up the Replay ID under the end-of-match scoreboard and shows it with a COPY button. It's kept with the match when you save it.",
+                "Match: fixed a crash on some scoreboards (a nearly all-white part of the picture), found by testing on real end-of-match screens. All 12 rows read correctly on them.",
+                "Match: live status, replay codes and scoreboards from RivalsVision are paused in this version while we ask RivalsVision if that's OK. PLAN THIS MATCH and the screen Replay ID still work.",
+                "Heroes: Kingsman265 added as a Magik streamer."),
+            new PatchNote("1.3.1", "2026-12-12", "Plan this match",
                 "Match: LIVE MATCH has a new PLAN THIS MATCH box. Click your hero and the heroes on their team (the Tab screen shows them) and it shows their comp, what on their team stops your hero, and who to swap to: your role first, then any role. It opens by itself when a match starts. Nothing is read from the game: you click it in, and it shares the lists with Counter Pick and Who Counters Me."),
             new PatchNote("1.3.0", "2026-12-12", "Live match, replay codes and pasted proficiency",
                 "Match: new LIVE MATCH section at the top. It shows when you're in a match, lists your recent matches with their replay codes (COPY, ☆ SAVE to keep them), and opens any match's scoreboard: both teams' heroes, K/D/A, damage, healing, ranks and bans. It all comes from your public RivalsVision profile and match pages; nothing is read from the game, and only your own replay codes are saved.",
@@ -153,6 +159,8 @@ namespace RivalsCompanion
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int n);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+        delegate bool EnumWinProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWinProc f, IntPtr l);
         const int MATCH_HOTKEY_ID = 0x5244;
         bool matchHotkeyOk;
 
@@ -171,25 +179,64 @@ namespace RivalsCompanion
         static string WindowTitle(IntPtr h) { if (h == IntPtr.Zero) return ""; var sb = new StringBuilder(256); GetWindowText(h, sb, 256); return sb.ToString(); }
         static bool IsGameTitle(string t) { return (t ?? "").Replace(" ", "").IndexOf("MarvelRivals", StringComparison.OrdinalIgnoreCase) >= 0; }
 
-        // Only the window's title and rectangle are looked at: the game's process is never opened.
+        // Only window titles and rectangles are looked at (like the taskbar does): the game's process is never opened.
+        // The window in front first, then any visible top-level window whose title has "Marvel Rivals" in it.
         IntPtr GameWindow()
         {
             var fg = GetForegroundWindow(); if (IsGameTitle(WindowTitle(fg))) return fg;
             foreach (var t in new[] { "Marvel Rivals", "MarvelRivals" }) { var h = FindWindow(null, t); if (h != IntPtr.Zero) return h; }
-            return IntPtr.Zero;
+            IntPtr found = IntPtr.Zero;
+            EnumWindows((h, l) => { if (IsWindowVisible(h) && IsGameTitle(WindowTitle(h))) { found = h; return false; } return true; }, IntPtr.Zero);
+            return found;
+        }
+
+        // Which monitor the game is on, so Timestream can sit on a second screen. Order: the GAME SCREEN you picked on the MATCH tab,
+        // then the monitor the game window is on (remembered in config.json as game_monitor), then the last remembered one, then the
+        // monitor Timestream is NOT on (with two or more screens), then the main one.
+        static System.Drawing.Rectangle MonRect(IntPtr mon)
+        {
+            var mi = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
+            return mon != IntPtr.Zero && GetMonitorInfo(mon, ref mi) ? new System.Drawing.Rectangle(mi.Monitor.L, mi.Monitor.T, mi.Monitor.R - mi.Monitor.L, mi.Monitor.B - mi.Monitor.T) : System.Drawing.Rectangle.Empty;
+        }
+        static System.Windows.Forms.Screen[] Screens() { return System.Windows.Forms.Screen.AllScreens.OrderBy(s => s.Bounds.Left).ThenBy(s => s.Bounds.Top).ToArray(); }
+        string gameScreenWhy = "";
+        System.Drawing.Rectangle GameScreen(IntPtr game, IntPtr self)
+        {
+            var all = Screens();
+            int pick; if (int.TryParse(J.S(cfg, "game_screen"), out pick) && pick >= 1 && pick <= all.Length) { gameScreenWhy = "screen " + pick + " (you picked it)"; return all[pick - 1].Bounds; }
+            if (game != IntPtr.Zero && !IsIconic(game))
+            {
+                var r = MonRect(MonitorFromWindow(game, 2));
+                if (!r.IsEmpty)
+                {
+                    string key = r.Left + "," + r.Top + "," + r.Width + "," + r.Height;
+                    if (J.S(cfg, "game_monitor") != key && !SelfTest) { cfg["game_monitor"] = key; try { WriteCfg(); } catch { } }
+                    gameScreenWhy = "the screen Marvel Rivals is on"; return r;
+                }
+            }
+            var mem = J.S(cfg, "game_monitor").Split(',');
+            int a, b, c, d;
+            if (mem.Length == 4 && int.TryParse(mem[0], out a) && int.TryParse(mem[1], out b) && int.TryParse(mem[2], out c) && int.TryParse(mem[3], out d))
+            {
+                var r = new System.Drawing.Rectangle(a, b, c, d);
+                if (all.Any(s => s.Bounds == r)) { gameScreenWhy = "the screen Marvel Rivals was last on"; return r; }
+            }
+            var mine = MonRect(MonitorFromWindow(self, 2));
+            if (all.Length >= 2 && !mine.IsEmpty) { var other = all.FirstOrDefault(s => s.Bounds != mine && s.Primary) ?? all.First(s => s.Bounds != mine); gameScreenWhy = "the screen Timestream isn't on"; return other.Bounds; }
+            gameScreenWhy = "your main screen"; return System.Windows.Forms.Screen.PrimaryScreen.Bounds;
         }
 
         // A plain copy of what one monitor shows.
-        System.Drawing.Bitmap CaptureMonitorOf(IntPtr hwnd)
+        static System.Drawing.Bitmap CaptureRect(System.Drawing.Rectangle r)
         {
-            System.Drawing.Rectangle r;
-            var mi = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
-            IntPtr mon = hwnd == IntPtr.Zero ? IntPtr.Zero : MonitorFromWindow(hwnd, 2);
-            if (mon != IntPtr.Zero && GetMonitorInfo(mon, ref mi)) r = new System.Drawing.Rectangle(mi.Monitor.L, mi.Monitor.T, mi.Monitor.R - mi.Monitor.L, mi.Monitor.B - mi.Monitor.T);
-            else r = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
             var bmp = new System.Drawing.Bitmap(r.Width, r.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var g = System.Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(r.Left, r.Top, 0, 0, r.Size);
             return bmp;
+        }
+        System.Drawing.Bitmap CaptureMonitorOf(IntPtr hwnd)
+        {
+            var r = hwnd == IntPtr.Zero ? System.Drawing.Rectangle.Empty : MonRect(MonitorFromWindow(hwnd, 2));
+            return CaptureRect(r.IsEmpty ? System.Windows.Forms.Screen.PrimaryScreen.Bounds : r);
         }
 
         // ------------------------------------------------------------ reading
@@ -216,19 +263,49 @@ namespace RivalsCompanion
         {
             if (matchBusy || SelfTest) return;
             var self = new WindowInteropHelper(this).Handle;
-            var game = GameWindow(); var target = game != IntPtr.Zero ? game : self;
-            bool restore = IsVisible && WindowState != WindowState.Minimized && IsActive;
-            matchBusy = true; SetMatchMsg("Reading the screen…", P.Yellow);
+            var game = GameWindow();
+            if (game != IntPtr.Zero && IsIconic(game) && J.S(cfg, "game_screen") == "")
+            {
+                SetMatchMsg("Marvel Rivals is minimized, so its screen can't be copied. Set the game to Borderless (Settings > Display) so it stays on its screen while you use Timestream on another one.", P.Red);
+                return;
+            }
+            var rect = GameScreen(game, self);
+            // Only step out of the way when Timestream is on the same screen as the game: on a second screen it stays put.
+            var mine = MonRect(MonitorFromWindow(self, 2));
+            bool restore = IsVisible && WindowState != WindowState.Minimized && IsActive && (mine.IsEmpty || mine.IntersectsWith(rect));
+            matchBusy = true; SetMatchMsg("Reading " + gameScreenWhy + "…", P.Yellow);
             if (restore) Hide();
             new Thread(() =>
             {
                 System.Drawing.Bitmap shot = null; string err = null;
-                try { Thread.Sleep(450); shot = CaptureMonitorOf(target); }
+                try { Thread.Sleep(restore ? 450 : 50); shot = CaptureRect(rect); }
                 catch (Exception ex) { err = "Couldn't copy the screen: " + ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() => { if (restore) BringUp(); }));
                 if (shot != null) RunRead(shot, false); else Dispatcher.BeginInvoke(new Action(() => { matchBusy = false; SetMatchMsg(err, P.Red); }));
             }) { IsBackground = true }.Start();
         }
+
+        // GAME SCREEN: AUTO / 1 / 2 ... (only shown with two or more monitors). AUTO finds the game's screen by itself.
+        FrameworkElement GameScreenPicker()
+        {
+            var all = SelfTest && shotsTwoScreens ? new System.Windows.Forms.Screen[2] : Screens();
+            var row = U.Wrap(); row.Margin = new Thickness(0, 2, 0, 4);
+            if (all.Length < 2) return row;
+            row.Children.Add(U.T("GAME SCREEN  ", 11.5, P.Dim, FontWeights.Bold));
+            string cur = J.S(cfg, "game_screen");
+            for (int i = 0; i <= all.Length; i++)
+            {
+                string v = i == 0 ? "" : i.ToString(); bool on = cur == v;
+                string label = i == 0 ? "AUTO" : i + (all[i - 1] != null && all[i - 1].Primary ? " (MAIN)" : "");
+                var b = U.Slant(U.H(label, 12, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(10, 2, 10, 2), -12); b.Margin = new Thickness(0, 0, 6, 0);
+                U.Click(b, () => { if (v == "") cfg.Remove("game_screen"); else cfg["game_screen"] = v; if (!SelfTest) try { WriteCfg(); } catch { } Show("match"); });
+                row.Children.Add(b);
+            }
+            var hint = U.T("   AUTO reads the screen Marvel Rivals is on, so Timestream can stay open on your other screen.", 11.5, P.Dim2); hint.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(hint);
+            return row;
+        }
+        bool shotsTwoScreens;   // --shots: draw the picker as if there were two screens
 
         void OpenScreenshotFile()
         {
@@ -270,7 +347,7 @@ namespace RivalsCompanion
         void LoadRead(MatchRead r)
         {
             ScreenReader.DisposeIcons(curRows); curRead = r; curRows = r.Rows; curResult = r.Result; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-            string n = r.Rows.Count + " players read" + (r.Note != "" ? ". " + r.Note : ".");
+            string n = r.Rows.Count + " players read" + (r.Note != "" ? ". " + r.Note : ".") + (r.ReplayId != "" ? " Replay ID " + r.ReplayId + " (COPY is next to the result)." : "");
             int low = r.Rows.Sum(x => x.Low.Count), lowNames = r.Rows.Count(x => x.Low.Contains("name"));
             SetMatchMsg(n + (low > 0 ? " Orange boxes are the ones I'm not sure about: please check them." + (lowNames > 0 ? " " + lowNames + " name" + (lowNames == 1 ? "" : "s") + " to check: click a yellow ↺ suggestion under it, or just type over it." : "") :" Everything looks consistent, but have a quick look."), r.Rows.Count == 12 ? P.Green : P.Yellow);
             if (page == "match") Show("match");
@@ -409,7 +486,7 @@ namespace RivalsCompanion
             LearnIcons();
             var list = LoadHistory();
             var players = curRows.Select(r => (object)new Dictionary<string, object> { { "team", r.Team }, { "name", r.Name }, { "hero", r.HeroId }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "damage", r.Damage }, { "healing", r.Healing }, { "blocked", r.Blocked } }).ToArray();
-            list.Insert(0, new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") }, { "at", curStamp }, { "result", curResult }, { "players", players } });
+            list.Insert(0, new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") }, { "at", curStamp }, { "result", curResult }, { "replay", curRead != null ? curRead.ReplayId : "" }, { "players", players } });
             try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); }
             catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return; }
             ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null;
@@ -425,7 +502,7 @@ namespace RivalsCompanion
                 var r = new PlayerRow { Team = (int)J.N(po, "team"), Name = J.S(po, "name"), HeroId = J.S(po, "hero"), K = (int)J.N(po, "k"), D = (int)J.N(po, "d"), A = (int)J.N(po, "a"), Damage = (long)J.N(po, "damage"), Healing = (long)J.N(po, "healing"), Blocked = (long)J.N(po, "blocked") };
                 rows.Add(r);
             }
-            ScreenReader.DisposeIcons(curRows); curRead = new MatchRead { Rows = rows }; curRows = rows; curResult = J.S(m, "result"); curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");   // saving again is a new copy with its own time and id
+            ScreenReader.DisposeIcons(curRows); curRead = new MatchRead { Rows = rows, ReplayId = J.S(m, "replay") }; curRows = rows; curResult = J.S(m, "result"); curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");   // saving again is a new copy with its own time and id
             SetMatchMsg("Opened a saved game. Change anything and save again to add it as a new copy.", P.Dim);
             Show("match");
         }
@@ -454,6 +531,7 @@ namespace RivalsCompanion
             btns.Children.Add(readBtn);
             var openBtn = U.Button("OPEN A SCREENSHOT…", OpenScreenshotFile); openBtn.Margin = new Thickness(0, 0, 8, 6); btns.Children.Add(openBtn);
             top.Children.Add(btns);
+            top.Children.Add(GameScreenPicker());
             var auto = U.Toggle(new CheckBox { IsChecked = MatchAutoOn, Margin = new Thickness(0, 8, 0, 2), Content = new TextBlock { Text = "Read the end-of-match screen automatically", Foreground = P.Text, FontSize = 13 } });
             auto.Checked += (s, e) => SetMatchAuto(true); auto.Unchecked += (s, e) => SetMatchAuto(false);
             top.Children.Add(auto);
@@ -505,6 +583,13 @@ namespace RivalsCompanion
                 rr.Children.Add(b);
             }
             rr.Children.Add(U.T("    " + curStamp, 12, P.Dim2));
+            if (curRead != null && curRead.ReplayId != "")
+            {
+                string rid = curRead.ReplayId;
+                rr.Children.Add(U.T("      REPLAY ID  ", 11.5, P.Dim, FontWeights.Bold));
+                rr.Children.Add(U.H(rid, 15, P.Yellow));
+                var cp = U.Button("COPY", () => CopyCode(rid)); cp.Margin = new Thickness(8, 0, 0, 0); rr.Children.Add(cp);
+            }
             c.Children.Add(rr);
 
             double[] w = { 34, 170, 130, 52, 52, 52, 92, 92, 92 };

@@ -4205,7 +4205,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.1";                 // release.py bumps this
+        public const string AppVer = "1.3.2";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4923,6 +4923,8 @@ namespace RivalsCompanion
             shot("guide", () => Show("guide"));
             shot("guide-open", () => { guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
             shot("match", () => Show("match"));
+            shot("match-two-screens", () => { shotsTwoScreens = true; Show("match"); }); shotsTwoScreens = false;
+            shot("match-live-off", () => { var k = J.G(cfg, "rivalsvision_live"); cfg["rivalsvision_live"] = false; Show("match"); if (k == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = k; });
             shot("match-live", () => { LiveUseSample(); Show("match"); });
             LiveClearSample();
             shot("match-preview", () =>
@@ -5096,6 +5098,26 @@ namespace RivalsCompanion
                     }
                     finally { if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
                 });
+                step(L + "match reader: Replay ID off the end screen, near-white crop doesn't crash, GAME SCREEN picker", () =>
+                {
+                    if (ScreenReader.ReplayIdIn("VICTORY PRESS ENTER REPLAY ID: 105764114413 ESC BACK") != "105764114413") throw new Exception("plain Replay ID not read");
+                    if (ScreenReader.ReplayIdIn("REPLAY ID 1O2442117S67") != "102442117567") throw new Exception("OCR digit slips not repaired");
+                    if (ScreenReader.ReplayIdIn("REPLAY ID: 12345") != "" || ScreenReader.ReplayIdIn("FINAL HITS 105764114413") != "") throw new Exception("a non-replay number was taken");
+                    using (var white = new System.Drawing.Bitmap(60, 30))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(white)) g.Clear(System.Drawing.Color.White);
+                        using (var pr = ScreenReader.Prep(white, new System.Drawing.Rectangle(0, 0, 60, 30), 2, 1)) if (pr == null) throw new Exception("Prep gave nothing");
+                    }
+                    shotsTwoScreens = true;
+                    try
+                    {
+                        Func<DependencyObject, IEnumerable<DependencyObject>> walk = null;
+                        walk = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => walk(c)));
+                        var words = string.Join("|", walk(GameScreenPicker()).OfType<TextBlock>().Select(t => t.Text));
+                        foreach (var need in new[] { "GAME SCREEN", "AUTO", "1", "2", "AUTO reads the screen" }) if (!words.Contains(need)) throw new Exception("picker missing " + need + ": " + words);
+                    }
+                    finally { shotsTwoScreens = false; }
+                });
                 step(L + "live match: public-page parsing (presence, matches, replay code, scoreboard), card shows status, code, COPY, SAVE, scoreboard", () =>
                 {
                     string uid = "1234567890"; const string mid = "4964513_1796850505_1310373_11001_12";
@@ -5118,6 +5140,12 @@ namespace RivalsCompanion
                         foreach (var need in new[] { "IN A MATCH  ·  party of 6", "106485119301", "COPY", "☆ SAVE", "▾ SCOREBOARD", "YOUR TEAM  ·  WON", "OTHER TEAM  ·  LOST", "Player 0  · MVP",
                                                        "▾ PLAN THIS MATCH", "THEIR COMP  ", "SWAP IN YOUR ROLE", "ANY ROLE", "FULL COUNTER PICK →" })
                             if (!tx.Contains(need)) throw new Exception("live card is missing \"" + need + "\"");
+                        // switch off (the public build): no status, no codes, no fetches, but PLAN THIS MATCH and the screen Replay ID hint stay
+                        cfg["rivalsvision_live"] = false; Show("match");
+                        var tx2 = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        if (!tx2.Any(t => t.StartsWith("Live status, replay codes and match scoreboards from RivalsVision are switched off"))) throw new Exception("switch off: no off note");
+                        if (tx2.Contains("106485119301") || tx2.Any(t => t.StartsWith("IN A MATCH")) || !tx2.Contains("▾ PLAN THIS MATCH")) throw new Exception("switch off: still shows RivalsVision data, or lost PLAN THIS MATCH");
+                        if (RvLiveOn) throw new Exception("switch off: RvLiveOn still true");
                     }
                     finally { LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; }
                 });

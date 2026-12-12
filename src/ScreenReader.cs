@@ -40,6 +40,7 @@ namespace RivalsCompanion
     {
         public List<PlayerRow> Rows = new List<PlayerRow>();
         public string Result = "";                         // Victory / Defeat / Draw / ""
+        public string ReplayId = "";                       // the "Replay ID: 105764114413" under the scoreboard, digits only, or ""
         public bool MarkerSeen;                            // one of the "this is the end screen" words was on screen
         public string Note = "";
         public int Width, Height;
@@ -116,7 +117,7 @@ namespace RivalsCompanion
             int total = gray.Length, acc = 0, lo = 0, hi = 255;
             for (int v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.02) { lo = v; break; } }
             acc = 0; for (int v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.02) { hi = v; break; } }
-            if (hi - lo < 16) hi = Math.Min(255, lo + 16);
+            if (hi - lo < 16) { hi = Math.Min(255, lo + 16); lo = Math.Max(0, hi - 16); }   // a near-white crop has lo = 255: keep hi - lo > 0
             for (int k = 0; k < gray.Length; k++) gray[k] = (byte)Math.Max(0, Math.Min(255, (gray[k] - lo) * 255 / (hi - lo)));
             // Otsu threshold
             var h2 = new int[256]; foreach (var gv in gray) h2[gv]++;
@@ -191,6 +192,15 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ the read
+        // "REPLAY ID: 105764114413" in the upper-cased OCR text -> "105764114413". OCR's usual digit slips (O, I, L, S, B) are repaired.
+        static readonly Regex ReplayRx = new Regex(@"REPLAY\s*I[D0]\s*[:;.]?\s*([0-9OILSB]{9,14})\b");
+        public static string ReplayIdIn(string upper)
+        {
+            var m = ReplayRx.Match(upper ?? ""); if (!m.Success) return "";
+            var d = new string(m.Groups[1].Value.Select(ch => ch == 'O' ? '0' : ch == 'I' || ch == 'L' ? '1' : ch == 'S' ? '5' : ch == 'B' ? '8' : ch).ToArray());
+            return Regex.IsMatch(d, @"^\d{9,14}$") ? d : "";
+        }
+
         public static MatchRead Read(Bitmap shot, ReadOptions opt)
         {
             var res = new MatchRead { Width = shot.Width, Height = shot.Height };
@@ -202,6 +212,7 @@ namespace RivalsCompanion
             string all = string.Join(" ", words.Select(w => w.Text.ToUpperInvariant()));
             var mks = opt.Markers.Where(m => m.Trim().Length > 2).ToList();
             res.MarkerSeen = mks.Count > 0 && mks.All(m => all.Contains(m.Trim().ToUpperInvariant()));
+            res.ReplayId = ReplayIdIn(all);
             if (all.Contains("VICTORY")) res.Result = "Victory"; else if (all.Contains("DEFEAT")) res.Result = "Defeat"; else if (all.Contains("DRAW")) res.Result = "Draw";
             else res.Result = ResultFromColour(shot);
 
@@ -617,7 +628,7 @@ namespace RivalsCompanion
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     var r = Read(shot, new ReadOptions());
-                    sb.AppendLine("read in " + sw.ElapsedMilliseconds + " ms, " + shot.Width + "x" + shot.Height + ", result=" + r.Result + ", marker=" + r.MarkerSeen + ", rows=" + r.Rows.Count + ", note=" + r.Note);
+                    sb.AppendLine("read in " + sw.ElapsedMilliseconds + " ms, " + shot.Width + "x" + shot.Height + ", result=" + r.Result + ", marker=" + r.MarkerSeen + ", rows=" + r.Rows.Count + ", replay=" + r.ReplayId + ", note=" + r.Note);
                     foreach (var l in r.Log) sb.AppendLine("  " + l);
                     foreach (var p in r.Rows) sb.AppendLine(p.Team + "|" + p.Name + "|" + p.K + "|" + p.D + "|" + p.A + "|" + p.Damage + "|" + p.Healing + "|" + p.Blocked + "|low:" + string.Join(",", p.Low.Where(x => x != "hero")));
                 }
