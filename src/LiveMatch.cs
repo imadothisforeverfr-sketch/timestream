@@ -1,0 +1,438 @@
+// Timestream - LIVE MATCH section (top of the MATCH tab).
+// Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved. Not open source: see LICENSE.txt.
+//
+// What it does: shows whether YOU are in a match right now, lists your recent matches with their replay codes (COPY, ★ SAVE),
+// and opens any match's scoreboard (both teams' heroes, K/D/A, damage, healing, rank, bans) inside the app.
+//
+// Where the data comes from: only RivalsVision's PUBLIC pages, the same kind Timestream already reads for your profile:
+//   https://rivalsvision.com/player/<your uid>?season=all  -> your presence ("in_game", party size) and your last 25 matches
+//   https://rivalsvision.com/match/<match id>              -> that match's replay code and scoreboard
+// Both pages carry their data in the page itself (the "vision-boot" block). Never RivalsVision's /api/ paths (robots.txt disallows them),
+// never RivalsData, never anything from the game: no memory, files, process, network traffic, screen or overlay.
+//
+// Manners: one request at a time, at least 1.5 s apart; CHECK NOW at most every 30 s; the automatic check runs only while the
+// MATCH tab is open and Timestream is the active window, every 2 minutes; a 403/429 pauses everything for 10 minutes.
+//
+// Privacy: only YOUR OWN matches' replay codes (plus map, mode, hero, result, K/D/A for the list) are saved, in data\replays.json.
+// Other players' names and numbers are shown when you open a scoreboard and are never written to disk.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace RivalsCompanion
+{
+    public partial class MainWindow
+    {
+        const string RvBase = "https://rivalsvision.com";
+
+        // ---------------------------------------------------------------- state
+        class LiveMatchRow { public string Id, Map, Mode, Hero, Out; public double T, Dur; public int K, D, A; public bool HasReplay; }
+        class LiveBoard { public string Code = ""; public int[] Score = new int[2]; public int Winner = -1, MyCamp = -1; public List<object> Players = new List<object>(); public List<object> Bans = new List<object>(); }
+
+        string liveStatus = "", liveErr = ""; int liveParty; bool liveOnline; DateTime liveChecked = DateTime.MinValue, liveBackoff = DateTime.MinValue, livePressed = DateTime.MinValue;
+        bool liveBusy, liveWasInGame; List<LiveMatchRow> liveRows; string liveOpen = ""; string liveNote = ""; Brush liveNoteBrush;
+        readonly Dictionary<string, LiveBoard> liveBoards = new Dictionary<string, LiveBoard>();   // this session only, never saved
+        readonly HashSet<string> liveFetching = new HashSet<string>();
+        Border liveHost; DispatcherTimer liveTimer;
+        static readonly object rvLock = new object(); static DateTime rvLast = DateTime.MinValue;
+
+        string ReplaysPath { get { return System.IO.Path.Combine(root, "data", "replays.json"); } }
+        Dictionary<string, object> replays;
+        Dictionary<string, object> Replays()
+        {
+            if (replays != null) return replays;
+            replays = (File.Exists(ReplaysPath) ? ReadJson(ReplaysPath) : null) ?? new Dictionary<string, object>();
+            foreach (var k in new[] { "codes", "saved" }) if (!(replays.ContainsKey(k) && replays[k] is Dictionary<string, object>)) replays[k] = new Dictionary<string, object>();
+            return replays;
+        }
+        Dictionary<string, object> ReplayCodes { get { return (Dictionary<string, object>)Replays()["codes"]; } }
+        Dictionary<string, object> ReplaySaved { get { return (Dictionary<string, object>)Replays()["saved"]; } }
+        bool SaveReplays()
+        {
+            if (SelfTest) return true;   // the self-test never writes the user's files
+            try { WriteJsonFile(ReplaysPath, Replays(), badFiles.Contains(ReplaysPath), true); return true; }
+            catch (Exception ex) { SetLiveNote("Couldn't save replays.json: " + ex.Message, P.Red); return false; }
+        }
+        string CodeFor(string id) { object v; return ReplayCodes.TryGetValue(id, out v) ? Convert.ToString(v, CultureInfo.InvariantCulture) : ""; }
+
+        // ---------------------------------------------------------------- fetching (public pages only)
+        static readonly Regex uidOk = new Regex(@"^\d{4,12}$"), matchIdOk = new Regex(@"^[0-9_]{8,80}$");
+        static Dictionary<string, object> RvBoot(string html)
+        {
+            var m = Regex.Match(html ?? "", "id=\"vision-boot\" type=\"application/json\">(.*?)</script>", RegexOptions.Singleline);
+            if (!m.Success) return null;
+            return new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 512 }.DeserializeObject(m.Groups[1].Value) as Dictionary<string, object>;
+        }
+        static object RvRead(Dictionary<string, object> boot, Func<string, bool> key)
+        {
+            var reads = J.G(boot, "reads") as Dictionary<string, object>;
+            return reads == null ? null : reads.Where(kv => key(kv.Key)).Select(kv => kv.Value).FirstOrDefault();
+        }
+        // GET a public RivalsVision page. Returns the HTML, or null with err set ("busy" on 403/429 so the caller backs off).
+        static string RvGet(string path, out string err, out bool backoff)
+        {
+            err = null; backoff = false;
+            if (path.StartsWith("/api", StringComparison.OrdinalIgnoreCase)) { err = "not allowed"; return null; }   // belt and braces: never the API
+            lock (rvLock)
+            {
+                double wait = 1500 - (DateTime.UtcNow - rvLast).TotalMilliseconds; if (wait > 0) Thread.Sleep((int)wait);
+                try
+                {
+                    System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
+                    var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(RvBase + path);
+                    req.UserAgent = "Timestream"; req.Timeout = 20000; req.AllowAutoRedirect = true;
+                    using (var r = req.GetResponse()) using (var sr = new StreamReader(r.GetResponseStream(), System.Text.Encoding.UTF8)) return sr.ReadToEnd();
+                }
+                catch (System.Net.WebException ex)
+                {
+                    var hr = ex.Response as System.Net.HttpWebResponse; int code = hr == null ? 0 : (int)hr.StatusCode;
+                    backoff = code == 403 || code == 429; err = code == 404 ? "not found" : backoff ? "RivalsVision asked us to slow down" : ex.Message; return null;
+                }
+                catch (Exception ex) { err = ex.Message; return null; }
+                finally { rvLast = DateTime.UtcNow; }
+            }
+        }
+
+        // Your presence + your recent matches, from the boot data of your public player page.
+        static void ParsePlayerBoot(Dictionary<string, object> boot, out string status, out bool online, out int party, out List<LiveMatchRow> rows)
+        {
+            var sum = RvRead(boot, k => k.EndsWith("/summary"));
+            var pv = J.G(J.G(sum, "presence"), "value");
+            status = J.S(pv, "status"); online = J.G(pv, "online") is bool && (bool)J.G(pv, "online");
+            double pn = J.N(pv, "party"); party = double.IsNaN(pn) ? 0 : (int)pn;
+            rows = new List<LiveMatchRow>();
+            var ms = RvRead(boot, k => k.Contains("/matches"));
+            foreach (var it in J.A(ms, "items"))
+            {
+                string id = J.S(it, "match_uid"); if (!matchIdOk.IsMatch(id)) continue;
+                var pl = J.G(it, "player"); var st = J.G(pl, "stats");
+                Func<object, string, int> n = (o, k) => { double v = J.N(o, k); return double.IsNaN(v) ? 0 : (int)v; };
+                string hero = J.S(pl, "hero"); if (hero.Length > 4) hero = hero.Substring(0, 4);
+                rows.Add(new LiveMatchRow { Id = id, T = J.N(it, "played_at"), Dur = J.N(it, "duration_seconds"), Map = J.S(J.G(it, "map"), "name"), Mode = J.S(it, "mode_name"),
+                    Hero = hero, Out = J.S(pl, "outcome"), K = n(st, "kills"), D = n(st, "deaths"), A = n(st, "assists"), HasReplay = J.G(it, "replay") is bool && (bool)J.G(it, "replay") });
+            }
+        }
+        // One match: replay code and scoreboard, from the boot data of its public match page.
+        static LiveBoard ParseMatchBoot(Dictionary<string, object> boot, string myUid)
+        {
+            var m = RvRead(boot, k => k.StartsWith("/api/matches/"));
+            if (m == null) return null;
+            var b = new LiveBoard { Code = Regex.Replace(J.S(m, "replay_id"), @"[^0-9A-Za-z]", "") };
+            var sc = J.G(m, "score"); double s0 = J.N(sc, "0"), s1 = J.N(sc, "1");
+            b.Score = new[] { double.IsNaN(s0) ? 0 : (int)s0, double.IsNaN(s1) ? 0 : (int)s1 };
+            double w = J.N(m, "winner_camp"); b.Winner = double.IsNaN(w) ? -1 : (int)w;
+            b.Players = J.A(m, "players").ToList(); b.Bans = J.A(m, "bans").ToList();
+            var me = b.Players.FirstOrDefault(p => J.S(p, "uid") == myUid); double mc = J.N(me, "camp"); b.MyCamp = me == null || double.IsNaN(mc) ? -1 : (int)mc;
+            return b;
+        }
+
+        // ---------------------------------------------------------------- actions
+        void SetLiveNote(string t, Brush b) { liveNote = t; liveNoteBrush = b; RenderLive(); }
+
+        void LiveCheck(bool byUser)
+        {
+            string uid = J.S(cfg, "player_id");
+            if (SelfTest || !uidOk.IsMatch(uid) || liveBusy) return;
+            if (DateTime.Now < liveBackoff) { if (byUser) SetLiveNote("RivalsVision asked us to slow down. Trying again after " + liveBackoff.ToString("HH:mm") + ".", P.Orange); return; }
+            if (byUser && (DateTime.Now - livePressed).TotalSeconds < 30) { SetLiveNote("Just checked. Wait a few seconds (kind to RivalsVision).", P.Dim); return; }
+            if (byUser) livePressed = DateTime.Now;
+            liveBusy = true; RenderLive();
+            new Thread(() =>
+            {
+                string err, status = "", note = null; bool back, online = false; int party = 0; List<LiveMatchRow> rows = null;
+                var html = RvGet("/player/" + uid + "?season=all", out err, out back);
+                try { if (html != null) { var boot = RvBoot(html); if (boot == null) err = "the page didn't load properly"; else ParsePlayerBoot(boot, out status, out online, out party, out rows); } }
+                catch (Exception ex) { err = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    liveBusy = false; liveChecked = DateTime.Now;
+                    if (back) liveBackoff = DateTime.Now.AddMinutes(10);
+                    if (err != null) { liveErr = err; RenderLive(); return; }
+                    liveErr = ""; bool was = liveWasInGame; liveStatus = status; liveOnline = online; liveParty = party; liveWasInGame = status == "in_game";
+                    if (rows != null && rows.Count > 0) liveRows = rows;
+                    if (was && status != "in_game") note = "Match over. Getting its replay code as soon as RivalsVision has it.";
+                    if (note != null) { liveNote = note; liveNoteBrush = P.Green; }
+                    RenderLive();
+                    FetchMissingCodes(3);
+                }));
+            }) { IsBackground = true }.Start();
+        }
+
+        // Fetches the replay codes of the newest few matches that have a replay and no code yet, one page at a time.
+        void FetchMissingCodes(int max)
+        {
+            if (liveRows == null || SelfTest) return;
+            foreach (var r in liveRows.Where(r => r.HasReplay && CodeFor(r.Id) == "" && !liveFetching.Contains(r.Id)).Take(max).ToList()) LoadBoard(r.Id, false);
+        }
+
+        // Loads a match page (code + scoreboard). openIt: show the scoreboard when it arrives.
+        void LoadBoard(string id, bool openIt)
+        {
+            if (!matchIdOk.IsMatch(id) || liveFetching.Contains(id)) return;
+            if (openIt) liveOpen = id;
+            LiveBoard have; if (liveBoards.TryGetValue(id, out have)) { RenderLive(); return; }
+            if (SelfTest || DateTime.Now < liveBackoff) { if (openIt) SetLiveNote(SelfTest ? "" : "RivalsVision asked us to slow down. Try again after " + liveBackoff.ToString("HH:mm") + ".", P.Orange); return; }
+            liveFetching.Add(id); RenderLive();
+            string uid = J.S(cfg, "player_id");
+            new Thread(() =>
+            {
+                string err; bool back; LiveBoard b = null;
+                var html = RvGet("/match/" + id, out err, out back);
+                try { if (html != null) { var boot = RvBoot(html); b = boot == null ? null : ParseMatchBoot(boot, uid); if (b == null && err == null) err = "the match page didn't load properly"; } }
+                catch (Exception ex) { err = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    liveFetching.Remove(id);
+                    if (back) liveBackoff = DateTime.Now.AddMinutes(10);
+                    if (b == null) { if (openIt || err != "not found") SetLiveNote("Couldn't open that match: " + err, P.Orange); else RenderLive(); return; }
+                    liveBoards[id] = b;
+                    if (b.Code != "" && CodeFor(id) != b.Code)
+                    {
+                        ReplayCodes[id] = b.Code;
+                        object sv; if (ReplaySaved.TryGetValue(id, out sv) && sv is Dictionary<string, object>) ((Dictionary<string, object>)sv)["code"] = b.Code;
+                        SaveReplays();
+                    }
+                    RenderLive();
+                }));
+            }) { IsBackground = true }.Start();
+        }
+
+        void CopyCode(string code)
+        {
+            try { Clipboard.SetText(code); SetLiveNote("Replay code " + code + " copied. In Marvel Rivals: Career → Replays → enter the code.", P.Green); }
+            catch { SetLiveNote("Couldn't copy, the clipboard is busy. Try again.", P.Orange); }
+        }
+
+        void ToggleSaved(LiveMatchRow r)
+        {
+            if (ReplaySaved.ContainsKey(r.Id)) ReplaySaved.Remove(r.Id);
+            else ReplaySaved[r.Id] = new Dictionary<string, object> { { "code", CodeFor(r.Id) }, { "t", r.T }, { "map", r.Map }, { "mode", r.Mode }, { "hero", r.Hero }, { "out", r.Out }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "note", "" } };
+            SaveReplays(); RenderLive();
+        }
+
+        // Rows for the list: the last check's matches, else the matches already saved by the hourly refresh (data.json).
+        List<LiveMatchRow> LiveList()
+        {
+            if (liveRows != null) return liveRows;
+            return J.A(J.G(D, "player"), "recent").Where(m => matchIdOk.IsMatch(J.S(m, "id"))).Take(25).Select(m =>
+            {
+                Func<string, int> n = k => { double v = J.N(m, k); return double.IsNaN(v) ? 0 : (int)v; };
+                return new LiveMatchRow { Id = J.S(m, "id"), T = J.N(m, "t"), Dur = J.N(m, "dur"), Map = J.S(m, "map"), Mode = J.S(m, "mode"), Hero = J.S(m, "h"), Out = J.S(m, "out"),
+                    K = n("k"), D = n("d"), A = n("a"), HasReplay = !(J.G(m, "rp") is bool) || (bool)J.G(m, "rp") };
+            }).ToList();
+        }
+
+        // Runs every 2 minutes, but only does something while the MATCH tab is open and Timestream is the active window.
+        void StartLiveTimer()
+        {
+            if (liveTimer != null || SelfTest) return;
+            liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+            liveTimer.Tick += (s, e) => { if (page == "match" && IsActive && WindowState != WindowState.Minimized && J.G(cfg, "live_auto") as bool? != false) LiveCheck(false); };
+            liveTimer.Start();
+        }
+
+        // ---------------------------------------------------------------- UI
+        UIElement LiveCard()
+        {
+            liveHost = new Border();
+            RenderLive();
+            StartLiveTimer();
+            if (!SelfTest && uidOk.IsMatch(J.S(cfg, "player_id")) && (DateTime.Now - liveChecked).TotalSeconds > 90) Dispatcher.BeginInvoke(new Action(() => LiveCheck(false)), DispatcherPriority.Background);
+            var c = U.Card(liveHost); c.Margin = new Thickness(0, 0, 0, 10); return c;
+        }
+
+        static string LiveAgo(double unix)
+        {
+            if (double.IsNaN(unix) || unix <= 0) return "";
+            return AgoText((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - unix);
+        }
+
+        void RenderLive()
+        {
+            if (liveHost == null) return;
+            var sp = new StackPanel();
+            sp.Children.Add(U.Section("Live match"));
+            string uid = J.S(cfg, "player_id");
+            if (!uidOk.IsMatch(uid))
+            {
+                sp.Children.Add(U.T("Add your Marvel Rivals UID with 👤 PLAYER to see your live status, replay codes and scoreboards here.", 13, P.Dim));
+                liveHost.Child = sp; return;
+            }
+
+            // status line
+            string st = liveStatus; Brush dot = P.Dim2; string label;
+            if (liveChecked == DateTime.MinValue) label = liveBusy ? "Checking…" : "Not checked yet";
+            else if (liveErr != "") { label = "Couldn't check: " + liveErr; dot = P.Orange; }
+            else if (st == "in_game") { label = "IN A MATCH" + (liveParty > 1 ? "  ·  party of " + liveParty : ""); dot = P.Green; }
+            else if (st == "in_team") { label = "In a team" + (liveParty > 1 ? " of " + liveParty : "") + ", not in a match"; dot = P.Blue; }
+            else if (st == "in_lobby") { label = "In the lobby"; dot = P.Blue; }
+            else if (st == "offline" || !liveOnline) { label = "Offline"; }
+            else label = st == "" ? "Online" : st.Replace('_', ' ');
+            var stRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var btns = U.Row();
+            btns.Children.Add(U.Button(liveBusy ? "CHECKING…" : "⟳ CHECK NOW", () => LiveCheck(true)));
+            var lp = U.Button("LIVE PAGE ↗", () => Open(RvBase + "/player/" + uid + "/live"));
+            lp.ToolTip = "Opens your live match on RivalsVision in your browser (both teams while you're in a match).";
+            btns.Children.Add(lp);
+            DockPanel.SetDock(btns, Dock.Right); stRow.Children.Add(btns);
+            var dotEl = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = dot, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            var stText = U.T(label, 15, st == "in_game" && liveErr == "" ? P.Green : P.Text, FontWeights.Bold); stText.VerticalAlignment = VerticalAlignment.Center;
+            var when = U.T(liveChecked == DateTime.MinValue ? "" : "   checked " + AgoText((DateTime.Now - liveChecked).TotalSeconds), 11.5, P.Dim2); when.VerticalAlignment = VerticalAlignment.Center;
+            stRow.Children.Add(U.Row(dotEl, stText, when));
+            sp.Children.Add(stRow);
+            var how = U.T("From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 2 minutes while this tab is open and Timestream is in front.", 11.5, P.Dim2);
+            how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 8); sp.Children.Add(how);
+            if (liveNote != "") { var nt = U.T(liveNote, 12.5, liveNoteBrush ?? P.Dim, FontWeights.SemiBold); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(nt); }
+
+            // saved replays
+            if (ReplaySaved.Count > 0)
+            {
+                var sh = U.T("★ SAVED REPLAYS", 12, P.Yellow, FontWeights.Bold); sh.Margin = new Thickness(0, 6, 0, 4); sp.Children.Add(sh);
+                foreach (var kv in ReplaySaved.OrderByDescending(kv => J.N(kv.Value, "t")).ToList())
+                {
+                    string id = kv.Key; var v = kv.Value; string code = J.S(v, "code"); if (code == "") code = CodeFor(id);
+                    var row = new LiveMatchRow { Id = id, T = J.N(v, "t"), Map = J.S(v, "map"), Mode = J.S(v, "mode"), Hero = J.S(v, "hero"), Out = J.S(v, "out"),
+                        K = (int)Math.Max(0, J.N(v, "k")), D = (int)Math.Max(0, J.N(v, "d")), A = (int)Math.Max(0, J.N(v, "a")), HasReplay = true };
+                    sp.Children.Add(LiveRow(row, true));
+                }
+            }
+
+            // recent matches
+            var list = LiveList();
+            var rh = U.T("YOUR RECENT MATCHES", 12, P.Dim, FontWeights.Bold); rh.Margin = new Thickness(0, 10, 0, 4); sp.Children.Add(rh);
+            if (list.Count == 0) sp.Children.Add(U.T(liveBusy ? "Loading your matches…" : "No matches yet. Press ⟳ CHECK NOW after a game.", 13, P.Dim));
+            foreach (var r in list.Take(10)) sp.Children.Add(LiveRow(r, false));
+            var pn = U.T("Replay codes and scoreboards come from RivalsVision's public match pages. Only your own matches' codes are saved (data\\replays.json); other players' names and numbers are shown, never stored.", 11, P.Dim2);
+            pn.TextWrapping = TextWrapping.Wrap; pn.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(pn);
+            liveHost.Child = sp;
+        }
+
+        UIElement LiveRow(LiveMatchRow r, bool savedList)
+        {
+            var col = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var row = new DockPanel { LastChildFill = true };
+            string code = CodeFor(r.Id); if (code == "" && savedList) code = J.S(J.G(ReplaySaved, r.Id), "code");
+            bool fetching = liveFetching.Contains(r.Id), open = liveOpen == r.Id, saved = ReplaySaved.ContainsKey(r.Id);
+            var right = U.Row();
+            if (code != "")
+            {
+                var ct = U.T(code, 14, P.Yellow, FontWeights.Bold); ct.VerticalAlignment = VerticalAlignment.Center; ct.Margin = new Thickness(0, 0, 4, 0);
+                ct.ToolTip = "Replay code. In Marvel Rivals: Career → Replays → enter the code."; right.Children.Add(ct);
+                right.Children.Add(U.Button("COPY", () => CopyCode(code)));
+            }
+            else if (!r.HasReplay) right.Children.Add(U.T("no replay   ", 12, P.Dim2));
+            else right.Children.Add(U.Button(fetching ? "GETTING…" : "GET CODE", () => LoadBoard(r.Id, false)));
+            var star = U.Button(saved ? "★ SAVED" : "☆ SAVE", () => ToggleSaved(r)); star.ToolTip = saved ? "Remove from your saved replays." : "Keep this replay code in your saved list."; right.Children.Add(star);
+            right.Children.Add(U.Button(open ? "▾ SCOREBOARD" : "▸ SCOREBOARD", () => { if (open) { liveOpen = ""; RenderLive(); } else LoadBoard(r.Id, true); }));
+            DockPanel.SetDock(right, Dock.Right); row.Children.Add(right);
+
+            var h = Get(r.Hero);
+            Brush oc = r.Out == "win" ? P.Green : r.Out == "loss" ? P.Red : P.Dim;
+            var left = U.Row();
+            if (h != null) { var av = U.Avatar(h, 26); av.Margin = new Thickness(0, 0, 8, 0); left.Children.Add(av); }
+            var info = U.Col(
+                U.Row(U.T(r.Out == "win" ? "WIN" : r.Out == "loss" ? "LOSS" : r.Out == "" ? "—" : r.Out.ToUpperInvariant(), 12.5, oc, FontWeights.Bold),
+                      U.T("   " + (h != null ? h.Name : "?") + "   " + r.K + "/" + r.D + "/" + r.A, 12.5, P.Text)),
+                U.T((r.Map != "" ? r.Map : "Unknown map") + (r.Mode != "" ? "  ·  " + r.Mode : "") + (r.T > 0 ? "  ·  " + LiveAgo(r.T) : ""), 11.5, P.Dim));
+            left.Children.Add(info);
+            row.Children.Add(left);
+            col.Children.Add(row);
+            LiveBoard b;
+            if (open && liveBoards.TryGetValue(r.Id, out b)) col.Children.Add(BoardView(b, r.Id));
+            else if (open && fetching) col.Children.Add(U.T("      Loading the scoreboard…", 12, P.Dim));
+            var wrap = new Border { Child = col, Background = open ? P.Panel2 : null, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(-6, 0, -6, 0) };
+            return wrap;
+        }
+
+        UIElement BoardView(LiveBoard b, string id)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 8, 0, 6) };
+            int me = b.MyCamp >= 0 ? b.MyCamp : 0, them = 1 - me;
+            var head = U.Row(U.T("Score  " + b.Score[me] + " – " + b.Score[them], 13, P.Text, FontWeights.Bold));
+            if (b.Bans.Count > 0)
+            {
+                head.Children.Add(U.T("      Bans  ", 12, P.Dim));
+                foreach (var ban in b.Bans)
+                {
+                    var bh = Get(SafeHero(J.S(ban, "hero_id"))); if (bh == null) continue;
+                    var a = U.Avatar(bh, 20); a.Margin = new Thickness(0, 0, 3, 0); a.Opacity = 0.75; ((FrameworkElement)a).ToolTip = bh.Name; head.Children.Add(a);
+                }
+            }
+            sp.Children.Add(head);
+            double[] w = { 30, 190, 70, 80, 80, 150 };
+            string[] hd = { "", "PLAYER", "K/D/A", "DAMAGE", "HEALING", "RANK" };
+            Func<Grid> newRow = () => { var g = new Grid { Margin = new Thickness(0, 1, 0, 1) }; foreach (var x in w) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(x) }); return g; };
+            foreach (int camp in new[] { me, them })
+            {
+                var ps = b.Players.Where(p => (int)Math.Max(-1, J.N(p, "camp")) == camp).ToList(); if (ps.Count == 0) continue;
+                var th = U.T((camp == me && b.MyCamp >= 0 ? "YOUR TEAM" : camp == me ? "TEAM 1" : "OTHER TEAM") + (b.Winner == camp ? "  ·  WON" : b.Winner >= 0 ? "  ·  LOST" : ""), 12, camp == me ? P.Blue : P.Red, FontWeights.Bold);
+                th.Margin = new Thickness(0, 8, 0, 2); sp.Children.Add(th);
+                var hg = newRow(); for (int i = 0; i < hd.Length; i++) { var t = U.T(hd[i], 10.5, P.Dim2, FontWeights.Bold); Grid.SetColumn(t, i); hg.Children.Add(t); } sp.Children.Add(hg);
+                foreach (var p in ps)
+                {
+                    var g = newRow(); var st = J.G(p, "stats");
+                    var heroIds = J.A(p, "heroes").Select(x => SafeHero(J.S(x, "id"))).Where(x => x != "").Distinct().ToList(); if (heroIds.Count == 0) heroIds.Add(SafeHero(J.S(p, "hero")));
+                    var h0 = Get(heroIds[0]);
+                    if (h0 != null) { var av = U.Avatar(h0, 22); Grid.SetColumn(av, 0); g.Children.Add(av); }
+                    bool isMe = J.S(p, "uid") == J.S(cfg, "player_id");
+                    string heroNames = string.Join(", ", heroIds.Select(Get).Where(x => x != null).Select(x => x.Name));
+                    var nm = U.Col(U.T(J.S(p, "name") + (J.S(p, "award") != "" ? "  · " + J.S(p, "award") : ""), 12.5, isMe ? P.Yellow : P.Text, isMe ? FontWeights.Bold : FontWeights.Normal), U.T(heroNames, 10.5, P.Dim2));
+                    Grid.SetColumn(nm, 1); g.Children.Add(nm);
+                    Func<string, string> num = k => { double v = J.N(st, k); return double.IsNaN(v) ? "—" : v.ToString("#,0", CultureInfo.InvariantCulture); };
+                    var cells = new[] { num("kills") + "/" + num("deaths") + "/" + num("assists"), num("damage"), num("healing"), J.S(J.G(p, "rank"), "name") };
+                    for (int i = 0; i < cells.Length; i++) { var t = U.T(cells[i], 12, i == 3 ? P.Dim : P.Text); t.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(t, i + 2); g.Children.Add(t); }
+                    sp.Children.Add(g);
+                }
+            }
+            var bt = U.Row();
+            if (b.Code != "") bt.Children.Add(U.Button("COPY REPLAY CODE", () => CopyCode(b.Code)));
+            bt.Children.Add(U.Button("OPEN ON RIVALSVISION ↗", () => Open(RvBase + "/match/" + id)));
+            bt.Margin = new Thickness(-5, 8, 0, 0); sp.Children.Add(bt);
+            return sp;
+        }
+        static string SafeHero(string id) { id = id ?? ""; return id.Length > 4 ? id.Substring(0, 4) : id; }
+
+        // ---------------------------------------------------------------- self-test / screenshots (no network)
+        // Pages shaped like RivalsVision's real ones (2026-12): the data sits in <script id="vision-boot" type="application/json">.
+        static string LiveSamplePlayerPage(string uid, string matchId)
+        {
+            return "<html><script id=\"vision-boot\" type=\"application/json\">{\"reads\":{\"/api/players/" + uid + "/summary\":{\"player\":{\"name\":\"Me\"},"
+                + "\"presence\":{\"value\":{\"available\":true,\"status\":\"in_game\",\"online\":true,\"party\":6},\"state\":\"fresh\"}},"
+                + "\"/api/players/" + uid + "/matches?season=all&limit=25&mode=all\":{\"items\":[{\"match_uid\":\"" + matchId + "\",\"played_at\":1797000000,\"mode_name\":\"Competitive\","
+                + "\"map\":{\"name\":\"Krakoa\"},\"duration_seconds\":583,\"player\":{\"uid\":\"" + uid + "\",\"outcome\":\"win\",\"hero\":\"10501\",\"stats\":{\"kills\":11,\"deaths\":1,\"assists\":22}},\"replay\":true},"
+                + "{\"match_uid\":\"../api/x\",\"player\":{}}]}}}</script></html>";
+        }
+        static string LiveSampleMatchPage(string uid, string matchId)
+        {
+            var ps = new System.Text.StringBuilder();
+            for (int i = 0; i < 12; i++)
+                ps.Append((i > 0 ? "," : "") + "{\"uid\":\"" + (i == 0 ? uid : (100000 + i).ToString()) + "\",\"name\":\"Player " + i + "\",\"camp\":" + (i < 6 ? 1 : 0)
+                    + ",\"hero\":\"" + (1011 + i) + "\",\"heroes\":[{\"id\":\"" + (1011 + i) + "\"}" + (i == 3 ? ",{\"id\":\"10571\"}" : "") + "],\"award\":" + (i == 0 ? "\"MVP\"" : "null")
+                    + ",\"rank\":{\"name\":\"Celestial II\"},\"stats\":{\"kills\":" + (i + 2) + ",\"deaths\":3,\"assists\":5,\"damage\":" + (4000 + 500 * i) + ",\"healing\":" + (i % 3 == 0 ? 12000 : 0) + "}}");
+            return "<html><script id=\"vision-boot\" type=\"application/json\">{\"reads\":{\"/api/matches/" + matchId + "\":{\"match_uid\":\"" + matchId + "\",\"replay_id\":\"106485119301\","
+                + "\"score\":{\"0\":0,\"1\":2},\"winner_camp\":1,\"players\":[" + ps + "],\"bans\":[{\"hero_id\":\"1062\",\"camps\":[0]},{\"hero_id\":\"1055\",\"camps\":[1]}]}}}</script></html>";
+        }
+        // Fills the LIVE MATCH card from the sample pages (no network, nothing saved). Returns the sample match id.
+        string LiveUseSample()
+        {
+            string uid = J.S(cfg, "player_id"); if (!uidOk.IsMatch(uid)) uid = "1234567890";
+            const string mid = "4964513_1796850505_1310373_11001_12";
+            string st; bool on; int party; List<LiveMatchRow> rows;
+            ParsePlayerBoot(RvBoot(LiveSamplePlayerPage(uid, mid)), out st, out on, out party, out rows);
+            liveStatus = st; liveOnline = on; liveParty = party; liveRows = rows; liveChecked = DateTime.Now; liveErr = ""; liveNote = "";
+            var b = ParseMatchBoot(RvBoot(LiveSampleMatchPage(uid, mid)), uid);
+            liveBoards[mid] = b; ReplayCodes[mid] = b.Code; liveOpen = mid;
+            return mid;
+        }
+        void LiveClearSample() { liveRows = null; liveStatus = ""; liveChecked = DateTime.MinValue; liveBoards.Clear(); liveOpen = ""; replays = null; liveNote = ""; }
+    }
+}

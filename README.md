@@ -8,12 +8,14 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 - **Heroes**: combos, abilities, ultimates and what stops them.
 - **Who counters me / Counter pick**: pick the enemies and see who to swap to and what to call out.
 - **Tier & meta**: current win and pick rates by rank.
-- **My pool, Proficiency, Ranked plan**: from your public RivalsVision profile (UID optional).
+- **My pool, Proficiency, Stats, Ranked plan**: from your public RivalsVision profile (UID optional). Out-of-date proficiency? Set levels by hand or paste them from RivalsData.
+- **Match**: *Live match* shows when you're in a match, your recent matches with their **replay codes** (copy, save) and each match's scoreboard, all from your public RivalsVision profile. Plus an optional end-of-match screen reader (beta).
 - **F8** shows it over the game; **Esc** goes back. Change the hotkey in **⚙ Settings**.
 - Tells you when a new version is out; the installer updates it and keeps your settings.
 
-## Safe and private
-- Does not touch the game or its files (it can optionally *read* your settings file to show sensitivity).
+## Private, and hands off the game
+- Never touches the game: nothing injected, no game memory, files or settings read or changed, nothing drawn over it. The optional match reader only looks at a picture of your screen. NetEase has not reviewed or approved it.
+- Never shows anything the game hides (like enemy picks). Live match only uses your own public profile and public match pages.
 - Only downloads public pages: rivalsvision.com, rivalstracker.com and marvelrivals.com.
 - No account, nothing about you is sent. Feedback is anonymous.
 - Hero art is © Marvel / NetEase and is downloaded from the official site onto your own PC; it is not included here.

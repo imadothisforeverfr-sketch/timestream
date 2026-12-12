@@ -660,8 +660,9 @@ if player is not None:
             'rv': rv_im.get('value'), 'rvRating': rv_rt.get('text') or '', 'rvGroup': (rv_rt.get('group') or {}).get('label') or '',
             'meaning': ((an or {}).get('rated') or {}).get('meaning') or ''}
     player['recent'] = sorted([{'h': m['hero'][:4], 't': m.get('t') or 0, 'mode': m.get('mode') or '', 'map': m.get('map', ''), 'win': m.get('win'),
-                                'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0), 'sc': m.get('scope') or ''}
-                               for m in hist['matches'].values()], key=lambda m: -m['t'])[:300]
+                                'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0), 'sc': m.get('scope') or '',
+                                'id': u, 'rp': m.get('rp')}   # match id + "has a replay" for the LIVE MATCH list (replay codes are fetched by the app)
+                               for u, m in hist['matches'].items()], key=lambda m: -m['t'])[:300]
 
 POOL_MIN_GAMES, POOL_WR, POOL_KDA = CFG.get('pool_min_games', 2), CFG.get('pool_min_winrate', 50), CFG.get('pool_min_kda', 3.5)
 byid = {h['id']: h for h in heroes}

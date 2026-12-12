@@ -836,7 +836,7 @@ namespace RivalsCompanion
         void LoadData()
         {
             D = ReadJson(dataPath) ?? new Dictionary<string, object>();
-            heroes = J.A(D, "heroes").Select(h => new Hero(h)).OrderBy(h => h.Name).ToList();
+            heroes = J.A(D, "heroes").Select(h => new Hero(h)).OrderBy(h => h.Name).ToList(); pasteNames = null;
             ApplyRank();
             var pc = J.SL(J.G(D, "pool"), "current");
             pool = pc.Count > 0 ? pc : J.SL(cfg, "my_pool");
@@ -894,7 +894,15 @@ namespace RivalsCompanion
         // Sets (or, for a level at or below RivalsVision's own, removes) one manual level. Invalid input is ignored. Returns true when something changed.
         bool SetManualProf(string id, string text)
         {
-            int lv; if (!int.TryParse((text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out lv) || Get(id) == null) return false;
+            int lv; if (!int.TryParse((text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out lv)) return false;
+            if (!SetManualProfNoSave(id, lv)) return false;
+            CommitManualProf();
+            return true;
+        }
+        // The same without saving, so a pasted list can set many heroes and save once. The level is clamped to 1..max.
+        bool SetManualProfNoSave(string id, int lv)
+        {
+            if (Get(id) == null) return false;
             lv = Math.Max(1, Math.Min(ProfMaxLv(), lv));
             var cur = J.A(J.G(D, "player"), "prof").FirstOrDefault(e => J.S(e, "id") == id);
             double src = cur == null ? 0 : (J.G(cur, "srcLv") != null ? J.N(cur, "srcLv") : J.N(cur, "lv")); if (double.IsNaN(src)) src = 0;
@@ -905,8 +913,152 @@ namespace RivalsCompanion
                 if (man == null) { man = new Dictionary<string, object>(); state["profManual"] = man; }
                 man[id] = new Dictionary<string, object> { { "lv", lv }, { "at", DateTime.Now.ToString("yyyy-MM-dd HH:mm") } };
             }
-            CommitManualProf();
             return true;
+        }
+
+        // ------------------------------------------------------------ "Paste from RivalsData" (proficiency)
+        // The user copies their proficiency list from their OWN browser tab and pastes the text. Timestream never opens, fetches or reads
+        // RivalsData for this: it only parses the pasted text. Hero names + levels become a preview; nothing changes until APPLY.
+        // Unknown names are skipped and listed; levels are clamped to 1..max; saving goes through SetManualProfNoSave + CommitManualProf.
+        class ProfPasteRow { public Hero H; public int Raw, Lv, Cur, Src; public bool Changes { get { return Math.Max(Lv, Src) != Cur; } } }
+        static readonly Dictionary<string, string[]> heroAliases = new Dictionary<string, string[]> {
+            { "1011", new[] { "Bruce Banner" } }, { "1014", new[] { "Punisher" } }, { "1018", new[] { "Dr Strange", "Stephen Strange" } },
+            { "1023", new[] { "Rocket" } }, { "1040", new[] { "Mr Fantastic" } }, { "1047", new[] { "Jeff" } }, { "1051", new[] { "Thing" } },
+            { "1066", new[] { "Hood" } }, { "1067", new[] { "Gorr" } } };
+        List<KeyValuePair<Regex, Hero>> pasteNames;
+        static readonly Regex pasteLvTag = new Regex(@"(?<![A-Za-z])(?:lvl|lv|level)\s*[.:#]?\s*(\d{1,4})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // a plain number that is not part of a decimal, time, date, percentage, count or rank (#3)
+        static readonly Regex pasteNum = new Regex(@"(?<![\dA-Za-z#])(?<!\d[.,:/])(\d{1,4})(?!\d|[.,:/]\d|\s*(?:%|h\b|hrs?\b|hours?\b|m\b|mins?\b|minutes?\b|s\b|secs?\b|matches\b|games\b|wins?\b|loss(?:es)?\b|kills?\b|deaths?\b|pts\b|points\b|xp\b|k\b|x\b))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static readonly Regex pasteNameLv = new Regex(@"^\s*([A-Za-z][A-Za-z .&'\-]{1,30}?)\s*[\t|,:\-]*\s*(?:(?:lvl|lv|level)\s*[.:#]?\s*)?(\d{1,4})\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        List<KeyValuePair<Regex, Hero>> PasteNames()
+        {
+            if (pasteNames != null) return pasteNames;
+            var l = new List<KeyValuePair<Regex, Hero>>();
+            foreach (var h in heroes)
+            {
+                var names = new List<string> { h.Name }; string[] al; if (heroAliases.TryGetValue(h.Id, out al)) names.AddRange(al);
+                foreach (var n in names)
+                {
+                    var words = Regex.Matches(n, @"[A-Za-z0-9]+|&").Cast<Match>().Select(m => m.Value == "&" ? "(?:&|and)" : Regex.Escape(m.Value)).ToArray();
+                    if (words.Length == 0) continue;
+                    l.Add(new KeyValuePair<Regex, Hero>(new Regex(@"(?<![A-Za-z0-9])" + string.Join(@"[\s\-_.]*", words) + @"(?![A-Za-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), h));
+                }
+            }
+            return pasteNames = l;
+        }
+        static int PasteLevel(string seg)
+        {
+            if (string.IsNullOrEmpty(seg)) return -1;
+            var m = pasteLvTag.Match(seg); if (!m.Success) m = pasteNum.Match(seg);
+            int v; return m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : -1;
+        }
+        // RivalsData's proficiency list shows each hero only as a picture: <li><img alt="Star-Lord" src="/assets/heroes/star-lord.webp">
+        // <bar><img alt="" title="Champion"><span>Level 50</span></li>. Copied as plain text that is just "Level 50" with no name, so the
+        // paste box reads the HTML copy the browser also puts on the clipboard and turns each row into "Star-Lord Level 50".
+        // Only the pasted clipboard data is read; nothing is fetched. Rows that hold a hero picture and "Level N" win; if there are none,
+        // the whole fragment is turned into text (image alt text kept) and parsed as usual.
+        static readonly Regex htmlImg = new Regex(@"<img\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static readonly Regex htmlLi = new Regex(@"<li\b[^>]*>([\s\S]*?)</li\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static string HtmlAttr(string tag, string name)
+        {
+            var m = Regex.Match(tag, @"\s" + name + @"\s*=\s*(?:""([^""]*)""|'([^']*)'|([^\s>]+))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return m.Success ? System.Net.WebUtility.HtmlDecode(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value).Trim() : "";
+        }
+        static string HtmlImgName(string tag)
+        {
+            string alt = HtmlAttr(tag, "alt"); if (alt != "") return alt;
+            var f = Regex.Match(HtmlAttr(tag, "src"), @"/heroes?/([A-Za-z0-9\-_]+)\.[A-Za-z0-9]+(?:\?|$)", RegexOptions.IgnoreCase);
+            return f.Success ? f.Groups[1].Value.Replace('-', ' ').Replace('_', ' ') : "";
+        }
+        static string HtmlToLines(string html)
+        {
+            html = Regex.Replace(html, @"<(script|style)\b[\s\S]*?</\1\s*>", " ", RegexOptions.IgnoreCase);
+            html = htmlImg.Replace(html, m => { var n = HtmlImgName(m.Value); return n == "" ? " " : " " + n + " "; });
+            html = Regex.Replace(html, @"<\s*/?\s*(?:br|li|tr|p|div|h[1-6]|ul|ol|table)\b[^>]*>", "\n", RegexOptions.IgnoreCase);
+            html = Regex.Replace(html, @"<[^>]*>", " ");
+            html = System.Net.WebUtility.HtmlDecode(html).Replace('\u00a0', ' ');
+            return string.Join("\n", html.Split('\n').Select(l => Regex.Replace(l, @"[ \t]+", " ").Trim()).Where(l => l != ""));
+        }
+        static string PasteHtmlToText(string html)
+        {
+            if (string.IsNullOrEmpty(html)) return "";
+            int a = html.IndexOf("<!--StartFragment-->", StringComparison.OrdinalIgnoreCase), b = html.LastIndexOf("<!--EndFragment-->", StringComparison.OrdinalIgnoreCase);
+            if (a >= 0 && b > a) html = html.Substring(a + 20, b - a - 20);
+            else { int h = html.IndexOf('<'); if (h > 0) html = html.Substring(h); }   // drop the CF_HTML "Version:0.9 StartHTML:..." header
+            var rows = new List<string>();
+            foreach (Match m in htmlLi.Matches(html))
+            {
+                var imgs = htmlImg.Matches(m.Groups[1].Value).Cast<Match>().Select(i => HtmlImgName(i.Value)).Where(n => n != "").ToList();
+                var txt = HtmlToLines(htmlImg.Replace(m.Groups[1].Value, " ")).Replace("\n", " ");
+                if (imgs.Count > 0 && pasteLvTag.IsMatch(txt)) rows.Add(imgs[0] + " " + txt);
+            }
+            return rows.Count > 0 ? string.Join("\n", rows) : HtmlToLines(html);
+        }
+        List<ProfPasteRow> ParseProfPaste(string text, List<string> skipped)
+        {
+            var rows = new List<ProfPasteRow>(); var seen = new HashSet<string>();
+            var tierWords = new HashSet<string>(J.A(D, "profTiers").Select(t => { var a = J.Arr(t); return a.Length > 0 ? Convert.ToString(a[0]).ToLowerInvariant() : ""; }));
+            Hero pending = null; int pendingAge = 0;
+            Action<Hero, int> add = (h, raw) =>
+            {
+                if (raw < 1) { skipped.Add(h.Name + (raw == 0 ? " (level 0)" : " (no level found)")); return; }
+                if (!seen.Add(h.Id)) { if (rows.First(r => r.H.Id == h.Id).Raw != raw) skipped.Add(h.Name + " " + raw + " (listed twice, kept the first)"); return; }
+                var cur = J.A(J.G(D, "player"), "prof").FirstOrDefault(e => J.S(e, "id") == h.Id);
+                double c = cur == null ? 0 : J.N(cur, "lv"), s = cur == null ? 0 : (J.G(cur, "srcLv") != null ? J.N(cur, "srcLv") : c);
+                rows.Add(new ProfPasteRow { H = h, Raw = raw, Lv = Math.Max(1, Math.Min(ProfMaxLv(), raw)), Cur = double.IsNaN(c) ? 0 : (int)c, Src = double.IsNaN(s) ? 0 : (int)s });
+            };
+            Action flush = () => { if (pending != null) add(pending, -1); pending = null; };
+            foreach (var line0 in (text ?? "").Replace("\r", "").Split('\n'))
+            {
+                string line = line0.Replace(' ', ' ');
+                if (line.Trim() == "") continue;
+                // every hero name on the line, longest first, no overlaps
+                var hits = new List<Tuple<int, int, Hero>>();
+                foreach (var kv in PasteNames())
+                    foreach (Match m in kv.Key.Matches(line))
+                        hits.Add(Tuple.Create(m.Index, m.Length, kv.Value));
+                var keep = new List<Tuple<int, int, Hero>>();
+                foreach (var t in hits.OrderByDescending(t => t.Item2).ThenBy(t => t.Item1))
+                    if (!keep.Any(k => t.Item1 < k.Item1 + k.Item2 && k.Item1 < t.Item1 + t.Item2)) keep.Add(t);
+                keep = keep.OrderBy(t => t.Item1).ToList();
+                if (keep.Count == 0)
+                {
+                    if (pending != null)
+                    {
+                        int v = PasteLevel(line);
+                        if (v >= 0) { var p = pending; pending = null; add(p, v); }
+                        else if (++pendingAge > 4) flush();
+                        continue;
+                    }
+                    var nm = pasteNameLv.Match(line);
+                    if (nm.Success)
+                    {
+                        string name = nm.Groups[1].Value.Trim(' ', '-', '.', '\'');
+                        if (name.Length >= 2 && !tierWords.Contains(name.ToLowerInvariant()) && !Regex.IsMatch(name, @"^(?:lvl|lv|level|rank|top|season|s)$", RegexOptions.IgnoreCase)) skipped.Add(name + " (not a hero Timestream knows)");
+                    }
+                    continue;
+                }
+                flush();
+                for (int i = 0; i < keep.Count; i++)
+                {
+                    int from = keep[i].Item1 + keep[i].Item2, to = i + 1 < keep.Count ? keep[i + 1].Item1 : line.Length;
+                    int v = PasteLevel(line.Substring(from, to - from));
+                    if (v < 0 && keep.Count == 1) v = PasteLevel(line.Substring(0, keep[i].Item1));   // "23  Hela": the level before the name
+                    if (v >= 0) add(keep[i].Item3, v);
+                    else if (i == keep.Count - 1) { pending = keep[i].Item3; pendingAge = 0; }   // the level may be on the next lines
+                    else add(keep[i].Item3, -1);
+                }
+            }
+            flush();
+            return rows;
+        }
+        int ApplyProfPaste(IEnumerable<ProfPasteRow> rows)
+        {
+            int n = 0;
+            foreach (var r in rows.Where(r => r.Changes)) if (SetManualProfNoSave(r.H.Id, r.Lv)) n++;
+            if (n > 0) CommitManualProf();
+            return n;
         }
         void ClearManualProf(string id)
         {
@@ -2389,6 +2541,92 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ PROFICIENCY
+        bool profPasteOpen; string profPasteText = "", profPasteDone = "";
+        UIElement ProfPasteCard()
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(U.Section("Paste from RivalsData"));
+            var how = U.T("1. Open your RivalsData profile in your own browser and click its Proficiency tab.  2. Press Ctrl+A, then Ctrl+C.  3. Click the box below and press Ctrl+V. "
+                + "Timestream only reads the text you paste: it never opens, downloads or reads anything from RivalsData. Nothing changes until you press APPLY. "
+                + "Levels higher than RivalsVision's are saved as manual levels (they drop on their own once RivalsVision catches up).", 12.5, P.Dim);
+            how.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(how);
+            string uid = J.S(cfg, "player_id");
+            if (uid != "")
+            {
+                var copied = U.T("", 11.5, P.Green, FontWeights.Bold);
+                var cu = U.Button("COPY MY UID", () => { try { Clipboard.SetText(uid); copied.Text = "  UID " + uid + " copied: paste it into RivalsData's search."; } catch { copied.Text = "  Couldn't copy, the clipboard is busy. Try again."; } });
+                cu.ToolTip = "Copies your Marvel Rivals UID (" + uid + ") so you can paste it into RivalsData's search in your browser.";
+                var ur = U.Row(cu, copied); ur.Margin = new Thickness(-5, 0, 0, 8); sp.Children.Add(ur);
+            }
+            var box = new TextBox { AcceptsReturn = true, AcceptsTab = true, TextWrapping = TextWrapping.NoWrap, Height = 110, MaxLength = 200000, FontSize = 13,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Text = profPasteText };
+            // Use the HTML copy when it finds more heroes than the plain text (RivalsData's plain text has the levels but not the names).
+            DataObject.AddPastingHandler(box, (s, e) =>
+            {
+                try
+                {
+                    if (!e.DataObject.GetDataPresent(DataFormats.Html)) return;
+                    string conv = PasteHtmlToText(e.DataObject.GetData(DataFormats.Html) as string);
+                    string plain = e.DataObject.GetDataPresent(DataFormats.UnicodeText) ? e.DataObject.GetData(DataFormats.UnicodeText) as string : "";
+                    if (conv != "" && ParseProfPaste(conv, new List<string>()).Count > ParseProfPaste(plain, new List<string>()).Count)
+                        e.DataObject = new DataObject(DataFormats.UnicodeText, conv);
+                }
+                catch { }   // a broken clipboard just pastes as normal
+            });
+            sp.Children.Add(U.Field(box));
+            var prev = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            sp.Children.Add(prev);
+            Action render = null;
+            render = () =>
+            {
+                prev.Children.Clear();
+                if (profPasteText.Trim() == "") { prev.Children.Add(U.T("Waiting for your paste.", 12, P.Dim2)); return; }
+                var skipped = new List<string>();
+                var rows = ParseProfPaste(profPasteText, skipped);
+                var changes = rows.Where(r => r.Changes).ToList();
+                if (rows.Count == 0)
+                {
+                    string t0 = profPasteText.Trim();
+                    string hint = Regex.IsMatch(t0, @"^\S*rivalsdata\.com\S*$", RegexOptions.IgnoreCase) ? "That is the page address, not the list. On that page click the Proficiency tab, press Ctrl+A, then Ctrl+C, and paste here."
+                        : pasteLvTag.IsMatch(t0) ? "That text has levels but no hero names. Clear the box and paste again with Ctrl+V straight from your browser (the names come from the hero pictures), or set levels with − / + below."
+                        : "";
+                    if (hint != "") { var ht = U.T(hint, 12, P.Dim); ht.Margin = new Thickness(0, 0, 0, 4); prev.Children.Add(ht); }
+                }
+                prev.Children.Add(U.T(rows.Count == 0 ? "No hero names with a level found in that text." : "Found " + rows.Count + " hero" + (rows.Count == 1 ? "" : "es") + ", " + changes.Count + " to change. Check them before you apply:", 12.5, rows.Count == 0 ? P.Orange : P.Text, FontWeights.Bold));
+                var wrap = U.Wrap(); wrap.Margin = new Thickness(0, 6, 0, 0);
+                foreach (var r in rows.OrderByDescending(r => r.Changes).ThenBy(r => r.H.Name))
+                {
+                    int nw = Math.Max(r.Lv, r.Src);
+                    string note = !r.Changes ? "no change" : r.Lv < r.Src ? "RivalsVision already says LV " + r.Src : nw < r.Cur ? "lower than your manual level" : "";
+                    if (r.Raw != r.Lv) note = (note == "" ? "" : note + " · ") + "pasted " + r.Raw + ", max is " + ProfMaxLv();
+                    var line = U.Row(U.Avatar(r.H, 24), U.T("  " + r.H.Name + "  ", 12.5, r.Changes ? P.Text : P.Dim),
+                        U.T((r.Cur > 0 ? "LV " + r.Cur : "—") + " → LV " + nw, 12.5, r.Changes ? P.Orange : P.Dim, FontWeights.Bold));
+                    var cell = U.Col(line); if (note != "") cell.Children.Add(U.T("      " + note, 10.5, P.Dim2));
+                    cell.Width = 270; cell.Margin = new Thickness(0, 2, 8, 2); cell.Opacity = r.Changes ? 1 : 0.7;
+                    wrap.Children.Add(cell);
+                }
+                prev.Children.Add(wrap);
+                if (skipped.Count > 0)
+                {
+                    var sk = U.T("Skipped: " + string.Join(", ", skipped.Distinct().Take(30)) + (skipped.Distinct().Count() > 30 ? " …" : ""), 11.5, P.Dim2);
+                    sk.Margin = new Thickness(0, 6, 0, 0); prev.Children.Add(sk);
+                }
+                var btns = U.Row(); btns.Margin = new Thickness(-5, 10, 0, 0);
+                if (changes.Count > 0)
+                    btns.Children.Add(U.Button("APPLY " + changes.Count + " LEVEL" + (changes.Count == 1 ? "" : "S"), () =>
+                    {
+                        int n = ApplyProfPaste(changes);
+                        profPasteText = ""; profPasteOpen = false;
+                        profPasteDone = n > 0 ? "✓ Set " + n + " level" + (n == 1 ? "" : "s") + " from your paste." : "Nothing changed.";
+                        Show("prof");
+                    }, true));
+                btns.Children.Add(U.Button("CLEAR", () => { box.Text = ""; }));
+                prev.Children.Add(btns);
+            };
+            box.TextChanged += (s, e) => { profPasteText = box.Text; render(); };
+            render();
+            var c = U.Card(sp); c.Margin = new Thickness(0, 0, 0, 10); return c;
+        }
         FrameworkElement ProfPage()
         {
             var sp = new StackPanel();
@@ -2402,7 +2640,7 @@ namespace RivalsCompanion
             links.Children.Add(RefreshButton("your proficiency"));
             links.Margin = new Thickness(-5, 8, 0, 0);
             head.Children.Add(links);
-            head.Children.Add(SourceAge(true));
+            head.Children.Add(SourceAge(true, true));
             var hint = U.Row(U.T("Level out of date? Click − / + or the level to set it by hand until RivalsVision catches up.", 11.5, P.Dim2));
             if (ManualCount() > 0)
             {
@@ -2411,7 +2649,17 @@ namespace RivalsCompanion
                 hint.Children.Add(clr);
             }
             hint.Margin = new Thickness(0, 2, 0, 0); head.Children.Add(hint);
+            bool hasPlayer = J.O(J.G(D, "player")) != null;
+            if (hasPlayer)
+            {
+                var pl0 = U.T((profPasteOpen ? "▾" : "▸") + " Paste from RivalsData", 11.5, P.Orange, FontWeights.Bold);
+                pl0.ToolTip = "Copy your proficiency list from RivalsData in your own browser and paste it here. Timestream never opens or reads RivalsData itself.";
+                U.Click(pl0, () => { profPasteOpen = !profPasteOpen; Show("prof"); });
+                var pr0 = U.Row(pl0); pr0.Margin = new Thickness(0, 4, 0, 0); head.Children.Add(pr0);
+            }
+            if (profPasteDone != "") { var dn = U.T(profPasteDone, 12, P.Green, FontWeights.Bold); dn.Margin = new Thickness(0, 4, 0, 0); head.Children.Add(dn); profPasteDone = ""; }
             sp.Children.Add(U.Card(head));
+            if (hasPlayer && profPasteOpen) sp.Children.Add(Safe("paste box", ProfPasteCard));
             if (prof.Length == 0) { sp.Children.Add(U.Card(U.T(J.S(cfg, "player_id") == "" ? "Add your Marvel Rivals UID with the 👤 PLAYER button (top bar) to see this." : "No proficiency data yet. Press UPDATE.", 14, P.Dim))); return U.Scroll(sp); }
             double max = Math.Max(1, prof.Max(x => J.N(x, "lv")));
             var rg = U.Cols(1, 1, 1); int ri = 0;
@@ -2440,7 +2688,7 @@ namespace RivalsCompanion
                         var box = new TextBox { Text = lvI.ToString(), FontSize = 15, Width = 48, MaxLength = 3, Padding = new Thickness(2), HorizontalContentAlignment = HorizontalAlignment.Center, Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.B("#FF7A1A") };
                         box.MouseLeftButtonUp += (s9, e9) => e9.Handled = true;
                         bool done = false;
-                        Action commit = () => { if (done) return; done = true; if (SetManualProf(hid0, box.Text)) Show(page); else Show(page); };
+                        Action commit = () => { if (done) return; done = true; SetManualProf(hid0, box.Text); Show(page); };
                         box.KeyDown += (s9, e9) => { if (e9.Key == Key.Enter) { commit(); e9.Handled = true; } else if (e9.Key == Key.Escape) { done = true; Show(page); e9.Handled = true; } };
                         box.LostKeyboardFocus += (s9, e9) => commit();
                         lvHold.Child = box; box.Focus(); box.SelectAll();
@@ -3529,6 +3777,8 @@ namespace RivalsCompanion
         void OnKey(object s, KeyEventArgs e)
         {
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            // typing in a page's own box (a proficiency level, the paste box, points): digits, letters and Esc belong to that box
+            if (Keyboard.FocusedElement is TextBox && !search.IsKeyboardFocused && !(ctrl && e.Key == Key.F) && e.Key != Key.F5 && !(ctrl && (e.Key == Key.OemPlus || e.Key == Key.Add || e.Key == Key.OemMinus || e.Key == Key.Subtract))) return;
             if (ctrl && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
             else if (e.Key == Key.F5) { UpdateData(false); e.Handled = true; }
             else if (e.Key == Key.Escape)
@@ -3700,12 +3950,13 @@ namespace RivalsCompanion
             double m = secs / 60;
             return m < 1.5 ? "just now" : m < 90 ? Math.Round(m) + " min ago" : m < 36 * 60 ? Math.Round(m / 60, 1) + " h ago" : Math.Round(m / 1440, 1) + " days ago";
         }
-        FrameworkElement SourceAge(bool withProf)
+        // showManual: the "manual levels in use" warning belongs only on the PROFICIENCY page (user request 2026-12-12).
+        FrameworkElement SourceAge(bool withProf, bool showManual = false)
         {
             var sa = J.G(J.G(D, "player"), "srcAt");
             double nowS = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             double pf = J.N(sa, "profile"), ex = J.N(sa, "profileExpires"), pr = J.N(sa, "prof");
-            int manN = ManualCount();
+            int manN = showManual ? ManualCount() : 0;
             if (double.IsNaN(pf) || pf <= 0)
             {
                 if (manN == 0) return new TextBlock { Height = 0 };
@@ -3954,7 +4205,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.2.1";                 // release.py bumps this
+        public const string AppVer = "1.3.0";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4672,6 +4923,8 @@ namespace RivalsCompanion
             shot("guide", () => Show("guide"));
             shot("guide-open", () => { guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
             shot("match", () => Show("match"));
+            shot("match-live", () => { LiveUseSample(); Show("match"); });
+            LiveClearSample();
             shot("match-preview", () =>
             {
                 var rows = new List<PlayerRow>(); string[] nm = { "Brasi Tax", "N3kO_Ca1ico", "Ryyu-", "UlostCa11_988", "Gonkimus", "AsianL0ver_988" };
@@ -4828,6 +5081,12 @@ namespace RivalsCompanion
                         all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                         allT = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
                         if (!allT.Any(t => t == "MANUAL") || !allT.Any(t => t.StartsWith("↺ RESET")) || !allT.Any(t => t.Contains("manual levels in use")) || !allT.Any(t => t.Contains("Clear all manual levels"))) throw new Exception("manual markers missing on the page");
+                        foreach (var pg in new[] { "pool", "stats", "plan" })
+                        {
+                            Show(pg);   // check only the newest child: the previous page is still fading out underneath
+                            if (all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Any(t => t.Text.IndexOf("manual levels in use", StringComparison.OrdinalIgnoreCase) >= 0)) throw new Exception("manual-level warning shown on " + pg + " (PROFICIENCY only)");
+                        }
+                        Show("prof");
                         if (!SetManualProf(hid, "999") || J.N(now(), "lv") != ProfMaxLv()) throw new Exception("level not clamped to " + ProfMaxLv());
                         ClearManualProf(hid);
                         if (J.N(now(), "lv") != src || J.G(now(), "man") != null) throw new Exception("reset did not restore the source level");
@@ -4836,6 +5095,70 @@ namespace RivalsCompanion
                         if (ManualCount() != 0 || J.N(now(), "lv") != src) throw new Exception("a manual level at or below the source was not dropped");
                     }
                     finally { if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
+                });
+                step(L + "live match: public-page parsing (presence, matches, replay code, scoreboard), card shows status, code, COPY, SAVE, scoreboard", () =>
+                {
+                    string uid = "1234567890"; const string mid = "4964513_1796850505_1310373_11001_12";
+                    string st; bool on; int party; List<LiveMatchRow> rows;
+                    ParsePlayerBoot(RvBoot(LiveSamplePlayerPage(uid, mid)), out st, out on, out party, out rows);
+                    if (st != "in_game" || !on || party != 6) throw new Exception("presence not read: " + st + "/" + on + "/" + party);
+                    if (rows.Count != 1 || rows[0].Id != mid || rows[0].Hero != "1050" || rows[0].K != 11 || !rows[0].HasReplay || rows[0].Out != "win") throw new Exception("match list not read (or a bad match id was kept)");
+                    var b = ParseMatchBoot(RvBoot(LiveSampleMatchPage(uid, mid)), uid);
+                    if (b == null || b.Code != "106485119301" || b.Players.Count != 12 || b.MyCamp != 1 || b.Winner != 1 || b.Score[1] != 2 || b.Bans.Count != 2) throw new Exception("match page not read");
+                    if (RvBoot("<html>no data</html>") != null) throw new Exception("a page without data was accepted");
+                    string e1; bool bo; if (RvGet("/api/players/1/live-game", out e1, out bo) != null || e1 != "not allowed") throw new Exception("an /api/ path was not refused");
+                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
+                    try
+                    {
+                        if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = uid;   // public copy has no UID: use the sample one (memory only, never saved)
+                        LiveUseSample(); Show("match");
+                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                        var tx = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        foreach (var need in new[] { "IN A MATCH  ·  party of 6", "106485119301", "COPY", "☆ SAVE", "▾ SCOREBOARD", "YOUR TEAM  ·  WON", "OTHER TEAM  ·  LOST", "Player 0  · MVP" })
+                            if (!tx.Contains(need)) throw new Exception("live card is missing \"" + need + "\"");
+                    }
+                    finally { LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; }
+                });
+                step(L + "proficiency: pasted RivalsData text gives a preview, skips unknown names, clamps, applies as manual levels", () =>
+                {
+                    var prof0 = J.A(J.G(D, "player"), "prof").FirstOrDefault(x => J.N(x, "lv") >= 1 && J.N(x, "lv") < 60 && !new[] { "1014", "1025", "1036", "1039", "1043" }.Contains(J.S(x, "id")));
+                    if (prof0 == null) return;
+                    var h0 = Get(J.S(prof0, "id")); int src = (int)J.N(prof0, "lv");
+                    var keepM = state.ContainsKey("profManual") ? state["profManual"] : null;
+                    try
+                    {
+                        state.Remove("profManual"); LoadData();
+                        var sk = new List<string>();
+                        var rows = ParseProfPaste("Hero proficiency\n" + h0.Name.ToUpperInvariant() + "\nCaptain\nLv " + (src + 3) + "\n120 matches\nThe Punisher 31\nSpider Man | 54.3% | 12h | 999\nCloak and Dagger lvl 0\nFoo Bar 12\nChampion 50\nThor", sk);
+                        Func<string, ProfPasteRow> row = n => rows.FirstOrDefault(r => r.H.Name == n);
+                        if (row(h0.Name) == null || row(h0.Name).Lv != src + 3 || !row(h0.Name).Changes) throw new Exception("multi-line hero/level not read: " + string.Join(",", rows.Select(r => r.H.Name + "=" + r.Raw)));
+                        if (h0.Name != "The Punisher" && (row("The Punisher") == null || row("The Punisher").Raw != 31)) throw new Exception("same-line hero/level not read");
+                        if (h0.Name != "Spider-Man" && (row("Spider-Man") == null || row("Spider-Man").Raw != 999 || row("Spider-Man").Lv != ProfMaxLv())) throw new Exception("percent/hours not skipped or level not clamped");
+                        if (rows.Any(r => r.H.Name == "Cloak & Dagger" || r.H.Name == "Thor")) throw new Exception("a hero without a level was kept");
+                        if (!sk.Any(x => x.StartsWith("Foo Bar")) || sk.Any(x => x.StartsWith("Champion")) || !sk.Any(x => x.StartsWith("Thor"))) throw new Exception("skipped list wrong: " + string.Join(" | ", sk));
+                        if (ParseProfPaste("anything 12\nStormbreaker 5", new List<string>()).Count != 0) throw new Exception("a name inside another word was matched");
+                        // RivalsData's real layout (2026-12): name only in the hero picture's alt text; a Ctrl+A copy also holds other lists
+                        string rdHtml = "Version:0.9\r\nStartHTML:00000097\r\n<html><body><!--StartFragment--><div>Heroes</div><ul><li>Spider-Man 12 games 67% WR</li></ul><ul role=\"list\">"
+                            + "<li class=\"grid\"><img alt=\"" + System.Net.WebUtility.HtmlEncode(h0.Name) + "\" src=\"/assets/heroes/x.webp\"><div><div style=\"width: 50%\"></div></div><img alt=\"\" title=\"Champion\" src=\"/assets/proficiency/champion.webp\"><span>Level " + (src + 4) + "</span></li>"
+                            + "<li><img alt=\"Cloak &amp; Dagger\" src=\"/assets/heroes/cloak-dagger.webp\"><img alt=\"\" title=\"Count\"><span>Level 28</span></li>"
+                            + "<li><img alt=\"\" src=\"/assets/heroes/star-lord.webp\"><span>Level 3</span></li></ul><!--EndFragment--></body></html>";
+                        string rdText = PasteHtmlToText(rdHtml);
+                        var rdRows = ParseProfPaste(rdText, new List<string>());
+                        Func<string, ProfPasteRow> rd = n => rdRows.FirstOrDefault(r => r.H.Name == n);
+                        if (rdRows.Count != 3 || rd(h0.Name) == null || rd(h0.Name).Raw != src + 4 || rd("Cloak & Dagger") == null || rd("Cloak & Dagger").Raw != 28 || rd("Star-Lord") == null || rd("Star-Lord").Raw != 3 || rdRows.Any(r => r.H.Name == "Spider-Man" && h0.Name != "Spider-Man"))
+                            throw new Exception("RivalsData HTML paste not read: " + rdText.Replace("\n", " / "));
+                        if (ParseProfPaste("Level 27\nLevel 26\nLevel 25", new List<string>()).Count != 0) throw new Exception("levels without names were matched");
+                        int nApplied = ApplyProfPaste(rows.Where(r => r.H.Id == h0.Id));
+                        var now = J.A(J.G(D, "player"), "prof").FirstOrDefault(x => J.S(x, "id") == h0.Id);
+                        if (nApplied != 1 || J.N(now, "lv") != src + 3 || !(J.G(now, "man") is bool)) throw new Exception("apply did not set the manual level");
+                        profPasteOpen = true; profPasteText = h0.Name + " " + (src + 5); Show("prof");
+                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                        var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        if (!texts.Any(t => t == "LV " + (src + 3) + " → LV " + (src + 5)) || !texts.Any(t => t == "APPLY 1 LEVEL") || (J.S(cfg, "player_id") != "" && !texts.Any(t => t == "COPY MY UID"))) throw new Exception("preview, APPLY or COPY MY UID missing on the page");
+                    }
+                    finally { profPasteOpen = false; profPasteText = ""; if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
                 });
                 step(L + "stats: CUSTOM numbers change the time (bigger numbers, less time), AUTO goes back", () =>
                 {
@@ -5063,6 +5386,7 @@ namespace RivalsCompanion
             return fails;
         }
 
+        bool stateSaveWarned;
         void SaveState()
         {
             if (SelfTest) return;
@@ -5075,7 +5399,11 @@ namespace RivalsCompanion
                 state["max"] = (WindowState == WindowState.Maximized).ToString();
                 WriteJsonFile(statePath, state, stateBad);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // was a silent catch {}: a manual level or setting could be lost without a word. Say it once per session.
+                if (!stateSaveWarned) { stateSaveWarned = true; try { SetStatus("Couldn't save your settings (state.json): " + ex.Message); } catch { } }
+            }
         }
     }
 

@@ -8,8 +8,9 @@ START
        is the number under your name. You can also paste your RivalsVision
        player link. Skip it and the hero pages still work.
     2. Your rank goal for the season.
-    3. Permissions: whether it may read your game settings file to show your
-       sensitivity (read-only, never changed).
+    3. This PC: install with shortcuts, and whether to turn on the match
+       reader (off unless you tick it).
+  Timestream never reads your game's files or settings.
   Then it downloads hero data and art for the first time (about 3 minutes).
 
 TABS
@@ -18,6 +19,12 @@ TABS
   Counter pick     Add the enemy heroes; see who to swap to and what to call out.
   Tier & meta      Who is winning right now. Pick a rank to see that rank's numbers.
   My pool / Proficiency / Ranked plan   Your own heroes, levels and rank goal (needs your UID).
+  Stats            Your numbers per hero and season, from your public profile.
+  Sens             Mouse sensitivity sheet from your own sens list.
+  Match            LIVE MATCH: whether you're in a match, your recent matches with
+                   their replay codes (COPY, SAVE) and each match's scoreboard.
+                   It comes from your public RivalsVision profile, not the game.
+                   Below it, the optional end-of-match screen reader (beta).
   Guide            New to Rivals? Start here. Also explains words like "CC" and "peel".
 
 IN GAME
@@ -35,8 +42,8 @@ SETTINGS
 UPDATES
   Hero data, win rates and the tier list update by themselves.
   When a new version of the app is out, a NEW VERSION box appears in the corner.
-  Click DOWNLOAD, then run Timestream-Setup.exe from your Downloads. It closes
-  Timestream, updates it and keeps your player and settings.
+  Click UPDATE NOW: Timestream downloads the installer from GitHub, checks it,
+  closes itself, updates and reopens. Your player and settings are kept.
   All versions: https://github.com/imadothisforeverfr-sketch/timestream/releases
 
 FEEDBACK
@@ -45,7 +52,8 @@ FEEDBACK
 
 PRIVACY
   Timestream only downloads public pages: rivalsvision.com, rivalstracker.com and
-  marvelrivals.com. It never changes game files. Hero art is (c) Marvel / NetEase,
+  marvelrivals.com. It never reads or changes game files, memory or settings.
+  Saved replay codes stay on your PC (data\replays.json). Hero art is (c) Marvel / NetEase,
   downloaded from the official site onto your own PC.
 
 REMOVE

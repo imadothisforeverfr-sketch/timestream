@@ -34,13 +34,19 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.0", "2026-12", "Live match, replay codes and pasted proficiency",
+                "Match: new LIVE MATCH section at the top. It shows when you're in a match, lists your recent matches with their replay codes (COPY, ☆ SAVE to keep them), and opens any match's scoreboard: both teams' heroes, K/D/A, damage, healing, ranks and bans. It all comes from your public RivalsVision profile and match pages; nothing is read from the game, and only your own replay codes are saved.",
+                "Proficiency: new \"Paste from RivalsData\" box. On RivalsData in your own browser, open the Proficiency tab, press Ctrl+A and Ctrl+C, and paste it in; Timestream picks out the hero names (from the hero pictures) and levels and shows each change (current level → new level) before anything is saved. Names it doesn't know are skipped and listed, levels are kept between 1 and the max, and APPLY saves them as manual levels. A COPY MY UID button copies your UID so you can paste it into RivalsData's search. Timestream never opens or reads RivalsData itself: it only reads the text you paste.",
+                "Typing a level (or anything else) into a box on a page no longer jumps to another tab or the hero search.",
+                "The orange \"manual levels in use\" note now shows only on the Proficiency page.",
+                "If Timestream can't save your settings it now tells you once, instead of failing silently."),
             new PatchNote("1.2.1", "2026-12-12", "More creators, safer saving and manual proficiency",
                 "Proficiency: RivalsVision's levels can be days old, so you can now set a hero's level by hand (click the level, or − / +). Manual levels are marked MANUAL, have a RESET, show in every page that uses your proficiency, and drop on their own once RivalsVision reaches them. They are saved in state.json; RivalsVision's data is never changed.",
                 "The \"Skip Rivals launcher\" option is gone: Timestream never starts the game executable itself, only Steam's normal launch.",
                 "Safety and reliability: Timestream no longer reads Marvel Rivals' settings file at all (the optional in-game sensitivity check is gone; your own sens list stays). A typo in config.json or state.json is no longer overwritten (a .bad copy is kept and you get a message), data files are saved safely, one bad data file no longer stops a refresh, and update downloads are checked more strictly.",
                 "Proficiency, My Pool, Stats and Ranked Plan now say when RivalsVision last read your profile and your proficiency levels (from its own page data; orange when old or expired), so stale source data is not mistaken for an app bug. New REFRESH ON RIVALSVISION button on the Proficiency page; REFRESH buttons now wait a few seconds between presses.",
                 "Hero pages: Twitch buttons added for more heroes (Spider-Man, Wolverine, and a second Peni Parker player). Only channels confirmed from public pages are listed.",
-                "GUIDE tab grown: a plain \"Is this safe for my account?\" box, what each tab does, a glossary of stat and rank words (anything the sources don't define is marked \"our reading\"), and common problems.",
+                "GUIDE tab grown: a plain \"Is this OK for my account?\" box, what each tab does, a glossary of stat and rank words (anything the sources don't define is marked \"our reading\"), and common problems.",
                 "Ranked Plan: the goal picker now lists every division (Gold III, Gold II, Gold I, Platinum III...) up to One Above All, and only ranks ahead of you. A goal you have already reached moves up to your next rank, and at the top rank the page says so.",
                 "Match reader: player names are now read a second way (the name cell enlarged) and compared with the first read. A name is marked orange whenever the two reads disagree or the spelling is easy to misread (O/0, l/I/1, S/5, B/8, Z/2, a hyphen that may be an underscore). Under a flagged name you get one-click suggestions: your saved spelling of that player from earlier games, or the other reading. Clicking a name box selects it so you can type straight over it."),
             new PatchNote("1.2.0", "2026-12-12", "Matchup helper, rank crests and streamer links",
@@ -196,6 +202,8 @@ namespace RivalsCompanion
             return t.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 2).ToArray();
         }
 
+        string[] AutoMarkers() { return Markers().Concat(new[] { "MEDALS", "FINAL HITS" }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(); }
+
         ReadOptions MakeOptions()
         {
             LoadIconTemplates(); SeedAssetSigs();
@@ -289,7 +297,9 @@ namespace RivalsCompanion
         {
             if (!MatchAutoOn || matchBusy || curRows != null || (DateTime.Now - lastAuto).TotalSeconds < 120) return;
             var fg = GetForegroundWindow(); if (!IsGameTitle(WindowTitle(fg))) return;
-            matchBusy = true; var markers = Markers();
+            // Automatic mode always needs the built-in end-of-match words too ("MEDALS" + "FINAL HITS", never on the Tab screen), even if
+            // config.json changes match_markers: custom words can only make it stricter, never let it fire during a match (QC 2026-12-12).
+            matchBusy = true; var markers = AutoMarkers();
             var th = new Thread(() =>
             {
                 bool go = false; System.Drawing.Bitmap shot = null;
@@ -431,6 +441,7 @@ namespace RivalsCompanion
         FrameworkElement MatchPage()
         {
             var sp = new StackPanel();
+            sp.Children.Add(LiveCard());   // LIVE MATCH: your status, replay codes, scoreboards (LiveMatch.cs)
             // header card
             var top = new StackPanel();
             top.Children.Add(U.Section("Read the end-of-match screen"));
@@ -444,7 +455,7 @@ namespace RivalsCompanion
             var auto = U.Toggle(new CheckBox { IsChecked = MatchAutoOn, Margin = new Thickness(0, 8, 0, 2), Content = new TextBlock { Text = "Read the end-of-match screen automatically", Foreground = P.Text, FontSize = 13 } });
             auto.Checked += (s, e) => SetMatchAuto(true); auto.Unchecked += (s, e) => SetMatchAuto(false);
             top.Children.Add(auto);
-            var autoNote = U.T("Off by default. When on, while Marvel Rivals is the window in front, a small picture of the screen is checked every few seconds for the scoreboard's \"Medals\" and \"Final Hits\" headings and thrown away. Only when both are there is the scoreboard read, and you get a tray note to check and save it. Words it looks for: " + string.Join(" + ", Markers()) + ".", 12, P.Dim);
+            var autoNote = U.T("Off by default. When on, while Marvel Rivals is the window in front, a small picture of the screen is checked every few seconds for the scoreboard's \"Medals\" and \"Final Hits\" headings and thrown away. Only when both are there is the scoreboard read, and you get a tray note to check and save it. Words it looks for: " + string.Join(" + ", AutoMarkers()) + ".", 12, P.Dim);
             autoNote.TextWrapping = TextWrapping.Wrap; autoNote.Margin = new Thickness(52, 0, 0, 4); top.Children.Add(autoNote);
             matchMsgBlock = U.T(matchMsg, 13, matchMsgBrush ?? P.Dim, FontWeights.SemiBold); matchMsgBlock.TextWrapping = TextWrapping.Wrap; matchMsgBlock.Margin = new Thickness(0, 8, 0, 0);
             top.Children.Add(matchMsgBlock);

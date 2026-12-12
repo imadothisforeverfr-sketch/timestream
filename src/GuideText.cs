@@ -54,11 +54,11 @@ namespace RivalsCompanion
 
         Border GuideSafeCard()
         {
-            var c = new StackPanel(); c.Children.Add(U.Section("Is this safe for my account?", P.Green));
+            var c = new StackPanel(); c.Children.Add(U.Section("Is this OK for my account?", P.Green));
             c.Children.Add(GuideTerms(new[] {
                 new[] {"What Timestream does", "It opens public web pages (rivalsvision.com, rivalstracker.com, marvelrivals.com) the way a browser would, and shows them in its own window. It never uses RivalsVision's private /api/. Your UID is only used to open your public profile page."},
                 new[] {"The optional screen reader", "The MATCH tab can look at a picture of your screen, with Windows' own text reader, to copy the end-of-match scoreboard. It only looks at pixels. The picture stays in memory and is thrown away."},
-                new[] {"What it never does", "It does not touch Marvel Rivals' memory or process: nothing injected or hooked, and no game files read or changed. It draws nothing inside the game and shows no live-match or enemy info. Heroes you type into Counter Pick are only what you click."},
+                new[] {"What it never does", "It does not touch Marvel Rivals' memory or process: nothing injected or hooked, and no game files read or changed. It draws nothing inside the game and never shows anything the game hides (like enemy picks). LIVE MATCH only reads your own public RivalsVision profile and public match pages, the same pages anyone can open in a browser. Heroes you type into Counter Pick are only what you click."},
                 new[] {"The honest part", "Timestream is a fan-made, unofficial tool. It is not made, checked or approved by NetEase or Marvel, so we can't speak for them or promise what they will decide. We built it to stay well outside the game."} }));
             var b = U.Card(c); b.BorderBrush = P.B("#3DDC97", 0.55); return b;
         }
@@ -71,10 +71,11 @@ namespace RivalsCompanion
                 new[] {"COUNTER PICK", "ENEMY TEAM: click the enemy heroes and see who to swap to. MY TEAM: click your own team (typed by hand, nothing is read from the game) to see what it is missing, which team-ups you already have and who to add next."},
                 new[] {"TIER & META", "RivalsVision's tier list, plus win, pick and ban rates by rank from rivalstracker.com."},
                 new[] {"MY POOL", "The heroes you play most, with advice on what to play. Needs your UID."},
-                new[] {"PROFICIENCY", "Your in-game hero levels, from your public profile."},
+                new[] {"PROFICIENCY", "Your in-game hero levels, from your public profile. If they are out of date, set a level by hand, or use \"Paste from RivalsData\": on RivalsData in your own browser open the Proficiency tab, press Ctrl+A and Ctrl+C, and paste it in (COPY MY UID copies your UID for RivalsData's search). You see every change before you press APPLY. Timestream never opens or reads RivalsData itself, only the text you paste."},
                 new[] {"STATS", "Your numbers on one hero, your saved games, and a proficiency goal: how long to the next level."},
                 new[] {"RANKED PLAN", "Your road to a rank goal, with rank crests, a score graph, and a checklist built from your own replays' numbers. Crests are small pictures fetched on UPDATE; if one is missing you just see the rank name."},
                 new[] {"SENS", "Mouse sensitivity sheet, from your own sens list."},
+                new[] {"MATCH: LIVE MATCH", "Top of the MATCH tab. Shows whether you're in a match (from your public RivalsVision profile, checked every 2 minutes while the tab is open), your last 10 matches with their replay codes (COPY, ☆ SAVE to keep a code), and ▸ SCOREBOARD for both teams' heroes, K/D/A, damage, healing, ranks and bans. Replay codes go into Marvel Rivals under Career → Replays. Only your own codes are saved (data\\replays.json); other players are shown, never stored."},
                 new[] {"MATCH (beta)", "Press F9 on the end-of-match scoreboard. Timestream reads the 12 players from a picture of your screen; you fix any mistakes and save it. It is a beta: it can miss or misread, which is why you check it. Automatic mode is OFF unless you switch it on (setup window or Settings). When on, only while Marvel Rivals is the window in front, it takes a small picture every few seconds to look for the scoreboard headings \"Medals\" and \"Final Hits\". Only if both are there does it read the board and tell you from the tray. It never saves or sends that picture, and it never clicks or presses anything in the game."},
                 new[] {"GUIDE", "This page."},
                 new[] {"The PLAYER menu", "Top bar. Change your UID, rank goal and permissions (the setup window) and open your RivalsVision, RivalsData and Tracker.gg profiles."},

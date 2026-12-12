@@ -2,7 +2,7 @@
 # Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 """Refreshes data/raw from rivalsvision.com public pages (not its /api/, which robots.txt disallows),
 then rebuilds data/data.json. About one request per second, roughly a minute in total."""
-import urllib.request, os, re, json, time, sys, shutil
+import urllib.request, urllib.error, os, re, json, time, sys, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'data', 'raw')
@@ -24,6 +24,12 @@ def get_retry(url, tries=4):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
                 return r.read().decode('utf-8')
+        except urllib.error.HTTPError as e:
+            # 403/429 = the site asks us to slow down or stop: never hammer it, give up for this run (QC 2026-12-12)
+            # 404 = no such page: retrying won't help
+            if e.code in (403, 404, 429) or t == tries - 1:
+                raise
+            time.sleep(3 * (t + 1))
         except Exception:
             if t == tries - 1:
                 raise
@@ -218,7 +224,9 @@ def build(log):
 def run_player(log=print):
     """While Marvel Rivals is running: only your profile page (1 request), so every match gets saved before it drops
     out of the 25 recent matches the page lists."""
-    pid = str(CFG.get('player_id') or '')
+    pid = str(CFG.get('player_id') or '').strip()
+    if pid and not pid.isdigit():  # it goes into a web address: digits only (QC 2026-12-12)
+        print('player_id in config.json is not a number, skipping your profile'); pid = ''
     if not pid:
         log('no player id set'); return 1
     os.makedirs(TMP, exist_ok=True)
@@ -243,7 +251,9 @@ def run(log=print, quick=False):
     full: also every hero page on both sites and any new art (about 2-3 minutes)."""
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(RAW, exist_ok=True)
-    pid = str(CFG.get('player_id') or '')
+    pid = str(CFG.get('player_id') or '').strip()
+    if pid and not pid.isdigit():  # it goes into a web address: digits only (QC 2026-12-12)
+        print('player_id in config.json is not a number, skipping your profile'); pid = ''
     pages = [('/meta', 'meta.html'), ('/tier-list', 'tier-list.html')] + ([(f"/player/{pid}?season=all", 'player_all.html')] if pid else [])
     if not pid and os.path.exists(os.path.join(RAW, 'player_all.html')):
         os.remove(os.path.join(RAW, 'player_all.html'))

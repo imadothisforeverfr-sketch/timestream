@@ -2,8 +2,10 @@ TIMESTREAM - read me first
 ==========================
 
 Timestream is a free, fan-made Marvel Rivals helper: hero guides, counter picks,
-ranked tips. It does not touch the game, so it is safe with the anti-cheat.
-
+ranked tips. Nothing is injected into or read from the game, and there is no overlay.
+It is unofficial: NetEase has not reviewed or approved it.
+Optional MATCH tab (beta): reads the end-of-match scoreboard from a picture of
+your screen, after the game, on your PC.
 
 1. INSTALL IT
    Easiest: download Timestream-Setup.exe and double-click it > Install.
