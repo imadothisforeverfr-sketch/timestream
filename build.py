@@ -285,10 +285,14 @@ if s and an:
     st = (get(f'/api/players/{pid}/verdict') or {}).get('standing', {})
     player = {
         'rank': ((s.get('rank') or {}).get('observed') or {}).get('name'),
-        'heroes': [{'n': x['entity']['name'], 'g': x['matches'], 'w': x['wins'], 'l': x['losses'], 'kda': round(x['kda'] or 0, 2)} for x in s['heroes']],
+        'heroes': [{'n': x['entity']['name'], 'r': x['entity'].get('role', ''), 'g': x['matches'], 'w': x['wins'], 'l': x['losses'], 'kda': round(x['kda'] or 0, 2)} for x in s['heroes']],
         'areas': [{'l': a['label'], 'v': (a.get('rating') or {}).get('text', '')} for a in st.get('areas', [])],
-        'best': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text')} for x in an['rated'].get('best', [])],
-        'worst': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text')} for x in an['rated'].get('worst', [])],
+        # each rated area: label, your number, typical number for your group, RivalsVision's rating (0 = typical, below 0 = worse)
+        'best': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text'), 'stat': x.get('stat', ''),
+                  'ph': x.get('phrase', ''), 'rt': x.get('rating'), 'n': (x.get('sample') or {}).get('games')} for x in an['rated'].get('best', [])],
+        'worst': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text'), 'stat': x.get('stat', ''),
+                  'ph': x.get('phrase', ''), 'rt': x.get('rating'), 'n': (x.get('sample') or {}).get('games')} for x in an['rated'].get('worst', [])],
+        'vs': (st.get('comparison') or {}).get('label', ''), 'job': (st.get('comparison') or {}).get('job', ''),
         'deaths': {'total': an['deaths']['total'], 'mistake': an['deaths']['mistake'], 'causes': [{'t': c['title'], 'c': c['count']} for c in an['deaths']['causes']]},
         'fights': an['fights'], 'ults': an['ults'], 'games': an.get('analysed'),
     }
@@ -330,13 +334,17 @@ POOL_MIN_GAMES, POOL_WR, POOL_KDA = CFG.get('pool_min_games', 2), CFG.get('pool_
 byid = {h['id']: h for h in heroes}
 
 
+# Deadpool is one hero with a version per role; RivalsVision gives each version its own id.
+VARIANT_ROLE = {'10571': 'Vanguard', '10572': 'Duelist', '10573': 'Strategist'}
+
+
 def entry(hid, g, w, kda, mode):
     h = byid.get(hid) or byid.get(hid[:4])
     if not h or not g:
         return None
     wr = round(100 * w / g)
     good = g >= POOL_MIN_GAMES and (wr >= POOL_WR or kda >= POOL_KDA)
-    return {'id': h['id'], 'n': h['name'], 'role': h['role'], 'g': g, 'w': w, 'wr': wr, 'kda': round(kda, 2), 'mode': mode, 'pool': good}
+    return {'id': h['id'], 'n': h['name'], 'role': VARIANT_ROLE.get(hid, h['role']), 'g': g, 'w': w, 'wr': wr, 'kda': round(kda, 2), 'mode': mode, 'pool': good}
 
 
 def from_matches(scope, mode):
@@ -362,7 +370,11 @@ for sc in scopes:
                         'rankedGames': sum(e['g'] for e in ranked), 'qpGames': sum(e['g'] for e in qp)})
 cur = next((x for x in seasons if x['rankedGames'] >= 5), seasons[0] if seasons else None)
 pinned = [i for i in CFG.get('my_pool', []) if i in byid]
-pool = {'seasons': seasons, 'from': cur['name'] if cur else '', 'pinned': pinned,
+pool_roles = {}  # hero id -> the roles you have them in your pool as (only differs from the hero's role for Deadpool)
+for e in (cur['ranked'] if cur else []):
+    if e['pool'] and e['role'] not in pool_roles.setdefault(e['id'], []):
+        pool_roles[e['id']].append(e['role'])
+pool = {'seasons': seasons, 'from': cur['name'] if cur else '', 'pinned': pinned, 'roles': pool_roles,
         'current': list(dict.fromkeys([e['id'] for e in (cur['ranked'] if cur else []) if e['pool']] + pinned)),
         'rule': f'{POOL_MIN_GAMES}+ games and {POOL_WR}%+ win rate or {POOL_KDA}+ KDA'}
 

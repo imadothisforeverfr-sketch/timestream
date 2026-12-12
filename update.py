@@ -23,6 +23,31 @@ def get_retry(url, tries=4):
             time.sleep(3 * (t + 1))
 
 
+class Progress:
+    """Prints '@progress done total' lines the app turns into a percentage and time left.
+    Work is weighted by how long it usually takes: a web page = 1, a picture = 0.25, building = 3."""
+    def __init__(self):
+        self.done = 0.0
+        self.total = 1.0
+
+    def emit(self):
+        print('@progress %.2f %.2f' % (min(self.done, self.total), self.total), flush=True)
+
+    def left(self, remaining):  # re-plan: this much work is still to come
+        self.total = self.done + max(remaining, 0.01)
+        self.emit()
+
+    def step(self, w=1.0):
+        self.done += w
+        if self.done > self.total:
+            self.total = self.done
+        self.emit()
+
+
+P = Progress()
+ASSET_W, BUILD_W = 0.25, 3.0
+
+
 def fetch(path, name, log):
     body = get_retry(BASE + path)
     if 'vision-boot' not in body:
@@ -30,6 +55,7 @@ def fetch(path, name, log):
     open(os.path.join(TMP, name), 'w', encoding='utf-8').write(body)
     log(f'ok {path}')
     time.sleep(1)
+    P.step()
     return body
 
 
@@ -50,6 +76,7 @@ def fetch_ranks(log, only=None):
             log('ok rank stats ' + (r or 'all ranks'))
         except Exception as e:
             log('skip rank stats %s: %s' % (r or 'all', e))
+        P.step()
         time.sleep(1)
 
 
@@ -80,6 +107,14 @@ def fetch_assets(log=print):
             for t in o.get('teamups', []):
                 if t.get('avatar'): urls.add(t['avatar'])
     got = 0
+    def dest(u):
+        rel = re.sub(r'^.*?/img/', '', u) if '/img/' in u else u
+        rel = re.sub(r'^https?://www\.marvelrivals\.com/pc/gw/[^/]+/', '', rel)
+        return os.path.join(ASSETS, *rel.split('/'))
+    missing = [u for u in urls if not os.path.exists(dest(u))]
+    P.left(len(missing) * ASSET_W + BUILD_W)
+    if missing:
+        log(f'pictures: {len(missing)} to download')
     for u in sorted(urls):
         rel = re.sub(r'^.*?/img/', '', u) if '/img/' in u else u
         rel = re.sub(r'^https?://www\.marvelrivals\.com/pc/gw/[^/]+/', '', rel)
@@ -95,9 +130,11 @@ def fetch_assets(log=print):
             open(dst, 'wb').write(data)
             got += 1
             if got % 25 == 0:
-                log(f'assets: {got} downloaded')
+                log(f'pictures: {got} of {len(missing)}')
+            P.step(ASSET_W)
             time.sleep(0.2)
         except Exception as e:
+            P.step(ASSET_W)
             log(f'asset skipped {rel}: {e}')
     log(f'assets: {got} new, {len(urls)} total')
 
@@ -122,6 +159,10 @@ def run(log=print, quick=False):
         os.remove(os.path.join(RAW, 'player_all.html'))
     bad = 0
     mine = CFG.get('rank_stats_quick', ['', 'platinum', 'diamond', 'diamond-plus'])
+    n_ranks = len(mine) if quick else len(RT_RANKS)
+    n_assets = len([1 for _, _, fs in os.walk(ASSETS) for _ in fs]) if os.path.isdir(ASSETS) else 0
+    pics_est = (800 if n_assets < 100 else 10) * ASSET_W  # first run downloads every picture
+    P.left(n_ranks + len(pages) + BUILD_W if quick else n_ranks + 1 + len(pages) + 1 + 2 * 60 + 1 + pics_est + BUILD_W)
     fetch_ranks(log, only=mine if quick else None)
     if quick:
         for p, n in pages:
@@ -129,20 +170,25 @@ def run(log=print, quick=False):
                 fetch(p, n, log)
             except Exception as e:
                 bad += 1
+                P.step()
                 log(f'skip {p}: {e}')
     else:
         heroes = fetch('/heroes', 'heroes.html', log)
         learn = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>', heroes, re.S).group(1))['reads']['/api/learn']
+        nh = len(learn['heroes'])
+        P.left(len(pages) + 1 + 2 * nh + 1 + pics_est + BUILD_W)  # their pages, the official pages (about one per hero), pictures, build
         for p, n in pages + [('/insights', 'insights.html')]:
             try:
                 fetch(p, n, log)
             except Exception as e:
+                P.step()
                 log(f'skip {p}: {e}')
         for i, h in enumerate(learn['heroes'], 1):
             try:
                 fetch(f"/heroes/{h['slug']}", f"h_{h['slug']}.html", lambda m: log(f'[{i}/{len(learn["heroes"])}] {m}'))
             except Exception as e:
                 bad += 1
+                P.step()
                 log(f"skip {h['slug']}: {e}")
         # official site: one page per hero, linked in a ring through "next"
         try:
@@ -156,6 +202,7 @@ def run(log=print, quick=False):
                 d = json.loads(m.group(1))
                 open(os.path.join(TMP, f'o_{cur}.json'), 'w', encoding='utf-8').write(json.dumps(d, ensure_ascii=False))
                 log(f"official ok {d['nickname']}")
+                P.step()
                 cur = (d.get('next') or {}).get('id')
                 time.sleep(1)
         except Exception as e:
@@ -165,9 +212,13 @@ def run(log=print, quick=False):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
     if not quick:
+        P.left(1 + pics_est + BUILD_W)
         fetch_assets(log)
         open(os.path.join(HERE, 'data', 'last_full.txt'), 'w').write(str(time.time()))
+    P.left(BUILD_W)
+    log('building')
     build(log)
+    P.step(BUILD_W)
     log(f'done, {bad} pages failed' if bad else 'done')
     return bad
 

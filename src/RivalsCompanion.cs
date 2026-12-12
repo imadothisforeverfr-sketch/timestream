@@ -902,13 +902,18 @@ namespace RivalsCompanion
             outer.Children.Add(content);
 
             var status = new DockPanel { Margin = new Thickness(18, 4, 18, 8) };
+            progFill = new Border { Background = P.Hot, CornerRadius = new CornerRadius(2), RenderTransform = new ScaleTransform(progShown, 1) };
+            progTrack = new Border { Height = 3, Background = P.Line, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 5), Child = progFill,
+                Visibility = updater != null && !updater.HasExited ? Visibility.Visible : Visibility.Collapsed };
+            DockPanel.SetDock(progTrack, Dock.Top); status.Children.Add(progTrack);
             statusRight = U.T("", 12, P.Dim); DockPanel.SetDock(statusRight, Dock.Right);
             statusLeft = U.T("", 12, P.Dim);
             status.Children.Add(statusRight); status.Children.Add(statusLeft);
             Grid.SetRow(status, 2);
             outer.Children.Add(status);
-            Content = outer; shell = outer; updateToast = null;
+            Content = outer; shell = outer; updateToast = null; firstCard = null;
             if (pendingUpdate != null) ShowUpdateToast();
+            if (firstRun && updater != null && !updater.HasExited) ShowFirstRunCard();
             SetStatus("");
         }
 
@@ -1794,7 +1799,9 @@ namespace RivalsCompanion
                 if (r[0] != "all" && J.G(J.G(D, "rankMeta"), r[0]) == null) continue;
                 bool on = statRank == r[0];
                 var b = U.Slant(U.H(r[1] + (r[0] == mine ? " ★" : ""), 12.5, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(9, 3, 9, 3), -12);
-                b.Margin = new Thickness(2, 2, 2, 2); if (r[0] == mine) b.ToolTip = "Your rank";
+                b.Margin = new Thickness(2, 2, 2, 2);
+                string tip = r[0] == "all" ? "Every rank together" : r[1].EndsWith("+") ? TitleCase(r[1].TrimEnd('+').Replace("GM", "Grandmaster")) + " and every rank above it, together" : TitleCase(r[1].Replace("GM", "Grandmaster")) + " only";
+                b.ToolTip = r[0] == mine ? tip + " · your rank" : tip;
                 string sl = r[0];
                 U.Click(b, () => { statRank = sl; ApplyRank(); Show("meta"); });
                 rp.Children.Add(b);
@@ -1827,6 +1834,8 @@ namespace RivalsCompanion
             g.Children.Add(U.At(narrow ? (UIElement)U.Card(mt) : U.Scroll(U.Card(mt)), 1));
             return narrow ? (FrameworkElement)U.Scroll(R(g)) : g;
         }
+
+        static string TitleCase(string x) { return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(x.ToLowerInvariant()); }
 
         static readonly string[][] RankSlugs = { new[] {"all","ALL"}, new[] {"bronze","BRONZE"}, new[] {"silver","SILVER"}, new[] {"gold","GOLD"}, new[] {"platinum","PLATINUM"},
             new[] {"diamond","DIAMOND"}, new[] {"diamond-plus","DIAMOND+"}, new[] {"grandmaster","GM"}, new[] {"grandmaster-plus","GM+"}, new[] {"celestial","CELESTIAL"},
@@ -1941,6 +1950,15 @@ namespace RivalsCompanion
             double used = J.N(u, "used"), nothing = J.N(u, "nothing"), full = J.N(u, "diedWithFull");
             double total = J.N(dt, "total"), mistake = J.N(dt, "mistake");
             sp.Children.Add(Countdown(p));
+            if (f == null || double.IsNaN(played) || played <= 0)
+            {
+                // RivalsVision hasn't read any of their replays yet: no made-up numbers, just what to do
+                var note = U.T("RivalsVision hasn't reviewed replays of your games yet, so there are no fight or death numbers to build your plan from. Play a few ranked games, then press ⟳ UPDATE.", 14, P.Dim);
+                note.TextWrapping = TextWrapping.Wrap; sp.Children.Add(U.Card(note));
+                var only = new StackPanel(); only.Children.Add(U.Section("Your heroes")); var pa = U.T(PoolAdvice(), 13.5, P.Dim); pa.TextWrapping = TextWrapping.Wrap; only.Children.Add(pa);
+                sp.Children.Add(U.Card(only));
+                return U.Scroll(sp);
+            }
             var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
             tiles.Children.Add(Tile("OPENING KILL → FIGHT WON", Pct(100 * okw / ok), P.Green, okw + " of " + ok + " fights", okw / ok, P.G(0, "#1FAF73", "#3DDC97")));
             tiles.Children.Add(Tile("AVOIDABLE DEATHS", mistake.ToString(), P.Red, "of " + total + " deaths", mistake / total, P.G(0, "#C2187A", "#FF4D5E")));
@@ -1948,25 +1966,21 @@ namespace RivalsCompanion
             tiles.Children.Add(Tile("DIED AFTER FIGHT WAS LOST", after.ToString(), P.Red, "of " + played + " fights played", after / played * 5, P.G(0, "#C2187A", "#FF4D5E")));
             sp.Children.Add(tiles);
 
-            double solo = 0;
-            foreach (var c in J.A(dt, "causes")) if (Regex.IsMatch(J.S(c, "t"), "follow-up|overextended|ahead of|alone")) solo += J.N(c, "c");
-            var steps = new[] {
-                new[]{"Narrow pool", PoolAdvice()},
-                new[]{"Dive with your tank", solo + " of your " + mistake + " avoidable deaths came from going in alone, overextending or fighting ahead of your tank."},
-                new[]{"Stay in healer sight", "Before you swing in, check a support has line of sight on where you'll land."},
-                new[]{"Hit what your team hits", "Tag the target your tank or DPS is already on. Two people on one target wins more fights than two half-kills."},
-                new[]{"Leave lost fights", after + " deaths came after the fight was decided. Two teammates down: swing out and regroup."},
-                new[]{"Ult with a target", nothing + " of " + used + " ults got nothing and you died " + full + " times holding one."},
-                new[]{"Open fights together", "You won " + okw + " of " + ok + " fights where you got the opening kill. Pick a support at the start, with your team."}};
+            var steps = PersonalChecklist(p).ToArray();
+            string vs = J.S(p, "vs");
             var two = U.Cols(3, 2);
             var cl = new StackPanel();
-            cl.Children.Add(U.Section("The 7-point checklist"));
+            cl.Children.Add(U.Section("Your checklist"));
+            var basis = U.T("Built from RivalsVision's replay review of your last " + (J.S(p, "games") != "" ? J.S(p, "games") + " " : "") + "games" + (vs != "" ? ", compared with " + vs + " players" : "") + ". Most important first. Changes as you play.", 12, P.Dim);
+            basis.TextWrapping = TextWrapping.Wrap; basis.Margin = new Thickness(0, 0, 0, 8); cl.Children.Add(basis);
             for (int i = 0; i < steps.Length; i++)
             {
                 var row = U.Cols(-50, 1);
                 row.Children.Add(U.At(U.Slant(U.H((i + 1).ToString(), 20, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -12), 0));
                 ((FrameworkElement)row.Children[0]).HorizontalAlignment = HorizontalAlignment.Left; ((FrameworkElement)row.Children[0]).VerticalAlignment = VerticalAlignment.Top;
-                row.Children.Add(U.At(U.Col(U.H(steps[i][0].ToUpperInvariant(), 17, P.Text), U.T(steps[i][1], 13.5, P.Dim)), 1));
+                var tx = U.T(steps[i][1], 13.5, P.Dim); tx.TextWrapping = TextWrapping.Wrap;
+                bool good = steps[i].Length > 2 && steps[i][2] == "good";
+                row.Children.Add(U.At(U.Col(U.H(steps[i][0].ToUpperInvariant(), 17, good ? P.Green : P.Text), tx), 1));
                 cl.Children.Add(new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 3, 0, 3) });
             }
             two.Children.Add(U.At(U.Card(cl), 0));
@@ -1988,7 +2002,8 @@ namespace RivalsCompanion
                 var hero = heroes.FirstOrDefault(x => x.Name == J.S(h, "n"));
                 var row = U.Cols(-36, 1, -120);
                 if (hero != null) row.Children.Add(U.At(U.Avatar(hero, 28), 0));
-                var nm = U.Col(U.T(J.S(h, "n"), 13.5, P.Text, FontWeights.SemiBold), U.Bar(wr / 100, wr >= 52 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                string hn = J.S(h, "n"); if (hero != null && J.S(h, "r") != "" && J.S(h, "r") != hero.Role) hn += " (" + J.S(h, "r") + ")";
+                var nm = U.Col(U.T(hn, 13.5, P.Text, FontWeights.SemiBold), U.Bar(wr / 100, wr >= 52 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
                 nm.Margin = new Thickness(8, 0, 10, 0);
                 row.Children.Add(U.At(nm, 1));
                 row.Children.Add(U.At(U.T(gms + " games  " + Math.Round(wr) + "%", 12.5, wr >= 52 ? P.Green : wr < 48 ? P.Red : P.Dim, FontWeights.SemiBold), 2));
@@ -2002,7 +2017,7 @@ namespace RivalsCompanion
             sw.Children.Add(U.At(U.Card(Compare("Strengths", J.A(p, "best"), true)), 0));
             sw.Children.Add(U.At(U.Card(Compare("What's losing games", J.A(p, "worst"), false)), 1));
             var ar = new StackPanel();
-            ar.Children.Add(U.Section("Vs Platinum melee DPS"));
+            ar.Children.Add(U.Section(J.S(p, "vs") != "" ? "Vs " + J.S(p, "vs") : "Vs players at your rank"));
             foreach (var a in J.A(p, "areas"))
             {
                 var v = J.S(a, "v");
@@ -2058,7 +2073,12 @@ namespace RivalsCompanion
                 var col = new StackPanel { Margin = new Thickness(0, 10, 12, 0) };
                 col.Children.Add(U.H(role.ToUpperInvariant(), 15, P.RoleB(role)));
                 var w = U.Wrap();
-                foreach (var id in pool) { var h = Get(id); if (h != null && h.Role == role) w.Children.Add(HeroPill(h, pinned.Contains(id) ? "  📌" : "")); }
+                foreach (var id in pool)
+                {
+                    var h = Get(id); if (h == null) continue;
+                    var played = J.SL(J.G(pd, "roles"), id); // Deadpool: the role(s) you played him as
+                    if (played.Count > 0 ? played.Contains(role) : h.Role == role) w.Children.Add(HeroPill(h, pinned.Contains(id) ? "  📌" : ""));
+                }
                 if (w.Children.Count == 0) w.Children.Add(U.T("Nobody yet", 13, P.Dim2));
                 col.Children.Add(w);
                 cg.Children.Add(U.At(col, ci++));
@@ -2671,6 +2691,7 @@ namespace RivalsCompanion
         void UpdateData(bool quick)
         {
             if (updater != null && !updater.HasExited) return;
+            firstRun = !quick && !File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"));
             string py = J.S(cfg, "python"); string own = System.IO.Path.Combine(root, "python", "python.exe");
             if (File.Exists(own)) py = own;
             else if (py == "" || !File.Exists(py)) py = File.Exists(@"C:\Python313\python.exe") ? @"C:\Python313\python.exe" : "python";
@@ -2682,20 +2703,73 @@ namespace RivalsCompanion
                 };
                 psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
                 updater = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                updater.OutputDataReceived += (s, e) => { if (e.Data != null) Dispatcher.BeginInvoke(new Action(() => SetStatus((quick ? "Refreshing stats: " : "Full update: ") + e.Data))); };
+                updStart = DateTime.Now; progShown = 0; progMsg = ""; progLabel = quick ? "Refreshing stats" : firstRun ? "Getting hero data and pictures" : "Full update";
+                updater.OutputDataReceived += (s, e) => { if (e.Data != null) { string line = e.Data; Dispatcher.BeginInvoke(new Action(() => OnUpdateLine(line))); } };
                 updater.ErrorDataReceived += (s, e) => { };
                 updater.Exited += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     bool ok = updater.ExitCode == 0;
+                    if (progTrack != null) progTrack.Visibility = Visibility.Collapsed;
+                    if (firstCard != null && shell != null) shell.Children.Remove(firstCard); firstCard = null; firstRun = false;
                     bool typing = search.IsKeyboardFocused && search.Text.Length > 0;
                     LoadData();
                     if (!typing) Show(page);
                     SetStatus(ok ? (quick ? "Stats refreshed ✔  " : "Fully updated ✔  ") + NextRefreshText() : "Update failed, still using saved data");
                 }));
                 updater.Start(); updater.BeginOutputReadLine(); updater.BeginErrorReadLine();
-                SetStatus(quick ? "Refreshing stats…" : "Full update…");
+                if (progTrack != null) { progTrack.Visibility = Visibility.Visible; ((ScaleTransform)progFill.RenderTransform).ScaleX = 0; }
+                if (firstRun) ShowFirstRunCard();
+                SetStatus(progLabel + "… starting");
             }
             catch (Exception ex) { SetStatus("Update could not start: " + ex.Message); }
+        }
+
+        // ---- update progress: percent, time left, bar (and a card on the very first run)
+        Border progTrack, progFill, firstCard; TextBlock firstText; Border firstFill;
+        DateTime updStart; double progShown; string progMsg = "", progLabel = ""; bool firstRun;
+
+        void OnUpdateLine(string line)
+        {
+            if (line.StartsWith("@progress "))
+            {
+                var parts = line.Split(' ');
+                double done, total;
+                if (parts.Length < 3 || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out done) || !double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out total) || total <= 0) return;
+                double f = Math.Max(0, Math.Min(1, done / total));
+                progShown = Math.Max(progShown, f); // never goes backwards when the plan changes
+                if (progFill != null) ((ScaleTransform)progFill.RenderTransform).ScaleX = progShown;
+                if (firstFill != null) ((ScaleTransform)firstFill.RenderTransform).ScaleX = progShown;
+                double secs = (DateTime.Now - updStart).TotalSeconds;
+                string left = "";
+                if (progShown >= 0.04 && secs >= 8)
+                {
+                    double rem = secs / progShown * (1 - progShown);
+                    left = rem < 45 ? "less than a minute left" : rem < 90 ? "about 1 min left" : "about " + Math.Round(rem / 60) + " min left";
+                }
+                string pct = Math.Round(progShown * 100) + "%";
+                SetStatus(progLabel + "  " + pct + (left != "" ? "  ·  " + left : "  ·  working out time left…"));
+                if (firstText != null) firstText.Text = pct + (left != "" ? "  ·  " + left : "");
+                return;
+            }
+            progMsg = line;
+        }
+
+        void ShowFirstRunCard()
+        {
+            if (shell == null) return;
+            if (firstCard != null) shell.Children.Remove(firstCard);
+            var sp = new StackPanel { Margin = new Thickness(18, 14, 18, 16) };
+            sp.Children.Add(U.H("GETTING HERO DATA AND PICTURES", 16, P.Text));
+            firstText = U.H(Math.Round(progShown * 100) + "%", 24, P.Yellow); firstText.Margin = new Thickness(0, 6, 0, 6); sp.Children.Add(firstText);
+            firstFill = new Border { Background = P.Hot, CornerRadius = new CornerRadius(3), RenderTransform = new ScaleTransform(progShown, 1) };
+            sp.Children.Add(new Border { Height = 6, Background = P.Line, CornerRadius = new CornerRadius(3), Child = firstFill });
+            var t = U.T("First time only: it downloads every hero's info and pictures (usually 5 to 10 minutes). Hero icons and stats appear when it finishes. You can look around meanwhile; keep Timestream open.", 12.5, P.Dim);
+            t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(t);
+            firstCard = new Border { Child = sp, Background = P.Panel, BorderBrush = P.Hot, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(12), Width = 400,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 24, 24),
+                Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 0, Opacity = 0.6, Color = Colors.Black } };
+            Grid.SetRow(firstCard, 1);
+            shell.Children.Add(firstCard);
         }
 
         // ------------------------------------------------------------ FEEDBACK -> Google Form (answers land in the owner's Google Sheet)
@@ -2774,7 +2848,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.1";                 // release.py bumps this
+        public const string AppVer = "1.0.2";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3063,10 +3137,87 @@ namespace RivalsCompanion
             return n;
         }
 
+        // Personal checklist: every point comes from this player's own RivalsVision numbers, worst first.
+        // Each item: { title, text, "good" for the closing keep-doing point }.
+        List<string[]> PersonalChecklist(object p)
+        {
+            string job = J.S(p, "job"), vs = J.S(p, "vs"); if (vs == "") vs = "your rank";
+            var f = J.G(p, "fights"); var u = J.G(p, "ults");
+            double played = J.N(f, "played"), after = J.N(f, "afterDecided"), used = J.N(u, "used"), nothing = J.N(u, "nothing"), full = J.N(u, "diedWithFull"), total = J.N(J.G(p, "deaths"), "total");
+            string kind = Regex.IsMatch(job, "DPS|Duel", RegexOptions.IgnoreCase) ? "dps" : Regex.IsMatch(job, "Tank|Vanguard", RegexOptions.IgnoreCase) ? "tank" : Regex.IsMatch(job, "Support|Heal|Strateg", RegexOptions.IgnoreCase) ? "support" : "";
+            var mainH = MainRankedHero();
+            string on = mainH != null ? "On " + mainH.Name + ": " : "";
+            var items = new List<Tuple<double, string, string[]>>(); // score, topic (one item per topic), item
+            Action<double, string, string, string> add = (score, topic, title, text) => { if (!items.Any(x => x.Item2 == topic)) items.Add(Tuple.Create(score, topic, new[] { title, text })); };
+
+            // 1. areas RivalsVision rates below typical for their group
+            foreach (var w in J.A(p, "worst"))
+            {
+                double rt = J.N(w, "rt"); if (double.IsNaN(rt) || rt > -0.3) continue;
+                string st = J.S(w, "stat"), you = J.S(w, "you"), typ = J.S(w, "typ"), l = J.S(w, "l"), ph = Regex.Replace(J.S(w, "ph"), @"\btheir\b", "your");
+                string nums = l + ": you " + you + ", typical " + vs + " " + typ + ".";
+                double sc = -rt;
+                if (st == "unsupported") add(sc, "sight", "Stay in healer sight", nums + " " + (kind == "support" ? "Play where your other support can cover you." : "Before you go in, check a support can see where you'll land."));
+                else if (st == "uncovered") add(sc, "lane", "Stay out of dead lanes", nums);
+                else if (st == "focus") add(sc, "focus", "Hit what your team hits", nums + " Shoot the enemy your team is already on; two on one wins fights.");
+                else if (st == "bestTarget" || st == "finishing") add(sc, "target", "Finish the weak target", nums + " Switch to the enemy that's already low.");
+                else if (st == "timeToDamage") add(sc, "speed", "Get on target faster", nums + " Pre-aim where enemies will come from.");
+                else if (st == "ultValue" || st == "ultKills" || st == "ultSwing") add(sc, "ult", "Ult with a target", nums + (used > 0 ? " " + nothing + " of your " + used + " ults got nothing." : "") + " Wait for enemies grouped or a key cooldown used.");
+                else if (st == "ultDeaths") add(sc, "ultdeath", "Use your ult before you die", nums + " If you're about to die, use it.");
+                else if (st == "crossfire") add(sc, "crossfire", "Don't stand between two enemies", nums + " Fight from one angle at a time.");
+                else if (st == "punished") add(sc, "punished", "Play safe after cooldowns", nums + " After using your escape, back off until it's ready.");
+                else if (st == "swings") add(sc, "swings", "Turn more fights", nums);
+                else if (st == "accuracy" || st == "tracking" || st == "crosshair") add(sc, "aim", "Aim: " + (ph != "" ? ph : l.ToLowerInvariant()), nums + " Warm up a few minutes before ranked.");
+                else add(sc, st, ph != "" ? char.ToUpper(ph[0]) + ph.Substring(1) : l, nums);
+            }
+            // 2. their own causes of avoidable deaths
+            double mistakes = J.N(J.G(p, "deaths"), "mistake");
+            foreach (var c in J.A(J.G(p, "deaths"), "causes"))
+            {
+                double n = J.N(c, "c"); string t = J.S(c, "t");
+                if (double.IsNaN(n) || double.IsNaN(mistakes) || mistakes <= 0 || n / mistakes < 0.12) continue;
+                string nums = n + " of your " + mistakes + " avoidable deaths: " + t + ".";
+                double sc = n / mistakes * 5;
+                if (t.Contains("follow-up") || t.Contains("dove")) add(sc, "dive", kind == "tank" ? "Go in when your team can follow" : kind == "support" ? "Don't go in ahead of your team" : "Dive with your team, not before it", nums + " " + on + "wait until your tank or a teammate is in range.");
+                else if (t.Contains("overextend")) add(sc, "overextend", "Don't overextend", nums + " Fall back to your team after each pick.");
+                else if (t.Contains("stayed") || t.Contains("turned")) add(sc, "lost", "Leave lost fights", nums + " Two teammates down: back off and regroup.");
+                else if (t.Contains("ahead of")) add(sc, "tank", kind == "tank" ? "Don't run ahead of your team" : "Stay near your tank", nums);
+                else if (t.Contains("alone")) add(sc, "alone", "Move with your team", nums + " Don't walk to the fight on your own.");
+                else add(sc, t, "Avoid: " + t, nums);
+            }
+            // 3. fights and ults from replays, only when they stand out
+            if (played > 0 && after / played >= 0.06) add(after / played * 10, "lost", "Leave lost fights", after + " of your deaths came after the fight was already lost (" + played + " fights).");
+            if (used > 0 && nothing / used >= 0.2) add(nothing / used * 4, "ult", "Ult with a target", nothing + " of your " + used + " ults got nothing.");
+            if (used > 0 && full >= 5 && !J.A(p, "best").Any(b => J.S(b, "stat") == "ultDeaths")) add(full / Math.Max(1, total) * 10, "ultdeath", "Use your ult before you die", "You died " + full + " times holding a full ult.");
+
+            var list = items.OrderByDescending(x => x.Item1).Take(5).Select(x => x.Item3).ToList();
+            // pool first: what to play
+            list.Insert(0, new[] { "Your heroes", PoolAdvice() });
+            // last: their biggest strength, so they keep it
+            var best = J.A(p, "best").OrderByDescending(b => J.N(b, "rt")).FirstOrDefault();
+            if (best != null && J.N(best, "rt") > 0.3)
+                list.Add(new[] { "Keep doing: " + (J.S(best, "ph") != "" ? Regex.Replace(J.S(best, "ph"), @"\btheir\b", "your") : J.S(best, "l").ToLowerInvariant()), J.S(best, "l") + ": you " + J.S(best, "you") + ", typical " + vs + " " + J.S(best, "typ") + ". Your best area.", "good" });
+            return list;
+        }
+
+        // the hero they've played most in ranked this season (from their pool data)
+        Hero MainRankedHero()
+        {
+            var pd = J.G(D, "pool"); string from = J.S(pd, "from");
+            foreach (var sn in J.A(pd, "seasons"))
+            {
+                if (from != "" && J.S(sn, "name") != from) continue;
+                var top = J.A(sn, "ranked").OrderByDescending(e => J.N(e, "g")).FirstOrDefault();
+                return top == null ? null : Get(J.S(top, "id"));
+            }
+            return null;
+        }
+
         string PoolAdvice()
         {
-            var ps = pool.Select(Get).Where(x => x != null).Select(x => x.Name).ToList();
-            if (ps.Count == 0) return "Pick 2 or 3 heroes and play only those in ranked until each is above a 50% win rate.";
+            var ps = pool.Select(Get).Where(x => x != null).Select(x => x.Name).Distinct().ToList();
+            var mh = MainRankedHero();
+            if (ps.Count == 0) return mh != null ? "No hero is in your pool yet. You play " + mh.Name + " most: stick to it and one backup until both are above a 50% win rate." : "Pick 2 or 3 heroes and play only those in ranked until each is above a 50% win rate.";
             if (ps.Count == 1) return ps[0] + " first. Add one backup for when " + ps[0] + " is banned or taken, and play only those in ranked.";
             return ps[0] + " first, with " + string.Join(" then ", ps.Skip(1).Take(2)) + " as backups for bans. No other ranked picks until each is above 50%.";
         }
@@ -3194,7 +3345,6 @@ namespace RivalsCompanion
                 BuildShell(); if (uid != old) { pool = new List<string>(); }
                 Show(page);
                 bool needFull = !File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"));
-                if (needFull) SetStatus("Getting hero data and art for the first time (about 3 minutes)…");
                 UpdateData(!needFull);
                 if (refreshTimer == null) StartRefreshTimer();
             }, true);
