@@ -7,7 +7,7 @@ import re, json, os, time, glob
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'data', 'raw')
 OUT = os.path.join(HERE, 'data', 'data.json')
-CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8'))
+CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8-sig'))
 
 
 def boot(path):
@@ -301,6 +301,20 @@ if s:
     cc = (s.get('current_competitive') or {}).get('value') or {}
     player['comp'] = {'name': cc.get('name') or player.get('rank'), 'level': cc.get('level'), 'score': cc.get('score'),
                       'peak': max([x.get('peak_score') or 0 for x in cc.get('seasons', [])] or [0])}
+    hs = {}
+    for x in s.get('heroes') or []:
+        hid = str(x['hero'])[:4]
+        cmp_ = x.get('comparison') or {}
+        e = hs.setdefault(hid, {'g': 0, 'w': 0, 'l': 0, 'pt': 0, 'k': 0, 'd': 0, 'a': 0, 'swaps': 0, 'top': None})
+        g = x.get('matches') or 0
+        e['g'] += g; e['w'] += x.get('wins') or 0; e['l'] += x.get('losses') or 0; e['pt'] += x.get('play_time') or 0; e['swaps'] += x.get('swaps') or 0
+        e['k'] += (x.get('kills') or 0) * g; e['d'] += (x.get('deaths') or 0) * g; e['a'] += (x.get('assists') or 0) * g
+        if cmp_.get('top_half_rate') is not None and x.get('placement_samples'): e['top'] = round(100 * cmp_['top_half_rate'])
+    for e in hs.values():  # per-game averages
+        g = max(1, e['g']); e['k'], e['d'], e['a'] = round(e['k'] / g, 1), round(e['d'] / g, 1), round(e['a'] / g, 1)
+        e['kda'] = round((e['k'] + e['a']) / max(0.1, e['d']), 2)
+    player['heroStats'] = hs
+    player['statsScope'] = (s.get('season') or {}).get('name', '') if isinstance(s.get('season'), dict) else ''
     prof = (s.get('proficiency') or {}).get('heroes') or []
     player['prof'] = sorted([{'id': str(x['hero_id']), 'lv': x.get('level') or 0, 't': x.get('tier') or ''} for x in prof], key=lambda x: -x['lv'])
 
@@ -320,15 +334,55 @@ if s:
     sc = s.get('season')
     sc = sc.get('scope') if isinstance(sc, dict) else sc
     if sc and s.get('heroes'):
-        hist['totals'][sc] = [{'id': str(x['hero']), 'g': x['matches'], 'w': x['wins'], 'kda': x.get('kda') or 0} for x in s['heroes']]
+        hist['totals'][sc] = [{'id': str(x['hero']), 'r': (x.get('entity') or {}).get('role', ''), 'g': x['matches'], 'w': x['wins'], 'kda': x.get('kda') or 0} for x in s['heroes']]
 mm = get(f'/api/players/{pid}/matches')
 for it in (mm or {}).get('items', []):
     pl = it.get('player') or {}
     st_ = pl.get('stats') or {}
     hist['matches'][it['match_uid']] = {'scope': it.get('scope'), 'mode': it.get('mode_name'), 'hero': str(pl.get('hero')),
                                         'win': pl.get('outcome') == 'win', 'k': st_.get('kills', 0) or 0, 'd': st_.get('deaths', 0) or 0,
-                                        'a': st_.get('assists', 0) or 0, 't': it.get('played_at')}
+                                        'a': st_.get('assists', 0) or 0, 't': it.get('played_at'),
+                                        'map': (it.get('map') or {}).get('name', ''), 'dur': it.get('duration_seconds') or 0,
+                                        'aw': pl.get('award') or '', 'out': pl.get('outcome') or ''}
+# proficiency pace: remember each hero's level; when it goes up, count the games and minutes played on that hero since
+# the last reading. Real numbers from this player's own matches, nothing assumed about how many points a level needs.
+hist.setdefault('prof', {})
+if s:
+    pr = s.get('proficiency') or {}
+    seen = pr.get('observed_at') or time.time()
+    if isinstance(seen, str):
+        try: seen = time.mktime(time.strptime(seen[:19], '%Y-%m-%dT%H:%M:%S'))
+        except Exception: seen = time.time()
+    for x in pr.get('heroes') or []:
+        hid, lv = str(x['hero_id']), x.get('level') or 0
+        rec = hist['prof'].get(hid)
+        if rec is None:
+            hist['prof'][hid] = {'lv': lv, 'at': seen, 'since': seen, 'ups': []}
+            continue
+        if lv > rec['lv'] and seen > rec['at']:
+            ms = [m for m in hist['matches'].values() if (m['hero'] == hid or m['hero'][:4] == hid) and m.get('t') and rec['at'] < m['t'] <= seen]
+            if ms:
+                rec['ups'].append({'from': rec['lv'], 'to': lv, 'g': len(ms), 'min': round(sum(m.get('dur', 0) for m in ms) / 60, 1), 'at': seen})
+            rec['lv'], rec['at'] = lv, seen
+        elif seen > rec['at'] and lv == rec['lv']:
+            pass  # same level: keep the older reading so the next level-up counts every game since it
+        else:
+            rec['lv'] = lv
 json.dump(hist, open(HISTF, 'w', encoding='utf-8'))
+if player is not None:
+    pace = {}
+    for hid, rec in hist['prof'].items():
+        ups = rec.get('ups') or []
+        lv_gained = sum(u['to'] - u['from'] for u in ups)
+        pace[hid] = {'since': time.strftime('%Y-%m-%d', time.localtime(rec.get('since') or time.time())), 'levels': lv_gained,
+                     'gpl': round(sum(u['g'] for u in ups) / lv_gained, 2) if lv_gained else None,
+                     'mpl': round(sum(u['min'] for u in ups) / lv_gained, 1) if lv_gained else None}
+    player['profPace'] = pace
+    cur_sc = (s.get('season') or {}).get('scope') if isinstance(s.get('season'), dict) else s.get('season') if s else None
+    player['statsScope'] = hist['names'].get(cur_sc, '') if cur_sc else ''
+    player['recent'] = sorted([{'h': m['hero'][:4], 't': m.get('t') or 0, 'mode': m.get('mode') or '', 'map': m.get('map', ''), 'win': m.get('win'),
+                                'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0)}
+                               for m in hist['matches'].values()], key=lambda m: -m['t'])[:300]
 
 POOL_MIN_GAMES, POOL_WR, POOL_KDA = CFG.get('pool_min_games', 2), CFG.get('pool_min_winrate', 50), CFG.get('pool_min_kda', 3.5)
 byid = {h['id']: h for h in heroes}
@@ -338,13 +392,16 @@ byid = {h['id']: h for h in heroes}
 VARIANT_ROLE = {'10571': 'Vanguard', '10572': 'Duelist', '10573': 'Strategist'}
 
 
-def entry(hid, g, w, kda, mode):
+def entry(hid, g, w, kda, mode, played_as=''):
     h = byid.get(hid) or byid.get(hid[:4])
     if not h or not g:
         return None
     wr = round(100 * w / g)
     good = g >= POOL_MIN_GAMES and (wr >= POOL_WR or kda >= POOL_KDA)
-    return {'id': h['id'], 'n': h['name'], 'role': VARIANT_ROLE.get(hid, h['role']), 'g': g, 'w': w, 'wr': wr, 'kda': round(kda, 2), 'mode': mode, 'pool': good}
+    role = h['role']
+    if h['id'] == '1057':  # Deadpool: the role RivalsVision says this entry was played as, else the version id
+        role = played_as if played_as in ('Vanguard', 'Duelist', 'Strategist') else VARIANT_ROLE.get(hid, role)
+    return {'id': h['id'], 'n': h['name'], 'role': role, 'g': g, 'w': w, 'wr': wr, 'kda': round(kda, 2), 'mode': mode, 'pool': good}
 
 
 def from_matches(scope, mode):
@@ -361,7 +418,7 @@ seasons = []
 scopes = sorted(set(hist['names']) | set(hist['totals']) | {m['scope'] for m in hist['matches'].values() if m['scope']},
                 key=lambda x: int(re.sub(r'\D', '', x.split('-s')[-1]) or 0), reverse=True)
 for sc in scopes:
-    ranked = [entry(x['id'], x['g'], x['w'], x['kda'], 'ranked') for x in hist['totals'][sc]] if sc in hist['totals'] else from_matches(sc, 'ranked')
+    ranked = [entry(x['id'], x['g'], x['w'], x['kda'], 'ranked', x.get('r', '')) for x in hist['totals'][sc]] if sc in hist['totals'] else from_matches(sc, 'ranked')
     qp = from_matches(sc, 'qp')
     ranked = sorted([e for e in ranked if e], key=lambda e: (-e['g'], -e['wr']))
     qp = sorted([e for e in qp if e], key=lambda e: (-e['g'], -e['kda']))
@@ -391,7 +448,15 @@ if pid and CFG.get('read_game_settings', False):
     except Exception as e:
         print('game settings not read:', e)
 
-data = {'rankMeta': rank_meta, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
+# proficiency tiers and their level ranges, as RivalsVision lists them
+prof_tiers = [['Agent', 1, 4], ['Knight', 5, 9], ['Captain', 10, 14], ['Centurion', 15, 19], ['Lord', 20, 24], ['Count', 25, 29],
+              ['Colonel', 30, 34], ['Warrior', 35, 39], ['Elite', 40, 44], ['Guardian', 45, 49], ['Champion', 50, 70]]
+for f in glob.glob(os.path.join(RAW, 'h_*.html'))[:1]:
+    t_ = open(f, encoding='utf-8').read()
+    i_ = t_.find('"tiers":[{"name":"Agent"')
+    found = re.findall(r'"name":"(\w+)","min_level":(\d+),"max_level":(\d+)', t_[i_:i_ + 8000]) if i_ >= 0 else []
+    if len(found) >= 5: prof_tiers = [[n, int(a), int(b)] for n, a, b in found]
+data = {'rankMeta': rank_meta, 'profTiers': prof_tiers, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
         'player': player, 'built': time.strftime('%Y-%m-%d %H:%M')}

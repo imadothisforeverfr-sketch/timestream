@@ -69,6 +69,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\Timestr
 
 [Run]
 Filename: "{app}\Timestream.exe"; Description: "Open Timestream now"; Flags: nowait postinstall skipifsilent
+; one-click update from inside the app (/UPDATE=1): open it again when done
+Filename: "{app}\Timestream.exe"; Flags: nowait; Check: IsAppUpdate
 
 [UninstallDelete]
 ; settings, downloaded hero data and art live in the app folder
@@ -108,6 +110,11 @@ begin
     if not CheckForMutexes('TimestreamAppMutex') then exit;
   end;
   Result := not CheckForMutexes('TimestreamAppMutex');
+end;
+
+function IsAppUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

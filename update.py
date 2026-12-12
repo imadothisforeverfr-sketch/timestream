@@ -7,7 +7,7 @@ import urllib.request, os, re, json, time, sys, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'data', 'raw')
 TMP = os.path.join(HERE, 'data', 'raw_new')
-CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8'))
+CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8-sig'))
 BASE = 'https://rivalsvision.com'
 UA = {'User-Agent': 'RivalsCompanion/1.0 (personal offline cache)'}
 
