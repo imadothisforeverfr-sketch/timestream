@@ -1,0 +1,3462 @@
+// Rivals Companion - native WPF app (C# 5, compiled with the .NET Framework compiler that ships with Windows).
+// Reads data/data.json built by build.py; update.py refreshes it. No browser involved.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using System.Threading;
+
+[assembly: System.Reflection.AssemblyTitle("Timestream")]
+[assembly: System.Reflection.AssemblyDescription("Timestream - Marvel Rivals hero guides, counters and ranked tips")]
+[assembly: System.Reflection.AssemblyProduct("Timestream")]
+[assembly: System.Reflection.AssemblyCompany("Timestream")]
+[assembly: System.Reflection.AssemblyCopyright("Fan-made tool, not affiliated with Marvel or NetEase")]
+[assembly: System.Reflection.AssemblyVersion(RivalsCompanion.MainWindow.AppVer)]
+[assembly: System.Reflection.AssemblyFileVersion(RivalsCompanion.MainWindow.AppVer)]
+[assembly: System.Reflection.AssemblyInformationalVersion(RivalsCompanion.MainWindow.AppVer)]
+
+namespace RivalsCompanion
+{
+    // ------------------------------------------------------------------ JSON helpers
+    static class J
+    {
+        public static Dictionary<string, object> O(object o) { return o as Dictionary<string, object>; }
+        public static object G(object o, string k)
+        {
+            var d = O(o); object v;
+            return (d != null && d.TryGetValue(k, out v)) ? v : null;
+        }
+        public static string S(object o, string k)
+        {
+            var v = G(o, k);
+            return v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture);
+        }
+        public static object[] A(object o, string k) { return Arr(G(o, k)); }
+        public static object[] Arr(object v)
+        {
+            var a = v as object[]; if (a != null) return a;
+            var al = v as ArrayList; if (al != null) return al.ToArray();
+            return new object[0];
+        }
+        public static double N(object o, string k)
+        {
+            var v = G(o, k);
+            if (v == null) return double.NaN;
+            try { return Convert.ToDouble(v, CultureInfo.InvariantCulture); } catch { return double.NaN; }
+        }
+        public static List<string> SL(object o, string k)
+        {
+            return A(o, k).Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToList();
+        }
+    }
+
+    // ------------------------------------------------------------------ hero model
+    class Hero
+    {
+        public object Raw;
+        public string Id, Name, Role, Slug, Hp, Tier, Speed;
+        public List<string> Roles, Stopped, Unreliable, UltStop, Mu;
+        public double Sens = double.NaN, Wr = double.NaN, Pr = double.NaN, Br = double.NaN; public int G;
+        public double Wr0 = double.NaN, Pr0 = double.NaN, Br0 = double.NaN;
+        public Dictionary<string, List<string>> Provides = new Dictionary<string, List<string>>();
+        public string Avatar, Portrait, Card;
+        public HashSet<string> Tags = new HashSet<string>();
+
+        public Hero(object r)
+        {
+            Raw = r;
+            Id = J.S(r, "id"); Name = J.S(r, "name"); Role = J.S(r, "role"); Slug = J.S(r, "slug");
+            Hp = J.S(r, "hp"); Tier = J.S(r, "tier");
+            Roles = J.SL(r, "roles"); Stopped = J.SL(r, "stopped"); Unreliable = J.SL(r, "unreliable");
+            UltStop = J.SL(J.G(r, "ult"), "stop"); Mu = J.SL(r, "mu");
+            Sens = J.N(r, "sens");
+            var m = J.G(r, "meta");
+            if (m != null) { Wr0 = Wr = J.N(m, "wr"); Pr0 = Pr = J.N(m, "pr"); Br0 = Br = J.N(m, "br"); }
+            var off = J.G(r, "off");
+            Speed = J.S(off, "speed");
+            var p = J.O(J.G(r, "provides"));
+            if (p != null) foreach (var kv in p) Provides[kv.Key] = J.Arr(kv.Value).Select(x => x.ToString()).ToList();
+            var img = J.G(r, "img");
+            Avatar = J.S(img, "avatar"); Portrait = J.S(img, "portrait"); Card = J.S(img, "card");
+            foreach (var a in J.A(r, "abil")) foreach (var g in J.SL(a, "g")) Tags.Add(g);
+        }
+        public IEnumerable<object> Abil { get { return J.A(Raw, "abil"); } }
+    }
+
+    // ------------------------------------------------------------------ palette + factory
+    static class P
+    {
+        public static Color C(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
+        public static SolidColorBrush B(string hex) { var b = new SolidColorBrush(C(hex)); b.Freeze(); return b; }
+        public static SolidColorBrush B(string hex, double a)
+        {
+            var c = C(hex); c.A = (byte)Math.Round(a * 255); var b = new SolidColorBrush(c); b.Freeze(); return b;
+        }
+        public static LinearGradientBrush G(double angle, params string[] stops)
+        {
+            var g = new LinearGradientBrush();
+            double rad = angle * Math.PI / 180;
+            g.StartPoint = new Point(0.5 - Math.Cos(rad) / 2, 0.5 - Math.Sin(rad) / 2);
+            g.EndPoint = new Point(0.5 + Math.Cos(rad) / 2, 0.5 + Math.Sin(rad) / 2);
+            for (int i = 0; i < stops.Length; i++) g.GradientStops.Add(new GradientStop(C(stops[i]), stops.Length == 1 ? 0 : (double)i / (stops.Length - 1)));
+            g.Freeze(); return g;
+        }
+
+        public static readonly SolidColorBrush Bg = B("#0A0B12"), Panel = B("#131522"), Panel2 = B("#1A1D2E"), Line = B("#262A40"),
+            Text = B("#F1F2F7"), Dim = B("#8C92AC"), Dim2 = B("#5D6380"), Yellow = B("#FFC72C"), Orange = B("#FF7A1A"),
+            Red = B("#FF4D5E"), Green = B("#3DDC97"), Blue = B("#4FA3FF"), Purple = B("#A06BFF"), Black = B("#0A0B12");
+        public static readonly LinearGradientBrush Hot = G(0, "#FFD23F", "#FF8A1F", "#FF3D5A");
+        public static readonly LinearGradientBrush HotV = G(90, "#FFD23F", "#FF7A1A");
+        public static readonly FontFamily Head = new FontFamily("Bahnschrift");
+        public static readonly FontFamily Body = new FontFamily("Segoe UI");
+        public static readonly FontFamily Mono = new FontFamily("Consolas");
+
+        public static Brush RoleB(string r)
+        {
+            return r == "Vanguard" ? Blue : r == "Strategist" ? Green : r == "Duelist" ? Red : (Brush)Dim;
+        }
+        public static string RoleHex(string r)
+        {
+            return r == "Vanguard" ? "#4FA3FF" : r == "Strategist" ? "#3DDC97" : r == "Duelist" ? "#FF4D5E" : "#8C92AC";
+        }
+        public static Brush Banner(string r)
+        {
+            if (r == "Vanguard") return G(20, "#07102A", "#123A86", "#2F7BE8");
+            if (r == "Strategist") return G(20, "#041A17", "#0B6150", "#21B987");
+            return G(20, "#1A0614", "#7A0E3A", "#E8283C");
+        }
+        public static Brush TierB(string t)
+        {
+            switch (t)
+            {
+                case "S+": return G(0, "#FFE066", "#FF9F1C");
+                case "S": return G(0, "#FF9F1C", "#FF4D5E");
+                case "A": return G(0, "#C86BFF", "#7A5CFF");
+                case "B": return G(0, "#4FA3FF", "#2F6BD8");
+                case "C": return G(0, "#5E6685", "#424862");
+                default: return G(0, "#3A3F55", "#2A2E40");
+            }
+        }
+        public static Brush Halftone(double alpha)
+        {
+            var dg = new DrawingGroup();
+            dg.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 9, 9))));
+            dg.Children.Add(new GeometryDrawing(B("#FFFFFF", alpha), null, new EllipseGeometry(new Point(4.5, 4.5), 1.4, 1.4)));
+            var b = new DrawingBrush(dg) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 9, 9), ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.None };
+            b.Freeze(); return b;
+        }
+    }
+
+    static class U
+    {
+        public static string Root;
+        static Dictionary<string, BitmapImage> cache = new Dictionary<string, BitmapImage>();
+
+        public static TextBlock T(string s, double size, Brush fg, FontWeight w, bool head = false)
+        {
+            return new TextBlock
+            {
+                Text = s ?? "", FontSize = size, Foreground = fg, FontWeight = w, TextWrapping = TextWrapping.Wrap,
+                FontFamily = head ? P.Head : P.Body, VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+        public static TextBlock T(string s, double size, Brush fg) { return T(s, size, fg, FontWeights.Normal); }
+        public static TextBlock H(string s, double size, Brush fg)
+        {
+            var t = T(s, size, fg, FontWeights.Bold, true);
+            t.FontStretch = FontStretches.Condensed;
+            return t;
+        }
+
+        public static BitmapImage Bmp(string rel, int decode)
+        {
+            if (string.IsNullOrEmpty(rel)) return null;
+            string key = rel + "|" + decode;
+            BitmapImage b;
+            if (cache.TryGetValue(key, out b)) return b;
+            string path = System.IO.Path.Combine(Root, "data", rel.Replace('/', '\\'));
+            if (!File.Exists(path)) return null;
+            try
+            {
+                b = new BitmapImage();
+                b.BeginInit();
+                b.UriSource = new Uri(path);
+                b.CacheOption = BitmapCacheOption.OnLoad;
+                if (decode > 0) b.DecodePixelWidth = decode;
+                b.EndInit(); b.Freeze();
+                cache[key] = b; return b;
+            }
+            catch { return null; }
+        }
+
+        public static FrameworkElement Avatar(Hero h, double size, bool round = true)
+        {
+            var bmp = U.Bmp(h.Avatar, (int)(size * 2));
+            var border = new Border
+            {
+                Width = size, Height = size, CornerRadius = new CornerRadius(round ? size / 2 : 6),
+                BorderBrush = P.RoleB(h.Role), BorderThickness = new Thickness(Math.Max(1.5, size / 22)),
+                Background = bmp != null ? (Brush)new ImageBrush(bmp) { Stretch = Stretch.UniformToFill } : P.Panel2
+            };
+            if (bmp == null) border.Child = new TextBlock { Text = h.Name.Substring(0, 1), Foreground = P.RoleB(h.Role), FontFamily = P.Head, FontWeight = FontWeights.Bold, FontSize = size * 0.45, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            return border;
+        }
+
+        public static FrameworkElement Glyph(BitmapImage icon, double size)
+        {
+            var g = new Grid { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 8, 0) };
+            g.Children.Add(new Border { CornerRadius = new CornerRadius(size / 4), Background = P.G(90, "#2E2A1E", "#1A1D2E"), BorderBrush = P.B("#FFC72C", 0.35), BorderThickness = new Thickness(1) });
+            g.Children.Add(new Rectangle { Margin = new Thickness(size * 0.14), Fill = P.HotV, OpacityMask = new ImageBrush(icon) { Stretch = Stretch.Uniform } });
+            return g;
+        }
+
+        public static Border Card(UIElement child, double pad = 18)
+        {
+            return new Border
+            {
+                Child = child, CornerRadius = new CornerRadius(14), Padding = new Thickness(pad), Margin = new Thickness(7),
+                Background = P.G(90, "#171A29", "#111320"), BorderBrush = P.Line, BorderThickness = new Thickness(1)
+            };
+        }
+
+        public static FrameworkElement Section(string title, Brush accent = null)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            sp.Children.Add(new Border { Width = 5, Height = 18, Background = accent ?? P.Hot, Margin = new Thickness(0, 0, 10, 0), RenderTransform = new SkewTransform(-15, 0) });
+            sp.Children.Add(H(title.ToUpperInvariant(), 17, P.Text));
+            return sp;
+        }
+
+        public static Border Chip(string text, Brush fg, Brush bg, Brush border = null, double size = 12.5)
+        {
+            var t = T(text, size, fg, FontWeights.SemiBold);
+            t.TextWrapping = TextWrapping.NoWrap;
+            return new Border
+            {
+                Child = t, Background = bg, BorderBrush = border ?? Brushes.Transparent, BorderThickness = new Thickness(border == null ? 0 : 1),
+                CornerRadius = new CornerRadius(5), Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0, 3, 6, 3),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+        public static Border Slant(UIElement child, Brush bg, Thickness pad, double skew = -12)
+        {
+            var inner = new Border { Child = child, RenderTransform = new SkewTransform(-skew, 0), RenderTransformOrigin = new Point(0.5, 0.5) };
+            return new Border { Child = inner, Background = bg, Padding = pad, RenderTransform = new SkewTransform(skew, 0), RenderTransformOrigin = new Point(0.5, 0.5) };
+        }
+
+        // Rounded input box that lights up orange while you type in it.
+        public static Border Field(TextBox tb)
+        {
+            tb.BorderThickness = new Thickness(0); tb.Background = Brushes.Transparent; tb.Foreground = P.Text; tb.CaretBrush = P.Text;
+            tb.Padding = new Thickness(10, 8, 10, 8); tb.SelectionBrush = P.B("#FF7A1A");
+            var b = new Border { Child = tb, CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1.5) };
+            tb.GotKeyboardFocus += (s, e) => b.BorderBrush = P.B("#FF7A1A");
+            tb.LostKeyboardFocus += (s, e) => b.BorderBrush = P.Line;
+            b.MouseEnter += (s, e) => { if (!tb.IsKeyboardFocused) b.BorderBrush = P.B("#3A3F5C"); };
+            b.MouseLeave += (s, e) => { if (!tb.IsKeyboardFocused) b.BorderBrush = P.Line; };
+            return b;
+        }
+
+        static ControlTemplate toggleT;
+        // Checkbox drawn as a toggle switch.
+        public static CheckBox Toggle(CheckBox c)
+        {
+            if (toggleT == null)
+                toggleT = (ControlTemplate)XamlReader.Parse(@"<ControlTemplate TargetType='CheckBox' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+  <Grid Background='Transparent'>
+    <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
+    <Border x:Name='track' Width='40' Height='22' CornerRadius='11' Background='#262A40' BorderBrush='#3A3F5C' BorderThickness='1' VerticalAlignment='Top' Margin='0,1,12,0'>
+      <Ellipse x:Name='knob' Width='14' Height='14' Fill='#9AA0B8' HorizontalAlignment='Left' Margin='4,0,0,0'/>
+    </Border>
+    <ContentPresenter Grid.Column='1' VerticalAlignment='Center'/>
+  </Grid>
+  <ControlTemplate.Triggers>
+    <Trigger Property='IsChecked' Value='True'>
+      <Setter TargetName='track' Property='Background' Value='#FF7A1A'/>
+      <Setter TargetName='track' Property='BorderBrush' Value='#FF7A1A'/>
+      <Setter TargetName='knob' Property='Fill' Value='#0A0B12'/>
+      <Setter TargetName='knob' Property='HorizontalAlignment' Value='Right'/>
+      <Setter TargetName='knob' Property='Margin' Value='0,0,4,0'/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>");
+            c.Template = toggleT; c.Cursor = Cursors.Hand;
+            return c;
+        }
+
+        // Turns a pill made with Slant(H(...)) on or off. The text sits inside the inner un-skew border.
+        public static void SetPill(Border pill, bool on)
+        {
+            pill.Background = on ? (Brush)P.Hot : P.Panel2;
+            var inner = pill.Child as Border; var t = (inner != null ? inner.Child : pill.Child) as TextBlock;
+            if (t != null) t.Foreground = on ? P.Black : P.Dim;
+        }
+
+        public static Border Key(string k)
+        {
+            var t = new TextBlock { Text = string.IsNullOrEmpty(k) ? "-" : k, FontFamily = P.Mono, FontWeight = FontWeights.Bold, FontSize = 12, Foreground = P.Text };
+            return new Border
+            {
+                Child = t, Background = P.G(90, "#2E3350", "#20243A"), BorderBrush = P.B("#3B4166"), BorderThickness = new Thickness(1, 1, 1, 3),
+                CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
+                MinWidth = 30
+            };
+        }
+
+        public static FrameworkElement Bar(double frac, Brush fill, double h = 7)
+        {
+            frac = Math.Max(0, Math.Min(1, double.IsNaN(frac) ? 0 : frac));
+            var g = new Grid { Height = h, Margin = new Thickness(0, 6, 0, 2) };
+            g.Children.Add(new Border { Background = P.B("#252940"), CornerRadius = new CornerRadius(h / 2) });
+            var fillB = new Border { Background = fill, CornerRadius = new CornerRadius(h / 2), HorizontalAlignment = HorizontalAlignment.Left };
+            g.Children.Add(fillB);
+            g.SizeChanged += (s, e) => { fillB.Width = Math.Max(h, g.ActualWidth * frac); };
+            return g;
+        }
+
+        public static void Click(FrameworkElement el, Action a)
+        {
+            el.Cursor = Cursors.Hand;
+            el.MouseEnter += (s, e) => el.Opacity = 0.82;
+            el.MouseLeave += (s, e) => el.Opacity = 1;
+            el.MouseLeftButtonUp += (s, e) => { a(); e.Handled = true; };
+        }
+
+        public static Border Button(string text, Action a, bool primary = false)
+        {
+            var t = H(text, primary ? 17 : 14, primary ? P.Black : P.Text);
+            var b = Slant(t, primary ? (Brush)P.Hot : P.Panel2, primary ? new Thickness(22, 9, 22, 9) : new Thickness(13, 6, 13, 6), -12);
+            if (!primary) { b.BorderBrush = P.Line; b.BorderThickness = new Thickness(1); }
+            else b.Effect = new DropShadowEffect { Color = P.C("#FF7A1A"), BlurRadius = 18, ShadowDepth = 0, Opacity = 0.55 };
+            b.Margin = new Thickness(5, 0, 5, 0);
+            b.VerticalAlignment = VerticalAlignment.Center;
+            Click(b, a);
+            return b;
+        }
+
+        public static WrapPanel Wrap() { return new WrapPanel { Orientation = Orientation.Horizontal }; }
+        public static StackPanel Row(params UIElement[] items)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var i in items) if (i != null) sp.Children.Add(i);
+            return sp;
+        }
+        public static StackPanel Col(params UIElement[] items)
+        {
+            var sp = new StackPanel();
+            foreach (var i in items) if (i != null) sp.Children.Add(i);
+            return sp;
+        }
+        public static ScrollViewer Scroll(UIElement c)
+        {
+            return new ScrollViewer { Content = c, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.VerticalOnly };
+        }
+        public static Grid Cols(params double[] stars)
+        {
+            var g = new Grid();
+            foreach (var s in stars) g.ColumnDefinitions.Add(new ColumnDefinition { Width = s < 0 ? new GridLength(-s) : new GridLength(s, GridUnitType.Star) });
+            return g;
+        }
+        public static T At<T>(T el, int col, int row = 0) where T : UIElement
+        {
+            Grid.SetColumn(el, col); Grid.SetRow(el, row); return el;
+        }
+    }
+
+    // ------------------------------------------------------------------ counter logic
+    static class Logic
+    {
+        public static readonly Dictionary<string, string> Word = new Dictionary<string, string> {
+            {"stun","Stuns"},{"sleep","Sleep"},{"freeze","Freezes"},{"hook","Hooks"},{"pull","Pulls"},{"grab","Grabs"},{"root","Roots"},
+            {"launch","Launches"},{"knockback","Knockbacks"},{"slow","Slows"},{"anti-heal","Anti-heal"},{"barrier","Barriers"},{"shield","Shields"}};
+        public static string W(string c) { string w; return Word.TryGetValue(c, out w) ? w : c; }
+        public static readonly Dictionary<string, string> TipOf = new Dictionary<string, string> {
+            {"stun", "Stun: they can't move, shoot or use abilities for a moment. Cancels most abilities."},
+            {"sleep", "Sleep: like a stun, but any damage wakes them up."},
+            {"freeze", "Freeze: like a stun, but taking damage breaks it early."},
+            {"hook", "Hook: grabs them from range and drags them to you."},
+            {"pull", "Pull: drags them toward you or toward a point."},
+            {"grab", "Grab: picks them up and carries or slams them."},
+            {"launch", "Knock-up: throws them into the air. They can't act until they land."},
+            {"knockback", "Knockback: pushes them away. Great for knocking people off the map."},
+            {"root", "Root: they can't move, but can still shoot."},
+            {"slow", "Slow: they move slower. Good against heroes who run away."},
+            {"anti-heal", "Anti-heal: they get less healing (or none) for a few seconds."},
+            {"barrier", "Barrier: a wall that blocks shots."},
+            {"shield", "Shield: blocks or soaks damage."},
+            {"invisible", "Invisible: they can't be seen for a while."},
+            {"dash", "Dash: a fast move used to get in or escape."},
+            {"flight", "Flight: they can fly, so ground-only attacks can miss them."},
+            {"heal", "Heals themselves or teammates."},
+            {"burst", "Burst: lots of damage very quickly."} };
+        static readonly string[] Soft = { "shield", "barrier" };
+
+        public static Dictionary<string, List<string>> Answers(Hero me, Hero e)
+        {
+            var d = new Dictionary<string, List<string>>();
+            foreach (var c in e.Stopped) if (me.Provides.ContainsKey(c)) d[c] = me.Provides[c];
+            return d;
+        }
+        public static double Score(Hero c, List<Hero> enemies, out int hits)
+        {
+            double s = 0; hits = 0;
+            foreach (var e in enemies)
+            {
+                var a = Answers(c, e);
+                int hard = a.Keys.Count(k => !Soft.Contains(k));
+                if (hard > 0) { s += 1 + 0.25 * (hard - 1); hits++; }
+                else if (a.Count > 0) s += 0.4;
+            }
+            if (!double.IsNaN(c.Wr)) s += (c.Wr - 50) / 4;
+            return s;
+        }
+        // "Liberty Rush (stuns, hooks) · Shield Bash (knockbacks)"
+        public static string AbilityText(Dictionary<string, List<string>> a, int max)
+        {
+            var by = new Dictionary<string, List<string>>(); var label = new Dictionary<string, string>();
+            Func<string, string> norm = n => n.Replace("(ult)", "").Trim().ToLowerInvariant();
+            foreach (var kv in a)
+            {
+                if (kv.Key == "shield" || kv.Key == "barrier") continue;
+                foreach (var ab in kv.Value)
+                {
+                    string k = norm(ab);
+                    if (!by.ContainsKey(k)) { by[k] = new List<string>(); label[k] = ab; }
+                    else if (ab.Contains("(ult)")) label[k] = ab;
+                    string w = W(kv.Key).ToLowerInvariant(); if (!by[k].Contains(w)) by[k].Add(w);
+                }
+            }
+            return string.Join("  ·  ", by.Take(max).Select(kv => label[kv.Key] + " (" + string.Join(", ", kv.Value) + ")"));
+        }
+
+        // Short things to say on comms during the match
+        static readonly Dictionary<string, string> Nick = new Dictionary<string, string> {
+            {"Captain America","Cap"},{"Doctor Strange","Strange"},{"Adam Warlock","Warlock"},{"Rocket Raccoon","Rocket"},
+            {"Jeff the Land Shark","Jeff"},{"Cloak & Dagger","Cloak"},{"Invisible Woman","Sue"},{"Mister Fantastic","Reed"},
+            {"Peni Parker","Peni"},{"Squirrel Girl","Squirrel Girl"},{"Scarlet Witch","Wanda"},{"Winter Soldier","Bucky"},
+            {"Black Widow","Widow"},{"Black Panther","Panther"},{"Iron Fist","Fist"},{"Human Torch","Torch"},
+            {"The Punisher","Punisher"},{"The Thing","Thing"},{"The Hood","Hood"},{"Luna Snow","Luna"},{"Emma Frost","Emma"},
+            {"Elsa Bloodstone","Elsa"},{"Devil Dinosaur","Dino"},{"Gorr the God Butcher","Gorr"},{"Spider-Man","Spidey"},
+            {"Star-Lord","Star-Lord"},{"Moon Knight","Moon Knight"},{"Iron Man","Iron Man"},{"White Fox","Fox"} };
+        public static string Short(Hero e) { string n; return Nick.TryGetValue(e.Name, out n) ? n : e.Name.Split(' ')[0]; }
+
+        public static List<string[]> CcRows(Hero e)
+        {
+            var o = new List<string[]>();
+            foreach (var x in J.A(J.G(e.Raw, "cc"), "x")) { var a = x as object[]; if (a != null && a.Length >= 4) o.Add(a.Select(v => v as string ?? "").ToArray()); }
+            return o;
+        }
+        public static string UltCc(Hero e)
+        {
+            var ult = CcRows(e).Where(r => r[0].Contains("(ult)") && r[1] != "?").ToList();
+            var open = ult.FirstOrDefault(r => r[1] == "O");
+            var hard = ult.FirstOrDefault(r => r[1] == "I" || r[1] == "U");
+            if (open != null && hard != null) return "stun or hook it during the " + (open[2] != "" ? open[2] : "cast") + ", after that CC won't work";
+            if (open != null) return "CC works on it · stun, hook or kill them" + (open[2] != "" ? " during the " + open[2] : "");
+            if (hard != null && hard[1] == "U") return "CC won't stop it · shoot them or back off";
+            if (hard != null) return "they can't be hit · back off and wait it out";
+            if (J.G(J.G(e.Raw, "cc"), "none") is bool && (bool)J.G(J.G(e.Raw, "cc"), "none")) return "CC works on it · stun or hook to cancel";
+            return "back off or break line of sight until it ends";
+        }
+
+        // Callouts: { what you say, when / why }. Short, hero name first, said the moment it happens.
+        public static List<string[]> Callouts(Hero e)
+        {
+            var c = new List<string[]>(); var t = e.Tags; string n = Short(e);
+            var ult = J.G(e.Raw, "ult"); string un = J.S(ult, "n");
+            if (un != "")
+            {
+                bool save = e.Role == "Strategist" && e.Provides.Any(kv => (kv.Key == "heal" || kv.Key == "bonus HP" || kv.Key == "shield") && kv.Value.Any(a => a.StartsWith(un)));
+                c.Add(new[] { n + " ult!", "you hear the voice line · " + UltCc(e) });
+                c.Add(new[] { n + " no ult", save ? "their team save is gone · take the fight now" : "it's spent · free window to go in" });
+            }
+            var used = new HashSet<string>();
+            foreach (var im in J.A(e.Raw, "immune"))
+            {
+                string a = J.S(im, "a").Split(',')[0].Trim(); if (a == "" || (un != "" && a.Contains(un)) || used.Contains(a)) continue;
+                used.Add(a); string d = J.S(im, "d");
+                bool unst = J.SL(im, "w").Contains("unstoppable");
+                c.Add(new[] { n + " used " + a, (unst ? "unstoppable" : "can't be hit") + (d != "" ? " (" + d + ")" : "") + (unst ? " · shoot them, save CC" : " · wait, then punish") });
+            }
+            var esc = new List<string>();
+            foreach (var k in new[] { "dash", "flight" }) if (e.Provides.ContainsKey(k)) esc.AddRange(e.Provides[k]);
+            var escs = esc.Where(a => a != un && !a.Contains("(ult)") && !used.Contains(a)).Distinct().ToList();
+            var escName = escs.FirstOrDefault(a => System.Text.RegularExpressions.Regex.IsMatch(a, "Dash|Leap|Jump|Teleport|Step|Glide|Flight|Soar|Swing|Blink|Rush|Shift|Kick", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) ?? escs.FirstOrDefault();
+            if (escName != null && e.Role == "Duelist") c.Add(new[] { n + " no " + escName, "escape is down · collapse on them" });
+            if (t.Contains("invisible")) c.Add(new[] { n + " invis, last seen <spot>", "goes invisible · listen for footsteps" });
+            if ((t.Contains("dash") || t.Contains("flight")) && e.Role == "Duelist") c.Add(new[] { n + " flanking left / right / high", "the moment they leave the front" });
+            if (e.Role == "Strategist") c.Add(new[] { "Focus " + n + " · " + n + " low", "healer is exposed or under half" });
+            if (e.Role == "Vanguard") c.Add(new[] { n + " low · " + n + " in", "tank is low, or has dived your backline" });
+            if (t.Contains("anti-heal")) c.Add(new[] { "Anti-heal on me", "you're tagged · back off, heals won't save you" });
+            return c;
+        }
+
+        public static List<string> Notes(Hero e)
+        {
+            var n = new List<string>(); var t = e.Tags;
+            if ((t.Contains("dash") || t.Contains("flight")) && e.Role != "Vanguard") n.Add("Mobile: hold your CC or escape for when they commit, not before.");
+            if (t.Contains("invisible")) n.Add("Goes invisible: listen for audio, watch for shimmer, stay grouped.");
+            if (t.Contains("heal") && e.Role == "Strategist") n.Add("Healer: dive or poke them while their tank is busy.");
+            if (t.Contains("unstoppable") || t.Contains("invulnerable")) n.Add("Has unstoppable or invulnerable windows: bait them before you spend CC.");
+            if ((t.Contains("barrier") || t.Contains("shield")) && e.Role == "Vanguard") n.Add("Shield tank: flank or break it, don't shoot the front.");
+            if (t.Contains("anti-heal")) n.Add("Applies anti-heal: back off when tagged instead of waiting for heals.");
+            return n;
+        }
+    }
+
+    // ------------------------------------------------------------------ main window
+    public class MainWindow : Window
+    {
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)] struct WINDOWPOS { public IntPtr Hwnd, After; public int X, Y, Cx, Cy; public uint Flags; }
+        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [StructLayout(LayoutKind.Sequential)] struct MINMAXINFO { public POINT Reserved, MaxSize, MaxPos, MinTrack, MaxTrack; }
+        [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public int Flags; }
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
+        Border maxBtn; TextBlock maxGlyph; bool maxHover;
+        List<IntPtr> avoidCache = new List<IntPtr>(); DateTime avoidAt = DateTime.MinValue;
+        const int HOTKEY_ID = 0x5243;
+        bool narrow; string poolSeason = ""; bool poolQp; bool counterOne; bool threatPick; bool pickerOpen = true; string rankGoal = ""; string statRank = "";
+        ScrollViewer autoSv; double autoY; DateTime autoAt; System.Windows.Forms.NotifyIcon tray;
+        bool shownByHotkey; string hotkeyText = "F8"; bool hotkeyOk; DispatcherTimer refreshTimer; string lastPage;
+
+        string root, dataPath, cfgPath, statePath;
+        object D; Dictionary<string, object> cfg, state;
+        List<Hero> heroes = new List<Hero>(); Dictionary<string, Hero> byId = new Dictionary<string, Hero>();
+        List<string> pool = new List<string>();
+        string page = "heroes", sel = "1036", roleFilter = "All", pickFor = "enemy", metaSort = "wr";
+        string meId = "1036"; List<string> enemies = new List<string>();
+        HashSet<string> sensDone = new HashSet<string>();
+        double scale = 1.0, scaleWide = 1.0, scaleTall = 1.3; bool tall;
+        Grid content; ScaleTransform zoom; TextBox search; TextBlock statusLeft, statusRight; StackPanel nav;
+        Process updater; bool topmost;
+        JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 512 };
+
+        public MainWindow(string root, bool launchGame, string startPage)
+        {
+            this.root = root; U.Root = root;
+            dataPath = System.IO.Path.Combine(root, "data", "data.json");
+            cfgPath = System.IO.Path.Combine(root, "config.json");
+            statePath = System.IO.Path.Combine(root, "data", "state.json");
+            cfg = ReadJson(cfgPath) ?? new Dictionary<string, object>();
+            state = ReadJson(statePath) ?? new Dictionary<string, object>();
+            pool = J.SL(cfg, "my_pool");
+            if (state.ContainsKey("hero")) sel = J.S(state, "hero");
+            if (state.ContainsKey("page")) page = J.S(state, "page");
+            rankGoal = J.S(state, "rankGoal"); statRank = J.S(state, "statRank");
+            if (state.ContainsKey("me")) meId = J.S(state, "me");
+            enemies = J.SL(state, "enemies").Where(x => x != "").ToList();
+            sensDone = new HashSet<string>(J.SL(state, "sensDone"));
+            if (state.ContainsKey("scale")) scale = J.N(state, "scale");
+            if (double.IsNaN(scale) || scale < 0.7 || scale > 1.6) scale = 1.0;
+            scaleWide = scale;
+            if (state.ContainsKey("scaleTall")) { var st = J.N(state, "scaleTall"); if (!double.IsNaN(st) && st >= 0.7 && st <= 1.8) scaleTall = st; }
+            topmost = J.S(state, "topmost") == "True";
+
+            Title = AppName();
+            try { Icon = BitmapFrame.Create(new Uri(System.IO.Path.Combine(root, "src", "app.ico"))); } catch { }
+            // Our own title bar: the Windows caption is removed, resizing and Snap stay.
+            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+            StateChanged += (s0, e0) => Dispatcher.BeginInvoke(new Action(FitMaximized), DispatcherPriority.Background);
+            SizeChanged += (s0, e0) => { if (WindowState == WindowState.Maximized) Dispatcher.BeginInvoke(new Action(FitMaximized), DispatcherPriority.Background); };
+            StateChanged += (s0, e0) => { if (maxGlyph != null) maxGlyph.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922"; };
+            Width = Num(state, "w", 1480); Height = Num(state, "h", 940);
+            MinWidth = 460; MinHeight = 480; // small enough to snap to half of the portrait monitor
+            // reopen where you left it, as long as that spot is still on a connected monitor
+            double L = Num(state, "x", double.NaN), Tp = Num(state, "y", double.NaN);
+            if (!double.IsNaN(L) && !double.IsNaN(Tp) &&
+                L + 80 > SystemParameters.VirtualScreenLeft && L + 80 < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth &&
+                Tp + 20 > SystemParameters.VirtualScreenTop && Tp + 20 < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
+            { WindowStartupLocation = WindowStartupLocation.Manual; Left = L; Top = Tp; }
+            else WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            if (J.S(state, "max") == "True") Loaded += (s0, e0) => WindowState = WindowState.Maximized;
+            Background = P.Bg; Foreground = P.Text; FontFamily = P.Body;
+            Topmost = topmost;
+            UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            LoadStyles();
+            LoadData();
+            BuildShell();
+            if (!string.IsNullOrEmpty(startPage)) page = startPage;
+            Show(page);
+            SourceInitialized += (s, e) =>
+            {
+                var hwnd = new WindowInteropHelper(this).Handle;
+                int on = 1; DwmSetWindowAttribute(hwnd, 20, ref on, 4);
+                int cap = 0x00120B0A; DwmSetWindowAttribute(hwnd, 35, ref cap, 4); // caption colour (BGR)
+                int round = 2; DwmSetWindowAttribute(hwnd, 33, ref round, 4); // Windows 11 rounded corners
+                int noBorder = unchecked((int)0xFFFFFFFE); DwmSetWindowAttribute(hwnd, 34, ref noBorder, 4); // no accent-colour border line
+                HwndSource.FromHwnd(hwnd).AddHook(ChromeHook);
+                SetupHotkey(hwnd);
+            };
+            Deactivated += (s, e) =>
+            {
+                if (shownByHotkey && !topmost && J.S(cfg, "hide_when_game_focused") != "False") HideToGame();
+            };
+            Closing += (s, e) => { SaveState(); try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HOTKEY_ID); } catch { } };
+            PreviewKeyDown += OnKey;
+            SetupAutoScroll(); SetupTray();
+            if (launchGame) LaunchGame();
+            Loaded += (s, e) =>
+            {
+                if (SelfTest) return;
+                var ut = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+                ut.Tick += (s1, e1) => { ut.Interval = TimeSpan.FromHours(6); MaybeCheckForUpdate(); };
+                ut.Start();
+                if (!(J.G(cfg, "setup_done") is bool && (bool)J.G(cfg, "setup_done"))) Dispatcher.BeginInvoke(new Action(() => ShowSetup(true)), DispatcherPriority.ApplicationIdle);
+                else StartRefreshTimer();
+            };
+            narrow = Width / scale < 1250 || Height > Width * 1.15;
+            var relayout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+            relayout.Tick += (s, e) => { relayout.Stop(); CheckNarrow(); };
+            SizeChanged += (s, e) => { relayout.Stop(); relayout.Start(); };
+            DpiChanged += (s, e) => { relayout.Stop(); relayout.Start(); };
+        }
+
+        string AppName() { var n = J.S(cfg, "app_name"); return n == "" ? "Timestream" : n; }
+
+        Border WinButton(string glyph, bool close, Action a)
+        {
+            var t = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10.5, Foreground = P.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var b = new Border { Width = 46, Height = 32, Background = Brushes.Transparent, Child = t, Cursor = Cursors.Hand };
+            var hover = close ? P.B("#E81123") : P.B("#FFFFFF", 0.08);
+            b.MouseEnter += (s, e) => { b.Background = hover; t.Foreground = Brushes.White; };
+            b.MouseLeave += (s, e) => { b.Background = Brushes.Transparent; t.Foreground = P.Dim; };
+            b.MouseLeftButtonUp += (s, e) => { a(); e.Handled = true; };
+            return b;
+        }
+
+        // When maximized, keep every edge of the app inside the usable area (Windows pushes frameless windows a few px off-screen).
+        void FitMaximized()
+        {
+            var root = Content as FrameworkElement; if (root == null) return;
+            var h = new WindowInteropHelper(this).Handle;
+            RECT r, wk, mon;
+            if (WindowState != WindowState.Maximized || h == IntPtr.Zero || !GetWindowRect(h, out r) || !MaxArea(h, out wk, out mon)) { root.Margin = new Thickness(0); return; }
+            var src = PresentationSource.FromVisual(this);
+            double sx = src != null ? src.CompositionTarget.TransformFromDevice.M11 : 1, sy = src != null ? src.CompositionTarget.TransformFromDevice.M22 : 1;
+            root.Margin = new Thickness(Math.Max(0, wk.L - r.L) * sx, Math.Max(0, wk.T - r.T) * sy, Math.Max(0, r.R - wk.R) * sx, Math.Max(0, r.B - wk.B) * sy);
+        }
+
+        void ToggleMax()
+        {
+            if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this);
+        }
+
+        void SetMaxHover(bool on)
+        {
+            if (maxBtn == null || on == maxHover) return;
+            maxHover = on;
+            maxBtn.Background = on ? P.B("#FFFFFF", 0.08) : Brushes.Transparent;
+            maxGlyph.Foreground = on ? Brushes.White : P.Dim;
+        }
+
+        // Windows that maximize should leave visible (Discord by default), if they sit on the same monitor.
+        List<IntPtr> AvoidWindows()
+        {
+            if ((DateTime.Now - avoidAt).TotalSeconds < 3) return avoidCache;
+            avoidAt = DateTime.Now; avoidCache = new List<IntPtr>();
+            var names = J.SL(cfg, "maximize_around"); if (!cfg.ContainsKey("maximize_around")) names = new List<string> { "Discord" };
+            foreach (var n in names)
+                try { foreach (var pr in Process.GetProcessesByName(n)) { if (pr.MainWindowHandle != IntPtr.Zero) avoidCache.Add(pr.MainWindowHandle); } } catch { }
+            return avoidCache;
+        }
+
+        // The usable area of the window's monitor: work area (no taskbar), minus Discord if it's on that monitor.
+        bool MaxArea(IntPtr h, out RECT wk, out RECT monitor)
+        {
+            var mi = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
+            wk = new RECT(); monitor = new RECT();
+            IntPtr mon = MonitorFromWindow(h, 2);
+            if (mon == IntPtr.Zero || !GetMonitorInfo(mon, ref mi)) return false;
+            wk = mi.Work; monitor = mi.Monitor;
+            foreach (var o in AvoidWindows())
+            {
+                RECT d;
+                if (!IsWindowVisible(o) || IsIconic(o) || DwmGetWindowAttribute(o, 9, out d, Marshal.SizeOf(typeof(RECT))) != 0) continue;
+                int cx = (d.L + d.R) / 2, cy = (d.T + d.B) / 2;
+                if (cx < mi.Monitor.L || cx >= mi.Monitor.R || cy < mi.Monitor.T || cy >= mi.Monitor.B) continue;
+                int ww = wk.R - wk.L, wh = wk.B - wk.T;
+                var n = wk;
+                if (d.R - d.L >= ww * 0.6) { if (cy > (wk.T + wk.B) / 2) n.B = Math.Min(wk.B, d.T); else n.T = Math.Max(wk.T, d.B); }
+                else if (d.B - d.T >= wh * 0.6) { if (cx > (wk.L + wk.R) / 2) n.R = Math.Min(wk.R, d.L); else n.L = Math.Max(wk.L, d.R); }
+                if (n.R - n.L >= 400 && n.B - n.T >= 400) wk = n;
+            }
+            return true;
+        }
+
+        IntPtr ChromeHook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+        {
+            if (msg == 0x0024) // WM_GETMINMAXINFO
+            {
+                RECT wk, mon;
+                if (MaxArea(h, out wk, out mon))
+                {
+                    var mm = (MINMAXINFO)Marshal.PtrToStructure(l, typeof(MINMAXINFO));
+                    mm.MaxPos.X = wk.L - mon.L; mm.MaxPos.Y = wk.T - mon.T;
+                    mm.MaxSize.X = wk.R - wk.L; mm.MaxSize.Y = wk.B - wk.T;
+                    Marshal.StructureToPtr(mm, l, true);
+                }
+            }
+            else if (msg == 0x0046 && IsZoomed(h)) // WM_WINDOWPOSCHANGING while maximized: pin it to the usable area
+            {
+                RECT wk, mon;
+                var wp = (WINDOWPOS)Marshal.PtrToStructure(l, typeof(WINDOWPOS));
+                if ((wp.Flags & 0x2) == 0 || (wp.Flags & 0x1) == 0 || wp.X != 0)
+                    if (MaxArea(h, out wk, out mon))
+                    {
+                        wp.X = wk.L; wp.Y = wk.T; wp.Cx = wk.R - wk.L; wp.Cy = wk.B - wk.T;
+                        wp.Flags &= ~0x3u;
+                        Marshal.StructureToPtr(wp, l, true);
+                    }
+            }
+            else if (msg == 0x0084 && maxBtn != null && maxBtn.IsVisible) // WM_NCHITTEST: our maximize button opens Snap layouts on hover
+            {
+                long lp = l.ToInt64();
+                var pt = new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+                try
+                {
+                    var q = maxBtn.PointFromScreen(pt);
+                    bool over = q.X >= 0 && q.Y >= 0 && q.X < maxBtn.ActualWidth && q.Y < maxBtn.ActualHeight;
+                    SetMaxHover(over);
+                    if (over) { handled = true; return new IntPtr(9); } // HTMAXBUTTON
+                }
+                catch { }
+            }
+            else if ((msg == 0x00A1 || msg == 0x00A3) && w.ToInt32() == 9) { handled = true; } // NC button down / dblclick on max
+            else if (msg == 0x00A2 && w.ToInt32() == 9) { handled = true; ToggleMax(); } // NC button up on max
+            else if (msg == 0x02A2) SetMaxHover(false); // WM_NCMOUSELEAVE
+            return IntPtr.Zero;
+        }
+
+        static double Num(object o, string k, double d) { var v = J.N(o, k); return double.IsNaN(v) ? d : v; }
+
+        Dictionary<string, object> ReadJson(string p)
+        {
+            try { return js.DeserializeObject(File.ReadAllText(p)) as Dictionary<string, object>; } catch { return null; }
+        }
+
+        void LoadStyles()
+        {
+            const string x = @"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+  <Style TargetType='ScrollBar'>
+    <Setter Property='Width' Value='8'/><Setter Property='MinWidth' Value='8'/><Setter Property='Background' Value='Transparent'/>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>
+      <Track x:Name='PART_Track' IsDirectionReversed='True'>
+        <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border CornerRadius='4' Background='#3A3F5E' Margin='1,2'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      </Track></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType='ToolTip'><Setter Property='Background' Value='#1A1D2E'/><Setter Property='Foreground' Value='#F1F2F7'/><Setter Property='BorderBrush' Value='#3A3F5E'/></Style>
+</ResourceDictionary>";
+            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(x));
+        }
+
+        void LoadData()
+        {
+            D = ReadJson(dataPath) ?? new Dictionary<string, object>();
+            heroes = J.A(D, "heroes").Select(h => new Hero(h)).OrderBy(h => h.Name).ToList();
+            ApplyRank();
+            var pc = J.SL(J.G(D, "pool"), "current");
+            pool = pc.Count > 0 ? pc : J.SL(cfg, "my_pool");
+            byId = heroes.ToDictionary(h => h.Id, h => h);
+            if (!byId.ContainsKey(sel) && heroes.Count > 0) sel = heroes[0].Id;
+            enemies = enemies.Where(byId.ContainsKey).Take(6).ToList();
+            if (!byId.ContainsKey(meId) && heroes.Count > 0) meId = heroes[0].Id;
+        }
+
+        Hero Get(string id)
+        {
+            Hero h;
+            if (byId.TryGetValue(id, out h)) return h;
+            if (id.Length > 4 && byId.TryGetValue(id.Substring(0, 4), out h)) return h;
+            return null;
+        }
+
+        // ------------------------------------------------------------ shell
+        void BuildShell()
+        {
+            var outer = new Grid();
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            outer.RowDefinitions.Add(new RowDefinition());
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            // backdrop glows
+            var glow = new Grid { IsHitTestVisible = false };
+            Grid.SetRowSpan(glow, 3);
+            glow.Children.Add(new Ellipse { Width = 900, Height = 700, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -300, -250, 0), Fill = new RadialGradientBrush(P.C("#33FF3D5A"), P.C("#00FF3D5A")) });
+            glow.Children.Add(new Ellipse { Width = 900, Height = 700, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(-300, 0, 0, -350), Fill = new RadialGradientBrush(P.C("#262F6BFF"), P.C("#002F6BFF")) });
+            outer.Children.Add(glow);
+
+            // top bar
+            var bar = new Grid { Background = Brushes.Transparent };
+            bar.ColumnDefinitions.Add(new ColumnDefinition());
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var top = new WrapPanel { Margin = new Thickness(18, 10, 12, 6), Orientation = Orientation.Horizontal };
+            bar.Children.Add(top);
+            var winBtns = U.Row(WinButton("\uE921", false, () => SystemCommands.MinimizeWindow(this)),
+                                WinButton("\uE922", false, ToggleMax),
+                                WinButton("\uE8BB", true, () => Close()));
+            maxBtn = (Border)winBtns.Children[1]; maxGlyph = (TextBlock)maxBtn.Child;
+            winBtns.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetColumn(winBtns, 1); bar.Children.Add(winBtns);
+            // drag the window from any empty part of the bar; double-click maximizes
+            bar.MouseLeftButtonDown += (s, e) =>
+            {
+                for (var d = e.OriginalSource as DependencyObject; d != null && d != bar; d = VisualTreeHelper.GetParent(d))
+                {
+                    var fe = d as FrameworkElement;
+                    if (d is TextBox || (fe != null && fe.Cursor == Cursors.Hand)) return;
+                }
+                if (e.ClickCount == 2) { ToggleMax(); return; }
+                try { DragMove(); } catch { }
+            };
+            var name = AppName().ToUpperInvariant(); string sub = J.S(cfg, "app_tagline"); if (sub == "") sub = "RIVALS INTEL";
+            var logo = U.Row(
+                U.Slant(U.H("R", 24, Brushes.White), P.G(45, "#A855F7", "#EC4899"), new Thickness(12, 0, 12, 0), -14),
+                U.Col(U.H(name, 22, P.Text), U.H(sub, 11, P.B("#C084FC"))));
+            ((FrameworkElement)logo.Children[1]).Margin = new Thickness(10, 0, 26, 0);
+            DockPanel.SetDock(logo, Dock.Left);
+            top.Children.Add(logo);
+
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(right, Dock.Right);
+            right.Children.Add(U.Button("⟳  UPDATE", UpdateData));
+            var who = U.Button("👤 PLAYER", () => ShowSetup(false)); who.ToolTip = "Change player (UID), rank goal and permissions";
+            right.Children.Add(who);
+            if (J.S(cfg, "player_id") != "")
+            {
+                right.Children.Add(U.Button("RIVALSVISION", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all")));
+                right.Children.Add(U.Button("RIVALSDATA", () => Open("https://rivalsdata.com/player/" + J.S(cfg, "player_id"))));
+            }
+            if (J.S(cfg, "tracker_url") != "") right.Children.Add(U.Button("TRACKER.GG", () => Open(J.S(cfg, "tracker_url"))));
+            var fb = U.Button("✉ FEEDBACK", ShowFeedback); fb.ToolTip = "Report a bug, wrong hero info, or send an idea";
+            right.Children.Add(fb);
+            var gear = U.Button("⚙ SETTINGS", ShowSettings); gear.ToolTip = "Hotkey, text size, refresh, pool rules, updates";
+            right.Children.Add(gear);
+            right.Children.Add(U.Button("A−", () => Zoom(-0.1)));
+            right.Children.Add(U.Button("A+", () => Zoom(0.1)));
+            Border pin = null;
+            pin = U.Button(topmost ? "📌 PINNED" : "📌 PIN", () =>
+            {
+                topmost = !topmost; Topmost = topmost;
+                ((TextBlock)((Border)pin.Child).Child).Text = topmost ? "📌 PINNED" : "📌 PIN";
+            });
+            right.Children.Add(pin);
+            var play = U.Button("▶  PLAY RIVALS", LaunchGame, true);
+            play.Margin = new Thickness(14, 0, 4, 0);
+            right.Children.Add(play);
+            right.Margin = new Thickness(0, 4, 0, 4);
+
+            nav = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(nav, Dock.Left);
+            top.Children.Add(nav);
+
+            var sbox = new Grid { Width = 250, Height = 36, Margin = new Thickness(16, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            sbox.Children.Add(new Border { CornerRadius = new CornerRadius(17), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1) });
+            var hint = U.T("Search hero or ability   Ctrl+F", 12.5, P.Dim2);
+            hint.Margin = new Thickness(16, 0, 0, 0); hint.IsHitTestVisible = false;
+            search = new TextBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = P.Text, CaretBrush = P.Yellow, FontSize = 13.5, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(13, 0, 12, 0) };
+            search.TextChanged += (s, e) => { hint.Visibility = search.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible; OnSearch(); };
+            search.PreviewKeyDown += OnSearchKey;
+            sbox.Children.Add(hint); sbox.Children.Add(search);
+            top.Children.Add(sbox);
+            top.Children.Add(right);
+            outer.Children.Add(bar);
+
+            // accent line
+            var lineB = new Border { Height = 2, VerticalAlignment = VerticalAlignment.Bottom, Background = P.G(0, "#FFD23F", "#FF3D5A", "#00FF3D5A"), Margin = new Thickness(0, 0, 0, 0) };
+            outer.Children.Add(lineB);
+
+            content = new Grid { Margin = new Thickness(12, 8, 12, 4) };
+            zoom = new ScaleTransform(scale, scale);
+            content.LayoutTransform = zoom;
+            Grid.SetRow(content, 1);
+            outer.Children.Add(content);
+
+            var status = new DockPanel { Margin = new Thickness(18, 4, 18, 8) };
+            statusRight = U.T("", 12, P.Dim); DockPanel.SetDock(statusRight, Dock.Right);
+            statusLeft = U.T("", 12, P.Dim);
+            status.Children.Add(statusRight); status.Children.Add(statusLeft);
+            Grid.SetRow(status, 2);
+            outer.Children.Add(status);
+            Content = outer; shell = outer; updateToast = null;
+            if (pendingUpdate != null) ShowUpdateToast();
+            SetStatus("");
+        }
+
+        void BuildNav()
+        {
+            nav.Children.Clear();
+            var tabs = new[] { new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "guide", "GUIDE" } };
+            foreach (var t in tabs)
+            {
+                if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
+                bool on = t[0] == page;
+                var tb = U.H(t[1], 15, on ? P.Black : P.Dim);
+                var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, new Thickness(16, 7, 16, 7), -14);
+                b.Margin = new Thickness(2, 0, 2, 0);
+                string key = t[0];
+                U.Click(b, () => Show(key));
+                if (!on) { b.MouseEnter += (s, e) => tb.Foreground = P.Text; b.MouseLeave += (s, e) => tb.Foreground = P.Dim; }
+                nav.Children.Add(b);
+            }
+        }
+
+        void SetStatus(string right)
+        {
+            string age = "";
+            try
+            {
+                var hrs = (DateTime.Now - File.GetLastWriteTime(dataPath)).TotalHours;
+                age = hrs < 48 ? Math.Round(hrs) + " h old" : Math.Round(hrs / 24) + " days old";
+            }
+            catch { }
+            statusLeft.Inlines.Clear();
+            statusLeft.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = P.Green });
+            statusLeft.Inlines.Add(new System.Windows.Documents.Run(J.S(D, "season") + " · data built " + J.S(D, "built") + " (" + age + ")") { Foreground = P.Text });
+            statusLeft.Inlines.Add(new System.Windows.Documents.Run("   ·   hero facts: rivalsvision.com + marvelrivals.com · meta: " + J.S(D, "metaMatches") + " ranked PC matches · art © Marvel / NetEase, cached for personal use") { Foreground = P.Dim2 });
+            statusRight.Text = right != "" ? right : (hotkeyText + " show / hide  ·  Esc back to game  ·  " + NextRefreshText());
+        }
+
+        void Show(string p)
+        {
+            bool samePage = page == p && content.Children.Count > 0;
+            page = p; BuildNav();
+            // keep only the current page; it fades out underneath the new one (no black gap)
+            while (content.Children.Count > 1) content.Children.RemoveAt(0);
+            var old = content.Children.Count > 0 ? content.Children[0] as FrameworkElement : null;
+            FrameworkElement el;
+            switch (p)
+            {
+                case "counter": el = CounterPage(); break;
+                case "meta": el = MetaPage(); break;
+                case "plan": el = PlanPage(); break;
+                case "guide": el = GuidePage(); break;
+                case "sens": el = SensPage(); break;
+                case "pool": el = PoolPage(); break;
+                case "prof": el = ProfPage(); break;
+                case "threats": el = ThreatsPage(); break;
+                default: el = HeroesPage(); break;
+            }
+            if (NoAnim) { content.Children.Clear(); content.Children.Add(el); return; }
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            int ms = samePage ? 120 : 200;
+            content.Children.Add(el);
+            el.Opacity = samePage ? 0.55 : 0.0;
+            el.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(el.Opacity, 1, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
+            if (!samePage)
+            {
+                var tt = new TranslateTransform(0, 10); el.RenderTransform = tt;
+                tt.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
+            }
+            if (old != null)
+            {
+                old.IsHitTestVisible = false;
+                var fo = new System.Windows.Media.Animation.DoubleAnimation(old.Opacity, 0, TimeSpan.FromMilliseconds(ms));
+                fo.Completed += (s2, e2) => content.Children.Remove(old);
+                old.BeginAnimation(OpacityProperty, fo);
+            }
+        }
+
+        List<Hero> Filtered()
+        {
+            string q = search == null ? "" : search.Text.Trim().ToLowerInvariant();
+            return heroes.Where(h =>
+                (roleFilter == "All" || (roleFilter == "Pool" ? pool.Contains(h.Id) : h.Roles.Contains(roleFilter))) &&
+                (q == "" || h.Name.ToLowerInvariant().Contains(q) || Logic.Short(h).ToLowerInvariant().Contains(q) || h.Abil.Any(a => J.S(a, "n").ToLowerInvariant().Contains(q)))).ToList();
+        }
+
+        void OnSearch()
+        {
+            if (page == "heroes" && heroList != null) FillHeroList();
+            else if (page == "counter" && pickerWrap != null)
+            {
+                if (pickerWrap.Parent == null && search.Text.Length > 0) { pickerOpen = true; Show("counter"); }
+                else FillPicker();
+            }
+            else if (page == "threats") { }
+            else if (search.Text.Length > 0) Show("heroes");
+        }
+
+        // ------------------------------------------------------------ HEROES
+        Panel heroList; ScrollViewer detailScroll;
+
+        FrameworkElement HeroesPage()
+        {
+            var g = U.Cols(-300, 1);
+            if (narrow) { g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); g.RowDefinitions.Add(new RowDefinition()); }
+            var left = new DockPanel();
+            var pills = U.Wrap(); pills.Margin = new Thickness(0, 0, 0, 10);
+            foreach (var r in new[] { "All", "Pool", "Vanguard", "Duelist", "Strategist" })
+            {
+                bool on = r == roleFilter;
+                var c = U.Chip(r == "Pool" ? "★ My pool" : r, on ? P.Black : (r == "All" || r == "Pool" ? P.Text : P.RoleB(r)),
+                               on ? (Brush)P.Hot : P.Panel2, on ? null : P.Line, 12.5);
+                string rr = r;
+                U.Click(c, () => { roleFilter = rr; Show("heroes"); });
+                pills.Children.Add(c);
+            }
+            DockPanel.SetDock(pills, Dock.Top);
+            left.Children.Add(pills);
+            heroList = narrow ? (Panel)new WrapPanel() : new StackPanel();
+            var ls = U.Scroll(heroList);
+            if (narrow) ls.MaxHeight = 250;
+            left.Children.Add(ls);
+            FillHeroList();
+            var lc = U.Card(left, 12);
+            g.Children.Add(U.At(lc, 0));
+            var host = new Grid();
+            detailScroll = U.Scroll(HeroDetail(Get(sel)));
+            host.Children.Add(detailScroll);
+            g.Children.Add(narrow ? U.At(host, 0, 1) : U.At(host, 1));
+            return g;
+        }
+
+        void FillHeroList()
+        {
+            heroList.Children.Clear();
+            foreach (var h in Filtered())
+            {
+                bool on = h.Id == sel;
+                var row = U.Cols(-46, 1, -46);
+                row.Children.Add(U.At(U.Avatar(h, 38), 0));
+                var name = U.H(h.Name, 16, on ? P.Text : P.B("#D6D9E6"));
+                name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
+                var sub = U.T((pool.Contains(h.Id) ? "★ " : "") + h.Role + (double.IsNaN(h.Sens) ? "" : "  ·  sens " + h.Sens.ToString("0.00", CultureInfo.InvariantCulture)), 11.5, pool.Contains(h.Id) ? P.Yellow : P.Dim);
+                var nm = U.Col(name, sub); nm.Margin = new Thickness(10, 0, 4, 0); nm.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(U.At(nm, 1));
+                if (h.Tier != "")
+                {
+                    var tb = U.Slant(U.H(h.Tier.Split('/')[0], 13, P.Black), P.TierB(h.Tier.Split('/')[0]), new Thickness(7, 1, 7, 1), -12);
+                    tb.HorizontalAlignment = HorizontalAlignment.Right; tb.VerticalAlignment = VerticalAlignment.Center;
+                    row.Children.Add(U.At(tb, 2));
+                }
+                var b = new Border
+                {
+                    Child = row, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 1, 4, 1), CornerRadius = new CornerRadius(10),
+                    Background = on ? (Brush)P.G(0, P.RoleHex(h.Role).Replace("#", "#55"), "#00000000") : Brushes.Transparent,
+                    BorderBrush = on ? P.RoleB(h.Role) : Brushes.Transparent, BorderThickness = new Thickness(on ? 1 : 0)
+                };
+                string id = h.Id;
+                b.MouseEnter += (s, e) => { if (id != sel) b.Background = P.B("#1D2033"); };
+                b.MouseLeave += (s, e) => { if (id != sel) b.Background = Brushes.Transparent; };
+                b.Cursor = Cursors.Hand;
+                if (narrow) b.Width = 235;
+                b.MouseLeftButtonUp += (s, e) => SelectHero(id);
+                heroList.Children.Add(b);
+            }
+        }
+
+        void SelectHero(string id)
+        {
+            sel = id;
+            if (page != "heroes") { Show("heroes"); return; }
+            FillHeroList();
+            detailScroll.Content = HeroDetail(Get(id));
+            detailScroll.ScrollToTop();
+        }
+
+        UIElement HeroDetail(Hero h)
+        {
+            var sp = new StackPanel();
+            if (h == null) return sp;
+            var r = h.Raw; var off = J.G(r, "off");
+
+            // ---- banner
+            var banner = new Grid { Height = 250, ClipToBounds = true };
+            var bannerB = new Border { CornerRadius = new CornerRadius(16), Background = P.Banner(h.Role), Margin = new Thickness(7), ClipToBounds = true, Child = banner };
+            banner.Children.Add(new Rectangle { Fill = P.Halftone(0.10) });
+            var wm = U.H(h.Name.Split(' ')[0].ToUpperInvariant(), 210, P.B("#FFFFFF", 0.06));
+            wm.TextWrapping = TextWrapping.NoWrap; wm.Margin = new Thickness(-10, 0, 0, -70); wm.VerticalAlignment = VerticalAlignment.Bottom;
+            wm.RenderTransform = new SkewTransform(-12, 0);
+            banner.Children.Add(wm);
+            for (int i = 0; i < 3; i++)
+            {
+                banner.Children.Add(new Border
+                {
+                    Width = 16, Height = 400, Background = P.B("#FFC72C", 0.75 - i * 0.25), HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, -60, 330 + i * 26, 0), RenderTransform = new SkewTransform(-24, 0)
+                });
+            }
+            var portrait = U.Bmp(h.Portrait, 900) ?? U.Bmp(h.Card, 900);
+            if (portrait != null)
+            {
+                var img = new Image { Source = portrait, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Width = narrow ? 430 : 560, Margin = new Thickness(0, -10, -20, 0) };
+                var mask = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+                mask.GradientStops.Add(new GradientStop(Colors.Transparent, 0)); mask.GradientStops.Add(new GradientStop(Colors.Black, 0.35));
+                img.OpacityMask = mask;
+                banner.Children.Add(img);
+            }
+            var bleft = new StackPanel { Margin = new Thickness(30, 26, 0, 0), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
+            bleft.Children.Add(U.Row(
+                U.Slant(U.H(h.Role.ToUpperInvariant(), 13, P.Black), P.RoleB(h.Role), new Thickness(10, 2, 10, 2), -14),
+                h.Roles.Count > 1 ? (UIElement)U.T("   also " + string.Join(", ", h.Roles.Where(x => x != h.Role)), 12.5, P.B("#FFFFFF", 0.7)) : null,
+                pool.Contains(h.Id) ? U.T("   ★ YOUR POOL", 12.5, P.Yellow, FontWeights.Bold) : null));
+            var nameT = U.H(h.Name.ToUpperInvariant(), 58, Brushes.White);
+            nameT.TextWrapping = TextWrapping.NoWrap; nameT.Margin = new Thickness(0, 4, 0, 6);
+            nameT.RenderTransform = new SkewTransform(-8, 0);
+            nameT.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 16, ShadowDepth = 3, Opacity = 0.6 };
+            bleft.Children.Add(nameT);
+            var chips = U.Wrap(); chips.MaxWidth = 640;
+            if (h.Hp != "") chips.Children.Add(U.Chip("♥ " + h.Hp, Brushes.White, P.B("#000000", 0.35)));
+            if (h.Speed != "") chips.Children.Add(U.Chip("➜ " + h.Speed, Brushes.White, P.B("#000000", 0.35)));
+            bleft.Children.Add(chips);
+            var links = U.Row(U.Button("FULL GUIDE ↗", () => Open("https://rivalsvision.com/heroes/" + h.Slug)), U.Button("COUNTER THIS HERO", () => { if (!enemies.Contains(h.Id) && enemies.Count < 6) enemies.Add(h.Id); Show("counter"); }));
+            links.Margin = new Thickness(-5, 12, 0, 0);
+            bleft.Children.Add(links);
+            banner.Children.Add(bleft);
+            sp.Children.Add(bannerB);
+
+            // ---- stat tiles
+            var tiles = new UniformGrid { Columns = narrow ? 3 : 5 };
+            tiles.Children.Add(Tile("YOUR SENS", double.IsNaN(h.Sens) ? "—" : h.Sens.ToString("0.00", CultureInfo.InvariantCulture), P.HotV, SensNote(h), double.NaN, null, true));
+            tiles.Children.Add(Tile("WIN RATE", Pct(h.Wr), h.Wr >= 51 ? P.Green : h.Wr < 48.5 ? P.Red : P.Text, (h.G > 0 ? RankLabel(statRank) + " · " + h.G.ToString("N0") + " matches" : "all ranks"), (h.Wr - 40) / 20, h.Wr >= 51 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.Hot));
+            tiles.Children.Add(Tile("PICK RATE", Pct(h.Pr), P.Text, "of ranked games", h.Pr / 40, P.G(0, "#4F7BFF", "#A06BFF")));
+            tiles.Children.Add(Tile("BAN RATE", Pct(h.Br), h.Br > 25 ? P.Red : P.Text, h.Br > 25 ? "often banned, have a backup" : "", h.Br / 60, P.G(0, "#FF7A1A", "#FF3D5A")));
+            var tt = h.Tier == "" ? "—" : h.Tier;
+            tiles.Children.Add(Tile("TIER", tt, P.TierB(tt.Split('/')[0]), "RivalsVision tier list", double.NaN, null));
+            // ---- two columns
+            var two = U.Cols(1, 1);
+            var lcol = new StackPanel(); var rcol = new StackPanel();
+            two.Children.Add(U.At(lcol, 0)); two.Children.Add(U.At(rcol, 1));
+
+            var tools = new StackPanel();
+            tools.Children.Add(U.Section("Your tools"));
+            var prov = h.Provides.Where(kv => Logic.Word.ContainsKey(kv.Key)).ToList();
+            if (prov.Count == 0) tools.Children.Add(U.T("No hard crowd control. Win with damage, angles and timing.", 13.5, P.Dim));
+            foreach (var kv in prov)
+            {
+                var row = U.Cols(-120, 1);
+                var lab = U.Chip(Logic.W(kv.Key), P.Black, CcBrush(kv.Key)); lab.HorizontalAlignment = HorizontalAlignment.Left;
+                row.Children.Add(U.At(lab, 0));
+                row.Children.Add(U.At(U.T(string.Join("  ·  ", kv.Value), 13.5, P.Text), 1));
+                row.Margin = new Thickness(0, 1, 0, 1);
+                tools.Children.Add(row);
+            }
+            var toolsCard = U.Card(tools);
+
+            var combos = J.A(r, "combos");
+            if (combos.Length > 0)
+            {
+                var cs = new StackPanel();
+                cs.Children.Add(U.Section("Combos"));
+                int i = 0;
+                foreach (var c in combos)
+                {
+                    i++;
+                    var row = U.Cols(-38, 1);
+                    var num = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), BorderBrush = P.Yellow, BorderThickness = new Thickness(1.5), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), Child = new TextBlock { Text = i.ToString(), Foreground = P.Yellow, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 } };
+                    row.Children.Add(U.At(num, 0));
+                    var txt = U.Col(U.T(J.S(c, "t"), 14, P.Text, FontWeights.SemiBold));
+                    if (J.S(c, "c") != "") txt.Children.Add(ChainView(J.S(c, "c")));
+                    row.Children.Add(U.At(txt, 1));
+                    var rb = new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 3, 0, 3) };
+                    cs.Children.Add(rb);
+                }
+                lcol.Children.Add(U.Card(cs));
+            }
+
+            var ab = new StackPanel();
+            ab.Children.Add(U.Section("Abilities"));
+            foreach (var a in J.A(r, "abil"))
+            {
+                var row = U.Cols(-46, 1);
+                var icon = U.Bmp(J.S(a, "ic"), 80);
+                if (icon != null)
+                    row.Children.Add(U.At(U.Glyph(icon, 38), 0));
+                var line1 = U.Row(U.Key(J.S(a, "k")), U.T(J.S(a, "n"), 14.5, P.Text, FontWeights.SemiBold));
+                if (J.S(a, "cd") != "") { var cdc = U.Chip("⏱ " + J.S(a, "cd"), P.Orange, P.B("#FF7A1A", 0.12), null, 11.5); cdc.Margin = new Thickness(10, 0, 0, 0); line1.Children.Add(cdc); }
+                var colA = U.Col(line1);
+                var nums = J.SL(a, "x"); var tags = J.SL(a, "g");
+                if (nums.Count > 0) { var n = U.T(string.Join("  ·  ", nums), 12.5, P.Dim); n.Margin = new Thickness(0, 3, 0, 0); colA.Children.Add(n); }
+                if (tags.Count > 0) { var tw = U.Wrap(); foreach (var t in tags) tw.Children.Add(U.Chip(t, P.Dim, P.Panel2, null, 10.5)); colA.Children.Add(tw); }
+                if (icon == null) row.Children.Add(U.At(new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(8), Background = P.Panel2, VerticalAlignment = VerticalAlignment.Top }, 0));
+                row.Children.Add(U.At(colA, 1));
+                row.Margin = new Thickness(0, 5, 0, 5);
+                ab.Children.Add(row);
+            }
+            rcol.Children.Add(U.Card(ab));
+
+            var ult = J.G(r, "ult");
+            if (J.S(ult, "n") != "")
+            {
+                var us = new StackPanel();
+                us.Children.Add(U.Section("Ultimate"));
+                us.Children.Add(U.H(J.S(ult, "n").ToUpperInvariant(), 26, P.HotV));
+                var fw = U.Wrap(); foreach (var f in J.SL(ult, "f")) fw.Children.Add(U.Chip(f, P.Text, P.B("#FFC72C", 0.12), P.B("#FFC72C", 0.4)));
+                us.Children.Add(fw);
+                var uc = U.Card(us); uc.BorderBrush = P.G(0, "#FFD23F", "#FF3D5A"); uc.BorderThickness = new Thickness(1.5);
+                // left column is usually shorter (combos), so the ult goes there to avoid a big empty gap
+                (lcol.Children.Count > 0 ? lcol : rcol).Children.Add(uc);
+            }
+            if (lcol.Children.Count > 0 && J.A(r, "abil").Length >= 6) lcol.Children.Add(toolsCard);
+            sp.Children.Add(R(two));
+            if (toolsCard.Parent == null) sp.Children.Add(toolsCard);
+            sp.Children.Add(tiles);
+            sp.Children.Add(LearnCard(h));
+
+            // ---- enemy section
+            var es = new StackPanel();
+            es.Children.Add(U.Section("When they're on the enemy team", P.G(90, "#FF3D5A", "#C2187A")));
+            var eg = U.Cols(1, 1);
+            var e1 = new StackPanel(); var e2 = new StackPanel { Margin = new Thickness(18, 0, 0, 0) };
+            eg.Children.Add(U.At(e1, 0)); eg.Children.Add(U.At(e2, 1));
+            if (h.Stopped.Count > 0) e1.Children.Add(LabeledChips("WHAT STOPS THEM", h.Stopped, true));
+            if (h.Unreliable.Count > 0) e1.Children.Add(LabeledChips("ONLY SOMETIMES", h.Unreliable, false));
+            e1.Children.Add(CcBlock(h, false));
+            var uline = U.T("THEIR ULT:  " + Logic.UltCc(h), 12.5, P.Yellow); uline.TextWrapping = TextWrapping.Wrap; uline.Margin = new Thickness(0, 4, 0, 6);
+            e1.Children.Add(uline);
+            foreach (var n in Logic.Notes(h)) e1.Children.Add(Bullet(n));
+            var keys = J.A(r, "keys");
+            if (keys.Length > 0)
+            {
+                e2.Children.Add(U.T("WATCH THESE COOLDOWNS (bait them out, then go in)", 11.5, P.Dim, FontWeights.Bold));
+                foreach (var k in keys)
+                {
+                    var kr = U.Row(U.Key(J.S(k, "k")), U.T(J.S(k, "n"), 13.5, P.Text, FontWeights.SemiBold), U.T("   " + J.S(k, "cd"), 12.5, P.Orange));
+                    kr.Margin = new Thickness(0, 4, 0, 4);
+                    e2.Children.Add(kr);
+                }
+            }
+            var counters = heroes.Where(c => c.Id != h.Id && Logic.Answers(c, h).Keys.Any(k => k != "shield" && k != "barrier"))
+                .Select(c => { int x; return new { c, s = Logic.Score(c, new List<Hero> { h }, out x) }; }).OrderByDescending(x => x.s).Take(10).ToList();
+            if (counters.Count > 0)
+            {
+                var cl = U.T("HEROES WHOSE KIT ANSWERS THEM", 11.5, P.Dim, FontWeights.Bold); cl.Margin = new Thickness(0, 12, 0, 4);
+                e2.Children.Add(cl);
+                var cw = U.Wrap();
+                foreach (var c in counters) cw.Children.Add(HeroPill(c.c));
+                e2.Children.Add(cw);
+            }
+            es.Children.Add(R(eg));
+            var ec = U.Card(es); ec.Background = P.G(90, "#1E1220", "#121320");
+            sp.Children.Add(ec);
+
+            // ---- team-ups + techniques
+            var team = J.A(r, "team"); var tech = J.SL(r, "tech");
+            if (team.Length > 0 || tech.Count > 0)
+            {
+                var tg = U.Cols(1, 1);
+                var t1 = new StackPanel(); var t2 = new StackPanel { Margin = new Thickness(18, 0, 0, 0) };
+                if (team.Length > 0)
+                {
+                    t1.Children.Add(U.Section("Team-ups"));
+                    foreach (var t in team)
+                    {
+                        var ic = U.Bmp(J.S(t, "ic"), 80);
+                        var row = U.Row(
+                            ic != null ? (UIElement)new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new ImageBrush(ic) { Stretch = Stretch.UniformToFill }, Margin = new Thickness(0, 0, 10, 0) } : null,
+                            U.Col(U.T((J.S(t, "rec") == "True" ? "★ " : "") + J.S(t, "n"), 14, J.S(t, "rec") == "True" ? P.Yellow : P.Text, FontWeights.SemiBold), U.T("with " + J.S(t, "p"), 12, P.Dim)));
+                        row.Margin = new Thickness(0, 4, 0, 4);
+                        t1.Children.Add(row);
+                    }
+                }
+                if (tech.Count > 0)
+                {
+                    t2.Children.Add(U.Section("Techniques to practise"));
+                    foreach (var t in tech) t2.Children.Add(Bullet(t));
+                }
+                tg.Children.Add(U.At(t1, 0)); tg.Children.Add(U.At(t2, 1));
+                sp.Children.Add(U.Card(R(tg)));
+            }
+
+            // ---- official stat sheet
+            var skills = J.A(off, "skills");
+            if (skills.Length > 0)
+            {
+                var ss = new StackPanel();
+                ss.Children.Add(U.Section("Official stat sheet  ·  marvelrivals.com"));
+                var wp = U.Wrap();
+                foreach (var s in skills)
+                {
+                    var mc = new StackPanel { Width = 330 };
+                    var ic = U.Bmp(J.S(s, "ic"), 64);
+                    mc.Children.Add(U.Row(ic != null ? (UIElement)U.Glyph(ic, 28) : null,
+                        U.Key(J.S(s, "k")), U.T(J.S(s, "n"), 14, P.Text, FontWeights.SemiBold), J.S(s, "team") == "True" ? U.T("  team-up", 11.5, P.Dim) : null));
+                    foreach (var row in J.A(s, "st"))
+                    {
+                        var pr = J.Arr(row);
+                        if (pr.Length < 2) continue;
+                        var rg = U.Cols(-120, 1); rg.Margin = new Thickness(0, 3, 0, 0);
+                        rg.Children.Add(U.At(U.T(pr[0].ToString(), 12, P.Dim), 0));
+                        rg.Children.Add(U.At(U.T(pr[1].ToString(), 12.5, P.Text), 1));
+                        mc.Children.Add(rg);
+                    }
+                    wp.Children.Add(new Border { Child = mc, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 0, 10, 10) });
+                }
+                ss.Children.Add(wp);
+                sp.Children.Add(U.Card(ss));
+            }
+            if (h.Mu.Count > 0)
+            {
+                var mu = U.T("Matchup write-ups online for: " + string.Join(", ", h.Mu.Select(i => Get(i) == null ? i : Get(i).Name)), 12, P.Dim);
+                mu.Margin = new Thickness(12, 4, 12, 16);
+                sp.Children.Add(mu);
+            }
+            return sp;
+        }
+
+        static string Pct(double v) { return double.IsNaN(v) ? "—" : v.ToString("0.0", CultureInfo.InvariantCulture) + "%"; }
+
+        Border Tile(string label, string value, Brush valueB, string sub, double frac, Brush barB, bool hot = false)
+        {
+            var s = new StackPanel();
+            s.Children.Add(U.T(label, 11.5, P.Dim, FontWeights.Bold));
+            var v = U.H(value, 38, valueB); v.Margin = new Thickness(0, 2, 0, 0);
+            s.Children.Add(v);
+            if (!double.IsNaN(frac) && barB != null) s.Children.Add(U.Bar(frac, barB));
+            if (!string.IsNullOrEmpty(sub)) s.Children.Add(U.T(sub, 12, P.Dim));
+            var c = U.Card(s, 16);
+            if (hot) { c.BorderBrush = P.G(0, "#FFD23F", "#FF3D5A"); c.BorderThickness = new Thickness(1.5); c.Background = P.G(90, "#2A2116", "#151320"); }
+            return c;
+        }
+
+        UIElement ChainView(string chain)
+        {
+            var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0);
+            var parts = chain.Split('→').Select(x => x.Trim()).ToArray();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (i > 0) w.Children.Add(U.T(" ➜ ", 12, P.Orange, FontWeights.Bold));
+                w.Children.Add(U.Chip(parts[i], P.Yellow, P.B("#FFC72C", 0.1), null, 12));
+            }
+            return w;
+        }
+
+        static Brush CcBrush(string c)
+        {
+            switch (c)
+            {
+                case "stun": case "sleep": case "freeze": return P.G(0, "#FFD23F", "#FF9F1C");
+                case "hook": case "pull": case "grab": case "root": return P.G(0, "#FF7A1A", "#FF3D5A");
+                case "launch": case "knockback": return P.G(0, "#C86BFF", "#7A5CFF");
+                case "slow": return P.G(0, "#4FA3FF", "#2F6BD8");
+                case "anti-heal": return P.G(0, "#FF3D5A", "#C2187A");
+                default: return P.G(0, "#3DDC97", "#1FAF73");
+            }
+        }
+
+        FrameworkElement LabeledChips(string label, List<string> items, bool good)
+        {
+            var w = U.Wrap(); w.Margin = new Thickness(0, 2, 0, 6);
+            var l = U.T(label + "  ", 11.5, P.Dim, FontWeights.Bold); l.Width = 150;
+            w.Children.Add(l);
+            foreach (var c in items)
+            {
+                var ch = U.Chip(Logic.W(c), good ? P.Green : P.Red, good ? P.B("#3DDC97", 0.12) : P.B("#FF4D5E", 0.12), good ? P.B("#3DDC97", 0.45) : P.B("#FF4D5E", 0.45));
+                string tip; if (Logic.TipOf.TryGetValue(c, out tip)) ((FrameworkElement)ch).ToolTip = tip;
+                w.Children.Add(ch);
+            }
+            return w;
+        }
+
+        static FrameworkElement Bullet(string text)
+        {
+            var g = U.Cols(-18, 1); g.Margin = new Thickness(0, 3, 0, 3);
+            g.Children.Add(U.At(new Border { Width = 7, Height = 7, Background = P.Hot, RenderTransform = new RotateTransform(45), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 0, 0) }, 0));
+            g.Children.Add(U.At(U.T(text, 13.5, P.Text), 1));
+            return g;
+        }
+
+        Border HeroPill(Hero h, string extra = null)
+        {
+            var row = U.Row(U.Avatar(h, 26), U.T("  " + h.Name + (extra ?? ""), 13, P.Text, FontWeights.SemiBold));
+            var b = new Border { Child = row, Background = P.Panel2, BorderBrush = P.RoleB(h.Role), BorderThickness = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 3, 12, 3), Margin = new Thickness(0, 3, 6, 3) };
+            string id = h.Id;
+            U.Click(b, () => SelectHero(id));
+            b.ToolTip = h.Role + (h.Tier != "" ? " · tier " + h.Tier : "") + (double.IsNaN(h.Wr) ? "" : " · " + Pct(h.Wr) + " WR");
+            return b;
+        }
+
+        // ------------------------------------------------------------ WHO COUNTERS ME
+        // Pick the hero you are on; it lists, by role, the enemies that shut you down and how to play into them.
+        FrameworkElement ThreatsPage()
+        {
+            var sp = new StackPanel();
+            var me = Get(meId) ?? heroes.FirstOrDefault();
+            if (me == null) return U.Scroll(sp);
+            var head = new StackPanel();
+            head.Children.Add(U.Section("Who counters me"));
+            head.Children.Add(U.T("Tap the hero you're on, or type any hero name and press Enter. The list fills in by itself.", 13.5, P.Dim));
+            var pick = U.Wrap(); pick.Margin = new Thickness(0, 8, 0, 4);
+            var ids = pool.ToList(); if (!ids.Contains(me.Id)) ids.Insert(0, me.Id);
+            foreach (var id in ids)
+            {
+                var h = Get(id); if (h == null) continue;
+                bool on = h.Id == me.Id;
+                var b = U.Slant(U.Row(U.Avatar(h, 30), U.H("  " + h.Name.ToUpperInvariant(), 16, on ? P.Black : P.Text)), on ? (Brush)P.Hot : P.Panel2, new Thickness(10, 4, 14, 4), -10);
+                b.Margin = new Thickness(0, 0, 8, 6);
+                string hid = h.Id;
+                U.Click(b, () => { meId = hid; Show("threats"); });
+                pick.Children.Add(b);
+            }
+            var change = U.Button(threatPick ? "CLOSE ▲" : "PICK ANY HERO ▼", () => { threatPick = !threatPick; Show("threats"); });
+            change.Margin = new Thickness(0, 0, 0, 6);
+            pick.Children.Add(change);
+            head.Children.Add(pick);
+            if (threatPick) head.Children.Add(RolePicker(x => x.Id == meId, id => { meId = id; threatPick = false; Show("threats"); }));
+            // what you are weak to, at a glance
+            var weak = me.Stopped.Where(c => c != "shield" && c != "barrier").ToList();
+            if (weak.Count > 0) head.Children.Add(LabeledChips("YOU'RE WEAK TO", weak, false));
+            foreach (var cr in Logic.CcRows(me).Where(x => x[1] == "U" || x[1] == "I" || x[1] == "P"))
+                head.Children.Add(U.Row(U.T("YOUR SAFE WINDOW  ", 11.5, P.Green, FontWeights.Bold), U.T(cr[0] + (cr[2] != "" ? " (" + cr[2] + ")" : "") + ": " + (cr[1] == "U" ? "CC can't stop you" : cr[1] == "I" ? "nothing can hit you" : cr[3]), 14, P.Text, FontWeights.SemiBold)));
+            sp.Children.Add(U.Card(head));
+
+            var rg = U.Cols(1, 1, 1); int ri = 0;
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var col = new StackPanel();
+                col.Children.Add(U.Section(role + "s that counter you", P.G(90, P.RoleHex(role), P.RoleHex(role))));
+                var list = heroes.Where(t => t.Role == role && t.Id != me.Id).Select(t =>
+                {
+                    var a = Logic.Answers(t, me);
+                    int hard = a.Keys.Count(k => k != "shield" && k != "barrier");
+                    bool known = me.Mu.Contains(t.Id);
+                    double s = hard + (known ? 1.5 : 0) + (double.IsNaN(t.Wr) ? 0 : (t.Wr - 50) / 4);
+                    return new { t, a, hard, known, s };
+                }).Where(x => x.hard > 0 || x.known).OrderByDescending(x => x.s).Take(narrow ? 6 : 8).ToList();
+                if (list.Count == 0) col.Children.Add(U.T("Nothing in this role hard-counters you.", 13.5, P.Dim2));
+                foreach (var x in list)
+                {
+                    var row = U.Cols(-54, 1);
+                    row.Children.Add(U.At(U.Avatar(x.t, 44), 0));
+                    var info = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+                    var nameRow = U.Row(U.H(x.t.Name, 18, P.Text));
+                    if (x.known) { var badge = U.Slant(U.H("KNOWN COUNTER", 10.5, P.Black), P.B("#FF4D5E"), new Thickness(7, 1, 7, 1), -12); badge.Margin = new Thickness(10, 0, 0, 0); nameRow.Children.Add(badge); }
+                    if (!double.IsNaN(x.t.Wr)) nameRow.Children.Add(U.T("   " + Pct(x.t.Wr) + " WR", 12.5, x.t.Wr >= 50 ? P.Green : P.Dim, FontWeights.SemiBold));
+                    info.Children.Add(nameRow);
+                    var hitTxt = Logic.AbilityText(x.a, 3);
+                    if (hitTxt != "") info.Children.Add(U.T("Their answer to you: " + hitTxt, 13, P.Orange));
+                    else if (x.known)
+                        info.Children.Add(U.T("RivalsVision has matchup notes for playing this hero into " + me.Name, 13, P.Orange));
+                    var tip = Logic.Notes(x.t).FirstOrDefault();
+                    if (tip != null) info.Children.Add(U.T(tip, 12.5, P.Dim));
+                    row.Children.Add(U.At(info, 1));
+                    var rb = new Border { Child = row, Background = x.known ? P.B("#FF4D5E", 0.07) : Brushes.Transparent, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 2, 0, 2) };
+                    string tid = x.t.Id;
+                    U.Click(rb, () => SelectHero(tid));
+                    col.Children.Add(rb);
+                }
+                rg.Children.Add(U.At(U.Card(col), ri++));
+            }
+            sp.Children.Add(R(rg));
+            return U.Scroll(sp);
+        }
+
+        // ------------------------------------------------------------ COUNTER
+        Panel pickerWrap; StackPanel counterResults;
+
+        FrameworkElement CounterPage()
+        {
+            var sp = new StackPanel();
+            var top = new StackPanel();
+            var head = U.Wrap();
+            head.Children.Add(U.Section("Counter pick"));
+            var modeRow = U.Row();
+            foreach (var m in new[] { false, true })
+            {
+                bool on = counterOne == m, mm = m;
+                var b = U.Slant(U.H(m ? "ONE HERO" : "WHOLE TEAM", 14, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(14, 5, 14, 5), -12);
+                b.Margin = new Thickness(4, 0, 4, 0);
+                U.Click(b, () => { counterOne = mm; if (mm && enemies.Count > 1) enemies = enemies.Take(1).ToList(); Show("counter"); });
+                modeRow.Children.Add(b);
+            }
+            var clear = U.Button("CLEAR", () => { enemies.Clear(); Show("counter"); });
+            clear.Margin = new Thickness(12, 0, 0, 0);
+            modeRow.Children.Add(clear);
+            modeRow.Margin = new Thickness(24, 0, 0, 10);
+            head.Children.Add(modeRow);
+            top.Children.Add(head);
+
+            var slots = U.Wrap();
+            for (int i = 0; i < (counterOne ? 1 : 6); i++)
+            {
+                Hero e = i < enemies.Count ? Get(enemies[i]) : null;
+                string id = e == null ? null : e.Id;
+                slots.Children.Add(Slot(e, "ENEMY " + (i + 1), false, id == null ? (Action)null : () => { enemies.Remove(id); Show("counter"); }));
+            }
+            top.Children.Add(slots);
+            var pickHint = U.T(counterOne ? "Pick the one hero you want to beat (type a name + Enter, or click)." : "Type a name + Enter to add  ·  Backspace removes the last  ·  Delete clears  ·  click a card to remove it", 13, P.Yellow);
+            pickHint.Margin = new Thickness(0, 10, 0, 8);
+            top.Children.Add(pickHint);
+            pickerWrap = new StackPanel();
+            bool folded = !pickerOpen && enemies.Count > 0 && (counterOne || enemies.Count >= 6);
+            if (folded)
+            {
+                var again = U.Button(counterOne ? "CHANGE HERO ▼" : "EDIT TEAM ▼", () => { pickerOpen = true; Show("counter"); }, true);
+                again.HorizontalAlignment = HorizontalAlignment.Left;
+                top.Children.Add(again);
+            }
+            else { top.Children.Add(pickerWrap); FillPicker(); }
+            sp.Children.Add(U.Card(top));
+            counterResults = new StackPanel();
+            sp.Children.Add(counterResults);
+            FillCounterResults();
+            return U.Scroll(sp);
+        }
+
+        FrameworkElement Slot(Hero h, string label, bool me, Action onClick)
+        {
+            double sz = narrow ? (me ? 104 : 88) : (me ? 130 : 112);
+            var g = new Grid { Width = sz, Height = sz, Margin = new Thickness(narrow ? 3 : 5, 0, narrow ? 3 : 5, 0) };
+            var img = h == null ? null : (U.Bmp(h.Card, 300) ?? U.Bmp(h.Avatar, 300));
+            var bg = new Border
+            {
+                Background = img != null ? (Brush)new ImageBrush(img) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top } : P.Panel2,
+                BorderBrush = h == null ? P.Line : (me ? (Brush)P.Hot : P.RoleB(h.Role)), BorderThickness = new Thickness(me ? 3 : 2),
+                RenderTransform = new SkewTransform(-8, 0), RenderTransformOrigin = new Point(0.5, 0.5), CornerRadius = new CornerRadius(6)
+            };
+            g.Children.Add(bg);
+            if (h == null)
+                g.Children.Add(new TextBlock { Text = "+", FontSize = 40, Foreground = P.Dim2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            var strip = new Border
+            {
+                VerticalAlignment = VerticalAlignment.Bottom, Background = P.G(90, "#00000000", "#E6000000"), Padding = new Thickness(6, 14, 6, 4),
+                RenderTransform = new SkewTransform(-8, 0), RenderTransformOrigin = new Point(0.5, 0.5),
+                Child = U.Col(U.T(label, 9.5, me ? P.Yellow : P.Dim, FontWeights.Bold), U.H(h == null ? "EMPTY" : h.Name.ToUpperInvariant(), 13, h == null ? P.Dim2 : P.Text))
+            };
+            ((TextBlock)((StackPanel)strip.Child).Children[1]).TextTrimming = TextTrimming.CharacterEllipsis;
+            ((TextBlock)((StackPanel)strip.Child).Children[1]).TextWrapping = TextWrapping.NoWrap;
+            g.Children.Add(strip);
+            if (onClick != null) U.Click(g, onClick);
+            return g;
+        }
+
+        void FillPicker()
+        {
+            pickerWrap.Children.Clear();
+            pickerWrap.Children.Add(RolePicker(h => enemies.Contains(h.Id), AddEnemy));
+        }
+
+        void AddEnemy(string id)
+        {
+            if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
+            else if (enemies.Contains(id)) enemies.Remove(id);
+            else if (enemies.Count < 6) { enemies.Add(id); if (enemies.Count >= 6) pickerOpen = false; }
+            Show("counter");
+        }
+
+        // Heroes in three role columns (stacked when narrow), big enough to hit fast.
+        UIElement RolePicker(Func<Hero, bool> isOn, Action<string> pick)
+        {
+            var all = Filtered();
+            var cols = U.Cols(1, 1, 1); int ci = 0;
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var sec = new StackPanel { Margin = new Thickness(0, 4, 12, 4) };
+                var hdr = U.Row(new Border { Width = 4, Height = 18, Background = P.RoleB(role), Margin = new Thickness(0, 0, 8, 0) }, U.H(role.ToUpperInvariant() + "S", 16, P.RoleB(role)));
+                hdr.Margin = new Thickness(2, 0, 0, 6);
+                sec.Children.Add(hdr);
+                var w = U.Wrap();
+                foreach (var h in all.Where(x => x.Role == role))
+                {
+                    bool on = isOn(h);
+                    var av = U.Avatar(h, 56); av.HorizontalAlignment = HorizontalAlignment.Center;
+                    var name = U.T(h.Name, 12, on ? P.Text : P.B("#C9CCDA"), FontWeights.SemiBold);
+                    name.TextAlignment = TextAlignment.Center; name.Width = 86; name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
+                    name.Margin = new Thickness(0, 4, 0, 0);
+                    var b = new Border
+                    {
+                        Child = U.Col(av, name), Padding = new Thickness(2, 6, 2, 5), Margin = new Thickness(2), CornerRadius = new CornerRadius(10), Width = 92,
+                        Background = on ? P.B("#FF4D5E", 0.22) : P.B("#FFFFFF", 0.03), BorderBrush = on ? P.B("#FF4D5E") : Brushes.Transparent, BorderThickness = new Thickness(1.5),
+                        ToolTip = h.Name
+                    };
+                    string id = h.Id;
+                    U.Click(b, () => pick(id));
+                    w.Children.Add(b);
+                }
+                if (w.Children.Count == 0) w.Children.Add(U.T("no match", 12, P.Dim2));
+                sec.Children.Add(w);
+                cols.Children.Add(U.At(sec, ci++));
+            }
+            return R(cols);
+        }
+
+        // One clean row per suggested hero: who, why, and how many enemies they answer.
+        Border PickRow(Hero c, int hits, List<Hero> en)
+        {
+            bool inPool = pool.Contains(c.Id);
+            var row = U.Cols(-46, 1, -78);
+            row.Children.Add(U.At(U.Avatar(c, 38), 0));
+            var mid = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            var nm = U.Row(U.H(c.Name, 17, P.Text));
+            if (inPool) { var bd = U.Slant(U.H("YOUR POOL", 10.5, P.Black), P.Hot, new Thickness(7, 1, 7, 1), -12); bd.Margin = new Thickness(10, 0, 0, 0); nm.Children.Add(bd); }
+            mid.Children.Add(nm);
+            var ans1 = en.Count == 1 ? Logic.Answers(c, en[0]) : new Dictionary<string, List<string>>();
+            string why = en.Count == 1 ? Logic.AbilityText(ans1, 2) : "";
+            if (why == "" && ans1.Count > 0) why = "Shields / barriers soak their damage";
+            if (why == "" && en.Count == 1) why = double.IsNaN(c.Wr) ? "Solid pick this season" : "No hard answer · " + Pct(c.Wr) + " win rate at " + RankLabel(statRank);
+            if (en.Count > 1) why = double.IsNaN(c.Wr) ? "" : Pct(c.Wr) + " win rate at " + RankLabel(statRank);
+            var wt = U.T(why, 12.5, en.Count == 1 ? P.Orange : P.Dim); wt.TextTrimming = TextTrimming.CharacterEllipsis;
+            mid.Children.Add(wt);
+            row.Children.Add(U.At(mid, 1));
+            bool good = hits * 2 >= en.Count && hits > 0; bool some = en.Count == 1 && hits == 0 && ans1.Count > 0;
+            var score = new Border
+            {
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 3, 6, 3), VerticalAlignment = VerticalAlignment.Center,
+                Background = good ? P.B("#3DDC97", 0.14) : some ? P.B("#FFC72C", 0.12) : P.B("#FF4D5E", 0.12),
+                Child = U.Col(U.H(en.Count == 1 ? (hits > 0 ? "YES" : some ? "SOME" : "—") : hits + " / " + en.Count, 17, good ? P.Green : some ? P.Yellow : P.Red), U.T(en.Count == 1 ? "hard counter" : "answered", 10, P.Dim)),
+                ToolTip = en.Count == 1 ? "YES = has CC or tools that stop them · SOME = only soaks their damage · — = no direct answer, ranked by win rate" : "How many of the enemy heroes this pick has a direct answer to"
+            };
+            ((FrameworkElement)((StackPanel)score.Child).Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
+            ((FrameworkElement)((StackPanel)score.Child).Children[1]).HorizontalAlignment = HorizontalAlignment.Center;
+            row.Children.Add(U.At(score, 2));
+            var b = new Border { Child = row, Background = inPool ? P.B("#FFC72C", 0.08) : P.B("#1E2135", 0.6), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 3, 0, 3) };
+            string id = c.Id;
+            U.Click(b, () => SelectHero(id));
+            return b;
+        }
+
+        void FillCounterResults()
+        {
+            counterResults.Children.Clear();
+            var en = enemies.Select(Get).Where(x => x != null).ToList();
+            if (en.Count == 0)
+            {
+                var t = U.Col(U.H("WHAT ARE THEY PLAYING?", 26, P.HotV), U.T("Add the enemy heroes (type a name + Enter). You get what to swap to, your pool first, grouped by role, then a card per enemy with what stops them and when to use it.", 14, P.Dim));
+                counterResults.Children.Add(U.Card(t));
+                return;
+            }
+            var top = U.Cols(2, 1);
+            // best answers
+            var best = new StackPanel();
+            best.Children.Add(U.Section(en.Count == 1 ? "Best picks into " + en[0].Name : "Swap to"));
+            var rg = U.Cols(1, 1, 1);
+            int col = 0;
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var rs = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+                rs.Children.Add(U.H(role.ToUpperInvariant(), 14, P.RoleB(role)));
+                var list = heroes.Where(c => c.Role == role).Select(c => { int hits; double s = Logic.Score(c, en, out hits); if (pool.Contains(c.Id)) s += 0.75; return new { c, s, hits }; }).OrderByDescending(x => x.s).Take(5).ToList();
+                foreach (var x in list) rs.Children.Add(PickRow(x.c, x.hits, en));
+                rg.Children.Add(U.At(rs, col++));
+            }
+            best.Children.Add(R(rg));
+            top.Children.Add(U.At(U.Card(best), 0));
+            // pool + shape
+            var side = new StackPanel();
+            side.Children.Add(U.Section("How your pool does"));
+            foreach (var id in pool)
+            {
+                var c = Get(id); if (c == null) continue;
+                int hits; Logic.Score(c, en, out hits);
+                side.Children.Add(PickRow(c, hits, en));
+            }
+            if (pool.Count == 0) { var ph = U.T(J.S(cfg, "player_id") == "" ? "Add your UID with the 👤 PLAYER button and your best heroes show up here." : "No pool yet: play a few games, then press UPDATE.", 12.5, P.Dim); ph.TextWrapping = TextWrapping.Wrap; side.Children.Add(ph); }
+            var shape = U.Section("Team shape"); ((FrameworkElement)shape).Margin = new Thickness(0, 12, 0, 8);
+            side.Children.Add(shape);
+            side.Children.Add(U.T(en.Count(e => e.Role == "Vanguard") + " tank  ·  " + en.Count(e => e.Role == "Duelist") + " DPS  ·  " + en.Count(e => e.Role == "Strategist") + " support", 15, P.Text, FontWeights.SemiBold));
+            int dive = en.Count(e => (e.Tags.Contains("dash") || e.Tags.Contains("flight")) && e.Role != "Strategist");
+            if (dive >= 3) side.Children.Add(Bullet("Dive comp: stay close to your tank and supports and save CC for their engage."));
+            if (en.Any(e => e.Tags.Contains("anti-heal"))) side.Children.Add(Bullet("They bring anti-heal: fight in short bursts and use cover."));
+            var ints = en.Where(e => { var u = Logic.UltCc(e); return u.StartsWith("CC works") || u.StartsWith("stun or hook") || (e.UltStop.Count > 0 && !u.StartsWith("CC won't") && !u.StartsWith("they can't be hit")); }).ToList();
+            if (ints.Count > 0) side.Children.Add(Bullet("Ults you can interrupt: " + string.Join(", ", ints.Select(e => e.Name))));
+            top.Children.Add(U.At(U.Card(side), 1));
+            counterResults.Children.Add(R(top));
+            var calls = new StackPanel();
+            calls.Children.Add(U.Section("Call outs", P.G(90, "#FFD23F", "#FF7A1A")));
+            calls.Children.Add(U.T("Say it short, hero name first, the moment it happens. Ping the target as you call it.", 12.5, P.Dim));
+            var cg = new UniformGrid { Columns = narrow ? 1 : Math.Min(3, en.Count) };
+            foreach (var e in en)
+            {
+                var cs = new StackPanel { Margin = new Thickness(0, 8, 14, 4) };
+                cs.Children.Add(U.Row(U.Avatar(e, 28), U.H("  " + e.Name.ToUpperInvariant(), 15, P.Text)));
+                foreach (var line in Logic.Callouts(e))
+                {
+                    var say = U.T("\u201C" + line[0] + "\u201D", 14, P.B("#FFD23F"), FontWeights.SemiBold); say.Margin = new Thickness(4, 6, 0, 0);
+                    var why = U.T(line[1], 12, P.Dim); why.Margin = new Thickness(14, 0, 0, 0); why.TextWrapping = TextWrapping.Wrap;
+                    cs.Children.Add(say); cs.Children.Add(why);
+                }
+                cg.Children.Add(cs);
+            }
+            calls.Children.Add(cg);
+            counterResults.Children.Add(U.Card(calls));
+
+            // enemy cards
+            var grid = new UniformGrid { Columns = Math.Min(en.Count, narrow ? 2 : 3) };
+            foreach (var e in en)
+            {
+                var s = new StackPanel();
+                var head = U.Row(U.Avatar(e, 48), U.Col(U.H(e.Name.ToUpperInvariant(), 22, P.Text), U.T(e.Role + (e.Hp != "" ? "  ·  " + e.Hp : ""), 11.5, P.Dim)));
+                ((FrameworkElement)head.Children[1]).Margin = new Thickness(12, 0, 0, 0);
+                head.Margin = new Thickness(0, 0, 0, 10);
+                s.Children.Add(head);
+                var answers = pool.Select(Get).Where(ph => ph != null).Select(ph => new { c = ph, a = Logic.Answers(ph, e) }).Where(x => x.a.Count > 0).ToList();
+                Border verdict;
+                if (answers.Count > 0)
+                    verdict = new Border { Background = P.B("#3DDC97", 0.12), BorderBrush = P.B("#3DDC97", 0.5), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = U.Col(U.T("YOUR POOL ANSWERS WITH", 10.5, P.Green, FontWeights.Bold), U.Col(answers.Select(x => (UIElement)U.T(x.c.Name + ": " + string.Join("; ", x.a.Select(kv => string.Join(", ", kv.Value.Take(2)) + " (" + Logic.W(kv.Key).ToLowerInvariant() + ")")), 13, P.Text)).ToArray())) };
+                else
+                    verdict = new Border { Background = P.B("#FF4D5E", 0.12), BorderBrush = P.B("#FF4D5E", 0.5), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = U.T("Nobody in your pool hard-answers them. Check Swap to above, or leave them to your team.", 13, P.Text) };
+                s.Children.Add(verdict);
+                if (e.Stopped.Count > 0) s.Children.Add(LabeledChips("WHAT STOPS THEM", e.Stopped, true));
+                if (e.Unreliable.Count > 0) s.Children.Add(LabeledChips("ONLY SOMETIMES", e.Unreliable, false));
+                s.Children.Add(CcBlock(e, true));
+                var keys = J.A(e.Raw, "keys");
+                if (keys.Length > 0)
+                {
+                    var tl = U.T("TRACK", 11.5, P.Dim, FontWeights.Bold); tl.Margin = new Thickness(0, 8, 0, 2);
+                    s.Children.Add(tl);
+                    foreach (var k in keys) { var kr = U.Row(U.Key(J.S(k, "k")), U.T(J.S(k, "n"), 13, P.Text), U.T("  " + J.S(k, "cd"), 12, P.Orange)); kr.Margin = new Thickness(0, 2, 0, 2); s.Children.Add(kr); }
+                }
+                var ult = J.G(e.Raw, "ult");
+                if (J.S(ult, "n") != "")
+                {
+                    var ul = U.Row(U.T("ULT  ", 11.5, P.Dim, FontWeights.Bold), U.T(J.S(ult, "n"), 13.5, P.Yellow, FontWeights.SemiBold));
+                    ul.Margin = new Thickness(0, 8, 0, 2);
+                    s.Children.Add(ul);
+                    var uf = U.T(string.Join(" · ", J.SL(ult, "f").Take(3)), 12, P.Dim); s.Children.Add(uf);
+                    var uc = U.T(Logic.UltCc(e), 12.5, P.Yellow); uc.TextWrapping = TextWrapping.Wrap; s.Children.Add(uc);
+                }
+                foreach (var n in Logic.Notes(e)) s.Children.Add(Bullet(n));
+                var c = U.Card(s, 16);
+                c.BorderBrush = P.RoleB(e.Role); c.BorderThickness = new Thickness(0, 3, 0, 0);
+                grid.Children.Add(c);
+            }
+            counterResults.Children.Add(grid);
+        }
+
+        // ------------------------------------------------------------ META
+        FrameworkElement MetaPage()
+        {
+            var g = U.Cols(1, 1);
+            var tl = new StackPanel();
+            tl.Children.Add(U.Section("Tier list"));
+            tl.Children.Add(U.T("RivalsVision official list, updated " + J.S(D, "tierUpdated") + ". Click a hero to open it.", 12, P.Dim));
+            foreach (var t in J.A(D, "tiers"))
+            {
+                var name = J.S(t, "t");
+                var row = U.Cols(-70, 1); row.Margin = new Thickness(0, 10, 0, 0);
+                var badge = U.Slant(U.H(name, 26, P.Black), P.TierB(name), new Thickness(10, 4, 10, 4), -12);
+                badge.VerticalAlignment = VerticalAlignment.Top; badge.HorizontalAlignment = HorizontalAlignment.Left;
+                row.Children.Add(U.At(badge, 0));
+                var w = U.Wrap();
+                foreach (var id in J.SL(t, "h"))
+                {
+                    var h = Get(id); if (h == null) continue;
+                    string sfx = id.Length > 4 ? (id == "10571" ? " (Van)" : id == "10572" ? " (Duel)" : " (Strat)") : "";
+                    var p = HeroPill(h, sfx);
+                    if (pool.Contains(h.Id)) p.Background = P.B("#FFC72C", 0.15);
+                    w.Children.Add(p);
+                }
+                row.Children.Add(U.At(w, 1));
+                tl.Children.Add(row);
+            }
+            g.Children.Add(U.At(narrow ? (UIElement)U.Card(tl) : U.Scroll(U.Card(tl)), 0));
+
+            var mt = new StackPanel();
+            var headRow = U.Wrap();
+            headRow.Children.Add(U.Section("Ranked meta"));
+            var sorts = U.Row(); sorts.Margin = new Thickness(24, 0, 0, 10);
+            foreach (var s in new[] { new[] { "wr", "WIN %" }, new[] { "pr", "PICK %" }, new[] { "br", "BAN %" } })
+            {
+                bool on = metaSort == s[0];
+                var b = U.Slant(U.H(s[1], 13, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(12, 4, 12, 4), -12);
+                b.Margin = new Thickness(3, 0, 3, 0);
+                string k = s[0];
+                U.Click(b, () => { metaSort = k; Show("meta"); });
+                sorts.Children.Add(b);
+            }
+            headRow.Children.Add(sorts);
+            mt.Children.Add(headRow);
+            var rp = U.Wrap(); rp.Margin = new Thickness(0, 0, 0, 6);
+            rp.Children.Add(U.T("RANK  ", 11.5, P.Dim, FontWeights.Bold));
+            string mine = MyRankSlug();
+            foreach (var r in RankSlugs)
+            {
+                if (r[0] != "all" && J.G(J.G(D, "rankMeta"), r[0]) == null) continue;
+                bool on = statRank == r[0];
+                var b = U.Slant(U.H(r[1] + (r[0] == mine ? " ★" : ""), 12.5, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(9, 3, 9, 3), -12);
+                b.Margin = new Thickness(2, 2, 2, 2); if (r[0] == mine) b.ToolTip = "Your rank";
+                string sl = r[0];
+                U.Click(b, () => { statRank = sl; ApplyRank(); Show("meta"); });
+                rp.Children.Add(b);
+            }
+            mt.Children.Add(rp);
+            mt.Children.Add(U.T(StatSource() + ". Win rates are used everywhere in the app. Faded rows have under 300 matches, so treat them as rough.", 12, P.Dim));
+            Func<Hero, double> key = h => metaSort == "pr" ? h.Pr : metaSort == "br" ? h.Br : h.Wr;
+            var list = heroes.Where(h => !double.IsNaN(key(h))).OrderByDescending(key).ToList();
+            double max = list.Count > 0 ? list.Max(key) : 1, min = metaSort == "wr" && list.Count > 0 ? Math.Floor(list.Min(key)) - 1 : 0;
+            int rank = 0;
+            foreach (var h in list)
+            {
+                rank++;
+                var row = U.Cols(-36, -40, -170, 1, -70); row.Margin = new Thickness(0, 4, 0, 4);
+                row.Children.Add(U.At(U.H(rank.ToString(), 15, rank <= 3 ? (Brush)P.HotV : P.Dim2), 0));
+                row.Children.Add(U.At(U.Avatar(h, 30), 1));
+                var nm = U.T(h.Name, 13.5, P.Text, FontWeights.SemiBold); nm.Margin = new Thickness(8, 0, 0, 0); nm.TextWrapping = TextWrapping.NoWrap;
+                row.Children.Add(U.At(nm, 2));
+                double v = key(h);
+                Brush fill = metaSort == "wr" ? (v >= 51 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : v < 48.5 ? P.G(0, "#C2187A", "#FF4D5E") : P.G(0, "#4F7BFF", "#A06BFF")) : P.Hot;
+                var bar = U.Bar((v - min) / Math.Max(1, max - min), fill, 9); bar.VerticalAlignment = VerticalAlignment.Center; bar.Margin = new Thickness(0, 0, 10, 0);
+                row.Children.Add(U.At(bar, 3));
+                row.Children.Add(U.At(U.H(Pct(v), 15, P.Text), 4));
+                if (h.G > 0) nm.ToolTip = h.G.ToString("N0") + " matches";
+                var rb = new Border { Child = row, Opacity = h.G > 0 && h.G < 300 ? 0.55 : 1, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 6, 2), Background = pool.Contains(h.Id) ? P.B("#FFC72C", 0.08) : Brushes.Transparent };
+                string id = h.Id;
+                U.Click(rb, () => SelectHero(id));
+                mt.Children.Add(rb);
+            }
+            g.Children.Add(U.At(narrow ? (UIElement)U.Card(mt) : U.Scroll(U.Card(mt)), 1));
+            return narrow ? (FrameworkElement)U.Scroll(R(g)) : g;
+        }
+
+        static readonly string[][] RankSlugs = { new[] {"all","ALL"}, new[] {"bronze","BRONZE"}, new[] {"silver","SILVER"}, new[] {"gold","GOLD"}, new[] {"platinum","PLATINUM"},
+            new[] {"diamond","DIAMOND"}, new[] {"diamond-plus","DIAMOND+"}, new[] {"grandmaster","GM"}, new[] {"grandmaster-plus","GM+"}, new[] {"celestial","CELESTIAL"},
+            new[] {"celestial-plus","CELESTIAL+"}, new[] {"eternity","ETERNITY"}, new[] {"eternity-plus","ETERNITY+"} };
+        string MyRankSlug()
+        {
+            var n = J.S(J.G(J.G(D, "player"), "comp"), "name").ToLowerInvariant();
+            if (n.StartsWith("one above")) return "eternity-plus";
+            var w = n.Split(' ')[0];
+            return RankSlugs.Any(r => r[0] == w) ? w : "all";
+        }
+        string RankLabel(string slug) { var r = RankSlugs.FirstOrDefault(x => x[0] == slug); return r == null ? "All ranks" : (slug == "all" ? "All ranks" : r[1].Substring(0, 1) + r[1].Substring(1).ToLowerInvariant().Replace("gm", "Grandmaster")); }
+        void ApplyRank()
+        {
+            if (statRank == "") statRank = MyRankSlug();
+            var rm = J.G(J.G(D, "rankMeta"), statRank);
+            var hs = J.G(rm, "h");
+            foreach (var h in heroes)
+            {
+                var x = J.G(hs, h.Id);
+                if (x != null) { h.Wr = J.N(x, "wr"); h.Pr = J.N(x, "pr"); h.Br = J.N(x, "br"); h.G = (int)(double.IsNaN(J.N(x, "g")) ? 0 : J.N(x, "g")); }
+                else { h.Wr = h.Wr0; h.Pr = h.Pr0; h.Br = h.Br0; h.G = 0; }
+            }
+        }
+        string StatSource()
+        {
+            var rm = J.G(J.G(D, "rankMeta"), statRank);
+            return rm == null ? "RivalsVision, all ranks" : "rivalstracker.com · " + RankLabel(statRank) + " · " + J.S(rm, "at");
+        }
+
+        // ------------------------------------------------------------ GUIDE (for new players)
+        FrameworkElement GuidePage()
+        {
+            var sp = new StackPanel();
+            Func<string, string, UIElement> term = (t, d) =>
+            {
+                var r = new StackPanel { Margin = new Thickness(0, 6, 0, 2) };
+                r.Children.Add(U.T(t, 14.5, P.Yellow, FontWeights.SemiBold));
+                var x = U.T(d, 13, P.Text); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 1, 0, 0); r.Children.Add(x);
+                return r;
+            };
+            Func<string, string[][], Border> card = (title, items) =>
+            {
+                var c = new StackPanel(); c.Children.Add(U.Section(title));
+                foreach (var it in items) c.Children.Add(term(it[0], it[1]));
+                return U.Card(c);
+            };
+            var g = U.Cols(1, 1);
+            var left = new StackPanel(); var right = new StackPanel { Margin = new Thickness(14, 0, 0, 0) };
+            left.Children.Add(card("New to Rivals? Start here", new[] {
+                new[] {"Three roles", "Vanguards are tanks: they take space and protect the team. Duelists do the damage and get kills. Strategists heal and support. A normal team is 2 of each."},
+                new[] {"The ult (Q)", "Every hero has a big ability that charges as you fight. Every ult has a voice line, and the enemy hears it too, so learn the lines."},
+                new[] {"Team-ups", "Some heroes get a bonus ability when a certain teammate is on the team. The hero page lists them."},
+                new[] {"Play together", "Most fights are won by the team that arrives together. Walking in alone, even on a strong hero, usually means dying first."} }));
+            left.Children.Add(card("How to use Timestream", new[] {
+                new[] {"Heroes", "Everything about one hero: combos, abilities, what stops them, and what to say on comms."},
+                new[] {"Who counters me", "Pick the hero you're playing. It lists the enemy heroes that give you trouble and why."},
+                new[] {"Counter pick", "Add the enemy heroes. It shows who to swap to, what to call out, and which of their moves can't be stopped."},
+                new[] {"Tier & meta", "Which heroes are winning right now. Pick a rank to see numbers for players at that level."},
+                new[] {"My pool / Proficiency / Ranked plan / Sens", "Your own heroes, levels, rank goal and mouse settings."},
+                new[] {"In game", "F8 shows or hides this window over the game. Esc goes back to the game. Keys 1 to 9 switch tabs, and typing searches."} }));
+            right.Children.Add(card("Words you'll hear", new[] {
+                new[] {"CC (crowd control)", "Anything that stops an enemy from acting: stuns, hooks, knock-ups, freezes, sleeps, pulls, roots, slows."},
+                new[] {"Unstoppable", "CC doesn't work on them for a moment. You can still shoot them, so save your stun."},
+                new[] {"Invulnerable / untouchable", "Nothing hurts them and CC doesn't work either. Don't waste damage or ults on it. Wait it out."},
+                new[] {"Unyielding", "Can't be knocked around (no knock-ups, knockbacks or pulls), but stuns still work. The Thing and Devil Dinosaur always have it."},
+                new[] {"Anti-heal", "Healing on them is cut or blocked for a few seconds. Back off when you get hit by it."},
+                new[] {"Chain-CC Protection", "If someone gets CC'd for about 5.5 s total (or hit by 6 CC) within 7 s, the game clears it and makes them harder to CC for a few seconds. Don't stack every stun on one person."},
+                new[] {"Dive", "Jumping onto the enemy's back line (usually the healers) to kill them fast."},
+                new[] {"Peel", "Turning around to protect your own healers from divers."},
+                new[] {"Flank", "Going around the side to attack from an angle the enemy isn't watching."},
+                new[] {"Focus", "Everyone shoots the same target. Calls like \"focus Luna\" win fights."},
+                new[] {"Ult tracking", "Remembering which enemy ults were just used. Right after a big enemy ult is the best time to fight."},
+                new[] {"Stagger", "Teammates arriving one at a time after a lost fight. Wait and group up instead of walking in alone."} }));
+            g.Children.Add(U.At(left, 0)); g.Children.Add(U.At(right, 1));
+            sp.Children.Add(R(g));
+            return U.Scroll(sp);
+        }
+
+        // ------------------------------------------------------------ PLAN
+        FrameworkElement PlanPage()
+        {
+            var sp = new StackPanel();
+            var p = J.G(D, "player");
+            // banner
+            var bg = new Grid { Height = 190, ClipToBounds = true };
+            var bb = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(7), Background = P.G(15, "#140A26", "#3C1361", "#B8326A", "#FF9F1C"), ClipToBounds = true, Child = bg };
+            bg.Children.Add(new Rectangle { Fill = P.Halftone(0.09) });
+            var wm = U.H(GoalName().Split(' ')[0].ToUpperInvariant(), 190, P.B("#FFFFFF", 0.07)); wm.TextWrapping = TextWrapping.NoWrap; wm.HorizontalAlignment = HorizontalAlignment.Right; wm.Margin = new Thickness(0, -30, -40, 0); wm.RenderTransform = new SkewTransform(-12, 0);
+            bg.Children.Add(wm);
+            var bl = new StackPanel { Margin = new Thickness(30, 24, 0, 0) };
+            var goal = U.Slant(U.H("SEASON GOAL", 13, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -14); goal.HorizontalAlignment = HorizontalAlignment.Left; bl.Children.Add(goal);
+            var tt = U.H("ROAD TO " + GoalName().ToUpperInvariant(), 52, Brushes.White); tt.RenderTransform = new SkewTransform(-8, 0); tt.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.6 };
+            bl.Children.Add(tt);
+            string sub;
+            if (p == null) sub = J.S(cfg, "player_id") == "" ? "Add your UID with the 👤 PLAYER button to get your own plan" : "Getting your profile… press UPDATE if this stays empty";
+            else
+            {
+                var cp = J.G(p, "comp"); double pk = J.N(cp, "peak");
+                string now = J.S(cp, "name") != "" ? J.S(cp, "name") : J.S(p, "rank");
+                sub = (now != "" ? "Now " + now : "Unranked this season") +
+                      (!double.IsNaN(pk) && pk >= 3000 ? "  ·  season best " + RankName((int)Math.Floor((pk - 3000) / 100) + 1) : "") +
+                      (J.S(p, "games") != "" ? "  ·  based on replays of " + J.S(p, "games") + " games" : "");
+            }
+            bl.Children.Add(U.T(sub, 15, P.B("#FFFFFF", 0.85)));
+            bg.Children.Add(bl);
+            sp.Children.Add(bb);
+            if (p == null) { sp.Children.Add(U.Card(U.T(J.S(cfg, "player_id") == "" ? "Add your Marvel Rivals UID with the 👤 PLAYER button (top bar) to see this." : "No profile data yet. Press UPDATE.", 14, P.Dim))); return U.Scroll(sp); }
+
+            var f = J.G(p, "fights"); var u = J.G(p, "ults"); var dt = J.G(p, "deaths");
+            double ok = J.N(f, "openingKills"), okw = J.N(f, "openingKillsWon"), played = J.N(f, "played"), fd = J.N(f, "firstDeaths"), after = J.N(f, "afterDecided");
+            double used = J.N(u, "used"), nothing = J.N(u, "nothing"), full = J.N(u, "diedWithFull");
+            double total = J.N(dt, "total"), mistake = J.N(dt, "mistake");
+            sp.Children.Add(Countdown(p));
+            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            tiles.Children.Add(Tile("OPENING KILL → FIGHT WON", Pct(100 * okw / ok), P.Green, okw + " of " + ok + " fights", okw / ok, P.G(0, "#1FAF73", "#3DDC97")));
+            tiles.Children.Add(Tile("AVOIDABLE DEATHS", mistake.ToString(), P.Red, "of " + total + " deaths", mistake / total, P.G(0, "#C2187A", "#FF4D5E")));
+            tiles.Children.Add(Tile("ULTS THAT GOT NOTHING", nothing + " / " + used, P.Orange, full + " deaths holding a full ult", nothing / used, P.Hot));
+            tiles.Children.Add(Tile("DIED AFTER FIGHT WAS LOST", after.ToString(), P.Red, "of " + played + " fights played", after / played * 5, P.G(0, "#C2187A", "#FF4D5E")));
+            sp.Children.Add(tiles);
+
+            double solo = 0;
+            foreach (var c in J.A(dt, "causes")) if (Regex.IsMatch(J.S(c, "t"), "follow-up|overextended|ahead of|alone")) solo += J.N(c, "c");
+            var steps = new[] {
+                new[]{"Narrow pool", PoolAdvice()},
+                new[]{"Dive with your tank", solo + " of your " + mistake + " avoidable deaths came from going in alone, overextending or fighting ahead of your tank."},
+                new[]{"Stay in healer sight", "Before you swing in, check a support has line of sight on where you'll land."},
+                new[]{"Hit what your team hits", "Tag the target your tank or DPS is already on. Two people on one target wins more fights than two half-kills."},
+                new[]{"Leave lost fights", after + " deaths came after the fight was decided. Two teammates down: swing out and regroup."},
+                new[]{"Ult with a target", nothing + " of " + used + " ults got nothing and you died " + full + " times holding one."},
+                new[]{"Open fights together", "You won " + okw + " of " + ok + " fights where you got the opening kill. Pick a support at the start, with your team."}};
+            var two = U.Cols(3, 2);
+            var cl = new StackPanel();
+            cl.Children.Add(U.Section("The 7-point checklist"));
+            for (int i = 0; i < steps.Length; i++)
+            {
+                var row = U.Cols(-50, 1);
+                row.Children.Add(U.At(U.Slant(U.H((i + 1).ToString(), 20, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -12), 0));
+                ((FrameworkElement)row.Children[0]).HorizontalAlignment = HorizontalAlignment.Left; ((FrameworkElement)row.Children[0]).VerticalAlignment = VerticalAlignment.Top;
+                row.Children.Add(U.At(U.Col(U.H(steps[i][0].ToUpperInvariant(), 17, P.Text), U.T(steps[i][1], 13.5, P.Dim)), 1));
+                cl.Children.Add(new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 3, 0, 3) });
+            }
+            two.Children.Add(U.At(U.Card(cl), 0));
+            var dc = new StackPanel();
+            dc.Children.Add(U.Section("Why you died", P.G(90, "#FF3D5A", "#C2187A")));
+            var causes = J.A(dt, "causes");
+            double mx = causes.Length > 0 ? causes.Max(c => J.N(c, "c")) : 1;
+            foreach (var c in causes)
+            {
+                dc.Children.Add(U.Row(U.H(J.S(c, "c"), 20, P.Red), U.T("   " + J.S(c, "t"), 13.5, P.Text)));
+                dc.Children.Add(U.Bar(J.N(c, "c") / mx, P.G(0, "#C2187A", "#FF4D5E"), 6));
+            }
+            var hs = U.Section("Ranked heroes"); ((FrameworkElement)hs).Margin = new Thickness(0, 18, 0, 8);
+            dc.Children.Add(hs);
+            foreach (var h in J.A(p, "heroes").Take(8))
+            {
+                double gms = J.N(h, "g"), w = J.N(h, "w");
+                double wr = gms > 0 ? 100 * w / gms : 0;
+                var hero = heroes.FirstOrDefault(x => x.Name == J.S(h, "n"));
+                var row = U.Cols(-36, 1, -120);
+                if (hero != null) row.Children.Add(U.At(U.Avatar(hero, 28), 0));
+                var nm = U.Col(U.T(J.S(h, "n"), 13.5, P.Text, FontWeights.SemiBold), U.Bar(wr / 100, wr >= 52 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                nm.Margin = new Thickness(8, 0, 10, 0);
+                row.Children.Add(U.At(nm, 1));
+                row.Children.Add(U.At(U.T(gms + " games  " + Math.Round(wr) + "%", 12.5, wr >= 52 ? P.Green : wr < 48 ? P.Red : P.Dim, FontWeights.SemiBold), 2));
+                row.Margin = new Thickness(0, 3, 0, 3);
+                dc.Children.Add(row);
+            }
+            two.Children.Add(U.At(U.Card(dc), 1));
+            sp.Children.Add(R(two));
+
+            var sw = U.Cols(1, 1, 1);
+            sw.Children.Add(U.At(U.Card(Compare("Strengths", J.A(p, "best"), true)), 0));
+            sw.Children.Add(U.At(U.Card(Compare("What's losing games", J.A(p, "worst"), false)), 1));
+            var ar = new StackPanel();
+            ar.Children.Add(U.Section("Vs Platinum melee DPS"));
+            foreach (var a in J.A(p, "areas"))
+            {
+                var v = J.S(a, "v");
+                bool pos = v.StartsWith("+") && v != "+0.0"; bool neg = v.StartsWith("-") || v.StartsWith("−");
+                var row = U.Cols(1, -70); row.Margin = new Thickness(0, 4, 0, 4);
+                row.Children.Add(U.At(U.T(J.S(a, "l"), 13.5, P.Text), 0));
+                row.Children.Add(U.At(U.H(v, 17, pos ? P.Green : neg ? P.Red : P.Dim), 1));
+                ar.Children.Add(row);
+            }
+            sw.Children.Add(U.At(U.Card(ar), 2));
+            sp.Children.Add(R(sw));
+            return U.Scroll(sp);
+        }
+
+        FrameworkElement Compare(string title, object[] items, bool good)
+        {
+            var s = new StackPanel();
+            s.Children.Add(U.Section(title, good ? P.G(90, "#3DDC97", "#1FAF73") : P.G(90, "#FF3D5A", "#C2187A")));
+            foreach (var b in items)
+            {
+                s.Children.Add(U.T(J.S(b, "l"), 13.5, P.Text, FontWeights.SemiBold));
+                s.Children.Add(U.Row(U.H(J.S(b, "you"), 18, good ? P.Green : P.Red), U.T("   typical " + J.S(b, "typ"), 12.5, P.Dim)));
+                double you = ParseNum(J.S(b, "you")), typ = ParseNum(J.S(b, "typ"));
+                if (!double.IsNaN(you) && !double.IsNaN(typ) && J.S(b, "you").Contains("%"))
+                {
+                    s.Children.Add(U.Bar(you / 100, good ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                    var tb = U.Bar(typ / 100, P.B("#5D6380"), 3); tb.Margin = new Thickness(0, 1, 0, 8);
+                    s.Children.Add(tb);
+                }
+                else s.Children.Add(new Border { Height = 8 });
+            }
+            return s;
+        }
+        static double ParseNum(string s)
+        {
+            var m = Regex.Match(s ?? "", @"-?\d+(\.\d+)?");
+            return m.Success ? double.Parse(m.Value, CultureInfo.InvariantCulture) : double.NaN;
+        }
+
+        // ------------------------------------------------------------ MY POOL
+        FrameworkElement PoolPage()
+        {
+            var sp = new StackPanel();
+            var pd = J.G(D, "pool");
+            var seasons = J.A(pd, "seasons");
+            var head = new StackPanel();
+            head.Children.Add(U.Section("My pool"));
+            head.Children.Add(U.T("Built from your own results and updated with every stats refresh. A hero joins when you have " + J.S(pd, "rule") + ". Your current pool comes from " + J.S(pd, "from") + " ranked, plus anything you pin in config.json (\"my_pool\", shown with a pin).", 13.5, P.Dim));
+            var pinned = J.SL(pd, "pinned");
+            var cg = U.Cols(1, 1, 1); int ci = 0;
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var col = new StackPanel { Margin = new Thickness(0, 10, 12, 0) };
+                col.Children.Add(U.H(role.ToUpperInvariant(), 15, P.RoleB(role)));
+                var w = U.Wrap();
+                foreach (var id in pool) { var h = Get(id); if (h != null && h.Role == role) w.Children.Add(HeroPill(h, pinned.Contains(id) ? "  📌" : "")); }
+                if (w.Children.Count == 0) w.Children.Add(U.T("Nobody yet", 13, P.Dim2));
+                col.Children.Add(w);
+                cg.Children.Add(U.At(col, ci++));
+            }
+            head.Children.Add(R(cg));
+            sp.Children.Add(U.Card(head));
+            if (seasons.Length == 0) { sp.Children.Add(U.Card(U.T(J.S(cfg, "player_id") == "" ? "Add your Marvel Rivals UID with the 👤 PLAYER button (top bar) to see this." : "No match history yet. Press UPDATE.", 14, P.Dim))); return U.Scroll(sp); }
+
+            if (poolSeason == "" || !seasons.Any(x => J.S(x, "scope") == poolSeason))
+            {
+                var firstRanked = seasons.FirstOrDefault(x => J.N(x, "rankedGames") > 0);
+                poolSeason = J.S(firstRanked ?? seasons[0], "scope");
+            }
+            var cur = seasons.First(x => J.S(x, "scope") == poolSeason);
+            var pills = U.Wrap(); pills.Margin = new Thickness(7, 4, 7, 4);
+            foreach (var x in seasons)
+            {
+                bool on = J.S(x, "scope") == poolSeason;
+                var b = U.Slant(U.Col(U.H(J.S(x, "name").ToUpperInvariant(), 15, on ? P.Black : P.Text), U.T(J.S(x, "rankedGames") + " ranked · " + J.S(x, "qpGames") + " quick play", 10.5, on ? P.Black : P.Dim)),
+                    on ? (Brush)P.Hot : P.Panel2, new Thickness(14, 5, 14, 5), -12);
+                b.Margin = new Thickness(0, 0, 8, 6);
+                string sc = J.S(x, "scope");
+                U.Click(b, () => { poolSeason = sc; Show("pool"); });
+                pills.Children.Add(b);
+            }
+            foreach (var m in new[] { false, true })
+            {
+                bool on = poolQp == m; bool mm = m;
+                var b = U.Slant(U.H(m ? "QUICK PLAY" : "RANKED", 14, on ? P.Black : P.Dim), on ? (Brush)P.G(0, "#4FA3FF", "#A06BFF") : P.Panel2, new Thickness(12, 8, 12, 8), -12);
+                b.Margin = new Thickness(m ? 4 : 18, 0, 4, 6);
+                U.Click(b, () => { poolQp = mm; Show("pool"); });
+                pills.Children.Add(b);
+            }
+            sp.Children.Add(pills);
+
+            var list = J.A(cur, poolQp ? "qp" : "ranked");
+            if (list.Length == 0) { sp.Children.Add(U.Card(U.T("No " + (poolQp ? "quick play" : "ranked") + " games recorded for " + J.S(cur, "name") + " yet.", 14, P.Dim))); return U.Scroll(sp); }
+            var rg = U.Cols(1, 1, 1); int ri = 0;
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var col = new StackPanel();
+                col.Children.Add(U.Section(role, P.G(90, P.RoleHex(role), P.RoleHex(role))));
+                var rows = list.Where(e => J.S(e, "role") == role).ToList();
+                if (rows.Count == 0) col.Children.Add(U.T("No games on " + role.ToLowerInvariant() + "s", 13, P.Dim2));
+                foreach (var e in rows)
+                {
+                    var h = Get(J.S(e, "id")); if (h == null) continue;
+                    bool inPool = J.S(e, "pool") == "True";
+                    double wr = J.N(e, "wr"), kda = J.N(e, "kda"), games = J.N(e, "g");
+                    var row = U.Cols(-52, 1);
+                    row.Children.Add(U.At(U.Avatar(h, 42), 0));
+                    var info = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+                    var nameRow = U.Row(U.H(h.Name, 17, inPool ? P.Text : P.Dim));
+                    if (inPool) { var badge = U.Slant(U.H("IN POOL", 11, P.Black), P.Hot, new Thickness(7, 1, 7, 1), -12); badge.Margin = new Thickness(10, 0, 0, 0); nameRow.Children.Add(badge); }
+                    info.Children.Add(nameRow);
+                    info.Children.Add(U.Row(U.T(games + " games", 12.5, P.Dim), U.T("   " + wr + "% WR", 12.5, wr >= 50 ? P.Green : P.Red, FontWeights.SemiBold), U.T("   KDA " + kda.ToString("0.0", CultureInfo.InvariantCulture), 12.5, kda >= 3.5 ? P.Green : P.Dim, FontWeights.SemiBold)));
+                    info.Children.Add(U.Bar(wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                    row.Children.Add(U.At(info, 1));
+                    var rb = new Border { Child = row, Background = inPool ? P.B("#FFC72C", 0.07) : Brushes.Transparent, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 2, 0, 2), Opacity = inPool ? 1 : 0.75 };
+                    string id = h.Id;
+                    U.Click(rb, () => SelectHero(id));
+                    col.Children.Add(rb);
+                }
+                rg.Children.Add(U.At(U.Card(col), ri++));
+            }
+            sp.Children.Add(R(rg));
+            return U.Scroll(sp);
+        }
+
+        // ------------------------------------------------------------ PROFICIENCY
+        FrameworkElement ProfPage()
+        {
+            var sp = new StackPanel();
+            var prof = J.A(J.G(D, "player"), "prof");
+            var head = new StackPanel();
+            head.Children.Add(U.Section("Proficiency"));
+            head.Children.Add(U.T("Your in-game hero proficiency, from your public profile (UID " + J.S(cfg, "player_id") + "). Higher level = more time and mastery on that hero.", 13.5, P.Dim));
+            var links = U.Row(U.Button("RIVALSDATA ↗", () => Open("https://rivalsdata.com/player/" + J.S(cfg, "player_id"))), U.Button("RIVALSVISION ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all")));
+            links.Margin = new Thickness(-5, 8, 0, 0);
+            head.Children.Add(links);
+            sp.Children.Add(U.Card(head));
+            if (prof.Length == 0) { sp.Children.Add(U.Card(U.T(J.S(cfg, "player_id") == "" ? "Add your Marvel Rivals UID with the 👤 PLAYER button (top bar) to see this." : "No proficiency data yet. Press UPDATE.", 14, P.Dim))); return U.Scroll(sp); }
+            double max = Math.Max(1, prof.Max(x => J.N(x, "lv")));
+            var rg = U.Cols(1, 1, 1); int ri = 0;
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var col = new StackPanel();
+                col.Children.Add(U.Section(role, P.G(90, P.RoleHex(role), P.RoleHex(role))));
+                foreach (var x in prof.Where(x => { var hh = Get(J.S(x, "id")); return hh != null && hh.Role == role; }).OrderByDescending(x => J.N(x, "lv")))
+                {
+                    var h = Get(J.S(x, "id")); double lv = J.N(x, "lv"); string tier = J.S(x, "t");
+                    var row = U.Cols(-50, 1, -64);
+                    row.Children.Add(U.At(U.Avatar(h, 40), 0));
+                    var info = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                    var nr = U.Row(U.H(h.Name, 16, P.Text));
+                    if (pool.Contains(h.Id)) { var bd = U.Slant(U.H("POOL", 10, P.Black), P.Hot, new Thickness(6, 1, 6, 1), -12); bd.Margin = new Thickness(8, 0, 0, 0); nr.Children.Add(bd); }
+                    info.Children.Add(nr);
+                    info.Children.Add(U.Bar(lv / max, P.G(0, "#A855F7", "#EC4899"), 5));
+                    row.Children.Add(U.At(info, 1));
+                    var lvBox = U.Col(U.H("LV " + lv, 16, ProfColor(tier)), U.T(tier.ToUpperInvariant(), 10, ProfColor(tier), FontWeights.Bold));
+                    lvBox.VerticalAlignment = VerticalAlignment.Center;
+                    row.Children.Add(U.At(lvBox, 2));
+                    var rb = new Border { Child = row, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 2, 0, 2), Background = P.B("#1E2135", 0.5) };
+                    string id = h.Id; U.Click(rb, () => SelectHero(id));
+                    col.Children.Add(rb);
+                }
+                rg.Children.Add(U.At(U.Card(col), ri++));
+            }
+            sp.Children.Add(R(rg));
+            return U.Scroll(sp);
+        }
+
+        static Brush ProfColor(string t)
+        {
+            switch (t)
+            {
+                case "Count": return P.B("#FFD23F");
+                case "Lord": return P.B("#FF9F1C");
+                case "Centurion": return P.B("#C084FC");
+                case "Captain": return P.B("#3DDC97");
+                case "Knight": return P.B("#4FA3FF");
+                default: return P.B("#9AA0B8");
+            }
+        }
+
+        // ------------------------------------------------------------ rank countdown
+        static readonly string[] GoalList = { "Gold I", "Platinum I", "Diamond III", "Diamond I", "Grandmaster III", "Grandmaster I", "Celestial III", "Celestial I", "Eternity" };
+        static readonly string[] RankTiers = { "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Grandmaster", "Celestial", "Eternity" };
+        static string RankName(int level)
+        {
+            if (level < 1) return "?";
+            int t = (level - 1) / 3; if (t >= RankTiers.Length) return "One Above All";
+            return RankTiers[t] + " " + new[] { "III", "II", "I" }[(level - 1) % 3];
+        }
+        static int RankLevel(string name)
+        {
+            var parts = (name ?? "").Trim().Split(' ');
+            int t = Array.FindIndex(RankTiers, x => x.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+            if (t < 0) return -1;
+            int d = parts.Length > 1 ? Array.IndexOf(new[] { "III", "II", "I" }, parts[1].ToUpperInvariant()) : 0;
+            return t * 3 + Math.Max(0, d) + 1;
+        }
+
+        string GoalName()
+        {
+            if (RankLevel(rankGoal) > 0) return rankGoal;
+            var g = J.S(cfg, "rank_goal"); return RankLevel(g) > 0 ? g : "Celestial III";
+        }
+
+        UIElement Countdown(object p)
+        {
+            var c = J.G(p, "comp");
+            double score = J.N(c, "score");
+            string goalName = GoalName();
+            int goal = RankLevel(goalName);
+            var sp = new StackPanel();
+            var hdr = U.Wrap();
+            hdr.Children.Add(U.Section("Countdown to " + goalName));
+            var goals = U.Row(U.T("GOAL  ", 11.5, P.Dim, FontWeights.Bold));
+            goals.Margin = new Thickness(20, 0, 0, 8);
+            foreach (var gname in GoalList)
+            {
+                bool on = gname == goalName; string gg = gname;
+                var b = U.Slant(U.H(gname.ToUpperInvariant(), 13, on ? P.Black : P.Dim), on ? (Brush)P.G(0, "#A855F7", "#EC4899") : P.Panel2, new Thickness(10, 4, 10, 4), -12);
+                b.Margin = new Thickness(3, 0, 3, 0);
+                U.Click(b, () => { rankGoal = gg; Show("plan"); });
+                goals.Children.Add(b);
+            }
+            hdr.Children.Add(goals);
+            sp.Children.Add(hdr);
+            if (double.IsNaN(score) || goal < 0) { sp.Children.Add(U.T("No ranked score yet. Play a ranked game and press UPDATE.", 14, P.Dim)); return U.Card(sp); }
+            // Rank score: Bronze III starts at 3000 and every division is 100 points.
+            int level = (int)Math.Floor((score - 3000) / 100) + 1;
+            double goalScore = 3000 + (goal - 1) * 100;
+            double left = Math.Max(0, goalScore - score);
+            double ppw = J.N(cfg, "points_per_win"); if (double.IsNaN(ppw) || ppw <= 0) ppw = 30;
+            double nextAt = 3000 + level * 100;
+            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            tiles.Children.Add(Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null));
+            tiles.Children.Add(Tile("POINTS TO GO", left <= 0 ? "DONE" : Math.Ceiling(left).ToString(), left <= 0 ? (Brush)P.Green : P.HotV, (goal - level) + " divisions to " + goalName, double.NaN, null));
+            tiles.Children.Add(Tile("NET WINS NEEDED", left <= 0 ? "0" : "≈ " + Math.Ceiling(left / ppw), P.Yellow, "estimate at ~" + ppw + " points per win", double.NaN, null));
+            tiles.Children.Add(Tile("NEXT DIVISION", RankName(level + 1), P.Text, Math.Ceiling(nextAt - score) + " points away", double.NaN, null));
+            sp.Children.Add(tiles);
+            var bar = U.Bar(Math.Min(1, Math.Max(0, (score - 3000) / (goalScore - 3000))), P.G(0, "#A855F7", "#EC4899", "#FFD23F"), 10);
+            bar.Margin = new Thickness(4, 10, 4, 2);
+            sp.Children.Add(bar);
+            sp.Children.Add(U.T("Bronze III  →  " + goalName, 11.5, P.Dim));
+            return U.Card(sp);
+        }
+
+        // ------------------------------------------------------------ hero helpers
+        string SensNote(Hero h)
+        {
+            string cm = double.IsNaN(h.Sens) ? "" : (914.4 / (1600 * h.Sens * 0.0175)).ToString("0.0", CultureInfo.InvariantCulture) + " cm/360";
+            var g = J.G(J.G(D, "mySens"), h.Id);
+            if (g == null) return cm;
+            double gh = J.N(g, "h"), gv = J.N(g, "v");
+            if (!double.IsNaN(h.Sens) && Math.Abs(gh - h.Sens) < 0.006 && Math.Abs(gv - h.Sens) < 0.006) return "✔ matches your game · " + cm;
+            return "⚠ game file has " + gh.ToString("0.00", CultureInfo.InvariantCulture) + (Math.Abs(gh - gv) > 0.006 ? " / " + gv.ToString("0.00", CultureInfo.InvariantCulture) : "") + " (saved " + J.S(D, "mySensAt") + ")";
+        }
+
+        // "Can you CC it?" from the hand-checked table
+        static readonly Dictionary<string, string[]> CcKind = new Dictionary<string, string[]> {
+            {"U", new[] {"UNSTOPPABLE", "#FF9F1A", "stuns, hooks and knock-ups fail · you can still shoot them"}},
+            {"I", new[] {"UNTOUCHABLE", "#FF4D5E", "no damage and no CC · don't waste anything on it"}},
+            {"D", new[] {"DAMAGE-IMMUNE", "#B37BFF", "shots do nothing during it"}},
+            {"P", new[] {"PARTLY", "#FFD23F", ""}},
+            {"O", new[] {"CC WORKS", "#3DDC97", "you can stun, hook or knock them here"}},
+            {"?", new[] {"SOURCES DISAGREE", "#9AA0B4", "RivalsVision and the wiki say different things; test it in game"}} };
+        FrameworkElement CcBlock(Hero h, bool compact)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
+            var cc = J.G(h.Raw, "cc");
+            var t = U.T("CAN YOU CC THEM?", 11.5, P.Dim, FontWeights.Bold);
+            t.ToolTip = "CC = crowd control: stuns, hooks, freezes, sleeps, knock-ups, pulls. It stops what an enemy is doing.";
+            sp.Children.Add(t);
+            var none = J.G(cc, "none") is bool && (bool)J.G(cc, "none");
+            if (none) { var y = U.T("Yes, almost always. Nothing in their kit blocks CC.", 13.5, P.Green, FontWeights.SemiBold); y.Margin = new Thickness(0, 3, 0, 3); sp.Children.Add(y); }
+            foreach (var r in Logic.CcRows(h))
+            {
+                if (none && r[1] == "O" && compact) continue;
+                string[] k; if (!CcKind.TryGetValue(r[1], out k)) continue;
+                var badge = U.Chip(k[0], P.B(k[1]), P.B(k[1], 0.14), null, 10.5);
+                var name = U.T("  " + r[0], 13.5, P.Text, FontWeights.SemiBold);
+                var row = U.Row(badge, name, r[2] != "" ? U.T("   " + r[2], 12, P.Orange) : null);
+                row.Margin = new Thickness(0, 5, 0, 0);
+                ((FrameworkElement)badge).ToolTip = k[2];
+                sp.Children.Add(row);
+                var note = r[3] != "" ? r[3] : (compact ? "" : k[2]);
+                if (note != "") { var nt = U.T(note, 12, P.Dim); nt.Margin = new Thickness(8, 1, 0, 0); nt.TextWrapping = TextWrapping.Wrap; sp.Children.Add(nt); }
+            }
+            if (J.S(cc, "n") != "") sp.Children.Add(Bullet(J.S(cc, "n")));
+            if (J.G(cc, "stale") is bool && (bool)J.G(cc, "stale"))
+            {
+                var w = U.T("⚠ This hero changed since this was checked. RivalsVision now says:", 12, P.Yellow, FontWeights.SemiBold); w.Margin = new Thickness(0, 6, 0, 2); w.TextWrapping = TextWrapping.Wrap;
+                sp.Children.Add(w);
+                foreach (var line in J.SL(cc, "src")) { var l = U.T("•  " + line, 12, P.Dim); l.TextWrapping = TextWrapping.Wrap; sp.Children.Add(l); }
+            }
+            return sp;
+        }
+
+        UIElement LearnCard(Hero h)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(U.Section("Learn advanced tech"));
+            var q = Uri.EscapeDataString(h.Name + " marvel rivals advanced tech");
+            var row = U.Wrap();
+            row.Children.Add(U.Button("YOUTUBE: " + h.Name.ToUpperInvariant() + " TECH ↗", () => Open("https://www.youtube.com/results?search_query=" + q)));
+            row.Children.Add(U.Button("TWITCH: LIVE " + h.Name.ToUpperInvariant() + " ↗", () => Open("https://www.twitch.tv/search?term=" + Uri.EscapeDataString("marvel rivals " + h.Name))));
+            row.Children.Add(U.Button("TOP PLAYERS ↗", () => Open("https://rivalsdata.com/leaderboard")));
+            foreach (var cr in J.A(J.G(cfg, "creators"), h.Id))
+            {
+                string u = J.S(cr, "u");
+                row.Children.Add(U.Button("▶ " + J.S(cr, "n").ToUpperInvariant(), () => Open(u), true));
+            }
+            sp.Children.Add(row);
+            if (J.A(J.G(cfg, "creators"), h.Id).Length == 0)
+                sp.Children.Add(U.T("Add creators you trust for " + h.Name + " under \"creators\" → \"" + h.Id + "\" in config.json and they show up here as buttons.", 11.5, P.Dim));
+            return U.Card(sp);
+        }
+
+        // ------------------------------------------------------------ middle-click autoscroll
+        void SetupAutoScroll()
+        {
+            PreviewMouseDown += (s, e) =>
+            {
+                if (autoSv != null) { StopAuto(); e.Handled = true; return; }
+                if (e.ChangedButton != MouseButton.Middle) return;
+                var sv = FindScroll(e.OriginalSource as DependencyObject);
+                if (sv == null) return;
+                autoSv = sv; autoY = e.GetPosition(this).Y; autoAt = DateTime.Now;
+                Mouse.OverrideCursor = Cursors.ScrollNS;
+                CompositionTarget.Rendering += AutoTick;
+                e.Handled = true;
+            };
+            PreviewMouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle && autoSv != null && (DateTime.Now - autoAt).TotalMilliseconds > 350) StopAuto(); };
+            Deactivated += (s, e) => StopAuto();
+            // Mouse wheel: always scroll the nearest list that can actually move, else the page itself.
+            PreviewMouseWheel += (s, e) =>
+            {
+                var d = Mouse.DirectlyOver as DependencyObject ?? InputHitTest(e.GetPosition(this)) as DependencyObject;
+                var sv = FindScroll(d) ?? PageScroll(content);
+                if (sv == null) return;
+                sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta * 0.9);
+                e.Handled = true;
+            };
+        }
+
+        static ScrollViewer PageScroll(DependencyObject root)
+        {
+            var q = new Queue<DependencyObject>(); q.Enqueue(root);
+            while (q.Count > 0)
+            {
+                var d = q.Dequeue();
+                var sv = d as ScrollViewer;
+                if (sv != null && sv.ScrollableHeight > 0) return sv;
+                if (d is Visual) for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) q.Enqueue(VisualTreeHelper.GetChild(d, i));
+            }
+            return null;
+        }
+
+        ScrollViewer FindScroll(DependencyObject d)
+        {
+            while (d != null)
+            {
+                var sv = d as ScrollViewer;
+                if (sv != null && sv.ScrollableHeight > 0) return sv;
+                d = (d is Visual || d is System.Windows.Media.Media3D.Visual3D) ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            }
+            return null;
+        }
+
+        void AutoTick(object s, EventArgs e)
+        {
+            if (autoSv == null) return;
+            double dy = Mouse.GetPosition(this).Y - autoY;
+            if (Math.Abs(dy) > 10) autoSv.ScrollToVerticalOffset(autoSv.VerticalOffset + Math.Sign(dy) * Math.Pow(Math.Abs(dy) - 10, 1.3) * 0.06);
+        }
+
+        void StopAuto()
+        {
+            if (autoSv == null) return;
+            CompositionTarget.Rendering -= AutoTick;
+            autoSv = null; Mouse.OverrideCursor = null;
+        }
+
+        // ------------------------------------------------------------ tray icon (the ^ menu on the taskbar)
+        WindowState beforeTray = WindowState.Normal;
+        void SetupTray()
+        {
+            try
+            {
+                tray = new System.Windows.Forms.NotifyIcon();
+                try { tray.Icon = new System.Drawing.Icon(System.IO.Path.Combine(root, "src", "app.ico")); } catch { tray.Icon = System.Drawing.SystemIcons.Application; }
+                tray.Text = AppName() + " (" + hotkeyText + " to show)";
+                var m = new System.Windows.Forms.ContextMenuStrip();
+                m.Items.Add("Open " + AppName(), null, (s, e) => FromTray());
+                m.Items.Add("Refresh stats", null, (s, e) => UpdateData(true));
+                m.Items.Add("Settings", null, (s, e) => { FromTray(); ShowSettings(); });
+                m.Items.Add("Play Rivals", null, (s, e) => LaunchGame());
+                var skipFile = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skip-launcher.on");
+                var skip = new System.Windows.Forms.ToolStripMenuItem("Skip Rivals launcher (Steam)") { CheckOnClick = true, Checked = System.IO.File.Exists(skipFile) };
+                skip.CheckedChanged += (s, e) => { try { if (skip.Checked) System.IO.File.WriteAllText(skipFile, "on"); else System.IO.File.Delete(skipFile); } catch { } };
+                m.Items.Add(skip);
+                m.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+                m.Items.Add("Quit", null, (s, e) => Close());
+                tray.ContextMenuStrip = m;
+                tray.MouseClick += (s, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) FromTray(); };
+                tray.Visible = true;
+                StateChanged += (s, e) =>
+                {
+                    if (WindowState == WindowState.Minimized && J.S(cfg, "minimize_to_tray") != "False") Hide();
+                    else if (WindowState != WindowState.Minimized) beforeTray = WindowState;
+                };
+                Closing += (s, e) => { tray.Visible = false; tray.Dispose(); };
+            }
+            catch { }
+        }
+
+        void FromTray()
+        {
+            Show();
+            WindowState = beforeTray;
+            Activate();
+        }
+
+        // ------------------------------------------------------------ SENS
+        FrameworkElement SensPage()
+        {
+            var sp = new StackPanel();
+            var note = U.Col(U.Section("Sens sheet"), U.T(J.S(cfg, "sens_note"), 14, P.Text), U.T("Click a hero once you've set it in-game. Raw input on, smoothing and acceleration off. Ticks are saved.", 12.5, P.Dim));
+            sp.Children.Add(U.Card(note));
+            var ug = new UniformGrid { Columns = narrow ? 1 : 3 };
+            var groups = heroes.Where(h => !double.IsNaN(h.Sens)).GroupBy(h => h.Sens).OrderBy(g => g.Key);
+            foreach (var grp in groups)
+            {
+                var s = new StackPanel();
+                int done = grp.Count(h => sensDone.Contains(h.Id));
+                var big = U.H(grp.Key.ToString("0.00", CultureInfo.InvariantCulture), 64, P.HotV);
+                s.Children.Add(U.Row(big, U.Col(U.T((914.4 / (1600 * grp.Key * 0.0175)).ToString("0.0", CultureInfo.InvariantCulture) + " cm / 360", 14, P.Text, FontWeights.SemiBold),
+                    U.T(grp.Key < 1 ? "aim heroes" : grp.Key < 1.2 ? "anti-dive tanks" : "divers & brawlers", 12.5, P.Dim))));
+                ((FrameworkElement)((StackPanel)s.Children[0]).Children[1]).Margin = new Thickness(14, 0, 0, 0);
+                s.Children.Add(U.Bar((double)done / grp.Count(), P.G(0, "#1FAF73", "#3DDC97"), 7));
+                s.Children.Add(U.T(done + " of " + grp.Count() + " set in-game", 12, P.Dim));
+                var w = U.Wrap(); w.Margin = new Thickness(0, 10, 0, 0);
+                foreach (var h in grp.OrderBy(x => x.Name))
+                {
+                    bool d = sensDone.Contains(h.Id);
+                    var pill = new Border
+                    {
+                        Child = U.Row(U.Avatar(h, 26), U.T("  " + (d ? "✔ " : "") + h.Name, 13, d ? P.Green : P.Text, FontWeights.SemiBold)),
+                        Background = d ? P.B("#3DDC97", 0.12) : P.Panel2, CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 3, 12, 3), Margin = new Thickness(0, 3, 6, 3),
+                        BorderBrush = d ? P.B("#3DDC97", 0.5) : P.RoleB(h.Role), BorderThickness = new Thickness(d ? 1 : 0, d ? 1 : 0, d ? 1 : 0, 2), Opacity = 1
+                    };
+                    string id = h.Id;
+                    U.Click(pill, () => { if (!sensDone.Remove(id)) sensDone.Add(id); SaveState(); Show("sens"); });
+                    w.Children.Add(pill);
+                }
+                s.Children.Add(w);
+                ug.Children.Add(U.Card(s));
+            }
+            sp.Children.Add(ug);
+            return U.Scroll(sp);
+        }
+
+        // ------------------------------------------------------------ actions
+        void OnKey(object s, KeyEventArgs e)
+        {
+            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            if (ctrl && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
+            else if (e.Key == Key.F5) { UpdateData(false); e.Handled = true; }
+            else if (e.Key == Key.Escape)
+            {
+                if (search.Text.Length > 0) search.Text = ""; else HideToGame();
+                e.Handled = true;
+            }
+            else if (ctrl && (e.Key == Key.OemPlus || e.Key == Key.Add)) { Zoom(0.1); e.Handled = true; }
+            else if (ctrl && (e.Key == Key.OemMinus || e.Key == Key.Subtract)) { Zoom(-0.1); e.Handled = true; }
+            else if ((ctrl || !search.IsKeyboardFocused) && e.Key >= Key.D1 && e.Key <= Key.D9)
+            {
+                Show(new[] { "heroes", "threats", "counter", "meta", "pool", "prof", "plan", "sens", "guide" }[e.Key - Key.D1]); FocusSearch(); e.Handled = true;
+            }
+            else if (!search.IsKeyboardFocused && e.Key >= Key.A && e.Key <= Key.Z && !ctrl)
+            {
+                FocusSearch(); // start typing anywhere
+            }
+        }
+
+        void FocusSearch() { search.Focus(); Keyboard.Focus(search); search.SelectAll(); }
+
+        void OnSearchKey(object s, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                var f = Filtered();
+                if (f.Count == 0) return;
+                var id = f[0].Id;
+                if (page == "threats") { search.Text = ""; meId = id; Show("threats"); }
+                else if (page == "counter")
+                {
+                    if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
+                    else if (!enemies.Contains(id) && enemies.Count < 6) enemies.Add(id);
+                    search.Text = "";
+                    Show("counter");
+                }
+                else { search.Text = ""; sel = id; Show("heroes"); }
+                FocusSearch();
+                e.Handled = true;
+            }
+            else if (page == "counter" && search.Text.Length == 0 && e.Key == Key.Back && enemies.Count > 0)
+            {
+                enemies.RemoveAt(enemies.Count - 1); Show("counter"); FocusSearch(); e.Handled = true;
+            }
+            else if (page == "counter" && search.Text.Length == 0 && e.Key == Key.Delete)
+            {
+                enemies.Clear(); Show("counter"); FocusSearch(); e.Handled = true;
+            }
+        }
+
+        // ---- global hotkey: shows the app over the game, press again (or Esc) to go back
+        void SetupHotkey(IntPtr hwnd)
+        {
+            hotkeyText = J.S(cfg, "hotkey"); if (hotkeyText == "") hotkeyText = "F8";
+            hotkeyOk = RegisterHotkeyText(hwnd, hotkeyText);
+            HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+            {
+                if (msg == 0x0312 && w.ToInt32() == HOTKEY_ID) { ToggleFromHotkey(); handled = true; }
+                return IntPtr.Zero;
+            });
+            SetStatus(hotkeyOk ? "" : "Hotkey " + hotkeyText + " is taken by another program: pick another in ⚙ SETTINGS");
+        }
+
+        bool RegisterHotkeyText(IntPtr hwnd, string text)
+        {
+            uint mods = 0x4000; Key key = Key.None; // MOD_NOREPEAT
+            foreach (var part in text.Split('+'))
+            {
+                var t = part.Trim().ToLowerInvariant();
+                if (t == "ctrl" || t == "control") mods |= 2; else if (t == "alt") mods |= 1; else if (t == "shift") mods |= 4; else if (t == "win") mods |= 8;
+                else { try { key = (Key)new KeyConverter().ConvertFromString(part.Trim()); } catch { } }
+            }
+            return key != Key.None && RegisterHotKey(hwnd, HOTKEY_ID, mods, (uint)KeyInterop.VirtualKeyFromKey(key));
+        }
+
+        // Swap the global hotkey; puts the old one back if the new one is taken. Returns null or an error.
+        string ChangeHotkey(string text)
+        {
+            if (text == hotkeyText && hotkeyOk) return null;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            try { UnregisterHotKey(hwnd, HOTKEY_ID); } catch { }
+            if (RegisterHotkeyText(hwnd, text)) { hotkeyText = text; hotkeyOk = true; if (tray != null) tray.Text = AppName() + " (" + hotkeyText + " to show)"; return null; }
+            hotkeyOk = RegisterHotkeyText(hwnd, hotkeyText);
+            return text + " is already used by another program. Pick a different key.";
+        }
+
+        void ToggleFromHotkey()
+        {
+            if (IsVisible && WindowState != WindowState.Minimized && IsActive) { HideToGame(); return; }
+            BringUp();
+            shownByHotkey = true;
+        }
+
+        public void BringUp()
+        {
+            Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Topmost = true;
+            Activate();
+            SetForegroundWindow(new WindowInteropHelper(this).Handle);
+            FocusSearch();
+        }
+
+        void HideToGame()
+        {
+            shownByHotkey = false;
+            Topmost = topmost;
+            if (hotkeyOk) Hide(); else WindowState = WindowState.Minimized;
+        }
+
+        void Zoom(double d)
+        {
+            if (tall) scaleTall = Math.Max(0.7, Math.Min(1.8, Math.Round(scaleTall + d, 2)));
+            else scaleWide = Math.Max(0.7, Math.Min(1.8, Math.Round(scaleWide + d, 2)));
+            CheckNarrow();
+        }
+
+        // Layout adapts to the window: columns when wide, stacked when tall (portrait).
+        // Text grows with the window so it stays readable on big screens; A-/A+ (Ctrl -/+) adjust on top of that.
+        void CheckNarrow()
+        {
+            tall = ActualHeight > ActualWidth * 1.15;
+            double auto = tall ? 1 : Math.Max(1, Math.Min(1.35, ActualWidth / 1700));
+            scale = Math.Round((tall ? scaleTall : scaleWide) * auto, 3);
+            if (zoom != null && Math.Abs(zoom.ScaleX - scale) > 0.001) zoom.ScaleX = zoom.ScaleY = scale;
+            double w = ActualWidth - 40;
+            bool n = tall || w / scale < 1250;
+            if (n != narrow) { narrow = n; Show(page); }
+        }
+
+        Panel R(Grid g)
+        {
+            if (!narrow) return g;
+            var sp = new StackPanel();
+            var kids = g.Children.Cast<UIElement>().OrderBy(Grid.GetColumn).ToList();
+            g.Children.Clear();
+            foreach (var k in kids)
+            {
+                var fe = k as FrameworkElement;
+                if (fe != null && fe.Margin.Left >= 18) fe.Margin = new Thickness(0, 12, fe.Margin.Right, fe.Margin.Bottom);
+                sp.Children.Add(k);
+            }
+            return sp;
+        }
+
+        static void Open(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+        }
+
+        void LaunchGame()
+        {
+            var id = J.S(cfg, "steam_app_id"); if (id == "") id = "2767030";
+            try { Process.Start(new ProcessStartInfo("steam://rungameid/" + id) { UseShellExecute = true }); SetStatus("Starting Marvel Rivals through Steam…"); }
+            catch (Exception ex) { SetStatus("Could not start Steam: " + ex.Message); }
+        }
+
+        // ---- scheduled refresh: quick (meta, tier list, your profile) and full (every hero page + new art)
+        double QuickMins() { var v = J.N(cfg, "quick_refresh_minutes"); return double.IsNaN(v) ? 60 : v; }
+        double FullHours() { var v = J.N(cfg, "full_refresh_hours"); return double.IsNaN(v) ? 12 : v; }
+        double MinsSince(string file)
+        {
+            try
+            {
+                if (file.EndsWith(".txt")) return (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(double.Parse(File.ReadAllText(file).Trim(), CultureInfo.InvariantCulture))).TotalMinutes;
+                return (DateTime.Now - File.GetLastWriteTime(file)).TotalMinutes;
+            }
+            catch { return 1e9; }
+        }
+
+        void StartRefreshTimer()
+        {
+            refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+            refreshTimer.Tick += (s, e) => RefreshIfDue();
+            refreshTimer.Start();
+            var first = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            first.Tick += (s, e) => { first.Stop(); RefreshIfDue(); };
+            first.Start();
+        }
+
+        void RefreshIfDue()
+        {
+            if (updater != null && !updater.HasExited) return;
+            double full = MinsSince(System.IO.Path.Combine(root, "data", "last_full.txt"));
+            double quick = MinsSince(dataPath);
+            if (FullHours() > 0 && full > FullHours() * 60) UpdateData(false);
+            else if (QuickMins() > 0 && quick > QuickMins()) UpdateData(true);
+            else SetStatus("");
+        }
+
+        string NextRefreshText()
+        {
+            if (updater != null && !updater.HasExited) return "";
+            double q = Math.Max(0, QuickMins() - MinsSince(dataPath));
+            double f = Math.Max(0, FullHours() * 60 - MinsSince(System.IO.Path.Combine(root, "data", "last_full.txt")));
+            return "Next stats refresh in " + Math.Ceiling(Math.Min(q, f) + 4) + " min · full refresh in " + Math.Round(f / 60, 1) + " h";
+        }
+
+        void UpdateData() { UpdateData(false); }
+
+        void UpdateData(bool quick)
+        {
+            if (updater != null && !updater.HasExited) return;
+            string py = J.S(cfg, "python"); string own = System.IO.Path.Combine(root, "python", "python.exe");
+            if (File.Exists(own)) py = own;
+            else if (py == "" || !File.Exists(py)) py = File.Exists(@"C:\Python313\python.exe") ? @"C:\Python313\python.exe" : "python";
+            try
+            {
+                var psi = new ProcessStartInfo(py, "-I -u \"" + System.IO.Path.Combine(root, "update.py") + "\"" + (quick ? " --quick" : ""))
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root
+                };
+                psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+                updater = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                updater.OutputDataReceived += (s, e) => { if (e.Data != null) Dispatcher.BeginInvoke(new Action(() => SetStatus((quick ? "Refreshing stats: " : "Full update: ") + e.Data))); };
+                updater.ErrorDataReceived += (s, e) => { };
+                updater.Exited += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    bool ok = updater.ExitCode == 0;
+                    bool typing = search.IsKeyboardFocused && search.Text.Length > 0;
+                    LoadData();
+                    if (!typing) Show(page);
+                    SetStatus(ok ? (quick ? "Stats refreshed ✔  " : "Fully updated ✔  ") + NextRefreshText() : "Update failed, still using saved data");
+                }));
+                updater.Start(); updater.BeginOutputReadLine(); updater.BeginErrorReadLine();
+                SetStatus(quick ? "Refreshing stats…" : "Full update…");
+            }
+            catch (Exception ex) { SetStatus("Update could not start: " + ex.Message); }
+        }
+
+        // ------------------------------------------------------------ FEEDBACK -> Google Form (answers land in the owner's Google Sheet)
+        const string FormPost = "https://docs.google.com/forms/d/e/1FAIpQLSdhV_5H0WnBlgSG_WIO5ZNc_As1_woC3WgYHDZyxgUe2AkeWQ/formResponse";
+        void ShowFeedback()
+        {
+            StackPanel sp; var w = MakeDialog(this, "Send feedback", "Anonymous · goes straight to the developer", 540, out sp);
+            var intro = U.T("Found a bug, wrong hero info, or have an idea? No name, player ID or account is sent. Leave Contact empty to stay anonymous.", 13, P.Dim); intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 4, 0, 12);
+            sp.Children.Add(intro);
+            Func<string, UIElement> lab = t => { var l = U.T(t, 11.5, P.Dim, FontWeights.Bold); l.Margin = new Thickness(0, 8, 0, 3); return l; };
+            var types = new[] { "Bug", "Idea", "Hero info is wrong", "Other" }; string type = "Bug";
+            var tw = U.Wrap(); var tbtns = new List<Border>();
+            foreach (var t in types)
+            {
+                string tt = t; Border b = null;
+                b = U.Slant(U.H(t.ToUpperInvariant(), 13, t == type ? P.Black : P.Dim), t == type ? (Brush)P.Hot : P.Panel2, new Thickness(11, 4, 11, 4), -12);
+                b.Margin = new Thickness(0, 0, 6, 4); tbtns.Add(b);
+                U.Click(b, () => { type = tt; for (int i = 0; i < types.Length; i++) { bool on = types[i] == tt; U.SetPill(tbtns[i], on); } });
+                tw.Children.Add(b);
+            }
+            sp.Children.Add(lab("TYPE")); sp.Children.Add(tw);
+            Func<bool, double, TextBox> box = (multi, h) => new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(8, 6, 8, 6), FontSize = 14,
+                AcceptsReturn = multi, TextWrapping = multi ? TextWrapping.Wrap : TextWrapping.NoWrap, Height = h, VerticalScrollBarVisibility = multi ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled };
+            var hero = box(false, double.NaN); var cur = Get(sel); if (page == "heroes" && cur != null) hero.Text = cur.Name;
+            sp.Children.Add(lab("HERO (OPTIONAL)")); sp.Children.Add(U.Field(hero));
+            var msg = box(true, 130); sp.Children.Add(lab("WHAT HAPPENED, OR WHAT'S YOUR IDEA?")); sp.Children.Add(U.Field(msg));
+            var contact = box(false, double.NaN); sp.Children.Add(lab("CONTACT, IF YOU WANT A REPLY (OPTIONAL)")); sp.Children.Add(U.Field(contact));
+            var info = U.Toggle(new CheckBox { Content = new TextBlock { Text = "Include app details (version, page, screen size). No personal info.", TextWrapping = TextWrapping.Wrap, Foreground = P.Dim, FontSize = 12.5 }, IsChecked = true, Margin = new Thickness(0, 14, 0, 0) });
+            sp.Children.Add(info);
+            var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 10, 0, 0);
+            var send = U.Button("SEND", () => { }, true); send.HorizontalAlignment = HorizontalAlignment.Right; send.Margin = new Thickness(0, 12, 0, 0);
+            bool busy = false;
+            U.Click(send, () =>
+            {
+                if (busy) return;
+                if (msg.Text.Trim().Length < 3) { status.Text = "Write a few words first."; status.Foreground = P.Yellow; return; }
+                busy = true; status.Text = "Sending…"; status.Foreground = P.Dim;
+                var ver = AppVer + " (" + File.GetLastWriteTime(System.Reflection.Assembly.GetExecutingAssembly().Location).ToString("yyyy-MM-dd") + ")";
+                string details = info.IsChecked == true ? "build " + ver + " · page " + page + " · " + (narrow ? "stacked" : "wide") + " " + (int)ActualWidth + "x" + (int)ActualHeight + " · " + Environment.OSVersion.VersionString + " · season " + J.S(D, "season") : "";
+                var fields = new Dictionary<string, string> { { "entry.1601127632", type }, { "entry.1921027462", hero.Text.Trim() }, { "entry.555279651", msg.Text.Trim() }, { "entry.579131332", contact.Text.Trim() }, { "entry.298746769", details } };
+                // local copy first, always
+                string saved = "";
+                try
+                {
+                    var dir = System.IO.Path.Combine(root, "data", "feedback"); Directory.CreateDirectory(dir);
+                    saved = System.IO.Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt");
+                    File.WriteAllText(saved, "Type: " + type + "\r\nHero: " + hero.Text + "\r\nContact: " + contact.Text + "\r\n" + details + "\r\n\r\n" + msg.Text);
+                }
+                catch { }
+                var post = FormPost;
+                new Thread(() =>
+                {
+                    string err = null;
+                    try
+                    {
+                        System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072; // TLS 1.2
+                        var body = string.Join("&", fields.Select(kv => kv.Key + "=" + Uri.EscapeDataString(kv.Value)));
+                        var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(post);
+                        req.Method = "POST"; req.ContentType = "application/x-www-form-urlencoded"; req.UserAgent = "Timestream"; req.Timeout = 15000;
+                        var bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                        using (var st = req.GetRequestStream()) st.Write(bytes, 0, bytes.Length);
+                        using (var resp = (System.Net.HttpWebResponse)req.GetResponse()) if ((int)resp.StatusCode >= 400) err = "HTTP " + (int)resp.StatusCode;
+                    }
+                    catch (Exception ex) { err = ex.Message; }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        busy = false;
+                        if (err == null) { status.Text = "Sent. Thank you!"; status.Foreground = P.Green; msg.Text = ""; var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) }; t.Tick += (a, b) => { t.Stop(); w.Close(); }; t.Start(); }
+                        else { status.Text = "Couldn't send (" + err + "). It's saved in " + saved + ", so nothing is lost. Try again when you're online."; status.Foreground = P.Red; }
+                    }));
+                }) { IsBackground = true }.Start();
+            });
+            sp.Children.Add(status); sp.Children.Add(send);
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+
+        public bool SelfTest, NoAnim; Window lastDialog;
+        public const string AppVer = "1.0.0";                 // release.py bumps this
+        public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
+
+        // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
+        public static Window MakeDialog(Window owner, string title, string sub, double width, out StackPanel body)
+        {
+            var w = new Window { Title = title, Width = width, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, WindowStyle = WindowStyle.None,
+                Background = P.Bg, Foreground = P.Text, FontFamily = P.Body, ShowInTaskbar = owner == null,
+                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen };
+            if (owner != null && owner.IsLoaded) { w.Owner = owner; w.Topmost = owner.Topmost; }
+            WindowChrome.SetWindowChrome(w, new WindowChrome { CaptionHeight = 58, ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+            var outer = new DockPanel();
+            var stripe = new Border { Height = 3, Background = P.G(0, "#FFD23F", "#FF3D5A") }; DockPanel.SetDock(stripe, Dock.Top); outer.Children.Add(stripe);
+            var head = new Grid { Height = 58, Background = P.G(90, "#1A1D2E", "#0A0B12") }; DockPanel.SetDock(head, Dock.Top);
+            var tcol = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 60, 0) };
+            tcol.Children.Add(U.H(title.ToUpperInvariant(), 22, P.Text));
+            if (!string.IsNullOrEmpty(sub)) tcol.Children.Add(U.T(sub, 11.5, P.Dim));
+            head.Children.Add(tcol);
+            var x = new TextBlock { Text = "\uE8BB", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10.5, Foreground = P.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var xb = new Border { Width = 46, Height = 36, Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = x, ToolTip = "Close (Esc)" };
+            xb.MouseEnter += (s, e) => { xb.Background = P.B("#E81123"); x.Foreground = Brushes.White; };
+            xb.MouseLeave += (s, e) => { xb.Background = Brushes.Transparent; x.Foreground = P.Dim; };
+            xb.MouseLeftButtonUp += (s, e) => w.Close();
+            WindowChrome.SetIsHitTestVisibleInChrome(xb, true);
+            head.Children.Add(xb);
+            outer.Children.Add(head);
+            var line = new Border { Height = 1, Background = P.Line }; DockPanel.SetDock(line, Dock.Top); outer.Children.Add(line);
+            body = new StackPanel { Margin = new Thickness(24, 16, 24, 22) };
+            // tall dialogs scroll instead of running off small screens
+            outer.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
+            w.MaxHeight = SystemParameters.WorkArea.Height - 30;
+            w.Content = new Border { BorderBrush = P.Line, BorderThickness = new Thickness(1), Child = outer };
+            w.SourceInitialized += (s0, e0) => { try { var h = new WindowInteropHelper(w).Handle; int dark = 1; DwmSetWindowAttribute(h, 20, ref dark, 4); int round = 2; DwmSetWindowAttribute(h, 33, ref round, 4); } catch { } };
+            w.PreviewKeyDown += (s0, e0) => { if (e0.Key == Key.Escape) { w.Close(); e0.Handled = true; } };
+            return w;
+        }
+
+        // ------------------------------------------------------------ SETTINGS
+        static readonly Dictionary<string, object> SettingDefaults = new Dictionary<string, object> {
+            { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
+            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true } };
+
+        void ShowSettings()
+        {
+            StackPanel sp; var w = MakeDialog(this, "Settings", AppName() + " " + AppVer + " · changes apply when you press Save", 640, out sp);
+            var v = new Dictionary<string, object>();
+            foreach (var kv in SettingDefaults) v[kv.Key] = cfg.ContainsKey(kv.Key) && cfg[kv.Key] != null ? cfg[kv.Key] : kv.Value;
+            bool newTop = topmost; double newScale = scaleWide;
+            Func<string, TextBlock> head = t => { var h = U.H(t, 15, P.Yellow); h.Margin = new Thickness(0, 16, 0, 6); return h; };
+            Func<string, TextBlock> note = t => { var x = U.T(t, 12, P.Dim); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(52, 0, 0, 6); return x; };
+            Func<string, bool, Action<bool>, CheckBox> tog = (t, on, set) =>
+            {
+                var c = U.Toggle(new CheckBox { IsChecked = on, Margin = new Thickness(0, 5, 0, 3), Content = new TextBlock { Text = t, TextWrapping = TextWrapping.Wrap, Foreground = P.Text, FontSize = 13 } });
+                c.Checked += (s0, e0) => set(true); c.Unchecked += (s0, e0) => set(false); return c;
+            };
+            // a label on the left, a row of pills on the right
+            Func<string, string[], object[], string, Action<object>, UIElement> pills = (label, names, vals, cur, set) =>
+            {
+                var g = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(215) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+                var l = U.T(label, 13, P.Text); l.VerticalAlignment = VerticalAlignment.Center; l.TextWrapping = TextWrapping.Wrap; g.Children.Add(l);
+                var wp = U.Wrap(); Grid.SetColumn(wp, 1); g.Children.Add(wp);
+                var bs = new List<Border>();
+                for (int i = 0; i < names.Length; i++)
+                {
+                    int ii = i; bool on = Convert.ToString(vals[i], CultureInfo.InvariantCulture) == cur;
+                    var b = U.Slant(U.H(names[i], 12.5, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(10, 3, 10, 3), -12);
+                    b.Margin = new Thickness(0, 2, 5, 2); bs.Add(b);
+                    U.Click(b, () => { set(vals[ii]); for (int k = 0; k < bs.Count; k++) U.SetPill(bs[k], k == ii); });
+                    wp.Children.Add(b);
+                }
+                return g;
+            };
+            Func<object, string> str = o => Convert.ToString(o, CultureInfo.InvariantCulture);
+
+            // ---- APP
+            sp.Children.Add(head("APP"));
+            sp.Children.Add(tog("Keep " + AppName() + " on top of other windows", newTop, b => newTop = b));
+            sp.Children.Add(tog("Minimize to the tray (the ^ by the clock) instead of the taskbar", str(v["minimize_to_tray"]) != "False", b => v["minimize_to_tray"] = b));
+            sp.Children.Add(tog("After the hotkey brings it up, hide it again when I click back into the game", str(v["hide_when_game_focused"]) != "False", b => v["hide_when_game_focused"] = b));
+            var hkRow = new Grid { Margin = new Thickness(0, 8, 0, 4) };
+            hkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(215) }); hkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) }); hkRow.ColumnDefinitions.Add(new ColumnDefinition());
+            var hkl = U.T("Show / hide hotkey", 13, P.Text); hkl.VerticalAlignment = VerticalAlignment.Center; hkRow.Children.Add(hkl);
+            var hk = new TextBox { Text = str(v["hotkey"]), IsReadOnly = true, FontSize = 14, Cursor = Cursors.Hand, IsReadOnlyCaretVisible = false, ToolTip = "Click, then press the key (with Ctrl / Alt / Shift if you like). Backspace puts F8 back." };
+            var hkf = U.Field(hk); Grid.SetColumn(hkf, 1); hkRow.Children.Add(hkf);
+            var hkHint = U.T("click, then press a key", 11.5, P.Dim2); hkHint.VerticalAlignment = VerticalAlignment.Center; hkHint.Margin = new Thickness(10, 0, 0, 0); Grid.SetColumn(hkHint, 2); hkRow.Children.Add(hkHint);
+            hk.GotKeyboardFocus += (s0, e0) => hkHint.Text = "press the new key now…";
+            hk.LostKeyboardFocus += (s0, e0) => hkHint.Text = "click, then press a key";
+            hk.PreviewKeyDown += (s0, e0) =>
+            {
+                var k = e0.Key == Key.System ? e0.SystemKey : e0.Key;
+                if (k == Key.Escape || k == Key.Tab) return;
+                e0.Handled = true;
+                if (k == Key.Back || k == Key.Delete) { hk.Text = "F8"; v["hotkey"] = "F8"; return; }
+                if (k == Key.LeftCtrl || k == Key.RightCtrl || k == Key.LeftAlt || k == Key.RightAlt || k == Key.LeftShift || k == Key.RightShift || k == Key.LWin || k == Key.RWin) return;
+                var m = Keyboard.Modifiers; var parts = new List<string>();
+                if ((m & ModifierKeys.Control) != 0) parts.Add("Ctrl"); if ((m & ModifierKeys.Alt) != 0) parts.Add("Alt"); if ((m & ModifierKeys.Shift) != 0) parts.Add("Shift");
+                bool fkey = k >= Key.F1 && k <= Key.F24;
+                if (parts.Count == 0 && !fkey && !(k >= Key.Insert && k <= Key.Down) && k != Key.Pause && k != Key.Scroll) { hkHint.Text = "a plain letter would block typing: add Ctrl or Alt"; return; }
+                parts.Add(k.ToString()); hk.Text = string.Join("+", parts); v["hotkey"] = hk.Text; hkHint.Text = "saved when you press Save";
+            };
+            sp.Children.Add(hkRow);
+            var sizes = new[] { 0.9, 1.0, 1.1, 1.25, 1.4 };
+            double nearest = sizes.OrderBy(x => Math.Abs(x - scaleWide)).First();
+            sp.Children.Add(pills("Text size", new[] { "SMALL", "NORMAL", "LARGE", "LARGER", "HUGE" }, sizes.Cast<object>().ToArray(), str(nearest), o => newScale = Convert.ToDouble(o)));
+            var skipFile = System.IO.Path.Combine(root, "skip-launcher.on");
+            bool hasLauncher = File.Exists(System.IO.Path.Combine(root, "with-rivals.cmd")); bool newSkip = File.Exists(skipFile);
+            if (hasLauncher) sp.Children.Add(tog("Skip the Rivals launcher when starting from Steam", newSkip, b => newSkip = b));
+
+            // ---- DATA
+            sp.Children.Add(head("DATA"));
+            sp.Children.Add(pills("Refresh win rates and tier list", new[] { "30 MIN", "1 HOUR", "2 HOURS", "OFF" }, new object[] { 30, 60, 120, 0 }, str(v["quick_refresh_minutes"]), o => v["quick_refresh_minutes"] = o));
+            sp.Children.Add(pills("Full update (every hero + art)", new[] { "6 HOURS", "12 HOURS", "DAILY", "OFF" }, new object[] { 6, 12, 24, 0 }, str(v["full_refresh_hours"]), o => v["full_refresh_hours"] = o));
+            sp.Children.Add(note("Off means it only updates when you press ⟳ UPDATE."));
+            var pp = U.T("YOUR POOL: a hero counts when you have played it in", 12, P.Dim, FontWeights.Bold); pp.Margin = new Thickness(0, 10, 0, 2); sp.Children.Add(pp);
+            sp.Children.Add(pills("at least this many games", new[] { "1", "2", "3", "5", "10" }, new object[] { 1, 2, 3, 5, 10 }, str(v["pool_min_games"]), o => v["pool_min_games"] = o));
+            sp.Children.Add(pills("and won at least", new[] { "40%", "45%", "50%", "55%" }, new object[] { 40, 45, 50, 55 }, str(v["pool_min_winrate"]), o => v["pool_min_winrate"] = o));
+            sp.Children.Add(pills("or have a KDA of at least", new[] { "2.5", "3", "3.5", "4", "5" }, new object[] { 2.5, 3, 3.5, 4, 5 }, str(v["pool_min_kda"]), o => v["pool_min_kda"] = o));
+            sp.Children.Add(pills("Rank points per win (countdown)", new[] { "25", "30", "35" }, new object[] { 25, 30, 35 }, str(v["points_per_win"]), o => v["points_per_win"] = o));
+
+            // ---- UPDATES
+            sp.Children.Add(head("UPDATES"));
+            sp.Children.Add(tog("Tell me when a new version of " + AppName() + " is out (checks once a day)", str(v["check_updates"]) != "False", b => v["check_updates"] = b));
+            sp.Children.Add(note("Only asks GitHub for the newest version number. Nothing about you is sent. Hero data updates on its own either way."));
+            var upRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+            var upStatus = U.T("You have version " + AppVer + ".", 12.5, P.Dim); upStatus.VerticalAlignment = VerticalAlignment.Center; upStatus.Margin = new Thickness(10, 0, 0, 0); upStatus.TextWrapping = TextWrapping.Wrap; upStatus.MaxWidth = 420;
+            upRow.Children.Add(U.Button("CHECK NOW", () => { upStatus.Text = "Checking…"; CheckForUpdate(true, msg => upStatus.Text = msg); }));
+            upRow.Children.Add(upStatus);
+            sp.Children.Add(upRow);
+
+            // ---- MORE
+            sp.Children.Add(head("MORE"));
+            var more = U.Wrap();
+            Action<Border> addMore = b => { b.Margin = new Thickness(0, 0, 6, 6); more.Children.Add(b); };
+            addMore(U.Button("👤 PLAYER AND RANK GOAL", () => { w.Close(); ShowSetup(false); }));
+            addMore(U.Button("OPEN DATA FOLDER", () => Open(System.IO.Path.Combine(root, "data"))));
+            bool installed = root.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase);
+            if (installed) addMore(U.Button("UNINSTALL…", () => Open("ms-settings:appsfeatures")));
+            addMore(U.Button("RESET TO DEFAULTS", () =>
+            {
+                if (!Notice("Reset settings", "Put every setting on this page back to how it was when you installed " + AppName() + "? Your player, rank goal and pool stay.", "Reset", "Cancel")) return;
+                foreach (var kv in SettingDefaults) cfg[kv.Key] = kv.Value;
+                topmost = false; Topmost = false; scaleWide = 1.0; scaleTall = 1.3; CheckNarrow();
+                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { }
+                ChangeHotkey("F8"); w.Close(); BuildShell(); Show(page); UpdateData(true);
+            }));
+            sp.Children.Add(more);
+
+            var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(status);
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            btns.Children.Add(U.Button("CANCEL", () => w.Close()));
+            btns.Children.Add(U.Button("SAVE", () =>
+            {
+                string herr = ChangeHotkey(str(v["hotkey"]));
+                if (herr != null) { status.Text = herr; status.Foreground = P.Yellow; return; }
+                bool poolChanged = new[] { "pool_min_games", "pool_min_winrate", "pool_min_kda" }.Any(k => str(J.G(cfg, k)) != str(v[k]));
+                foreach (var kv in v) cfg[kv.Key] = kv.Value;
+                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch (Exception ex) { status.Text = "Couldn't save: " + ex.Message; status.Foreground = P.Red; return; }
+                if (hasLauncher) try { if (newSkip) File.WriteAllText(skipFile, "on"); else if (File.Exists(skipFile)) File.Delete(skipFile); } catch { }
+                topmost = newTop; Topmost = topmost;
+                if (Math.Abs(newScale - nearest) > 0.001) { scaleTall = Math.Round(1.3 * newScale, 2); scaleWide = newScale; CheckNarrow(); }
+                SaveState();
+                w.Close(); BuildShell(); Show(page);
+                if (poolChanged) { SetStatus("Rebuilding your pool with the new rules…"); UpdateData(true); }
+            }, true));
+            sp.Children.Add(btns);
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+
+        // ------------------------------------------------------------ app updates (GitHub releases)
+        class UpdateInfo { public string Ver, Page, Setup; }
+        UpdateInfo pendingUpdate; Grid shell; Border updateToast;
+
+        void MaybeCheckForUpdate()
+        {
+            if (UpdateRepo == "" || J.S(cfg, "check_updates") == "False") return;
+            double last = Num(state, "updateCheck", 0);
+            if (DateTime.UtcNow.Ticks - last < TimeSpan.FromHours(20).Ticks) return;
+            state["updateCheck"] = (double)DateTime.UtcNow.Ticks; SaveState();
+            CheckForUpdate(false, null);
+        }
+
+        void CheckForUpdate(bool manual, Action<string> done)
+        {
+            if (UpdateRepo == "") { if (done != null) done("Update checks aren't set up in this copy."); return; }
+            string skip = J.S(state, "skipVersion");
+            new Thread(() =>
+            {
+                string msg; UpdateInfo u = null;
+                try
+                {
+                    System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072; // TLS 1.2
+                    var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://api.github.com/repos/" + UpdateRepo + "/releases/latest");
+                    req.UserAgent = "Timestream-update-check"; req.Accept = "application/vnd.github+json"; req.Timeout = 15000;
+                    string body; using (var resp = req.GetResponse()) using (var rd = new StreamReader(resp.GetResponseStream(), System.Text.Encoding.UTF8)) body = rd.ReadToEnd();
+                    var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(body);
+                    string tag = J.S(d, "tag_name").TrimStart('v', 'V');
+                    Version latest, mine;
+                    if (Version.TryParse(tag, out latest) && Version.TryParse(AppVer, out mine) && latest > mine)
+                    {
+                        u = new UpdateInfo { Ver = tag, Page = J.S(d, "html_url") };
+                        var assets = J.G(d, "assets") as IEnumerable;
+                        if (assets != null) foreach (var a in assets)
+                        {
+                            var ad = a as Dictionary<string, object>; if (ad == null) continue;
+                            if (J.S(ad, "name").EndsWith("-Setup.exe", StringComparison.OrdinalIgnoreCase)) u.Setup = J.S(ad, "browser_download_url");
+                        }
+                        if (!u.Page.StartsWith("https://github.com/")) u.Page = "https://github.com/" + UpdateRepo + "/releases/latest";
+                        if (u.Setup != null && !u.Setup.StartsWith("https://github.com/")) u.Setup = null;
+                        msg = AppName() + " " + tag + " is out. Use the DOWNLOAD button in the corner of the app.";
+                        if (!manual && tag == skip) u = null;
+                    }
+                    else msg = "You have the newest version (" + AppVer + ").";
+                }
+                catch (System.Net.WebException ex)
+                {
+                    var r = ex.Response as System.Net.HttpWebResponse;
+                    msg = r != null && (int)r.StatusCode == 404 ? "No versions have been published yet. You're up to date." : "Couldn't reach GitHub to check. Try again later.";
+                }
+                catch (Exception) { msg = "Couldn't read the update info. Try again later."; }
+                Dispatcher.BeginInvoke(new Action(() => { if (u != null) { pendingUpdate = u; ShowUpdateToast(); } if (done != null) done(msg); }));
+            }) { IsBackground = true }.Start();
+        }
+
+        void ShowUpdateToast()
+        {
+            if (shell == null || pendingUpdate == null) return;
+            if (updateToast != null) shell.Children.Remove(updateToast);
+            var u = pendingUpdate;
+            var sp = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+            sp.Children.Add(U.H("NEW VERSION · " + u.Ver, 17, P.Text));
+            var t = U.T("Download the installer and run it. It closes " + AppName() + ", updates it and keeps your settings and player.", 12.5, P.Dim);
+            t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 4, 0, 10); sp.Children.Add(t);
+            var row = U.Wrap();
+            Border toast = null;
+            Action close = () => { if (toast != null) shell.Children.Remove(toast); updateToast = null; pendingUpdate = null; };
+            var dl = U.Button("DOWNLOAD", () => { Open(u.Setup ?? u.Page); t.Text = "When it finishes, open Timestream-Setup.exe from your Downloads (or the browser's download bar) and click Install."; t.Foreground = P.Text; }, true);
+            dl.Margin = new Thickness(0, 0, 6, 0); row.Children.Add(dl);
+            var wn = U.Button("WHAT'S NEW", () => Open(u.Page)); wn.Margin = new Thickness(0, 0, 6, 0); row.Children.Add(wn);
+            var later = U.Button("LATER", close); later.Margin = new Thickness(0, 0, 6, 0); row.Children.Add(later);
+            row.Children.Add(U.Button("SKIP", () => { state["skipVersion"] = u.Ver; SaveState(); close(); }));
+            sp.Children.Add(row);
+            toast = new Border { Child = sp, Background = P.Panel, BorderBrush = P.Hot, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(12), Width = 400,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 24, 24),
+                Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 0, Opacity = 0.6, Color = Colors.Black } };
+            Grid.SetRow(toast, 1);
+            updateToast = toast; shell.Children.Add(toast);
+        }
+
+        // Styled replacement for MessageBox. With yesNo it returns true only for the primary button.
+        public static bool Notice(string title, string text, string yes = "OK", string no = null)
+        {
+            StackPanel body; var w = MakeDialog(Application.Current != null ? Application.Current.Windows.OfType<MainWindow>().FirstOrDefault() : null, title, "", 460, out body);
+            var t = U.T(text, 13.5, P.Text); t.TextWrapping = TextWrapping.Wrap; body.Children.Add(t);
+            bool result = false;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+            if (no != null) row.Children.Add(U.Button(no.ToUpperInvariant(), () => w.Close()));
+            row.Children.Add(U.Button(yes.ToUpperInvariant(), () => { result = true; w.Close(); }, true));
+            body.Children.Add(row);
+            w.Topmost = true;
+            w.ShowDialog();
+            return result;
+        }
+
+        // Self-test: click every pill/button in a dialog except the ones that send, save or open a browser.
+        int ClickAllPills(Window w)
+        {
+            var skip = new[] { "SEND", "LET'S GO", "SAVE", "CHECK", "FIND MY UID ↗", "CANCEL", "CHECK NOW", "OPEN DATA FOLDER", "UNINSTALL…", "RESET TO DEFAULTS", "👤 PLAYER AND RANK GOAL" };
+            int n = 0; var q = new Queue<DependencyObject>(); q.Enqueue(w);
+            var list = new List<Border>();
+            while (q.Count > 0)
+            {
+                var d = q.Dequeue();
+                var b = d as Border;
+                if (b != null && b.Cursor == Cursors.Hand) list.Add(b);
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) q.Enqueue(VisualTreeHelper.GetChild(d, i));
+            }
+            foreach (var b in list)
+            {
+                var inner = b.Child as Border; var t = (inner != null ? inner.Child : b.Child) as TextBlock;
+                if (t != null && skip.Contains(t.Text)) continue;
+                b.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = b });
+                n++;
+            }
+            if (n == 0) throw new Exception("no pills found");
+            return n;
+        }
+
+        string PoolAdvice()
+        {
+            var ps = pool.Select(Get).Where(x => x != null).Select(x => x.Name).ToList();
+            if (ps.Count == 0) return "Pick 2 or 3 heroes and play only those in ranked until each is above a 50% win rate.";
+            if (ps.Count == 1) return ps[0] + " first. Add one backup for when " + ps[0] + " is banned or taken, and play only those in ranked.";
+            return ps[0] + " first, with " + string.Join(" then ", ps.Skip(1).Take(2)) + " as backups for bans. No other ranked picks until each is above 50%.";
+        }
+
+        // ------------------------------------------------------------ FIRST-RUN SETUP / PLAYER
+        static string UidFrom(string text)
+        {
+            var m = Regex.Match(text ?? "", @"player/(\d{4,})"); if (m.Success) return m.Groups[1].Value;
+            m = Regex.Match(text ?? "", @"\b(\d{6,12})\b"); return m.Success ? m.Groups[1].Value : "";
+        }
+
+        // Looks the UID up on the public RivalsVision player page (not its /api/). Returns "name · rank" or null.
+        static string LookupPlayer(string uid, out string err)
+        {
+            err = null;
+            try
+            {
+                System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
+                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://rivalsvision.com/player/" + uid + "?season=all");
+                req.UserAgent = "Timestream"; req.Timeout = 20000;
+                string html; using (var r = req.GetResponse()) using (var sr = new StreamReader(r.GetResponseStream(), System.Text.Encoding.UTF8)) html = sr.ReadToEnd();
+                var m = Regex.Match(html, "id=\"vision-boot\" type=\"application/json\">(.*?)</script>", RegexOptions.Singleline);
+                if (!m.Success) { err = "the player page didn't load properly"; return null; }
+                var boot = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 512 }.DeserializeObject(m.Groups[1].Value) as Dictionary<string, object>;
+                var reads = J.G(boot, "reads") as Dictionary<string, object>;
+                object sum = reads == null ? null : reads.Where(kv => kv.Key.EndsWith("/summary")).Select(kv => kv.Value).FirstOrDefault();
+                var pl = J.G(sum, "player");
+                string name = J.S(pl, "name");
+                if (name == "") { err = "no player with that UID"; return null; }
+                string rank = J.S(J.G(J.G(sum, "rank"), "observed"), "name");
+                return name + (rank != "" ? " · " + rank : "");
+            }
+            catch (Exception ex) { err = ex.Message; return null; }
+        }
+
+        void ShowSetup(bool first)
+        {
+            StackPanel sp; var w = MakeDialog(this, first ? "Welcome to " + AppName() : "Player and settings", first ? "Three quick questions and you're in" : "Change who you are, your goal and permissions", 620, out sp);
+            Func<string, TextBlock> para = t => { var x = U.T(t, 13, P.Dim); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 4, 0, 8); return x; };
+            Func<string, TextBlock> lab = t => { var l = U.T(t, 12, P.Yellow, FontWeights.Bold); l.Margin = new Thickness(0, 12, 0, 4); return l; };
+            if (first) sp.Children.Add(para("Hero guides, counters and ranked tips for Marvel Rivals. You can change all of this later with the 👤 PLAYER button."));
+
+            // 1. UID
+            sp.Children.Add(lab("1.  YOUR MARVEL RIVALS UID (OPTIONAL)"));
+            sp.Children.Add(para("Find it in game: open your Profile, the UID is the number under your name. You can also paste your RivalsVision player link. Skip this and the hero pages still work; your pool, proficiency and ranked plan need it."));
+            var uidBox = new TextBox { Text = J.S(cfg, "player_id"), FontSize = 15 };
+            var found = U.T("", 13, P.Dim); found.TextWrapping = TextWrapping.Wrap; found.Margin = new Thickness(0, 6, 0, 0);
+            string checkedUid = ""; string checkedName = "";
+            Action check = null;
+            var checkBtn = U.Button("CHECK", () => check());
+            var findBtn = U.Button("FIND MY UID ↗", () => Open("https://rivalsvision.com/"));
+            findBtn.ToolTip = "Opens RivalsVision in your browser. Search your in-game name there, open your profile, then copy the link or the number here.";
+            var urow = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(findBtn, Dock.Right); DockPanel.SetDock(checkBtn, Dock.Right);
+            checkBtn.Margin = new Thickness(8, 0, 0, 0); findBtn.Margin = new Thickness(6, 0, 0, 0);
+            var uidField = U.Field(uidBox); uidField.VerticalAlignment = VerticalAlignment.Center;
+            urow.Children.Add(findBtn); urow.Children.Add(checkBtn); urow.Children.Add(uidField);
+            sp.Children.Add(urow); sp.Children.Add(found);
+            check = () =>
+            {
+                string uid = UidFrom(uidBox.Text);
+                if (uid == "") { found.Text = uidBox.Text.Trim() == "" ? "" : "That doesn't look like a UID. It's a number, usually 9 or 10 digits."; found.Foreground = P.Yellow; return; }
+                uidBox.Text = uid; found.Text = "Looking up " + uid + "…"; found.Foreground = P.Dim;
+                new Thread(() =>
+                {
+                    string err; var res = LookupPlayer(uid, out err);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (res != null) { checkedUid = uid; checkedName = res; found.Text = "✔ Found " + res; found.Foreground = P.Green; }
+                        else { found.Text = "Couldn't find that player (" + err + "). Check the number, or that your profile is public on RivalsVision."; found.Foreground = P.Red; }
+                    }));
+                }) { IsBackground = true }.Start();
+            };
+            uidBox.KeyDown += (s0, e0) => { if (e0.Key == Key.Enter) check(); };
+
+            // 2. Rank goal
+            sp.Children.Add(lab("2.  YOUR RANK GOAL THIS SEASON"));
+            var goals = GoalList;
+            string goal = rankGoal != "" ? rankGoal : (J.S(cfg, "rank_goal") != "" ? J.S(cfg, "rank_goal") : "Diamond III");
+            var gw = U.Wrap(); var gb = new List<Border>();
+            foreach (var gname in goals)
+            {
+                string gg = gname;
+                var b = U.Slant(U.H(gname.ToUpperInvariant(), 12.5, gname == goal ? P.Black : P.Dim), gname == goal ? (Brush)P.Hot : P.Panel2, new Thickness(10, 4, 10, 4), -12);
+                b.Margin = new Thickness(0, 0, 6, 6); gb.Add(b);
+                U.Click(b, () => { goal = gg; for (int i = 0; i < goals.Length; i++) { bool on = goals[i] == gg; U.SetPill(gb[i], on); } });
+                gw.Children.Add(b);
+            }
+            sp.Children.Add(gw);
+
+            // 3. Permissions
+            sp.Children.Add(lab("3.  PERMISSIONS"));
+            var readGame = U.Toggle(new CheckBox { IsChecked = J.G(cfg, "read_game_settings") is bool && (bool)J.G(cfg, "read_game_settings"), Foreground = P.Text, Margin = new Thickness(0, 4, 0, 4),
+                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = P.Text, FontSize = 13, Text = "Read my Marvel Rivals settings file to show my in-game sensitivity per hero. Read-only: Timestream never changes game files. Needs your UID." } });
+            sp.Children.Add(readGame);
+            bool installed = root.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase);
+            var install = U.Toggle(new CheckBox { IsChecked = true, Foreground = P.Text, Margin = new Thickness(0, 8, 0, 4),
+                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = P.Text, FontSize = 13, Text = "Install " + AppName() + " on this PC (recommended): adds Desktop and Start menu shortcuts, and you can remove it later in Windows Settings > Apps." } });
+            var shortcut = U.Toggle(new CheckBox { IsChecked = first && !ShortcutExists(), Foreground = P.Text, Margin = new Thickness(0, 8, 0, 4), Content = new TextBlock { Text = "Add " + AppName() + " to my Desktop and Start menu", Foreground = P.Text, FontSize = 13 } });
+            if (first && !installed && J.S(cfg, "player_id") == "") sp.Children.Add(install);
+            else if (!ShortcutExists() || !first) sp.Children.Add(shortcut);
+            var priv = para("Nothing about you is sent anywhere. Timestream only downloads public pages: RivalsVision (heroes and your public profile), rivalstracker.com (win rates) and marvelrivals.com (hero art).");
+            priv.FontSize = 11.5; priv.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(priv);
+
+            var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(status);
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var go = U.Button(first ? "LET'S GO" : "SAVE", () =>
+            {
+                string uid = UidFrom(uidBox.Text);
+                if (uidBox.Text.Trim() != "" && uid == "") { status.Text = "The UID should be a number. Clear the box to skip it."; status.Foreground = P.Yellow; return; }
+                string old = J.S(cfg, "player_id");
+                cfg["player_id"] = uid; cfg["rank_goal"] = goal; cfg["read_game_settings"] = readGame.IsChecked == true && uid != ""; cfg["setup_done"] = true;
+                if (uid != old) { cfg.Remove("tracker_url"); cfg["my_pool"] = new string[0]; }
+                rankGoal = goal;
+                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch (Exception ex) { status.Text = "Couldn't save settings: " + ex.Message; status.Foreground = P.Red; return; }
+                SaveState();
+                if (install.Parent != null && install.IsChecked == true)
+                {
+                    string ierr = InstallSelf();
+                    if (ierr == null) { w.Close(); Application.Current.Shutdown(); return; }
+                    status.Text = "Couldn't install (" + ierr + "). You can untick Install and keep using it from this folder."; status.Foreground = P.Red; return;
+                }
+                if (shortcut.IsChecked == true) MakeShortcuts(System.Reflection.Assembly.GetExecutingAssembly().Location, root);
+                w.Close();
+                BuildShell(); if (uid != old) { pool = new List<string>(); }
+                Show(page);
+                bool needFull = !File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"));
+                if (needFull) SetStatus("Getting hero data and art for the first time (about 3 minutes)…");
+                UpdateData(!needFull);
+                if (refreshTimer == null) StartRefreshTimer();
+            }, true);
+            if (!first) btns.Children.Add(U.Button("CANCEL", () => w.Close()));
+            btns.Children.Add(go);
+            sp.Children.Add(btns);
+            w.Closed += (s0, e0) => { if (first && !(J.G(cfg, "setup_done") is bool)) { cfg["setup_done"] = true; try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { } if (refreshTimer == null) { UpdateData(!File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"))); StartRefreshTimer(); } } };
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+
+        static string ShortcutPath(Environment.SpecialFolder f) { return System.IO.Path.Combine(Environment.GetFolderPath(f), "Timestream.lnk"); }
+        static bool ShortcutExists() { return File.Exists(ShortcutPath(Environment.SpecialFolder.DesktopDirectory)) || File.Exists(ShortcutPath(Environment.SpecialFolder.Programs)); }
+        static string InstallDir { get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Timestream"); } }
+
+        // Copies this folder to the per-user programs folder, adds shortcuts and a Windows "Installed apps" entry,
+        // then starts the installed copy. On an update the user's settings and data there are kept.
+        string InstallSelf()
+        {
+            try
+            {
+                string dst = InstallDir, src = root.TrimEnd('\\');
+                foreach (var f in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(src.Length + 1);
+                    string lower = rel.ToLowerInvariant();
+                    if (lower.StartsWith("data\\feedback") || lower == "data\\error.log" || lower == "data\\selftest.log") continue;
+                    string to = System.IO.Path.Combine(dst, rel);
+                    if ((lower == "config.json" || lower == "data\\data.json" || lower == "data\\history.json" || lower == "data\\state.json") && File.Exists(to)) continue;
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(to));
+                    File.Copy(f, to, true);
+                }
+                string exe = System.IO.Path.Combine(dst, "Timestream.exe");
+                MakeShortcuts(exe, dst);
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Timestream"))
+                {
+                    k.SetValue("DisplayName", "Timestream"); k.SetValue("Publisher", "Timestream"); k.SetValue("DisplayIcon", exe);
+                    k.SetValue("InstallLocation", dst); k.SetValue("UninstallString", "\"" + exe + "\" --uninstall");
+                    k.SetValue("NoModify", 1, Microsoft.Win32.RegistryValueKind.DWord); k.SetValue("NoRepair", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                    k.SetValue("DisplayVersion", AppVer);
+                }
+                Process.Start(new ProcessStartInfo(exe, "--multi --installed") { WorkingDirectory = dst, UseShellExecute = false });
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+
+        void MakeShortcuts(string exe, string workDir)
+        {
+            foreach (var f in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
+            {
+                try
+                {
+                    var t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t);
+                    object lnk = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { ShortcutPath(f) });
+                    var lt = lnk.GetType();
+                    lt.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { exe });
+                    lt.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { workDir });
+                    lt.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { "Marvel Rivals hero guides, counters and ranked tips" });
+                    lt.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, lnk, null);
+                }
+                catch { }
+            }
+        }
+
+        // --shots <dir>: render pages to PNG for review (never saves state)
+        public void RunShots(string dir)
+        {
+            Directory.CreateDirectory(dir); NoAnim = true; int n = 0;
+            Action<string, Action> shot = (name, a) =>
+            {
+                try
+                {
+                    a(); UpdateLayout();
+                    var root = (FrameworkElement)Content;
+                    for (int part = 0; part < 4; part++)
+                    {
+                        var sv = PageScroll(content);
+                        if (part > 0) { if (sv == null || sv.VerticalOffset >= sv.ScrollableHeight - 1) break; sv.ScrollToVerticalOffset(sv.VerticalOffset + sv.ViewportHeight * 0.9); UpdateLayout(); }
+                        var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                        bmp.Render(root);
+                        var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
+                        using (var f = File.Create(System.IO.Path.Combine(dir, (++n).ToString("00") + "-" + name + (part > 0 ? "-" + part : "") + ".png"))) enc.Save(f);
+                    }
+                }
+                catch (Exception ex) { File.AppendAllText(System.IO.Path.Combine(dir, "errors.txt"), name + ": " + ex + "\r\n"); }
+            };
+            var h0 = heroes.FirstOrDefault(x => x.Name == "Hela") ?? heroes[0];
+            shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
+            var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
+            shot("threats", () => { meId = "1036"; threatPick = false; Show("threats"); });
+            shot("counter-one", () => { counterOne = true; enemies = new List<string> { h0.Id }; pickerOpen = false; Show("counter"); });
+            shot("counter-team", () => { counterOne = false; enemies = heroes.Take(6).Select(x => x.Id).ToList(); pickerOpen = false; Show("counter"); });
+            shot("counter-empty", () => { enemies = new List<string>(); pickerOpen = true; Show("counter"); });
+            shot("meta", () => Show("meta"));
+            shot("pool", () => Show("pool"));
+            shot("prof", () => Show("prof"));
+            shot("plan", () => Show("plan"));
+            shot("sens", () => Show("sens"));
+            shot("guide", () => Show("guide"));
+            shot("search-bucky", () => { Show("heroes"); search.Text = "bucky"; OnSearch(); });
+            Action<string, Action> dlg = (name, open) =>
+            {
+                try
+                {
+                    open(); var w = lastDialog; w.UpdateLayout();
+                    var el = (FrameworkElement)w.Content;
+                    var bmp = new RenderTargetBitmap((int)Math.Ceiling(el.ActualWidth), (int)Math.Ceiling(el.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    var dv = new DrawingVisual(); using (var dc = dv.RenderOpen()) { dc.DrawRectangle(P.Bg, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); dc.DrawRectangle(new VisualBrush(el), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); }
+                    bmp.Render(dv);
+                    var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
+                    using (var f = File.Create(System.IO.Path.Combine(dir, (++n).ToString("00") + "-" + name + ".png"))) enc.Save(f);
+                    w.Close();
+                }
+                catch (Exception ex) { File.AppendAllText(System.IO.Path.Combine(dir, "errors.txt"), name + ": " + ex + "\r\n"); }
+            };
+            dlg("dialog-feedback", () => ShowFeedback());
+            dlg("dialog-player", () => ShowSetup(false));
+            dlg("dialog-settings", () => ShowSettings());
+            dlg("dialog-welcome", () => { var keep = J.G(cfg, "setup_done"); cfg.Remove("setup_done"); var pid = J.S(cfg, "player_id"); cfg["player_id"] = ""; try { ShowSetup(true); } finally { cfg["player_id"] = pid; if (keep != null) cfg["setup_done"] = keep; } });
+        }
+
+        public int RunSelfTest()
+        {
+            var log = new System.Text.StringBuilder(); int fails = 0, steps = 0; var sw = Stopwatch.StartNew();
+            Action<string, Action> step = (name, a) =>
+            {
+                steps++;
+                try { a(); content.UpdateLayout(); UpdateLayout(); }
+                catch (Exception ex) { fails++; log.AppendLine("FAIL " + name + ": " + ex.GetType().Name + " " + ex.Message + " @ " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault()); }
+            };
+            var pages = new[] { "heroes", "threats", "counter", "meta", "pool", "prof", "plan", "sens", "guide" };
+            foreach (var mode in new[] { false, true })
+            {
+                narrow = mode; string L = mode ? "[stacked] " : "[wide] ";
+                foreach (var pg in pages) step(L + "page " + pg, () => Show(pg));
+                foreach (var r in RankSlugs) step(L + "rank " + r[0], () => { statRank = r[0]; ApplyRank(); Show("meta"); });
+                foreach (var h in heroes.ToList()) step(L + "hero " + h.Name, () => { page = "heroes"; SelectHero(h.Id); if (page != "heroes") Show("heroes"); });
+                foreach (var h in heroes.ToList()) step(L + "threats " + h.Name, () => { meId = h.Id; threatPick = false; Show("threats"); });
+                step(L + "threats picker", () => { threatPick = true; Show("threats"); threatPick = false; });
+                counterOne = true;
+                foreach (var h in heroes.ToList()) step(L + "one hero " + h.Name, () => { enemies = new List<string> { h.Id }; pickerOpen = false; Show("counter"); });
+                counterOne = false;
+                for (int i = 0; i < heroes.Count; i += 6) { int k = i; step(L + "team from " + heroes[k].Name, () => { enemies = heroes.Skip(k).Take(6).Select(x => x.Id).ToList(); pickerOpen = enemies.Count < 6; Show("counter"); }); }
+                step(L + "empty team", () => { enemies = new List<string>(); pickerOpen = true; Show("counter"); });
+                foreach (var gname in new[] { "Diamond III", "Grandmaster III", "Celestial III", "Celestial I", "Eternity" }) step(L + "goal " + gname, () => { rankGoal = gname; Show("plan"); });
+                foreach (var q in new[] { false, true }) step(L + "pool qp=" + q, () => { poolQp = q; Show("pool"); });
+                foreach (var t in new[] { "spi", "sue", "bucky", "zzz", "stun", "" }) step(L + "search '" + t + "'", () => { search.Text = t; OnSearch(); });
+            }
+            foreach (var h in heroes) step("callouts " + h.Name, () => { var c = Logic.Callouts(h); if (c.Any(x => x[0].Contains("  ") || x[1].Contains("the  ") || x[1].Contains("during the until"))) throw new Exception("odd wording: " + string.Join(" | ", c.Select(x => x[0] + " - " + x[1]))); });
+            step("feedback window: click every type pill", () => { ShowFeedback(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
+            step("player window: click every rank goal pill", () => { ShowSetup(false); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
+            step("settings window: click every pill", () => { ShowSettings(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
+            step("pill toggle (setup + feedback pills)", () => { var b = U.Slant(U.H("X", 12, P.Dim), P.Panel2, new Thickness(4), -12); U.SetPill(b, true); U.SetPill(b, false); });
+            step("rapid switching x200", () => { for (int i = 0; i < 200; i++) Show(pages[i % pages.Length]); });
+            log.Insert(0, "Timestream self-test " + DateTime.Now + ": " + steps + " steps, " + fails + " failed, " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s\r\n");
+            File.WriteAllText(System.IO.Path.Combine(root, "data", "selftest.log"), log.ToString());
+            return fails;
+        }
+
+        void SaveState()
+        {
+            if (SelfTest) return;
+            try
+            {
+                state["hero"] = sel; state["page"] = page; state["rankGoal"] = rankGoal; state["statRank"] = statRank; state["me"] = meId; state["enemies"] = enemies.ToArray(); state["sensDone"] = sensDone.ToArray();
+                state["scale"] = scaleWide; state["scaleTall"] = scaleTall; state["topmost"] = topmost.ToString();
+                var rb = RestoreBounds;
+                if (!rb.IsEmpty) { state["w"] = rb.Width; state["h"] = rb.Height; state["x"] = rb.Left; state["y"] = rb.Top; }
+                state["max"] = (WindowState == WindowState.Maximized).ToString();
+                File.WriteAllText(statePath, js.Serialize(state));
+            }
+            catch { }
+        }
+    }
+
+    public static class Program
+    {
+        // Removes an installed copy (from Windows Settings > Apps). Only ever touches the installer's own folder.
+        static void Uninstall(string root)
+        {
+            string inst = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Timestream");
+            if (!root.TrimEnd('\\').Equals(inst, StringComparison.OrdinalIgnoreCase)) { MainWindow.Notice("Timestream", "This copy of Timestream wasn't installed by Timestream setup, so there's nothing to uninstall. You can just delete its folder."); return; }
+            bool open; using (var ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Show", out open)) { if (!open) { MainWindow.Notice("Timestream", "Timestream is still open. Close it (right-click its tray icon > Exit), then uninstall again."); return; } }
+            if (!MainWindow.Notice("Uninstall Timestream", "Remove Timestream from this PC?\n\nThis deletes the app, its shortcuts and its saved data.", "Uninstall", "Cancel")) return;
+            string exe = System.IO.Path.Combine(inst, "Timestream.exe");
+            foreach (var f in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
+            {
+                string lnk = System.IO.Path.Combine(Environment.GetFolderPath(f), "Timestream.lnk");
+                try
+                {
+                    if (!File.Exists(lnk)) continue;
+                    var t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t);
+                    object l = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+                    string target = (string)l.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, l, null);
+                    if (string.Equals(target, exe, StringComparison.OrdinalIgnoreCase)) File.Delete(lnk);
+                }
+                catch { }
+            }
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Timestream", false); } catch { }
+            // Remove everything we can. The running Timestream.exe can't delete itself, so the user deletes that last
+            // folder by hand (Explorer opens on it); no hidden helper process.
+            string self = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            foreach (var f in Directory.GetFiles(inst, "*", SearchOption.AllDirectories))
+                if (!f.Equals(self, StringComparison.OrdinalIgnoreCase)) try { File.Delete(f); } catch { }
+            foreach (var d in Directory.GetDirectories(inst, "*", SearchOption.AllDirectories).OrderByDescending(x => x.Length))
+                try { Directory.Delete(d, false); } catch { }
+            MainWindow.Notice("Timestream removed", "Shortcuts, settings and data are gone. One file is left because it was running: delete the Timestream folder that opens next (right-click > Delete).");
+            try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + System.IO.Path.GetDirectoryName(inst) + "\"") { UseShellExecute = true }); } catch { };
+        }
+
+        static Mutex appMutex; // held while the app runs; the installer and uninstaller look for it
+
+        [STAThread]
+        public static void Main(string[] args)
+        {
+            string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            var app = new Application();
+            app.DispatcherUnhandledException += (s, e) =>
+            {
+                try { File.AppendAllText(System.IO.Path.Combine(root, "data", "error.log"), DateTime.Now + " " + e.Exception + "\r\n"); } catch { }
+                if (args.Contains("--selftest") || args.Contains("--shots")) { e.Handled = true; return; }
+                MainWindow.Notice("Something went wrong", e.Exception.Message + "\n\nThe details are saved in data\\error.log. Sending feedback (FEEDBACK button) with what you clicked helps get it fixed.");
+                e.Handled = true;
+            };
+            if (args.Contains("--uninstall")) { Uninstall(root); return; }
+            if (!Directory.Exists(System.IO.Path.Combine(root, "data")) || !File.Exists(System.IO.Path.Combine(root, "config.json")))
+            {
+                MainWindow.Notice("Timestream", "Timestream needs its other files next to it.\n\nIf you opened it from inside the zip: close this, right-click the zip > Extract All..., then open Timestream.exe from the extracted folder.");
+                return;
+            }
+            bool created;
+            var signal = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Show", out created);
+            appMutex = new Mutex(false, "TimestreamAppMutex");
+            if (!created && !args.Contains("--multi"))
+            {
+                if (args.Contains("--launch-game")) try { Process.Start(new ProcessStartInfo("steam://rungameid/2767030") { UseShellExecute = true }); } catch { }
+                signal.Set();
+                return;
+            }
+            if (args.Contains("--selftest"))
+            {
+                var tw = new MainWindow(root, false, "heroes") { SelfTest = true, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, Width = 1700, Height = 1000 };
+                tw.Loaded += (s0, e0) => tw.Dispatcher.BeginInvoke(new Action(() => { tw.WindowState = WindowState.Normal; tw.Left = -32000; int f = tw.RunSelfTest(); tw.Close(); app.Shutdown(f); }), DispatcherPriority.ApplicationIdle);
+                app.Run(tw);
+                return;
+            }
+            int si = Array.IndexOf(args, "--shots");
+            if (si >= 0 && si + 1 < args.Length)
+            {
+                string dir = args[si + 1];
+                var tw = new MainWindow(root, false, "heroes") { SelfTest = true, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, Width = 1600, Height = 1000 };
+                tw.Loaded += (s0, e0) => tw.Dispatcher.BeginInvoke(new Action(() => { tw.WindowState = WindowState.Normal; tw.Left = -32000; tw.Width = 1600; tw.Height = 1000; tw.RunShots(dir); tw.Close(); app.Shutdown(0); }), DispatcherPriority.ApplicationIdle);
+                app.Run(tw);
+                return;
+            }
+            int pi = Array.IndexOf(args, "--page");
+            var win = new MainWindow(root, args.Contains("--launch-game"), pi >= 0 && pi + 1 < args.Length ? args[pi + 1] : null);
+            var t = new Thread(() => { while (signal.WaitOne()) win.Dispatcher.BeginInvoke(new Action(win.BringUp)); }) { IsBackground = true };
+            t.Start();
+            // The installer / uninstaller sets this to close Timestream before replacing its files.
+            var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Quit");
+            new Thread(() => { quit.WaitOne(); win.Dispatcher.BeginInvoke(new Action(() => app.Shutdown())); }) { IsBackground = true }.Start();
+            app.Run(win);
+        }
+    }
+}

@@ -1,0 +1,22 @@
+{
+  "steam_app_id": "2767030",
+  "always_on_top": false,
+  "font_size": 12,
+  "hotkey": "F8",
+  "quick_refresh_minutes": 60,
+  "full_refresh_hours": 12,
+  "hide_when_game_focused": true,
+  "pool_min_games": 2,
+  "pool_min_winrate": 50,
+  "pool_min_kda": 3.5,
+  "app_name": "Timestream",
+  "app_tagline": "RIVALS INTEL",
+  "points_per_win": 30,
+  "minimize_to_tray": true,
+  "creators": {},
+  "feedback_form": "https://docs.google.com/forms/d/e/1FAIpQLSdhV_5H0WnBlgSG_WIO5ZNc_As1_woC3WgYHDZyxgUe2AkeWQ/viewform",
+  "player_id": "",
+  "read_game_settings": false,
+  "my_pool": [],
+  "rank_goal": ""
+}

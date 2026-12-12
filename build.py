@@ -1,0 +1,385 @@
+"""Turns the cached rivalsvision.com pages in data/raw into data/data.json for the app.
+Only facts (numbers, keys, cooldowns, ability names) are kept, plus counter tags derived here."""
+import re, json, os, time, glob
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAW = os.path.join(HERE, 'data', 'raw')
+OUT = os.path.join(HERE, 'data', 'data.json')
+CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8'))
+
+
+def boot(path):
+    t = open(path, encoding='utf-8').read()
+    m = re.search(r'id="vision-boot" type="application/json">(.*?)</script>', t, re.S)
+    return json.loads(m.group(1))['reads'] if m else {}
+
+
+def tx(o):
+    return (o or {}).get('text', '') if isinstance(o, dict) else (o or '')
+
+
+# ---------- counter vocabulary ----------
+CC = {
+    'stun': r'\bstun', 'sleep': r'\bsleep|\basleep', 'freeze': r'\bfreez|\bfrozen', 'hook': r'\bhook',
+    'pull': r'\bpull(?:s|ing)? (?:in )?(?:an? |the |all )?(?:enemy|enemies|targets?|them|you|nearby|opponents?|heroes)', 'grab': r'\bgrab', 'launch': r'launch(?:es|ing)? (?:nearby |all |every |the )?(?:enemies|enemy|them|targets?|anyone|everyone)\b|launch(?:es|ed)? (?:\w+ ){0,2}for [\d.]+ ?s|[\d.]+ ?s launch|\b(?:a|and|small|brief|briefly|slight|vertical) (?:\w+ )?launch(?:-up)?\b|get launched|launching on|knock-?up|knocks? (?:enemies|them|targets?) up',
+    'knockback': r'knock-?back|knocks? \w+ back|push(?:es)? \w+ back', 'root': r'\broot|immobili',
+    'slow': r'\bslow', 'anti-heal': r'healing reduction|reduc\w* \w* ?healing|anti-heal|can\'t be healed|block\w* healing',
+    'barrier': r'\bbarrier|(?:creates?|deploys?|raises?|summons?|places?|puts? up|throws?|builds?|forms?) (?:an? |the )?(?:\w+ ){0,2}wall\b', 'shield': r'\bshield', 'cleanse': r'\bcleans', 'invisible': r'invisib|stealth',
+    'unstoppable': r'unstoppable', 'invulnerable': r'invulnerab|invincib|untargetable|immune to damage',
+    'heal': r'\bheal', 'damage reduction': r'damage reduction|reduc\w* (?:incoming )?damage', 'bonus HP': r'bonus HP',
+    'dash': r'\bdash|\bblink|teleport|\bleap|\blunge', 'flight': r'\bfl(?:y|ies|ight)\b|\bhover',
+    'burst': r'burst', 'execute': r'below \d+% |low-health|execute',
+}
+# what we offer when a hero is "stopped by" something
+HARD_CC = ['stun', 'sleep', 'freeze', 'hook', 'pull', 'grab', 'root', 'launch', 'knockback', 'slow', 'anti-heal', 'barrier', 'shield']
+NEG = re.compile(r"\b(?:don't|doesn't|won't|can't|cannot|isn't|aren't|not|ignore|ignores|only|unless|no longer|immune|unstoppable)\b", re.I)
+SAFE_FROM = {'stun': 'stuns', 'sleep': 'sleeps', 'freeze': 'freezes', 'hook': 'hooks', 'pull': 'pulls', 'grab': 'grabs',
+             'root': 'roots', 'launch': 'launches', 'knockback': 'knockbacks', 'slow': 'slows'}
+
+
+# from the Marvel Rivals wiki Control/Status Effects pages: CC the text parser misses
+EXTRA_CC = {"Devil's Latch": ['pull'], 'Ruthless Pursuit': ['launch'], 'Psionic Seduction': ['pull'], 'Radioactive Lockdown': ['stun'],
+            'Force Physics': ['knockback', 'pull'], "It's Jeff!": ['grab'], 'Mag-Cannon': ['knockback'], 'Southern Brawl': ['launch'],
+            'Storm Surge': ['pull'], 'Feast of the Abyss': ['launch', 'anti-heal'], 'Spectral Surge': ['pull'],
+            'Daywalker Dash, sword form': ['anti-heal'], 'Bloodline Awakening': ['anti-heal'], 'Explosive Trick': ['anti-heal']}
+# checked by hand: the text matches a CC word but the ability doesn't do that to enemies
+NOT_CC = {('Moon Knight', 'Moonlight Hook', 'hook'), ('Moon Knight', 'Moonlight Hook', 'pull')}
+ENEMY_FX = set(HARD_CC) - {'barrier', 'shield'} | {'anti-heal'}
+SKIP_FX = re.compile(r"immun|ignor|doesn't|does not|no launch|back through|can still|still affect|still land|blocks? (?:shots|projectiles|hooks)|\baccept", re.I)
+SELF_FX = re.compile(r"(?:launch|launches|anti-heals?|roots?|stuns?|pulls?|knocks?)\s+(?:him|her|you|himself|herself|both of you|[A-Z][a-z]+ (?:roughly|about|up|back|toward|forward|into))\b")
+
+
+def cats(s, keys=None):
+    out = [k for k, p in CC.items() if (keys is None or k in keys) and re.search(p, s, re.I)]
+    if keys is None and (SKIP_FX.search(s) or SELF_FX.search(s)):
+        out = [k for k in out if k not in ENEMY_FX or (k == 'launch' and 'both of you' in s)]
+    return out
+
+
+def sentences(s):
+    return [x for x in re.split(r'(?<=[.!?])\s+', s or '') if x]
+
+
+NUM = re.compile(r'(\d[\d,.]*\s*(?:%|damage/s|damage|HP/s|HP|m/s|m\b|s\b|rounds|charges?|shots?|hits?)(?:\s+(?:on a headshot|headshot|per (?:shot|bullet|hit|second|swing)))?)')
+
+
+def nums(s):
+    out = []
+    for m in NUM.findall(s or ''):
+        m = m.strip()
+        if m not in out:
+            out.append(m)
+    return out[:6]
+
+
+def chain(c):
+    head = tx(c).split('. ')[0]
+    if ':' in head:
+        t, rest = head.split(':', 1)
+        rest = rest.strip()
+        return {'t': t.strip(), 'c': rest if ('→' in rest and len(rest) < 170) else ''}
+    return {'t': head[:70], 'c': ''}
+
+
+SENS = {}
+for v, ids in (CFG.get('sens') or {}).items():
+    for i in ids:
+        SENS[i] = float(v)
+
+reads = {}
+for f in glob.glob(os.path.join(RAW, '*.html')):
+    reads.update({(os.path.basename(f), k): v for k, v in boot(f).items()})
+
+
+def get(prefix):
+    for (f, k), v in reads.items():
+        if k == prefix or k.startswith(prefix):
+            return v
+    return None
+
+
+learn = get('/api/learn')
+heroes = []
+for h in learn['heroes']:
+    p = os.path.join(RAW, f"h_{h['slug']}.html")
+    if not os.path.exists(p):
+        continue
+    r = boot(p)
+    d = next((v for k, v in r.items() if k.startswith('/api/learn/heroes/')), {})
+    if not d:
+        continue
+    hid = str(d.get('id', h['id']))
+    abil, provides = [], {}
+    for a in d.get('abilities', []):
+        summ = tx(a.get('summary'))
+        g = []
+        for snt in sentences(summ):
+            if re.search(r"\b(?:can't|cannot|doesn't|won't|not)\b", snt):
+                continue
+            g += [c for c in cats(snt) if c not in g]
+        if re.search(r'wall|barrier', a['name'], re.I) and not re.search(r'crawl|runner|firewall', a['name'], re.I) and 'barrier' not in g:
+            g.append('barrier')
+        g = [c for c in g if (h['name'], a['name'], c) not in NOT_CC]
+        g += [c for c in EXTRA_CC.get(a['name'], []) if c not in g]
+        for c in g:
+            provides.setdefault(c, [])
+            if a['name'] not in provides[c]:
+                provides[c].append(a['name'])
+        abil.append({'n': a['name'], 'k': (a.get('input') or {}).get('label', ''), 'cd': tx(a.get('availability')),
+                     'x': nums(summ), 'g': g[:6], 'sec': a.get('section') or ''})
+    ult = d.get('ultimate') or {}
+    ug = cats(tx(ult.get('summary')))
+    ug += [c for c in EXTRA_CC.get(ult.get('name', ''), []) if c not in ug]
+    for c in ug:
+        provides.setdefault(c, [])
+        if ult.get('name') and ult['name'] not in provides[c]:
+            provides[c].append(ult['name'] + ' (ult)')
+    # ---- what stops this hero ----
+    cp = d.get('counterplay') or {}
+    stopped, unreliable = [], []
+    texts = [tx(x) for x in cp.get('interrupts', [])] + [tx((x or {}).get('body')) for x in d.get('mechanics', [])]
+    for t in texts:
+        for snt in sentences(t):
+            found = cats(snt, HARD_CC)
+            if not found:
+                continue
+            bucket = unreliable if NEG.search(snt) else stopped
+            for c in found:
+                if c not in bucket:
+                    bucket.append(c)
+    unreliable = [c for c in unreliable if c not in stopped]
+    ult_stop = [c for c in cats(tx(ult.get('counterplay')), HARD_CC) if not NEG.search(tx(ult.get('counterplay')))] or \
+        cats(tx(ult.get('counterplay')), HARD_CC)
+    # immunity windows: own ability names mentioned + durations
+    own = [a['n'] for a in abil] + ([ult['name']] if ult.get('name') else [])
+    immune = []
+    for t in [tx(x) for x in cp.get('immunities', [])]:
+        for snt in sentences(t):
+            if re.search(r'\bimmun|unstoppable|invulnerab|invincib|damage reduction|ignore', snt, re.I) and not re.search(r'^Everywhere else|^Otherwise', snt):
+                names = list(dict.fromkeys(n for n in own if n.lower() in snt.lower()))
+                if not names:
+                    continue
+                what = [c for c in ['stun', 'displacement', 'launch', 'knockback', 'hook', 'damage', 'CC', 'slow'] if c.lower() in snt.lower()]
+                if re.search(r'unstoppable', snt, re.I):
+                    what.insert(0, 'unstoppable')
+                m = re.search(r'(\d[\d.]*\s*s)\b', snt)
+                immune.append({'a': ', '.join(names[:2]), 'd': m.group(1) if m else '', 'w': what[:4]})
+    pb = d.get('playbook') or {}
+    heroes.append({
+        'id': hid, 'slug': d.get('slug', h['slug']), 'name': h['name'], 'role': h.get('primaryRole', ''), 'roles': h.get('roles', []),
+        'hp': tx((d.get('health') or {}).get('summary')),
+        'abil': abil,
+        'ult': {'n': ult.get('name', ''), 'f': [tx(x) for x in ult.get('facts', [])][:5], 'stop': ult_stop},
+        'combos': [chain(c) for c in pb.get('combos', [])],
+        'tech': [t.get('title', '') for t in pb.get('techniques', [])],
+        'keys': [{'n': k['name'], 'k': k.get('inputLabel', ''), 'cd': tx(k.get('availability'))} for k in cp.get('keyAbilities', [])],
+        'team': [{'n': t['name'], 'p': t.get('partnerName', ''), 'rec': bool(t.get('recommendedInSnapshot'))} for t in d.get('teamups', [])],
+        'mu': sorted({str(m['playingHeroId']) for m in d.get('matchups', [])} - {hid}),
+        'provides': provides, 'stopped': stopped, 'unreliable': unreliable, 'immune': immune,
+        '_imm': [tx(x) for x in cp.get('immunities', [])],
+        'sens': SENS.get(hid[:4]),
+    })
+
+# ---------- hand-checked "can it be CC'd" table (data/cc_checked.json) ----------
+import hashlib
+CCF = os.path.join(HERE, 'data', 'cc_checked.json'); FPF = os.path.join(HERE, 'data', 'cc_fingerprint.json')
+cc_tab = json.load(open(CCF, encoding='utf-8')) if os.path.exists(CCF) else {}
+cc_fp = json.load(open(FPF, encoding='utf-8')) if os.path.exists(FPF) else {}
+for h in heroes:
+    srcs = h.pop('_imm', [])
+    fp = hashlib.sha1('\n'.join(srcs).encode('utf-8')).hexdigest()[:12]
+    if h['name'] in cc_tab and h['name'] not in cc_fp:
+        cc_fp[h['name']] = fp
+    row = cc_tab.get(h['name'])
+    stale = row is None or cc_fp.get(h['name']) != fp
+    h['cc'] = {'x': (row or {}).get('x', []), 'none': bool((row or {}).get('none')), 'n': (row or {}).get('n', ''),
+               'stale': stale, 'src': srcs if stale else []}
+    if row:  # immunity windows for call outs come from the checked table
+        h['immune'] = [{'a': e[0], 'd': e[2], 'w': [{'U': 'unstoppable', 'I': 'untouchable', 'D': 'damage', 'P': 'partial'}.get(e[1], '')]}
+                       for e in row['x'] if e[1] in ('U', 'I')]
+json.dump(cc_fp, open(FPF, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+# ---------- official marvelrivals.com stat sheets ----------
+KEYMAP = {'mouse-left': 'LMB', 'mouse-right': 'RMB', 'shift': 'Shift', 'space': 'Space', 'passive': 'Passive'}
+norm = lambda s: re.sub(r'[^A-Z]', '', s.upper())
+off = {}
+for f in glob.glob(os.path.join(RAW, 'o_*.json')):
+    o = json.load(open(f, encoding='utf-8'))
+    vs = o.get('variants') or [{}]
+    vi = next((i for i, v in enumerate(vs) if 'BANNER' not in (v.get('name') or '').upper()), 0) if 'HULK' in o.get('nickname', '').upper() else 0
+    v0 = vs[vi]
+    vstats = {s['label']: s['value'] for s in v0.get('stats', [])}
+    multi = len({s.get('variantIndex', 0) for s in o['skills']}) > 1 and 'DEADPOOL' not in o['nickname']
+    oid = os.path.basename(f)[2:-5]
+    rel = lambda u: ('assets/' + re.sub(r'^.*?/img/', '', u)) if u and os.path.exists(os.path.join(HERE, 'data', 'assets', *re.sub(r'^.*?/img/', '', u).split('/'))) else ''
+    pick = lambda kind: next(('assets/heroes/%s/%s' % (oid, x) for x in sorted(os.listdir(os.path.join(HERE, 'data', 'assets', 'heroes', oid))) if x.startswith(kind + '_')), '') if os.path.isdir(os.path.join(HERE, 'data', 'assets', 'heroes', oid)) else ''
+    img = {'portrait': rel(v0.get('portrait')), 'avatar': pick('avatar'), 'card': pick('card-image')}
+    tups = [{'n': t.get('name', '').title(), 'ic': rel(t.get('avatar'))} for t in o.get('teamups', [])]
+    skills = []
+    for s in o['skills']:
+        if multi and s.get('variantIndex', 0) != vi:
+            continue
+        rows = [[st['label'].title(), (st['value'] + (' ' + st['unit'] if st.get('unit') else '')).strip()]
+                for st in s.get('stats', []) if st.get('value')]
+        skills.append({'n': s['name'].title(), 'k': KEYMAP.get(s.get('key', ''), (s.get('key') or '').upper()), 'st': rows,
+                       'team': s.get('type') == 'teamup', 'ic': rel(s.get('icon'))})
+    off[norm(o['nickname'])] = {'hp': vstats.get('HEALTH', ''), 'speed': vstats.get('MOVEMENT SPEED', ''), 'skills': skills, 'img': img, 'tups': tups}
+for h in heroes:
+    h['off'] = off.get(norm(h['name']))
+    o_ = h['off'] or {}
+    h['img'] = o_.get('img') or {}
+    icons = {norm(x['n']): x['ic'] for x in o_.get('skills', []) if x.get('ic')}
+    for a in h['abil']:
+        k = norm(a['n'])
+        a['ic'] = icons.get(k) or next((v for kk, v in icons.items() if kk and (kk in k or k in kk)), '')
+    tic = {norm(x['n']): x['ic'] for x in o_.get('tups', []) if x.get('ic')}
+    for t in h['team']:
+        t['ic'] = tic.get(norm(t['n']), '')
+
+mh = get('/api/meta/heroes?scope=current')
+meta = {}
+if mh:
+    for it in mh['items']:
+        meta[it['id']] = {'wr': round(it['win_rate'] or 0, 1), 'pr': round(it['pick_rate'] or 0, 1),
+                          'br': round(it['ban_rate'] or 0, 1), 'g': it['games']}
+tl = get('/api/tier-lists/official')
+tiers = [{'t': t['name'], 'h': t['heroes']} for t in tl['tiers']] if tl else []
+tier_of = {i: t['t'] for t in tiers for i in t['h']}
+for h in heroes:
+    if h['id'] == '1057':
+        h['tier'] = '/'.join(tier_of.get(i, '?') for i in ('10571', '10572', '10573'))
+        h['meta'] = meta.get('10572')
+    else:
+        h['tier'] = tier_of.get(h['id'], '')
+        h['meta'] = meta.get(h['id'])
+
+# ---------- rivalstracker.com: per-rank hero stats ----------
+rank_meta = {}
+for f in glob.glob(os.path.join(RAW, 'rt_*.html')):
+    slug = os.path.basename(f)[3:-5]
+    t = open(f, encoding='utf-8').read()
+    rows = {}
+    for tr in re.findall(r'<tr>(.*?)</tr>', t, re.S):
+        m = re.search(r'img_selecthero_(\d+?)001\.png', tr)
+        tds = [re.sub(r'<[^>]+>', '', x).strip() for x in re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)]
+        if not m or len(tds) < 5:
+            continue
+        if len(tds) == 5:
+            tds = tds[:4] + ['—'] + tds[4:]
+        pct = lambda x: float(x.rstrip('%')) if re.match(r'^[\d.]+%$', x) else None
+        hid = m.group(1)
+        hid = '1057' if hid == '10572' else hid
+        rows[hid] = {'wr': pct(tds[2]), 'pr': pct(tds[3]), 'br': pct(tds[4]), 'g': int(re.sub(r'\D', '', tds[5]) or 0), 't': tds[1]}
+    if rows:
+        rank_meta[slug] = {'h': rows, 'at': time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(f)))}
+
+# ---------- player ----------
+pid = str(CFG.get('player_id') or '')
+player = None
+s = get(f'/api/players/{pid}/summary')
+an = get(f'/api/players/{pid}/analysis')
+if s and an:
+    an = an['summary']
+    st = (get(f'/api/players/{pid}/verdict') or {}).get('standing', {})
+    player = {
+        'rank': ((s.get('rank') or {}).get('observed') or {}).get('name'),
+        'heroes': [{'n': x['entity']['name'], 'g': x['matches'], 'w': x['wins'], 'l': x['losses'], 'kda': round(x['kda'] or 0, 2)} for x in s['heroes']],
+        'areas': [{'l': a['label'], 'v': (a.get('rating') or {}).get('text', '')} for a in st.get('areas', [])],
+        'best': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text')} for x in an['rated'].get('best', [])],
+        'worst': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text')} for x in an['rated'].get('worst', [])],
+        'deaths': {'total': an['deaths']['total'], 'mistake': an['deaths']['mistake'], 'causes': [{'t': c['title'], 'c': c['count']} for c in an['deaths']['causes']]},
+        'fights': an['fights'], 'ults': an['ults'], 'games': an.get('analysed'),
+    }
+if s:
+    player = player or {}
+    cc = (s.get('current_competitive') or {}).get('value') or {}
+    player['comp'] = {'name': cc.get('name') or player.get('rank'), 'level': cc.get('level'), 'score': cc.get('score'),
+                      'peak': max([x.get('peak_score') or 0 for x in cc.get('seasons', [])] or [0])}
+    prof = (s.get('proficiency') or {}).get('heroes') or []
+    player['prof'] = sorted([{'id': str(x['hero_id']), 'lv': x.get('level') or 0, 't': x.get('tier') or ''} for x in prof], key=lambda x: -x['lv'])
+
+# ---------- your pool, per season, built from your own results ----------
+HISTF = os.path.join(HERE, 'data', 'history.json')
+try:
+    hist = json.load(open(HISTF, encoding='utf-8'))
+except Exception:
+    hist = {}
+if hist.get('pid', pid) != pid:
+    hist = {}  # different player: start their history fresh
+hist['pid'] = pid
+hist.setdefault('matches', {}); hist.setdefault('totals', {}); hist.setdefault('names', {})
+if s:
+    for x in s.get('seasons', []):
+        hist['names'][x['scope']] = x['name']
+    sc = s.get('season')
+    sc = sc.get('scope') if isinstance(sc, dict) else sc
+    if sc and s.get('heroes'):
+        hist['totals'][sc] = [{'id': str(x['hero']), 'g': x['matches'], 'w': x['wins'], 'kda': x.get('kda') or 0} for x in s['heroes']]
+mm = get(f'/api/players/{pid}/matches')
+for it in (mm or {}).get('items', []):
+    pl = it.get('player') or {}
+    st_ = pl.get('stats') or {}
+    hist['matches'][it['match_uid']] = {'scope': it.get('scope'), 'mode': it.get('mode_name'), 'hero': str(pl.get('hero')),
+                                        'win': pl.get('outcome') == 'win', 'k': st_.get('kills', 0) or 0, 'd': st_.get('deaths', 0) or 0,
+                                        'a': st_.get('assists', 0) or 0, 't': it.get('played_at')}
+json.dump(hist, open(HISTF, 'w', encoding='utf-8'))
+
+POOL_MIN_GAMES, POOL_WR, POOL_KDA = CFG.get('pool_min_games', 2), CFG.get('pool_min_winrate', 50), CFG.get('pool_min_kda', 3.5)
+byid = {h['id']: h for h in heroes}
+
+
+def entry(hid, g, w, kda, mode):
+    h = byid.get(hid) or byid.get(hid[:4])
+    if not h or not g:
+        return None
+    wr = round(100 * w / g)
+    good = g >= POOL_MIN_GAMES and (wr >= POOL_WR or kda >= POOL_KDA)
+    return {'id': h['id'], 'n': h['name'], 'role': h['role'], 'g': g, 'w': w, 'wr': wr, 'kda': round(kda, 2), 'mode': mode, 'pool': good}
+
+
+def from_matches(scope, mode):
+    agg = {}
+    for m in hist['matches'].values():
+        if m['scope'] != scope or (m['mode'] == 'Competitive') != (mode == 'ranked'):
+            continue
+        a = agg.setdefault(m['hero'], [0, 0, 0, 0, 0])
+        a[0] += 1; a[1] += 1 if m['win'] else 0; a[2] += m['k']; a[3] += m['d']; a[4] += m['a']
+    return [entry(hid, a[0], a[1], (a[2] + a[4]) / max(1, a[3]), mode) for hid, a in agg.items()]
+
+
+seasons = []
+scopes = sorted(set(hist['names']) | set(hist['totals']) | {m['scope'] for m in hist['matches'].values() if m['scope']},
+                key=lambda x: int(re.sub(r'\D', '', x.split('-s')[-1]) or 0), reverse=True)
+for sc in scopes:
+    ranked = [entry(x['id'], x['g'], x['w'], x['kda'], 'ranked') for x in hist['totals'][sc]] if sc in hist['totals'] else from_matches(sc, 'ranked')
+    qp = from_matches(sc, 'qp')
+    ranked = sorted([e for e in ranked if e], key=lambda e: (-e['g'], -e['wr']))
+    qp = sorted([e for e in qp if e], key=lambda e: (-e['g'], -e['kda']))
+    if ranked or qp:
+        seasons.append({'scope': sc, 'name': hist['names'].get(sc, sc), 'ranked': ranked, 'qp': qp,
+                        'rankedGames': sum(e['g'] for e in ranked), 'qpGames': sum(e['g'] for e in qp)})
+cur = next((x for x in seasons if x['rankedGames'] >= 5), seasons[0] if seasons else None)
+pinned = [i for i in CFG.get('my_pool', []) if i in byid]
+pool = {'seasons': seasons, 'from': cur['name'] if cur else '', 'pinned': pinned,
+        'current': list(dict.fromkeys([e['id'] for e in (cur['ranked'] if cur else []) if e['pool']] + pinned)),
+        'rule': f'{POOL_MIN_GAMES}+ games and {POOL_WR}%+ win rate or {POOL_KDA}+ KDA'}
+
+# ---------- your in-game sens, read (never written) from the game's settings file ----------
+my_sens = {}
+if pid and CFG.get('read_game_settings', False):
+    gs = CFG.get('game_settings') or os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Marvel', 'Saved', 'Saved', 'Config', str(pid), 'MarvelUserSetting.json')
+    try:
+        uc = json.loads(json.load(open(gs, encoding='utf-8'))['RemoteUserSetting']['UserControl'])
+        for k, v in uc.items():
+            v = json.loads(v)
+            if 'MouseHorizontalSensitivity' in v:
+                my_sens[k] = {'h': round(v['MouseHorizontalSensitivity'], 2), 'v': round(v.get('MouseVerticalSensitivity', 0), 2)}
+    except Exception as e:
+        print('game settings not read:', e)
+
+data = {'rankMeta': rank_meta, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
+        'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
+        'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
+        'player': player, 'built': time.strftime('%Y-%m-%d %H:%M')}
+json.dump(data, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False)
+print('built', len(heroes), 'heroes ->', OUT)

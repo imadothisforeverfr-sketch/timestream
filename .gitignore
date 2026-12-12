@@ -1,0 +1,8 @@
+Timestream.exe
+*.exe
+data/
+dist/
+python/
+__pycache__/
+*.log
+state.json

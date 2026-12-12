@@ -1,0 +1,55 @@
+TIMESTREAM - Marvel Rivals hero guides, counters and ranked tips
+==================================================================
+
+START
+  Double-click Timestream.exe (or the Timestream shortcut on your Desktop).
+  The first time, it asks three quick things:
+    1. Your Marvel Rivals UID (optional). In game: open your Profile, the UID
+       is the number under your name. You can also paste your RivalsVision
+       player link. Skip it and the hero pages still work.
+    2. Your rank goal for the season.
+    3. Permissions: whether it may read your game settings file to show your
+       sensitivity (read-only, never changed).
+  Then it downloads hero data and art for the first time (about 3 minutes).
+
+TABS
+  Heroes           Everything about one hero: combos, abilities, what stops them.
+  Who counters me  Pick the hero you're on; see who gives you trouble and why.
+  Counter pick     Add the enemy heroes; see who to swap to and what to call out.
+  Tier & meta      Who is winning right now. Pick a rank to see that rank's numbers.
+  My pool / Proficiency / Ranked plan   Your own heroes, levels and rank goal (needs your UID).
+  Guide            New to Rivals? Start here. Also explains words like "CC" and "peel".
+
+IN GAME
+  F8 shows or hides the window (change the key in SETTINGS). Esc goes back to the game.
+  Keys 1 to 9 switch tabs. Just start typing to search a hero or ability.
+
+CHANGE PLAYER OR RANK GOAL
+  Click the PLAYER button in the top bar.
+
+SETTINGS
+  Click SETTINGS in the top bar (or right-click the tray icon > Settings):
+  hotkey, text size, stay on top, tray, how often stats refresh, which heroes
+  count as your pool, update checks, and Reset to defaults.
+
+UPDATES
+  Hero data, win rates and the tier list update by themselves.
+  When a new version of the app is out, a NEW VERSION box appears in the corner.
+  Click DOWNLOAD, then run Timestream-Setup.exe from your Downloads. It closes
+  Timestream, updates it and keeps your player and settings.
+  All versions: https://github.com/imadothisforeverfr-sketch/timestream/releases
+
+FEEDBACK
+  Click FEEDBACK in the top bar. It's anonymous: no name, player ID or account
+  is sent, unless you type a contact yourself.
+
+PRIVACY
+  Timestream only downloads public pages: rivalsvision.com, rivalstracker.com and
+  marvelrivals.com. It never changes game files. Hero art is (c) Marvel / NetEase,
+  downloaded from the official site onto your own PC.
+
+REMOVE
+  Windows Settings > Apps > Installed apps > Timestream > Uninstall.
+  (Never installed it, just unzipped? Delete the folder.)
+
+Timestream is a fan-made tool, not affiliated with Marvel or NetEase.

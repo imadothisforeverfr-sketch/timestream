@@ -1,0 +1,50 @@
+TIMESTREAM - read me first
+==========================
+
+Timestream is a free, fan-made Marvel Rivals helper: hero guides, counter picks,
+ranked tips. It does not touch the game, so it is safe with the anti-cheat.
+
+
+1. INSTALL IT
+   Easiest: download Timestream-Setup.exe and double-click it > Install.
+     https://github.com/imadothisforeverfr-sketch/timestream/releases/latest
+   Using the zip instead? Right-click the zip > "Extract All..." > Extract,
+   then open the "Timestream" folder and double-click Timestream.exe.
+   (Opening it from inside the zip won't work.)
+
+   The first time, it asks for your UID (optional) and your rank goal.
+
+2. IF WINDOWS SAYS "Windows protected your PC"
+   Click "More info", then "Run anyway".
+   This shows for any new program that isn't paid-signed. It only happens once.
+
+3. IF YOUR ANTIVIRUS FLAGS IT (Bitdefender may call it "Gen:Variant.Hercule")
+   That is a false alarm: a generic guess some antivirus programs make about
+   small, new programs that very few people have run yet. Timestream has no
+   virus. It only downloads public pages (rivalsvision.com, rivalstracker.com,
+   marvelrivals.com), never changes game files, and sends nothing about you.
+   Its full source code is public on the GitHub page above.
+
+   To allow it in Bitdefender:
+     Bitdefender > Protection > Antivirus > Settings > Manage exceptions >
+     + Add an exception > choose the Timestream folder (or Timestream.exe) >
+     switch on "Antivirus" and "Advanced Threat Defense" > Save.
+     If it was already moved to quarantine: Protection > Antivirus >
+     Quarantine (or Notifications) > select Timestream.exe > Restore.
+
+   Other antivirus programs have the same option, usually called
+   "Exclusions", "Exceptions" or "Allowed apps".
+
+   Only do this for a copy from the GitHub page above or from the person who made it.
+
+4. UPDATES
+   Hero stats update by themselves. When a new version of the app is out,
+   Timestream shows a NEW VERSION box: click DOWNLOAD and run the installer.
+   It keeps your player and settings.
+
+5. MORE HELP
+   USER GUIDE / "READ ME.txt" in the Timestream folder explains every tab and button.
+   SETTINGS in the top bar has the hotkey, text size, refresh and more.
+   Found a problem? Use the FEEDBACK button in the app. It's anonymous.
+
+To remove it: Windows Settings > Apps > Installed apps > Timestream > Uninstall.
