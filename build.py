@@ -243,7 +243,9 @@ meta = {}
 if mh:
     for it in mh['items']:
         meta[it['id']] = {'wr': round(it['win_rate'] or 0, 1), 'pr': round(it['pick_rate'] or 0, 1),
-                          'br': round(it['ban_rate'] or 0, 1), 'g': it['games']}
+                          'br': round(it['ban_rate'] or 0, 1), 'g': it['games'],
+                          # RivalsVision mutes rates from fewer than 30 known results; ci = its 95% range for the win rate
+                          'sm': bool(it.get('small_sample')), 'ci': [round(v, 1) for v in (it.get('interval_95') or [])]}
 tl = get('/api/tier-lists/official')
 tiers = [{'t': t['name'], 'h': t['heroes']} for t in tl['tiers']] if tl else []
 tier_of = {i: t['t'] for t in tiers for i in t['h']}
@@ -251,6 +253,7 @@ for h in heroes:
     if h['id'] == '1057':
         h['tier'] = '/'.join(tier_of.get(i, '?') for i in ('10571', '10572', '10573'))
         h['meta'] = meta.get('10572')
+        h['metaV'] = {VR: meta[v] for v, VR in (('10571', 'Vanguard'), ('10572', 'Duelist'), ('10573', 'Strategist')) if v in meta}
     else:
         h['tier'] = tier_of.get(h['id'], '')
         h['meta'] = meta.get(h['id'])
@@ -308,11 +311,13 @@ if s:
         e = hs.setdefault(hid, {'g': 0, 'w': 0, 'l': 0, 'pt': 0, 'k': 0, 'd': 0, 'a': 0, 'swaps': 0, 'top': None})
         g = x.get('matches') or 0
         e['g'] += g; e['w'] += x.get('wins') or 0; e['l'] += x.get('losses') or 0; e['pt'] += x.get('play_time') or 0; e['swaps'] += x.get('swaps') or 0
-        e['k'] += (x.get('kills') or 0) * g; e['d'] += (x.get('deaths') or 0) * g; e['a'] += (x.get('assists') or 0) * g
+        # RivalsVision averages kills/deaths/assists over every stint on the hero (matches + swaps), so the totals are avg x stints
+        n = g + (x.get('swaps') or 0)
+        e['k'] += (x.get('kills') or 0) * n; e['d'] += (x.get('deaths') or 0) * n; e['a'] += (x.get('assists') or 0) * n
         if cmp_.get('top_half_rate') is not None and x.get('placement_samples'): e['top'] = round(100 * cmp_['top_half_rate'])
-    for e in hs.values():  # per-game averages
+    for e in hs.values():  # per-match averages (k x g gives the totals again below)
+        e['kda'] = round((e['k'] + e['a']) / max(1, round(e['d'])), 2)
         g = max(1, e['g']); e['k'], e['d'], e['a'] = round(e['k'] / g, 1), round(e['d'] / g, 1), round(e['a'] / g, 1)
-        e['kda'] = round((e['k'] + e['a']) / max(0.1, e['d']), 2)
     # per 10 minutes on each hero, from this player's own games (the unit proficiency missions are counted in)
     fh = [x for x in ((an or {}).get('seasons') or []) if x.get('kills')]
     fin_ratio = sum(x.get('final_hits') or 0 for x in fh) / max(1, sum(x['kills'] for x in fh)) if fh else None
@@ -389,11 +394,34 @@ if player is not None:
                      'mpl': round(sum(u['min'] for u in ups) / lv_gained, 1) if lv_gained else None}
     player['profPace'] = pace
     cur_sc = (s.get('season') or {}).get('scope') if isinstance(s.get('season'), dict) else s.get('season') if s else None
-    player['statsScope'] = hist['names'].get(cur_sc, '') if cur_sc else ''
     # Quick Play per hero this season: RivalsVision only totals ranked by hero, so these come from the
     # quick play matches Timestream has saved (every refresh adds the newest ones)
     live_sc = (s.get('live_scope') if s else None) or cur_sc  # the season being played now (ranked totals may be from an older one)
+    # the Stats page defaults to the season being played; heroStats stays RivalsVision's latest *ranked* season (rankedScope),
+    # which lags behind until you play ranked in the new season
+    player['statsScope'] = hist['names'].get(live_sc, '') if live_sc else ''
+    player['rankedScope'] = hist['names'].get(cur_sc, '') if cur_sc else ''
     player['qpScope'] = hist['names'].get(live_sc, '') if live_sc else ''
+    # RivalsVision's player page lists only your top 5 ranked heroes: add the others from the ranked matches Timestream saved
+    rv_games = sum(e['g'] for e in hs.values())
+    if cur_sc:
+        extra = {}
+        for m in hist['matches'].values():
+            if m.get('mode') != 'Competitive' or m.get('scope') != cur_sc or m['hero'][:4] in hs:
+                continue
+            e = extra.setdefault(m['hero'][:4], {'g': 0, 'w': 0, 'l': 0, 'pt': 0, 'k': 0, 'd': 0, 'a': 0, 'top': None, 'src': 'saved'})
+            e['g'] += 1; e['w'] += 1 if m.get('win') else 0; e['l'] += 1 if m.get('out') == 'loss' else 0
+            e['pt'] += m.get('dur') or 0; e['k'] += m['k']; e['d'] += m['d']; e['a'] += m['a']
+        for hid, e in extra.items():
+            mins = e['pt'] / 60
+            if mins >= 20:
+                e['kos10'], e['ast10'] = round(e['k'] / mins * 10, 2), round(e['a'] / mins * 10, 2)
+                if fin_ratio: e['fin10'] = round(e['kos10'] * fin_ratio, 2)
+            e['kda'] = round((e['k'] + e['a']) / max(1, e['d']), 2)
+            g = max(1, e['g']); e['k'], e['d'], e['a'] = round(e['k'] / g, 1), round(e['d'] / g, 1), round(e['a'] / g, 1)
+            hs[hid] = e
+    sea = s.get('season') if s and isinstance(s.get('season'), dict) else {}
+    player['rankedCover'] = {'rv': rv_games, 'saved': sum(e['g'] for e in hs.values() if e.get('src')), 'of': sea.get('matches') or 0}
     qs = {}
     for m in hist['matches'].values():
         if m.get('mode') == 'Competitive' or (live_sc and m.get('scope') != live_sc):
@@ -484,6 +512,47 @@ if player is not None:
     slist.append({'scope': 'all', 'name': 'All seasons', 'acct': tot,
                   'ranked': merge([x['ranked'] for x in slist]), 'qp': merge([x['qp'] for x in slist])})
     player['seasonList'] = slist
+    # ---- Impact (beta): RivalsVision's per-match impact from replays, kept in history so the last 30 ranked survive refreshes ----
+    hist.setdefault('impact', {})
+    for m in ((an or {}).get('matches') or []):
+        im = m.get('impact') or {}
+        if m.get('mode') != 2 or im.get('value') is None: continue
+        hist['impact'][m['match_uid']] = {'t': m.get('played_at') or 0, 'h': str((m.get('hero') or {}).get('id') or '')[:4], 'won': bool(m.get('won')),
+                                          'v': im['value'], 'f': im.get('fights') or 0, 'job': m.get('job') or im.get('job') or '', 'c': im.get('components') or {},
+                                          'rt': ((im.get('rating') or {}).get('rating')), 'grp': (((im.get('rating') or {}).get('group') or {}).get('label') or '')}
+    # Timestream's own estimate, from each saved ranked game alone: x = (kills + assists/2 - deaths) per 10 minutes,
+    # put on RivalsVision's impact scale with y = a + b*x. a and b are fitted to the games that have both numbers, pulled
+    # toward a starting guess while there are few, and the fit is kept in history so the estimate works without RivalsVision.
+    avg = lambda xs: round(sum(xs) / len(xs), 2) if xs else None
+    rate = lambda m: (m['k'] + 0.5 * m['a'] - m['d']) / (m['dur'] / 600.0)
+    ranked_ms = [(u, m) for u, m in hist['matches'].items() if m.get('mode') == 'Competitive' and (m.get('dur') or 0) >= 120]
+    pts = [(rate(m), hist['impact'][u]['v']) for u, m in ranked_ms if u in hist['impact']]
+    a0, b0, W = -0.6, 0.08, 3.0  # starting guess: about 7.5 net per 10 minutes is typical (0)
+    xs = [0.0, 15.0] + [x for x, _ in pts]; ys = [a0, a0 + b0 * 15] + [y for _, y in pts]; ws = [W, W] + [1.0] * len(pts)
+    sw = sum(ws); mx = sum(w * x for w, x in zip(ws, xs)) / sw; my = sum(w * y for w, y in zip(ws, ys)) / sw
+    sxx = sum(w * (x - mx) ** 2 for w, x in zip(ws, xs))
+    fb = sum(w * (x - mx) * (y - my) for w, x, y in zip(ws, xs, ys)) / sxx if sxx else b0
+    fit = {'a': round(my - fb * mx, 4), 'b': round(fb, 4), 'n': len(pts)}
+    if len(pts) >= (hist.get('impactFit') or {}).get('n', 0): hist['impactFit'] = fit
+    fit = hist['impactFit']
+    est = lambda m: max(-3.0, min(3.0, fit['a'] + fit['b'] * rate(m)))
+    own = sorted(ranked_ms, key=lambda um: -(um[1].get('t') or 0))[:30]
+    rv_last = sorted(hist['impact'].values(), key=lambda x: -x['t'])[:30]
+    if own or rv_last:
+        byh = {}
+        for u, m in own: byh.setdefault(m['hero'][:4], []).append(est(m))
+        rv_im = (an or {}).get('impact') or {}
+        rv_rt = rv_im.get('rating') or {}
+        player['impact'] = {
+            'n': len(own), 'avg': avg([est(m) for _, m in own]),
+            'win': avg([est(m) for _, m in own if m.get('win')]), 'loss': avg([est(m) for _, m in own if not m.get('win')]),
+            'seq': [round(est(m), 2) for _, m in reversed(own)],  # oldest first
+            'heroes': sorted([{'id': h, 'g': len(v), 'v': avg(v)} for h, v in byh.items()], key=lambda e: -e['g']),
+            'fit': fit, 'off': avg([abs(fit['a'] + fit['b'] * x - y) for x, y in pts]),  # how far the estimate is from RivalsVision on shared games
+            # RivalsVision's replay scores (the check): plain average of its last 30, its own profile figure and rating
+            'rvN': len(rv_last), 'rvAvg': avg([x['v'] for x in rv_last]),
+            'rv': rv_im.get('value'), 'rvRating': rv_rt.get('text') or '', 'rvGroup': (rv_rt.get('group') or {}).get('label') or '',
+            'meaning': ((an or {}).get('rated') or {}).get('meaning') or ''}
     player['recent'] = sorted([{'h': m['hero'][:4], 't': m.get('t') or 0, 'mode': m.get('mode') or '', 'map': m.get('map', ''), 'win': m.get('win'),
                                 'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0), 'sc': m.get('scope') or ''}
                                for m in hist['matches'].values()], key=lambda m: -m['t'])[:300]
@@ -522,7 +591,12 @@ seasons = []
 scopes = sorted(set(hist['names']) | set(hist['totals']) | {m['scope'] for m in hist['matches'].values() if m['scope']},
                 key=lambda x: int(re.sub(r'\D', '', x.split('-s')[-1]) or 0), reverse=True)
 for sc in scopes:
-    ranked = [entry(x['id'], x['g'], x['w'], x['kda'], 'ranked', x.get('r', '')) for x in hist['totals'][sc]] if sc in hist['totals'] else from_matches(sc, 'ranked')
+    if sc in hist['totals']:  # RivalsVision's top 5 heroes, plus any other hero from your saved ranked matches
+        have = {x['id'][:4] for x in hist['totals'][sc]}
+        ranked = [entry(x['id'], x['g'], x['w'], x['kda'], 'ranked', x.get('r', '')) for x in hist['totals'][sc]] + \
+            [e for e in from_matches(sc, 'ranked') if e and e['id'][:4] not in have]
+    else:
+        ranked = from_matches(sc, 'ranked')
     qp = from_matches(sc, 'qp')
     ranked = sorted([e for e in ranked if e], key=lambda e: (-e['g'], -e['wr']))
     qp = sorted([e for e in qp if e], key=lambda e: (-e['g'], -e['kda']))
@@ -592,6 +666,7 @@ if os.path.isdir(MRC):
             prof_calc['heroes'][m_id.group(1)] = {'ranks': ranks, 'avg': avg.get(m_slug.group(1) if m_slug else '', {})}
 data = {'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
+        'metaMin': (mh or {}).get('minimum_samples') or 30,
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
         'player': player, 'built': time.strftime('%Y-%m-%d %H:%M')}
 json.dump(hist, open(HISTF, 'w', encoding='utf-8'))  # again: season totals added above

@@ -16,7 +16,7 @@ ranked tips. It does not touch the game, so it is safe with the anti-cheat.
 
 2. IF WINDOWS SAYS "Windows protected your PC"
    Click "More info", then "Run anyway".
-   This shows for any new program that isn't paid-signed. It only happens once.
+   This shows for any new program that isn't code-signed. It only happens once.
 
 3. IF YOUR ANTIVIRUS FLAGS IT (Bitdefender may call it "Gen:Variant.Hercule")
    That is a false alarm: a generic guess some antivirus programs make about

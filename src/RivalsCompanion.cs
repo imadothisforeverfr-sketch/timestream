@@ -81,7 +81,7 @@ namespace RivalsCompanion
         public bool Is(string role) { return Role == role || (Roles != null && Roles.Contains(role)); }
         public string RoleLabel { get { return Multi ? "Multi-role (" + string.Join(" / ", Roles.Distinct()) + ")" : Role; } }
         public double Sens = double.NaN, Wr = double.NaN, Pr = double.NaN, Br = double.NaN; public int G;
-        public double Wr0 = double.NaN, Pr0 = double.NaN, Br0 = double.NaN;
+        public double Wr0 = double.NaN, Pr0 = double.NaN, Br0 = double.NaN; public int G0; public string DpVer = "";
         public Dictionary<string, List<string>> Provides = new Dictionary<string, List<string>>();
         public string Avatar, Portrait, Card;
         public HashSet<string> Tags = new HashSet<string>();
@@ -95,7 +95,10 @@ namespace RivalsCompanion
             UltStop = J.SL(J.G(r, "ult"), "stop"); Mu = J.SL(r, "mu");
             Sens = J.N(r, "sens");
             var m = J.G(r, "meta");
-            if (m != null) { Wr0 = Wr = J.N(m, "wr"); Pr0 = Pr = J.N(m, "pr"); Br0 = Br = J.N(m, "br"); }
+            if (m != null) { Wr0 = Wr = J.N(m, "wr"); Pr0 = Pr = J.N(m, "pr"); Br0 = Br = J.N(m, "br"); double g0 = J.N(m, "g"); G0 = double.IsNaN(g0) ? 0 : (int)g0; }
+            // Deadpool: RivalsVision rates each version (Vanguard / Duelist / Strategist) on its own; Wr above is the Duelist one
+            var mv = J.G(r, "metaV");
+            if (mv != null) DpVer = string.Join(" · ", new[] { "Vanguard", "Duelist", "Strategist" }.Where(v => J.G(mv, v) != null).Select(v => v.Substring(0, v == "Strategist" ? 5 : v == "Vanguard" ? 3 : 4) + " " + J.N(J.G(mv, v), "wr").ToString("0.0", CultureInfo.InvariantCulture) + "%"));
             var off = J.G(r, "off");
             Speed = J.S(off, "speed");
             var p = J.O(J.G(r, "provides"));
@@ -1202,7 +1205,7 @@ namespace RivalsCompanion
             // ---- stat tiles
             var tiles = new UniformGrid { Columns = narrow ? 3 : 5 };
             tiles.Children.Add(Tile("YOUR SENS", double.IsNaN(h.Sens) ? "—" : h.Sens.ToString("0.00", CultureInfo.InvariantCulture), P.HotV, SensNote(h), double.NaN, null, true));
-            tiles.Children.Add(Tile("WIN RATE", Pct(h.Wr), h.Wr >= 51 ? P.Green : h.Wr < 48.5 ? P.Red : P.Text, (h.G > 0 ? RankLabel(statRank) + " · " + h.G.ToString("N0") + " matches" : "all ranks"), (h.Wr - 40) / 20, h.Wr >= 51 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.Hot));
+            tiles.Children.Add(Tile("WIN RATE", Pct(h.Wr), h.Wr >= 51 ? P.Green : h.Wr < 48.5 ? P.Red : P.Text, (h.DpVer != "" && J.G(J.G(D, "rankMeta"), statRank) == null ? h.DpVer + " (Duelist shown)" : h.G > 0 ? RankLabel(statRank) + " · " + h.G.ToString("N0") + " matches" : "all ranks"), (h.Wr - 40) / 20, h.Wr >= 51 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.Hot));
             tiles.Children.Add(Tile("PICK RATE", Pct(h.Pr), P.Text, "of ranked games", h.Pr / 40, P.G(0, "#4F7BFF", "#A06BFF")));
             tiles.Children.Add(Tile("BAN RATE", Pct(h.Br), h.Br > 25 ? P.Red : P.Text, h.Br > 25 ? "often banned, have a backup" : "", h.Br / 60, P.G(0, "#FF7A1A", "#FF3D5A")));
             var tt = h.Tier == "" ? "—" : h.Tier;
@@ -1345,7 +1348,7 @@ namespace RivalsCompanion
                 }
                 if (tech.Count > 0)
                 {
-                    t2.Children.Add(U.Section("Techniques to practise"));
+                    t2.Children.Add(U.Section("Techniques to practice"));
                     foreach (var t in tech) t2.Children.Add(Bullet(t));
                 }
                 tg.Children.Add(U.At(t1, 0)); tg.Children.Add(U.At(t2, 1));
@@ -1873,7 +1876,9 @@ namespace RivalsCompanion
                 rp.Children.Add(b);
             }
             mt.Children.Add(rp);
-            mt.Children.Add(U.T(StatSource() + ". Win rates are used everywhere in the app. Faded rows have under 300 matches, so treat them as rough.", 12, P.Dim));
+            double mDays = J.N(D, "metaDays");
+            string early = J.G(J.G(D, "rankMeta"), statRank) == null && !double.IsNaN(mDays) && mDays <= 7 ? " Early in the season: only " + J.N(D, "metaMatches").ToString("N0") + " matches over " + mDays + " day" + (mDays == 1 ? "" : "s") + " so far, so these will still move." : "";
+            mt.Children.Add(U.T(StatSource() + ". Win rates are used everywhere in the app. Faded rows have under 300 matches, so treat them as rough." + early, 12, P.Dim));
             Func<Hero, double> key = h => metaSort == "pr" ? h.Pr : metaSort == "br" ? h.Br : h.Wr;
             var list = heroes.Where(h => !double.IsNaN(key(h))).OrderByDescending(key).ToList();
             double max = list.Count > 0 ? list.Max(key) : 1, min = metaSort == "wr" && list.Count > 0 ? Math.Floor(list.Min(key)) - 1 : 0;
@@ -1892,6 +1897,7 @@ namespace RivalsCompanion
                 row.Children.Add(U.At(bar, 3));
                 row.Children.Add(U.At(U.H(Pct(v), 15, P.Text), 4));
                 if (h.G > 0) nm.ToolTip = h.G.ToString("N0") + " matches";
+                if (h.DpVer != "" && J.G(J.G(D, "rankMeta"), statRank) == null) { nm.Text = h.Name + " (Duel)"; nm.ToolTip = "Each version is rated on its own: " + h.DpVer; }
                 var rb = new Border { Child = row, Opacity = h.G > 0 && h.G < 300 ? 0.55 : 1, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 6, 2), Background = pool.Contains(h.Id) ? P.B("#FFC72C", 0.08) : Brushes.Transparent };
                 string id = h.Id;
                 U.Click(rb, () => SelectHero(id));
@@ -1925,8 +1931,15 @@ namespace RivalsCompanion
             {
                 var x = J.G(hs, h.Id);
                 if (x != null) { h.Wr = J.N(x, "wr"); h.Pr = J.N(x, "pr"); h.Br = J.N(x, "br"); h.G = (int)(double.IsNaN(J.N(x, "g")) ? 0 : J.N(x, "g")); }
-                else { h.Wr = h.Wr0; h.Pr = h.Pr0; h.Br = h.Br0; h.G = double.IsNaN(h.Wr0) ? 0 : MinWrGames; } // all-ranks meta: big sample
+                else { h.Wr = h.Wr0; h.Pr = h.Pr0; h.Br = h.Br0; h.G = double.IsNaN(h.Wr0) ? 0 : h.G0 > 0 ? h.G0 : MinWrGames; } // all-ranks meta: its real match count (small early in a season)
             }
+        }
+        // RivalsVision's player page lists only your top 5 ranked heroes; build.py adds the rest from saved matches
+        static string RankedCover(object p)
+        {
+            var c = J.G(p, "rankedCover"); double rv = J.N(c, "rv"), sv = J.N(c, "saved"), of = J.N(c, "of");
+            if (double.IsNaN(of) || of <= 0 || double.IsNaN(rv) || rv + (double.IsNaN(sv) ? 0 : sv) >= of) return "";
+            return " RivalsVision lists your top 5 heroes (" + rv + " of " + of + " games)" + (sv > 0 ? "; heroes marked saved come from " + sv + " ranked match" + (sv == 1 ? "" : "es") + " Timestream saved." : ".");
         }
         string StatSource()
         {
@@ -2295,6 +2308,46 @@ namespace RivalsCompanion
         }
 
         // one part of a page that fails (a bad saved record) shows a short note instead of stopping the whole page
+        // Impact (beta): Timestream's own estimate from your saved ranked games, put on RivalsVision's scale and checked against it
+        UIElement ImpactCard(object im)
+        {
+            Func<double, string> sg = v => double.IsNaN(v) ? "—" : (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + Math.Abs(v).ToString("0.00", CultureInfo.InvariantCulture);
+            Func<double, Brush> cl = v => double.IsNaN(v) ? (Brush)P.Dim : v > 0.05 ? (Brush)P.Green : v < -0.05 ? (Brush)P.Red : P.Text;
+            Func<double, Brush> bar = v => v >= 0 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E");
+            var sp = new StackPanel();
+            sp.Children.Add(U.Section("Impact (beta)"));
+            double n = J.N(im, "n"), avg = J.N(im, "avg"), rvA = J.N(im, "rvAvg"), off = J.N(im, "off");
+            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            tiles.Children.Add(Tile("YOUR IMPACT", sg(avg), cl(avg), n > 0 ? "a game, last " + n + " ranked saved" : "no ranked games saved yet", double.IsNaN(avg) ? 0 : Math.Min(1, Math.Abs(avg) / 1.5), bar(double.IsNaN(avg) ? 0 : avg)));
+            tiles.Children.Add(Tile("IN WINS", sg(J.N(im, "win")), cl(J.N(im, "win")), "", 0, P.Dim));
+            tiles.Children.Add(Tile("IN LOSSES", sg(J.N(im, "loss")), cl(J.N(im, "loss")), "", 0, P.Dim));
+            tiles.Children.Add(Tile("RIVALSVISION CHECK", sg(rvA), cl(rvA), J.S(im, "rvRating") != "" ? "last " + J.N(im, "rvN") + " from replays · " + J.S(im, "rvRating") + " vs " + J.S(im, "rvGroup") : "no replay scores", 0, P.Dim));
+            sp.Children.Add(tiles);
+            var seq = J.A(im, "seq");
+            if (seq.Length > 0)
+            {
+                var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 10, 0, 4) };
+                foreach (var o in seq)
+                {
+                    double v = Convert.ToDouble(o, CultureInfo.InvariantCulture);
+                    var cg = new Grid { Width = 12, Height = 60, Margin = new Thickness(1, 0, 1, 0), ToolTip = sg(v) };
+                    cg.RowDefinitions.Add(new RowDefinition()); cg.RowDefinitions.Add(new RowDefinition());
+                    var b = new Border { Background = bar(v), Height = Math.Max(2, 29 * Math.Min(1, Math.Abs(v) / 2)), CornerRadius = new CornerRadius(2), VerticalAlignment = v >= 0 ? VerticalAlignment.Bottom : VerticalAlignment.Top };
+                    Grid.SetRow(b, v >= 0 ? 0 : 1); cg.Children.Add(b); strip.Children.Add(cg);
+                }
+                var lbl = U.T("  oldest → newest", 11, P.Dim2); lbl.VerticalAlignment = VerticalAlignment.Center; strip.Children.Add(lbl);
+                sp.Children.Add(strip);
+            }
+            var hw = U.Wrap(); hw.Margin = new Thickness(0, 2, 0, 4);
+            foreach (var e in J.A(im, "heroes")) { var h = Get(J.S(e, "id")); if (h == null) continue; hw.Children.Add(U.Chip(h.Name + " " + sg(J.N(e, "v")) + " (" + J.N(e, "g") + ")", cl(J.N(e, "v")), P.Panel2, null, 11.5)); }
+            sp.Children.Add(hw);
+            var note = U.T("Timestream works this out itself from each saved ranked game: (kills + half your assists − deaths) per 10 minutes, put on RivalsVision's scale, where 0 is a typical player of the same job and rank and ±3 is rare. "
+                + "It is tuned to RivalsVision's replay scores on games both have (" + J.N(J.G(im, "fit"), "n") + " so far" + (double.IsNaN(off) ? "" : ", off by " + off.ToString("0.00", CultureInfo.InvariantCulture) + " a game on average") + ") and keeps working without them. "
+                + "It can't see fights, setups or saves, which only replays show, so treat it as rough.", 11.5, P.Dim2);
+            note.TextWrapping = TextWrapping.Wrap; sp.Children.Add(note);
+            var c = U.Card(sp); c.Margin = new Thickness(0, 0, 0, 10); return c;
+        }
+
         UIElement Safe(string what, Func<UIElement> make)
         {
             try { return make(); }
@@ -2366,6 +2419,16 @@ namespace RivalsCompanion
             string selScope = statsSeason != "" && seasonList.Any(x => J.S(x, "scope") == statsSeason) ? statsSeason : defScope;
             var selSeason = seasonList.FirstOrDefault(x => J.S(x, "scope") == selScope);
             bool pastSeason = selSeason != null && selScope != defScope;
+            // heroStats are RivalsVision's totals for its latest *ranked* season, which stays the old season until you play
+            // ranked in the new one: then the season being played has only the ranked matches Timestream saved (maybe none)
+            string rankedScope = J.S(p, "rankedScope");
+            bool rankedBehind = rankedScope != "" && rankedScope != J.S(p, "statsScope");
+            if (rankedBehind)
+            {
+                var liveSe = seasonList.FirstOrDefault(x => J.S(x, "scope") == defScope);
+                hsR = (liveSe != null ? J.G(liveSe, "ranked") as IDictionary<string, object> : null) ?? new Dictionary<string, object>();
+                if (!qpMode) hs = hsR;
+            }
             if (pastSeason)
             {
                 hs = J.G(selSeason, qpMode ? "qp" : "ranked") as IDictionary<string, object>;
@@ -2396,7 +2459,10 @@ namespace RivalsCompanion
                 U.Click(tb, () => { statsMode = mm; state["statsMode"] = mm; SaveState(); Show("stats"); });
                 modeRow.Children.Add(tb);
             }
-            var modeNote = U.T(qpMode ? "Quick Play numbers come from the matches Timestream has saved this season. Keep Timestream open while you play: it saves your games every 20 minutes and when the game closes." : "Ranked numbers are RivalsVision's totals for your latest ranked season.", 12, P.Dim2);
+            var modeNote = U.T(qpMode ? "Quick Play numbers come from the matches Timestream has saved this season. Keep Timestream open while you play: it saves your games every 20 minutes and when the game closes." : !rankedBehind ? "Ranked numbers are RivalsVision's totals for your latest ranked season."
+                : hsR.Count == 0 ? "No ranked games yet in " + J.S(p, "statsScope") + ". Your " + rankedScope + " ranked numbers are under its season button below."
+                : "Ranked numbers for " + J.S(p, "statsScope") + " come from the ranked matches Timestream has saved, until RivalsVision's totals catch up.", 12, P.Dim2);
+            if (!qpMode && (pastSeason ? J.S(selSeason, "name") == rankedScope : !rankedBehind)) modeNote.Text += RankedCover(p);
             modeNote.VerticalAlignment = VerticalAlignment.Center; modeNote.TextWrapping = TextWrapping.Wrap; modeNote.MaxWidth = 520; modeRow.Children.Add(modeNote);
             sp.Children.Add(modeRow);
             if (seasonList.Length > 0)
@@ -2420,6 +2486,7 @@ namespace RivalsCompanion
                 }
                 sp.Children.Add(sr);
             }
+            if (!qpMode && J.G(p, "impact") != null) sp.Children.Add(Safe("impact", () => ImpactCard(J.G(p, "impact"))));
             var g = U.Cols(-300, 1);
 
             // left: hero list
@@ -2431,7 +2498,7 @@ namespace RivalsCompanion
                 bool on = id == statsHero;
                 var row = U.Cols(-40, 1, -60);
                 row.Children.Add(U.At(U.Avatar(h, 32), 0));
-                var nm = U.Col(U.H(h.Name, 14, on ? P.Black : P.Text), U.T(st != null ? J.N(st, "g") + (qpMode ? " quick play games" : " ranked games") : (qpMode ? "no quick play saved" : "no ranked games"), 11, on ? P.Black : P.Dim));
+                var nm = U.Col(U.H(h.Name, 14, on ? P.Black : P.Text), U.T(st != null ? J.N(st, "g") + (qpMode ? " quick play games" : " ranked games") + (J.S(st, "src") == "saved" ? " · saved" : "") : (qpMode ? "no quick play saved" : "no ranked games"), 11, on ? P.Black : P.Dim));
                 nm.Margin = new Thickness(8, 0, 4, 0); row.Children.Add(U.At(nm, 1));
                 if (pr != null) { var lv = U.H("LV " + J.S(pr, "lv"), 13, on ? P.Black : ProfColor(J.S(pr, "t"))); lv.HorizontalAlignment = HorizontalAlignment.Right; lv.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(U.At(lv, 2)); }
                 var b = new Border { Child = row, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 4, 8, 4), Margin = new Thickness(0, 1, 0, 1), Background = on ? (Brush)P.Hot : P.B("#1E2135", 0.5) };
@@ -3434,7 +3501,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.8";                 // release.py bumps this
+        public const string AppVer = "1.0.9";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3829,12 +3896,12 @@ namespace RivalsCompanion
                 string st = J.S(w, "stat"), you = J.S(w, "you"), typ = J.S(w, "typ"), l = J.S(w, "l"), ph = Regex.Replace(J.S(w, "ph"), @"\btheir\b", "your");
                 string nums = l + ": you " + you + ", typical " + vs + " " + typ + ".";
                 double sc = -rt;
-                if (st == "unsupported") add(sc, "sight", "Stay in healer sight", nums + " " + (kind == "support" ? "Play where your other support can cover you." : "Before you go in, check a support can see where you'll land."));
+                if (st == "unsupported") add(sc, "sight", "Stay in healer sight", nums + " " + (kind == "support" ? "Play where your other support can cover you." : "Before you go in, check that a support can see where you'll land."));
                 else if (st == "uncovered") add(sc, "lane", "Stay out of dead lanes", nums);
                 else if (st == "focus") add(sc, "focus", "Hit what your team hits", nums + " Shoot the enemy your team is already on; two on one wins fights.");
                 else if (st == "bestTarget" || st == "finishing") add(sc, "target", "Finish the weak target", nums + " Switch to the enemy that's already low.");
                 else if (st == "timeToDamage") add(sc, "speed", "Get on target faster", nums + " Pre-aim where enemies will come from.");
-                else if (st == "ultValue" || st == "ultKills" || st == "ultSwing") add(sc, "ult", "Ult with a target", nums + (used > 0 ? " " + nothing + " of your " + used + " ults got nothing." : "") + " Wait for enemies grouped or a key cooldown used.");
+                else if (st == "ultValue" || st == "ultKills" || st == "ultSwing") add(sc, "ult", "Ult with a target", nums + (used > 0 ? " " + nothing + " of your " + used + " ults got nothing." : "") + " Wait until enemies are grouped or a key cooldown is used.");
                 else if (st == "ultDeaths") add(sc, "ultdeath", "Use your ult before you die", nums + " If you're about to die, use it.");
                 else if (st == "crossfire") add(sc, "crossfire", "Don't stand between two enemies", nums + " Fight from one angle at a time.");
                 else if (st == "punished") add(sc, "punished", "Play safe after cooldowns", nums + " After using your escape, back off until it's ready.");
@@ -3934,14 +4001,14 @@ namespace RivalsCompanion
 
             // 1. UID
             sp.Children.Add(lab("1.  YOUR MARVEL RIVALS UID (OPTIONAL)"));
-            sp.Children.Add(para("Find it in game: open your Profile, the UID is the number under your name. You can also paste your RivalsVision player link. Skip this and the hero pages still work; your pool, proficiency and ranked plan need it."));
+            sp.Children.Add(para("Find it in game: open your Profile; the UID is the number under your name. You can also paste your RivalsVision player link. Skip this and the hero pages still work; your pool, proficiency and ranked plan need it."));
             var uidBox = new TextBox { Text = J.S(cfg, "player_id"), FontSize = 15 };
             var found = U.T("", 13, P.Dim); found.TextWrapping = TextWrapping.Wrap; found.Margin = new Thickness(0, 6, 0, 0);
             string checkedUid = ""; string checkedName = "";
             Action check = null;
             var checkBtn = U.Button("CHECK", () => check());
             var findBtn = U.Button("FIND MY UID ↗", () => Open("https://rivalsvision.com/"));
-            findBtn.ToolTip = "Opens RivalsVision in your browser. Search your in-game name there, open your profile, then copy the link or the number here.";
+            findBtn.ToolTip = "Opens RivalsVision in your browser. Search your in-game name there, open your profile, then copy the link or the number and paste it here.";
             var urow = new DockPanel { LastChildFill = true };
             DockPanel.SetDock(findBtn, Dock.Right); DockPanel.SetDock(checkBtn, Dock.Right);
             checkBtn.Margin = new Thickness(8, 0, 0, 0); findBtn.Margin = new Thickness(6, 0, 0, 0);
@@ -4255,6 +4322,37 @@ namespace RivalsCompanion
                     finally { statsHero = kH; statsMode = kM; statsSeason = kS; }
                     if (bad.Count > 0) throw new Exception(bad.Count + " failed: " + string.Join(" | ", bad.Take(10)));
                 });
+                step(L + "stats: a new season with no ranked games yet is the default and says so; the old season keeps its hero numbers", () =>
+                {
+                    var pl = J.G(D, "player") as IDictionary<string, object>; if (pl == null) return;
+                    var keys = new[] { "statsScope", "rankedScope", "seasonList", "heroStats" };
+                    var keep = keys.ToDictionary(k => k, k => pl.ContainsKey(k) ? pl[k] : null);
+                    string kH = statsHero, kM = statsMode, kS = statsSeason;
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    Func<string> text = () => string.Join("\n", all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text));
+                    Func<double, Dictionary<string, object>> st = g0 => new Dictionary<string, object> { { "g", g0 }, { "w", 3.0 }, { "l", g0 - 3 }, { "kda", 3.1 } };
+                    try
+                    {
+                        pl["statsScope"] = "Season 11.5"; pl["rankedScope"] = "Season 11";
+                        pl["heroStats"] = new Dictionary<string, object> { { "1036", st(7) } };
+                        pl["seasonList"] = new object[] {
+                            new Dictionary<string, object> { { "scope", "game-11001-s23" }, { "name", "Season 11.5" }, { "acct", new Dictionary<string, object>() }, { "ranked", new Dictionary<string, object>() }, { "qp", new Dictionary<string, object>() } },
+                            new Dictionary<string, object> { { "scope", "game-11001-s22" }, { "name", "Season 11" }, { "acct", new Dictionary<string, object> { { "matches", 7.0 } } }, { "ranked", new Dictionary<string, object> { { "1036", st(7) } } }, { "qp", new Dictionary<string, object>() } } };
+                        statsMode = "ranked"; statsSeason = ""; statsHero = "1036"; Show("stats");
+                        string t = text();
+                        if (!t.Contains("No ranked games yet in Season 11.5")) throw new Exception("live season didn't say it has no ranked games");
+                        if (!t.Contains("S11.5 · LATEST")) throw new Exception("Season 11.5 isn't the latest season button");
+                        if (t.Contains("7 ranked games")) throw new Exception("live season shows Season 11's ranked numbers");
+                        statsSeason = "game-11001-s22"; Show("stats"); t = text();
+                        if (!t.Contains("7 ranked games")) throw new Exception("Season 11 lost its ranked hero numbers");
+                    }
+                    finally
+                    {
+                        foreach (var k in keys) if (keep[k] == null) pl.Remove(k); else pl[k] = keep[k];
+                        statsHero = kH; statsMode = kM; statsSeason = kS; Show("stats");
+                    }
+                });
                 if (L == "[wide] ")
                 step(L + "stats: every hero opens at levels 1/14/27/50/69, ranked and quick play, with and without own stats", () =>
                 {
@@ -4385,7 +4483,7 @@ namespace RivalsCompanion
         {
             string inst = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Timestream");
             if (!root.TrimEnd('\\').Equals(inst, StringComparison.OrdinalIgnoreCase)) { MainWindow.Notice("Timestream", "This copy of Timestream wasn't installed by Timestream setup, so there's nothing to uninstall. You can just delete its folder."); return; }
-            bool open; using (var ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Show", out open)) { if (!open) { MainWindow.Notice("Timestream", "Timestream is still open. Close it (right-click its tray icon > Exit), then uninstall again."); return; } }
+            bool open; using (var ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Show", out open)) { if (!open) { MainWindow.Notice("Timestream", "Timestream is still open. Close it (right-click its tray icon > Quit), then uninstall again."); return; } }
             if (!MainWindow.Notice("Uninstall Timestream", "Remove Timestream from this PC?\n\nThis deletes the app, its shortcuts and its saved data.", "Uninstall", "Cancel")) return;
             string exe = System.IO.Path.Combine(inst, "Timestream.exe");
             foreach (var f in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
