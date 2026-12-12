@@ -34,6 +34,8 @@ namespace RivalsCompanion
         public long Damage = -1, Healing = -1, Blocked = -1;
         public HashSet<string> Low = new HashSet<string>(); // fields to double-check: name, hero, k, d, a, damage, healing, blocked
         public Rectangle IconRect; public float[] Icon; public Bitmap IconBmp;
+        public double[] Hist;                              // colour fingerprint of the portrait (for learning and guessing heroes)
+        public bool Guessed;                               // HeroId is only a guess (always also Low "hero")
     }
 
     public class MatchRead
@@ -54,7 +56,7 @@ namespace RivalsCompanion
         public string[] Markers = { "MEDALS", "FINAL HITS" };                 // ALL of these words must be on screen for it to count as the end-of-match scoreboard
         public Func<float[], KeyValuePair<string, double>> HeroMatcher;       // icon descriptor -> (hero id, similarity 0..1)
         public double HeroMin = 0.80;
-        public Func<Bitmap, Rectangle, string> HeroGuess;                      // first guess when no learned icon matches (row stays "check")
+        public Func<double[], Dictionary<string, double>> HeroScores;           // hero id -> likeness of a portrait's colour fingerprint; used when no learned icon matches (row stays "check")
         public bool Verify = true;                                             // second pass: re-read every cell, enlarged
     }
 
@@ -427,9 +429,10 @@ namespace RivalsCompanion
                     else pr.Low.Add("hero");
                 }
                 else pr.Low.Add("hero");
-                if (pr.HeroId == "" && opt.HeroGuess != null) { try { pr.HeroId = opt.HeroGuess(shot, pr.IconRect) ?? ""; } catch { } }
+                pr.Hist = PortraitHist(shot, pr.IconRect);
                 res.Rows.Add(pr);
             }
+            if (opt.HeroScores != null) GuessHeroes(res.Rows, opt.HeroScores);
             if (res.Rows.Count != 12) res.Note += (res.Note.Length > 0 ? " " : "") + "I found " + res.Rows.Count + " players instead of 12. Check the table below.";
             log("rows: " + res.Rows.Count + ", teams split " + split + "/" + (nr - split));
             return res;
@@ -638,10 +641,43 @@ namespace RivalsCompanion
             return "";
         }
 
+        // The portrait's colour fingerprint: the middle 80% of the picture, background colour left out.
+        public static double[] PortraitHist(Bitmap shot, Rectangle rc)
+        {
+            try
+            {
+                var ri = Rectangle.Intersect(rc, new Rectangle(0, 0, shot.Width, shot.Height)); if (ri.Width < 10 || ri.Height < 10) return null;
+                return ColourHist(shot, new Rectangle(ri.X + ri.Width / 10, ri.Y + ri.Height / 10, ri.Width * 8 / 10, ri.Height * 8 / 10));
+            }
+            catch { return null; }
+        }
+
+        // Rows without a hero get the likeliest one, but a hero can be on a team only once (2026-12-12: a real board guessed Phoenix three
+        // times): best pairs first, skipping heroes the team already has. Guesses stay "check" (orange).
+        public static void GuessHeroes(List<PlayerRow> rows, Func<double[], Dictionary<string, double>> scores)
+        {
+            foreach (var team in rows.GroupBy(r => r.Team))
+            {
+                var used = new HashSet<string>(team.Where(r => r.HeroId != "").Select(r => r.HeroId));
+                var cand = new List<Tuple<PlayerRow, string, double>>();
+                foreach (var r in team.Where(r => r.HeroId == "" && r.Hist != null))
+                {
+                    Dictionary<string, double> sc = null; try { sc = scores(r.Hist); } catch { }
+                    if (sc != null) foreach (var kv in sc) cand.Add(Tuple.Create(r, kv.Key, kv.Value));
+                }
+                var done = new HashSet<PlayerRow>();
+                foreach (var c in cand.OrderByDescending(c => c.Item3))
+                {
+                    if (done.Contains(c.Item1) || used.Contains(c.Item2)) continue;
+                    c.Item1.HeroId = c.Item2; c.Item1.Guessed = true; c.Item1.Low.Add("hero"); done.Add(c.Item1); used.Add(c.Item2);
+                }
+            }
+        }
+
         // Developer check: read a screenshot FILE and describe what came out (used to measure accuracy).
         public static string DescribeFile(string path) { return DescribeFile(path, null); }
         // dev: with a hero guesser, also prints each row's guess and saves the icon crops next to the picture
-        public static string DescribeFile(string path, Func<Bitmap, Rectangle, string> guess)
+        public static string DescribeFile(string path, Func<double[], Dictionary<string, double>> guess)
         {
             var sb = new StringBuilder();
             try
@@ -650,7 +686,7 @@ namespace RivalsCompanion
                 using (var raw = new Bitmap(path)) using (var shot = new Bitmap(raw))
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
-                    var r = Read(shot, new ReadOptions { HeroGuess = guess });
+                    var r = Read(shot, new ReadOptions { HeroScores = guess });
                     sb.AppendLine("read in " + sw.ElapsedMilliseconds + " ms, " + shot.Width + "x" + shot.Height + ", result=" + r.Result + ", marker=" + r.MarkerSeen + ", rows=" + r.Rows.Count + ", replay=" + r.ReplayId + ", note=" + r.Note);
                     foreach (var l in r.Log) sb.AppendLine("  " + l);
                     int ri = 0;

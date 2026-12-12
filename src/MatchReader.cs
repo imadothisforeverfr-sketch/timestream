@@ -1,4 +1,4 @@
-// Timestream - Match reader page, setup/upgrade flow, "What's new" popup and Patch notes.
+﻿// Timestream - Match reader page, setup/upgrade flow, "What's new" popup and Patch notes.
 // The reader only looks at a picture of the screen (or a screenshot file the user opens). See ScreenReader.cs for the safety rules.
 using System;
 using System.Collections.Generic;
@@ -34,6 +34,10 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.9", "2026-12-12", "Smarter match reader, clearer Proficiency paste",
+                "Match reader: hero guesses never put the same hero twice on one team, and every checked game you save teaches it what the in-game portraits look like, so guesses get better as you play.",
+                "Match reader: the name and hero boxes suggest as you type. Heroes come from the full hero list; names come from the games you saved, your own name and the other reading of the screen. Up/Down and Enter pick one.",
+                "Proficiency: when every pasted level already matches, it now says so in green (\"already up to date\") instead of showing a greyed-out APPLY."),
             new PatchNote("1.3.8", "2026-12-12", "One-click Counter Pick, APPLY where you can see it, match reader fixes",
                 "Counter Pick: after the first enemy, a strip of small hero pictures stays under the slots. One click adds the next enemy (or takes one out) and the picks below update right away, with no list to open and fold. SHOW BIG LIST still opens the full list.",
                 "Proficiency: APPLY now sits next to START OVER, always visible. It is greyed out until a paste has levels to change.",
@@ -303,7 +307,7 @@ namespace RivalsCompanion
         ReadOptions MakeOptions()
         {
             LoadIconTemplates(); SeedAssetSigs();
-            return new ReadOptions { Markers = Markers(), HeroMatcher = MatchHero, HeroGuess = GuessHeroFromAvatars };
+            return new ReadOptions { Markers = Markers(), HeroMatcher = MatchHero, HeroScores = h => { SeedAssetSigs(); if (learnedHist == null) learnedHist = LoadLearnedHists(root); return HeroLikeness(h, assetSig, learnedHist); } };
         }
 
         void ReadScreenNow()
@@ -448,9 +452,38 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ hero icons (learned from the matches you save)
-        Dictionary<string, List<float[]>> iconTpl; Dictionary<string, double[]> assetSig;
+        Dictionary<string, List<float[]>> iconTpl; Dictionary<string, double[]> assetSig; Dictionary<string, List<double[]>> learnedHist;
         string TplPath { get { return System.IO.Path.Combine(root, "data", "hero-icons.json"); } }
         string HistPath { get { return System.IO.Path.Combine(root, "data", "screen-matches.json"); } }
+
+        // Type-ahead for the match table (user, 2026-12-12): a small list under a box that filters as you type. Up/Down + Enter or a click
+        // picks; Esc closes. "list" gets the box's text and returns the suggestions, best first.
+        static void AttachSuggest(TextBox tb, Func<string, IEnumerable<string>> list, Action<string> picked)
+        {
+            var lb = new ListBox { MaxHeight = 240, MinWidth = 180, Background = P.Panel2, Foreground = P.Text, BorderBrush = P.Hot, BorderThickness = new Thickness(1), FontSize = 13, Focusable = false };
+            var pop = new System.Windows.Controls.Primitives.Popup { PlacementTarget = tb, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, Child = lb };
+            bool picking = false;
+            Action refill = () =>
+            {
+                var items = list(tb.Text ?? "").Where(x => !string.IsNullOrEmpty(x)).Distinct().Take(12).ToList();
+                lb.ItemsSource = items; lb.SelectedIndex = items.Count > 0 ? 0 : -1;
+                pop.IsOpen = items.Count > 0 && tb.IsKeyboardFocusWithin && !(items.Count == 1 && items[0] == tb.Text);
+            };
+            Action<string> pick = v => { if (v == null) return; picking = true; tb.Text = v; tb.CaretIndex = v.Length; picking = false; pop.IsOpen = false; picked(v); };
+            tb.TextChanged += (s, e) => { if (!picking && tb.IsKeyboardFocusWithin) refill(); };
+            tb.GotKeyboardFocus += (s, e) => tb.Dispatcher.BeginInvoke(new Action(refill));
+            tb.LostKeyboardFocus += (s, e) => { if (!lb.IsMouseOver) pop.IsOpen = false; };
+            tb.PreviewKeyDown += (s, e) =>
+            {
+                if (!pop.IsOpen) return;
+                int n = lb.Items.Count;
+                if (e.Key == Key.Down) { lb.SelectedIndex = Math.Min(n - 1, lb.SelectedIndex + 1); lb.ScrollIntoView(lb.SelectedItem); e.Handled = true; }
+                else if (e.Key == Key.Up) { lb.SelectedIndex = Math.Max(0, lb.SelectedIndex - 1); lb.ScrollIntoView(lb.SelectedItem); e.Handled = true; }
+                else if (e.Key == Key.Enter || e.Key == Key.Tab) { if (lb.SelectedItem != null) { pick(lb.SelectedItem as string); if (e.Key == Key.Enter) e.Handled = true; } }
+                else if (e.Key == Key.Escape) { pop.IsOpen = false; e.Handled = true; }
+            };
+            lb.PreviewMouseLeftButtonUp += (s, e) => { var it = ItemsControl.ContainerFromElement(lb, e.OriginalSource as DependencyObject) as ListBoxItem; if (it != null) pick(it.Content as string); };
+        }
 
         void LoadIconTemplates()
         {
@@ -520,12 +553,30 @@ namespace RivalsCompanion
             }
             return o;
         }
-        string GuessHeroFromAvatars(System.Drawing.Bitmap shot, System.Drawing.Rectangle r)
+        // Portraits from saved (checked) games, as colour fingerprints: data\hero-hists.json, hero id -> up to 8. They are the real in-game
+        // pictures, so they beat the avatar art; every saved game makes the next guess better.
+        static string HistFile(string root) { return System.IO.Path.Combine(root, "data", "hero-hists.json"); }
+        public static Dictionary<string, List<double[]>> LoadLearnedHists(string root)
         {
-            if (assetSig == null || assetSig.Count == 0) return null;
-            var ri = System.Drawing.Rectangle.Intersect(r, new System.Drawing.Rectangle(0, 0, shot.Width, shot.Height)); if (ri.Width < 10 || ri.Height < 10) return null;
-            var h = ScreenReader.ColourHist(shot, new System.Drawing.Rectangle(ri.X + ri.Width / 10, ri.Y + ri.Height / 10, ri.Width * 8 / 10, ri.Height * 8 / 10)); if (h == null) return null;
-            return assetSig.OrderByDescending(kv => ScreenReader.HistSim(h, kv.Value)).First().Key;
+            var o = new Dictionary<string, List<double[]>>();
+            try
+            {
+                if (!File.Exists(HistFile(root))) return o;
+                var d = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(File.ReadAllText(HistFile(root))) as Dictionary<string, object>;
+                if (d != null) foreach (var kv in d)
+                    o[kv.Key] = J.Arr(kv.Value).Select(x => { var b = Convert.FromBase64String(Convert.ToString(x)); var f = new double[b.Length / 8]; Buffer.BlockCopy(b, 0, f, 0, b.Length); return f; }).ToList();
+            }
+            catch { }
+            return o;
+        }
+        // hero id -> how alike: the best of its learned portraits, else its avatar (avatars count a little less: other art, other crop)
+        public static Dictionary<string, double> HeroLikeness(double[] h, Dictionary<string, double[]> avatars, Dictionary<string, List<double[]>> learned)
+        {
+            var o = new Dictionary<string, double>();
+            if (h == null) return o;
+            if (avatars != null) foreach (var kv in avatars) o[kv.Key] = ScreenReader.HistSim(h, kv.Value) * 0.9;
+            if (learned != null) foreach (var kv in learned) foreach (var t in kv.Value) { double v = ScreenReader.HistSim(h, t), c; if (!o.TryGetValue(kv.Key, out c) || v > c) o[kv.Key] = v; }
+            return o;
         }
 
         KeyValuePair<string, double> MatchHero(float[] sig)
@@ -547,6 +598,22 @@ namespace RivalsCompanion
                 l.Add(r.Icon); while (l.Count > 8) l.RemoveAt(0);
             }
             SaveIconTemplates();
+            // and the portrait's colour fingerprint, for the guesser
+            try
+            {
+                if (learnedHist == null) learnedHist = LoadLearnedHists(root);
+                foreach (var r in curRows)
+                {
+                    if (r.Hist == null || r.HeroId == "" || r.Low.Contains("hero") || heroes.All(h => h.Id != r.HeroId)) continue;   // only heroes that were sure or checked
+                    List<double[]> l; if (!learnedHist.TryGetValue(r.HeroId, out l)) learnedHist[r.HeroId] = l = new List<double[]>();
+                    if (l.Any(t => ScreenReader.HistSim(t, r.Hist) > 0.995)) continue;
+                    l.Add(r.Hist); while (l.Count > 8) l.RemoveAt(0);
+                }
+                var d = new Dictionary<string, object>();
+                foreach (var kv in learnedHist) d[kv.Key] = kv.Value.Select(f => { var b = new byte[f.Length * 8]; Buffer.BlockCopy(f, 0, b, 0, b.Length); return (object)Convert.ToBase64String(b); }).ToArray();
+                WriteJsonFile(HistFile(root), d, badFiles.Contains(HistFile(root)), true);
+            }
+            catch { }
         }
 
         Hero HeroFromText(string t)
@@ -836,6 +903,18 @@ namespace RivalsCompanion
                     // name box + one-click fixes underneath: your saved spelling, or the other way the screen was read
                     var nf = g.Children[g.Children.Count - 1] as Border; var ntb = nf.Child as TextBox;
                     ntb.GotKeyboardFocus += (s, e) => ntb.SelectAll();                      // type straight over a wrong name
+                    // type-ahead from names you have saved before, your own name and the other reading: closest to what was read first
+                    {
+                        string me = J.S(J.G(D, "player"), "name"), alt = r.NameAlt, read0 = r.Name;
+                        AttachSuggest(ntb, t =>
+                        {
+                            var pool = new List<string>(savedNames); if (!string.IsNullOrEmpty(me)) pool.Insert(0, me); if (!string.IsNullOrEmpty(alt)) pool.Insert(0, alt);
+                            string q = (t ?? "").Trim(); if (q == read0 && !pr.Low.Contains("name")) return new string[0];
+                            if (q == "" ) return pool;
+                            return pool.Where(n => n != q).Select(n => new { n, sc = n.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 2 : n.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ? 1.5 : NameSim(q, n) })
+                                .Where(x => x.sc >= 0.55).OrderByDescending(x => x.sc).Select(x => x.n);
+                        }, v => { pr.Name = v; pr.Low.Remove("name"); nf.BorderBrush = P.Line; });
+                    }
                     string saved = ScreenReader.SavedSpelling(r.Name, savedNames);
                     var opts = new List<KeyValuePair<string, string>>();
                     if (saved != null) opts.Add(new KeyValuePair<string, string>("saved", saved));
@@ -861,6 +940,11 @@ namespace RivalsCompanion
                 hpaint(); htb.LostKeyboardFocus += (s, e) => hpaint();
                 htb.ToolTip = "Type the hero's name (Spider-Man, Luna...). Timestream remembers the icon for next time.";
                 htb.TextChanged += (s, e) => { if (!htb.IsKeyboardFocusWithin) return; var h = HeroFromText(htb.Text); pr.HeroId = h != null ? h.Id : ""; if (h != null) pr.Low.Remove("hero"); };
+                // type-ahead: every hero, names that start with what you typed first, then names containing it
+                AttachSuggest(htb, t => { t = t.Trim(); var all = heroes.Select(h => h.Name).OrderBy(n => n); if (t == "" || (hero != null && t == hero.Name && pr.Low.Contains("hero"))) return all;
+                        return all.Where(n => n.StartsWith(t, StringComparison.OrdinalIgnoreCase)).Concat(all.Where(n => n.IndexOf(t, StringComparison.OrdinalIgnoreCase) > 0)); },
+                    v => { var h = HeroFromText(v); if (h != null) { pr.HeroId = h.Id; pr.Low.Remove("hero"); hpaint(); } });
+                htb.GotKeyboardFocus += (s, e) => htb.SelectAll();
                 Grid.SetColumn(hf, 2); g.Children.Add(hf);
                 cell(3, "k", r.K < 0 ? "" : "" + r.K, s => pr.K = (int)parse(s)); cell(4, "d", r.D < 0 ? "" : "" + r.D, s => pr.D = (int)parse(s)); cell(5, "a", r.A < 0 ? "" : "" + r.A, s => pr.A = (int)parse(s));
                 cell(6, "damage", num(r.Damage), s => pr.Damage = parse(s)); cell(7, "healing", num(r.Healing), s => pr.Healing = parse(s)); cell(8, "blocked", num(r.Blocked), s => pr.Blocked = parse(s));

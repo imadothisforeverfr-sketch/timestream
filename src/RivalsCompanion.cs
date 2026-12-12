@@ -2911,7 +2911,7 @@ namespace RivalsCompanion
                         : "";
                     if (hint != "") { var ht = U.T(hint, 12, P.Dim); ht.Margin = new Thickness(0, 0, 0, 4); prev.Children.Add(ht); }
                 }
-                prev.Children.Add(U.T(rows.Count == 0 ? "No hero names with a level found in that text." : "Found " + rows.Count + " hero" + (rows.Count == 1 ? "" : "es") + ", " + changes.Count + " to change. Check them before you apply:", 12.5, rows.Count == 0 ? P.Orange : P.Text, FontWeights.Bold));
+                prev.Children.Add(U.T(rows.Count == 0 ? "No hero names with a level found in that text." : "Found " + rows.Count + " hero" + (rows.Count == 1 ? "" : "es") + (changes.Count == 0 ? ", nothing to change:" : ", " + changes.Count + " to change. Check them before you apply:"), 12.5, rows.Count == 0 ? P.Orange : P.Text, FontWeights.Bold));
                 var wrap = U.Wrap(); wrap.Margin = new Thickness(0, 6, 0, 0);
                 foreach (var r in rows.OrderByDescending(r => r.Changes).ThenBy(r => r.H.Name))
                 {
@@ -2941,7 +2941,17 @@ namespace RivalsCompanion
                         Show("prof");
                     }, true);
                 }
-                else applyOff(rows.Count == 0 ? "No hero levels found in the box yet." : "Every level in the paste is already set.");
+                else if (rows.Count == 0) applyOff("No hero levels found in the box yet.");
+                else
+                {
+                    // nothing differs: say so plainly instead of a greyed APPLY that looks broken (user's friend, 2026-12-12)
+                    var ok = U.Slant(U.H(rows.Count == 1 ? "✓ ALREADY UP TO DATE" : "✓ ALL " + rows.Count + " LEVELS ALREADY UP TO DATE", 13, P.Black), P.Green, new Thickness(12, 5, 12, 5), -12);
+                    ok.Margin = new Thickness(5, 0, 5, 0); ok.VerticalAlignment = VerticalAlignment.Center;
+                    ok.ToolTip = "Every level in your paste is the same as Timestream already has, so there is nothing to apply. Play more and paste again later.";
+                    applySlot.ToolTip = null; applySlot.Child = ok;
+                    var upToDate = U.T("Nothing to apply: every hero's level in your paste already matches Timestream. Levels only change after you level a hero up in game.", 12.5, P.Green);
+                    upToDate.TextWrapping = TextWrapping.Wrap; upToDate.Margin = new Thickness(0, 0, 0, 6); prev.Children.Insert(0, upToDate);
+                }
             };
             box.TextChanged += (s, e) => { profPasteText = box.Text; render(); };
             render();
@@ -4696,7 +4706,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.8";                 // release.py bumps this
+        public const string AppVer = "1.3.9";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5438,6 +5448,14 @@ namespace RivalsCompanion
             shot("pool", () => Show("pool"));
             shot("prof", () => Show("prof"));
             shot("prof-paste-watching", () => { profPasteOpen = true; rdWatchUntil = DateTime.Now.AddMinutes(10); Show("prof"); }); profPasteOpen = false; rdWatchUntil = DateTime.MinValue;
+            // a paste whose level already matches: the green "all up to date" note instead of a greyed APPLY
+            shot("prof-paste-uptodate", () =>
+            {
+                var hz = heroes.FirstOrDefault(x => x.Name == "Spider-Man") ?? heroes[0];
+                var r0 = ParseProfPaste(hz.Name + " 1", new List<string>()); int lv = r0.Count > 0 ? Math.Max(1, Math.Max(r0[0].Cur, r0[0].Src)) : 1;
+                profPasteText = hz.Name + " " + lv; profPasteOpen = true; Show("prof");
+            });
+            profPasteText = ""; profPasteOpen = false;
             shot("prof-manual", () =>
             {
                 var keepM = state.ContainsKey("profManual") ? state["profManual"] : null;
@@ -6144,11 +6162,11 @@ namespace RivalsCompanion
             int rsi = Array.IndexOf(args, "--readshot");   // developer check: Timestream.exe --readshot picture.png  ->  picture.png.read.txt
             if (rsi >= 0 && rsi + 1 < args.Length)
             {
-                Func<System.Drawing.Bitmap, System.Drawing.Rectangle, string> guess = null;   // --icons: also guess heroes from the avatars (developer check)
+                Func<double[], Dictionary<string, double>> guess = null;   // --icons: also guess heroes (avatars + portraits learned from saved games)
                 if (args.Contains("--icons"))
                 {
-                    var hs = MainWindow.AvatarHists(root, MainWindow.AvatarPathsFromData(root));
-                    guess = (bmp, rc) => { var ri = System.Drawing.Rectangle.Intersect(rc, new System.Drawing.Rectangle(0, 0, bmp.Width, bmp.Height)); var h = ri.Width < 10 ? null : ScreenReader.ColourHist(bmp, new System.Drawing.Rectangle(ri.X + ri.Width / 10, ri.Y + ri.Height / 10, ri.Width * 8 / 10, ri.Height * 8 / 10)); return h == null || hs.Count == 0 ? "" : hs.OrderByDescending(kv => ScreenReader.HistSim(h, kv.Value)).First().Key; };
+                    var hs = MainWindow.AvatarHists(root, MainWindow.AvatarPathsFromData(root)); var learned = MainWindow.LoadLearnedHists(root);
+                    guess = h => MainWindow.HeroLikeness(h, hs, learned);
                 }
                 File.WriteAllText(args[rsi + 1] + ".read.txt", ScreenReader.DescribeFile(args[rsi + 1], guess)); return;
             }
