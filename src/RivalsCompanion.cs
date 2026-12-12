@@ -868,20 +868,25 @@ namespace RivalsCompanion
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(right, Dock.Right);
             right.Children.Add(U.Button("⟳  UPDATE", UpdateData));
-            var who = U.Button("👤 PLAYER", () => ShowSetup(false)); who.ToolTip = "Change player (UID), rank goal and permissions";
-            right.Children.Add(who);
-            if (J.S(cfg, "player_id") != "")
+            // one PLAYER menu instead of four buttons: change player, plus the profile links that apply
+            Border who = null;
+            who = U.Button("👤 PLAYER ▾", () =>
             {
-                right.Children.Add(U.Button("RIVALSVISION", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all")));
-                right.Children.Add(U.Button("RIVALSDATA", () => Open("https://rivalsdata.com/player/" + J.S(cfg, "player_id"))));
-            }
-            if (J.S(cfg, "tracker_url") != "") right.Children.Add(U.Button("TRACKER.GG", () => Open(J.S(cfg, "tracker_url"))));
+                var items = new List<object> { "Change player, rank goal and permissions…", (Action)(() => ShowSetup(false)) };
+                if (J.S(cfg, "player_id") != "")
+                {
+                    items.Add("My profile on RivalsVision ↗"); items.Add((Action)(() => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all")));
+                    items.Add("My profile on RivalsData ↗"); items.Add((Action)(() => Open("https://rivalsdata.com/player/" + J.S(cfg, "player_id"))));
+                }
+                if (J.S(cfg, "tracker_url") != "") { items.Add("My profile on Tracker.gg ↗"); items.Add((Action)(() => Open(J.S(cfg, "tracker_url")))); }
+                ShowMenu(who, items.ToArray());
+            });
+            who.ToolTip = "Change player (UID) and rank goal, or open your profile on RivalsVision, RivalsData or Tracker.gg";
+            right.Children.Add(who);
             var fb = U.Button("✉ FEEDBACK", ShowFeedback); fb.ToolTip = "Report a bug, wrong hero info, or send an idea";
             right.Children.Add(fb);
-            var gear = U.Button("⚙ SETTINGS", ShowSettings); gear.ToolTip = "Hotkey, text size, refresh, pool rules, updates";
+            var gear = U.Button("⚙ SETTINGS", ShowSettings); gear.ToolTip = "Hotkey, text size (also Ctrl + / Ctrl −), refresh, pool rules, updates";
             right.Children.Add(gear);
-            right.Children.Add(U.Button("A−", () => Zoom(-0.1)));
-            right.Children.Add(U.Button("A+", () => Zoom(0.1)));
             Border pin = null;
             pin = U.Button(topmost ? "📌 PINNED" : "📌 PIN", () =>
             {
@@ -937,6 +942,23 @@ namespace RivalsCompanion
             if (pendingUpdate != null) ShowUpdateToast();
             if (firstRun && updater != null && !updater.HasExited) ShowFirstRunCard();
             SetStatus("");
+        }
+
+        // small dark drop-down under a button: items are label, action, label, action...
+        void ShowMenu(FrameworkElement anchor, object[] items)
+        {
+            var panel = new StackPanel { MinWidth = 220 };
+            var pop = new System.Windows.Controls.Primitives.Popup { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 2 };
+            for (int i = 0; i + 1 < items.Length; i += 2)
+            {
+                var act = (Action)items[i + 1];
+                var row = new Border { Child = U.T((string)items[i], 13.5, P.Text), Padding = new Thickness(14, 8, 14, 8), Background = Brushes.Transparent, Cursor = Cursors.Hand, CornerRadius = new CornerRadius(4) };
+                row.MouseEnter += (s, e) => row.Background = P.Line; row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
+                row.MouseLeftButtonUp += (s, e) => { pop.IsOpen = false; act(); e.Handled = true; };
+                panel.Children.Add(row);
+            }
+            pop.Child = new Border { Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Child = panel, Margin = new Thickness(0, 0, 14, 14), Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 12, ShadowDepth = 2, Opacity = 0.5 } };
+            pop.IsOpen = true;
         }
 
         void BuildNav()
@@ -1203,7 +1225,7 @@ namespace RivalsCompanion
             if (h.Hp != "") chips.Children.Add(U.Chip("♥ " + h.Hp, Brushes.White, P.B("#000000", 0.35)));
             if (h.Speed != "") chips.Children.Add(U.Chip("➜ " + h.Speed, Brushes.White, P.B("#000000", 0.35)));
             bleft.Children.Add(chips);
-            var links = U.Row(U.Button("FULL GUIDE ↗", () => Open("https://rivalsvision.com/heroes/" + h.Slug)), U.Button("COUNTER THIS HERO", () => { if (!enemies.Contains(h.Id) && enemies.Count < 6) enemies.Add(h.Id); Show("counter"); }));
+            var links = U.Row(U.Button("FULL GUIDE ↗", () => Open("https://rivalsvision.com/heroes/" + h.Slug)), U.Button("COUNTER THIS HERO", () => { pickAllies = false; if (!enemies.Contains(h.Id) && enemies.Count < 6) enemies.Add(h.Id); Show("counter"); }));
             links.Margin = new Thickness(-5, 12, 0, 0);
             bleft.Children.Add(links);
             banner.Children.Add(bleft);
@@ -1568,7 +1590,7 @@ namespace RivalsCompanion
                 U.Click(b, () => { counterOne = mm; if (mm && enemies.Count > 1) enemies = enemies.Take(1).ToList(); Show("counter"); });
                 modeRow.Children.Add(b);
             }
-            var clear = U.Button("CLEAR", () => { enemies.Clear(); Show("counter"); });
+            var clear = U.Button("CLEAR", () => { enemies.Clear(); allies.Clear(); Show("counter"); });
             clear.Margin = new Thickness(12, 0, 0, 0);
             modeRow.Children.Add(clear);
             modeRow.Margin = new Thickness(24, 0, 0, 10);
@@ -1583,14 +1605,15 @@ namespace RivalsCompanion
                 slots.Children.Add(Slot(e, "ENEMY " + (i + 1), false, id == null ? (Action)null : () => { enemies.Remove(id); Show("counter"); }));
             }
             top.Children.Add(slots);
-            var pickHint = U.T(counterOne ? "Click the hero you want to beat." : "Click the heroes they're playing. Click one again to take it out.", 13, P.Dim);
+            MatchupSlots(top);
+            var pickHint = U.T(pickAllies ? "Click the heroes on YOUR team (optional). Click one again to take it out." : counterOne ? "Click the hero you want to beat." : "Click the heroes they're playing. Click one again to take it out.", 13, P.Dim);
             pickHint.Margin = new Thickness(0, 10, 0, 8);
             top.Children.Add(pickHint);
             pickerWrap = new StackPanel();
-            bool folded = !pickerOpen && enemies.Count > 0 && (counterOne || enemies.Count >= 6);
+            bool folded = !pickerOpen && (pickAllies ? allies.Count > 0 : enemies.Count > 0 && (counterOne || enemies.Count >= 6));
             if (folded)
             {
-                var again = U.Button(counterOne ? "CHANGE HERO ▼" : "EDIT TEAM ▼", () => { pickerOpen = true; Show("counter"); }, true);
+                var again = U.Button(pickAllies ? "EDIT MY TEAM ▼" : counterOne ? "CHANGE HERO ▼" : "EDIT TEAM ▼", () => { pickerOpen = true; Show("counter"); }, true);
                 again.HorizontalAlignment = HorizontalAlignment.Left;
                 top.Children.Add(again);
             }
@@ -1632,11 +1655,12 @@ namespace RivalsCompanion
         void FillPicker()
         {
             pickerWrap.Children.Clear();
-            pickerWrap.Children.Add(RolePicker(h => enemies.Contains(h.Id), AddEnemy));
+            pickerWrap.Children.Add(RolePicker(h => pickAllies ? allies.Contains(h.Id) : enemies.Contains(h.Id), AddEnemy));
         }
 
         void AddEnemy(string id)
         {
+            if (pickAllies) { AddAlly(id); return; }
             if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
             else if (enemies.Contains(id)) enemies.Remove(id);
             else if (enemies.Count < 6) { enemies.Add(id); if (enemies.Count >= 6) pickerOpen = false; }
@@ -1718,6 +1742,13 @@ namespace RivalsCompanion
         {
             counterResults.Children.Clear();
             var en = enemies.Select(Get).Where(x => x != null).ToList();
+            AddMyTeamCard(counterResults, en);
+            if (en.Count == 0 && allies.Count > 0)
+            {
+                var t = U.T("Add the enemy team too (ENEMY TEAM button above) to see who counters them.", 13, P.Dim); t.Margin = new Thickness(4, 4, 0, 0);
+                counterResults.Children.Add(t);
+                return;
+            }
             if (en.Count == 0)
             {
                 var t = U.Col(U.H("WHAT ARE THEY PLAYING?", 26, P.HotV), U.T("Click the heroes they're playing above. You get what to swap to, your pool first, grouped by role, then a card per enemy with what stops them and when to use it.", 14, P.Dim));
@@ -2016,6 +2047,10 @@ namespace RivalsCompanion
             bg.Children.Add(wm);
             var plrf = RefreshButton("your ranked plan"); plrf.HorizontalAlignment = HorizontalAlignment.Right; plrf.VerticalAlignment = VerticalAlignment.Top; plrf.Margin = new Thickness(0, 16, 20, 0);
             bg.Children.Add(plrf);
+            string crestNow = null;
+            if (p != null) { var cp0 = J.G(p, "comp"); crestNow = J.S(cp0, "name") != "" ? J.S(cp0, "name") : J.S(p, "rank"); }
+            var crestRow = CrestPair(crestNow, GoalName());
+            if (crestRow != null) { crestRow.HorizontalAlignment = HorizontalAlignment.Right; crestRow.VerticalAlignment = VerticalAlignment.Bottom; crestRow.Margin = new Thickness(0, 0, 34, 12); bg.Children.Add(crestRow); }
             var bl = new StackPanel { Margin = new Thickness(30, 24, 0, 0) };
             var goal = U.Slant(U.H("SEASON GOAL", 13, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -14); goal.HorizontalAlignment = HorizontalAlignment.Left; bl.Children.Add(goal);
             var tt = U.H("ROAD TO " + GoalName().ToUpperInvariant(), 52, Brushes.White); tt.RenderTransform = new SkewTransform(-8, 0); tt.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.6 };
@@ -2524,7 +2559,7 @@ namespace RivalsCompanion
         }
         FrameworkElement WinRateList(string title, object[] rows, int take)
         {
-            var s = new StackPanel(); s.Children.Add(U.Section(title));
+            var s = new StackPanel { Margin = new Thickness(0, 0, 0, 12) }; s.Children.Add(U.Section(title));
             if (rows.Length == 0) s.Children.Add(U.T("Not enough saved games yet.", 13, P.Dim));
             foreach (var x in rows.Take(take))
             {
@@ -3005,6 +3040,30 @@ namespace RivalsCompanion
             int t = (level - 1) / 3; if (t >= RankTiers.Length) return "One Above All";
             return RankTiers[t] + " " + new[] { "III", "II", "I" }[(level - 1) % 3];
         }
+        // Rank crest cached in data\assets\rank by update.py; null (text only) when the picture is missing or can't be read.
+        static FrameworkElement Crest(string rank, double size, string caption)
+        {
+            int lv = RankLevel(rank);
+            if (lv < 1) return null;
+            var bmp = U.Bmp("assets/rank/" + RankTiers[(lv - 1) / 3].ToLowerInvariant() + "-88.webp", (int)(size * 2));
+            if (bmp == null) return null;
+            var col = new StackPanel { Margin = new Thickness(8, 0, 8, 0) };
+            col.Children.Add(new Image { Source = bmp, Width = size, Height = size, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center });
+            var cap = U.H(caption, 13, Brushes.White); cap.HorizontalAlignment = HorizontalAlignment.Center; cap.TextAlignment = TextAlignment.Center; col.Children.Add(cap);
+            return col;
+        }
+
+        static FrameworkElement CrestPair(string now, string goal)
+        {
+            var a = Crest(now, 64, now == null ? "" : now.ToUpperInvariant());
+            var b = Crest(goal, 88, goal.ToUpperInvariant());
+            if (a == null && b == null) return null;
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            if (a != null) { row.Children.Add(a); if (b != null) { var ar = U.H("➜", 26, P.B("#FFFFFF", 0.8)); ar.VerticalAlignment = VerticalAlignment.Top; ar.Margin = new Thickness(0, 22, 0, 0); row.Children.Add(ar); } }
+            if (b != null) row.Children.Add(b);
+            return row;
+        }
+
         static int RankLevel(string name)
         {
             var parts = (name ?? "").Trim().Split(' ');
@@ -3112,6 +3171,23 @@ namespace RivalsCompanion
             return sp;
         }
 
+        // Twitch creators per hero: data\creators.json is built into the exe (src\build-exe.cmd), so every update carries the latest list.
+        Dictionary<string, object> creatorsCache;
+        Dictionary<string, object> Creators()
+        {
+            if (creatorsCache == null)
+            {
+                try
+                {
+                    using (var st = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("creators.json"))
+                    using (var rd = new StreamReader(st)) creatorsCache = js.DeserializeObject(rd.ReadToEnd()) as Dictionary<string, object>;
+                }
+                catch { }
+                if (creatorsCache == null) creatorsCache = new Dictionary<string, object>();
+            }
+            return creatorsCache;
+        }
+
         UIElement LearnCard(Hero h)
         {
             var sp = new StackPanel();
@@ -3125,14 +3201,14 @@ namespace RivalsCompanion
             row.Children.Add(U.Button("TWITCH: LIVE RIVALS, MOST WATCHED ↗", () => Open("https://www.twitch.tv/directory/category/marvel-rivals?sort=VIEWER_COUNT")));
             row.Children.Add(U.Button("TWITCH: TOP CLIPS THIS WEEK ↗", () => Open("https://www.twitch.tv/directory/category/marvel-rivals/clips?range=7d")));
             row.Children.Add(U.Button("TOP PLAYERS ↗", () => Open("https://rivalsdata.com/leaderboard")));
-            foreach (var cr in J.A(J.G(cfg, "creators"), h.Id))
+            var seen = new HashSet<string>();
+            foreach (var cr in J.A(Creators(), h.Id).Concat(J.A(J.G(cfg, "creators"), h.Id)))
             {
-                string u = J.S(cr, "u");
-                row.Children.Add(U.Button("▶ " + J.S(cr, "n").ToUpperInvariant(), () => Open(u), true));
+                string u = J.S(cr, "u"), n = J.S(cr, "n");
+                if (u == "" || !seen.Add(u)) continue;
+                row.Children.Add(U.Button("▶ " + n.ToUpperInvariant() + " (TWITCH)", () => Open(u), true));
             }
             sp.Children.Add(row);
-            if (J.A(J.G(cfg, "creators"), h.Id).Length == 0)
-                sp.Children.Add(U.T("Add creators you trust for " + h.Name + " under \"creators\" → \"" + h.Id + "\" in config.json and they show up here as buttons.", 11.5, P.Dim));
             return U.Card(sp);
         }
 
@@ -3316,7 +3392,8 @@ namespace RivalsCompanion
                 if (page == "threats") { search.Text = ""; meId = id; Show("threats"); }
                 else if (page == "counter")
                 {
-                    if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
+                    if (pickAllies) { if (!allies.Contains(id) && allies.Count < 6) allies.Add(id); }
+                    else if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
                     else if (!enemies.Contains(id) && enemies.Count < 6) enemies.Add(id);
                     search.Text = "";
                     Show("counter");
@@ -3676,7 +3753,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.1.1";                 // release.py bumps this
+        public const string AppVer = "1.2.0";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3784,6 +3861,7 @@ namespace RivalsCompanion
             var skipFile = System.IO.Path.Combine(root, "skip-launcher.on");
             bool hasLauncher = File.Exists(System.IO.Path.Combine(root, "with-rivals.cmd")); bool newSkip = File.Exists(skipFile);
             if (hasLauncher) sp.Children.Add(tog("Skip the Rivals launcher when starting from Steam", newSkip, b => newSkip = b));
+            sp.Children.Add(tog("Read the end-of-match screen automatically (off by default; see the MATCH tab for what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
 
             // ---- DATA
             sp.Children.Add(head("DATA"));
@@ -3798,7 +3876,6 @@ namespace RivalsCompanion
 
             // ---- UPDATES
             sp.Children.Add(head("UPDATES"));
-            sp.Children.Add(tog("Read the end-of-match screen automatically (off by default; see the MATCH tab for what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
             sp.Children.Add(tog("Tell me when a new version of " + AppName() + " is out (checks once a day)", str(v["check_updates"]) != "False", b => v["check_updates"] = b));
             sp.Children.Add(note("Only asks GitHub for the newest version number. Nothing about you is sent. Hero data updates on its own either way."));
             var upRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
@@ -4354,6 +4431,7 @@ namespace RivalsCompanion
             var h0 = heroes.FirstOrDefault(x => x.Name == "Hela") ?? heroes[0];
             shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
+            var pp = heroes.FirstOrDefault(x => x.Name == "Peni Parker"); if (pp != null) shot("hero-creators", () => { SelectHero(pp.Id); Show("heroes"); });
             var favBefore = state.ContainsKey("favorites") ? state["favorites"] : null;
             shot("heroes-favorites", () => { state["favorites"] = new[] { "1036", "1029", "1050" }; roleFilter = "All"; Show("heroes"); });
             shot("heroes-fav-filter", () => { roleFilter = "Fav"; Show("heroes"); });
@@ -4362,6 +4440,11 @@ namespace RivalsCompanion
             shot("counter-one", () => { counterOne = true; enemies = new List<string> { h0.Id }; pickerOpen = false; Show("counter"); });
             shot("counter-team", () => { counterOne = false; enemies = heroes.Take(6).Select(x => x.Id).ToList(); pickerOpen = false; Show("counter"); });
             shot("counter-empty", () => { enemies = new List<string>(); pickerOpen = true; Show("counter"); });
+            var mt1 = heroes.Where(x => x.Role == "Duelist" && !x.Multi).Take(3).Select(x => x.Id).ToList();
+            var mt2 = heroes.Where(x => x.Role == "Vanguard" && !x.Multi).Take(1).Concat(heroes.Where(x => x.Role == "Duelist" && !x.Multi).Take(2)).Concat(heroes.Where(x => x.Role == "Strategist" && !x.Multi).Take(1)).Select(x => x.Id).ToList();
+            shot("matchup-team-only", () => { enemies = new List<string>(); allies = mt1; pickAllies = true; pickerOpen = false; Show("counter"); });
+            shot("matchup-both", () => { enemies = heroes.Skip(10).Take(6).Select(x => x.Id).ToList(); allies = mt2; pickAllies = false; pickerOpen = false; Show("counter"); });
+            shot("matchup-reset", () => { allies = new List<string>(); pickAllies = false; enemies = new List<string>(); pickerOpen = true; Show("counter"); });
             shot("meta", () => Show("meta"));
             shot("pool", () => Show("pool"));
             shot("prof", () => Show("prof"));
@@ -4639,6 +4722,36 @@ namespace RivalsCompanion
                 foreach (var q in new[] { false, true }) step(L + "pool qp=" + q, () => { poolQp = q; Show("pool"); });
                 foreach (var t in new[] { "spi", "sue", "bucky", "zzz", "stun", "" }) step(L + "search '" + t + "'", () => { search.Text = t; OnSearch(); });
             }
+            step("matchup helper: role warnings, team-ups, add-next, every hero as teammate", () =>
+            {
+                var en0 = enemies; var al0 = allies; bool pa0 = pickAllies, po0 = pickerOpen;
+                try
+                {
+                    Func<string, int, List<Hero>> pick = (r, n) => heroes.Where(x => !x.Multi && x.Role == r).Take(n).ToList();
+                    var w1 = RoleWarnings(pick("Duelist", 4));
+                    if (!w1.Any(x => x.StartsWith("No tank")) || !w1.Any(x => x.StartsWith("No healer"))) throw new Exception("4 duelists should warn no tank + no healer: " + string.Join("|", w1));
+                    if (RoleWarnings(pick("Duelist", 2)).Count != 0) throw new Exception("2 heroes should not warn");
+                    var bal = pick("Vanguard", 2).Concat(pick("Duelist", 2)).Concat(pick("Strategist", 2)).ToList();
+                    if (RoleWarnings(bal).Count != 0) throw new Exception("2-2-2 should be balanced: " + string.Join("|", RoleWarnings(bal)));
+                    var dp = heroes.First(x => x.Multi);
+                    var withFlex = new List<Hero> { dp }.Concat(pick("Duelist", 2)).Concat(pick("Strategist", 1)).ToList();
+                    if (RoleWarnings(withFlex).Any(x => x.StartsWith("No tank"))) throw new Exception("flex hero should cover the tank");
+                    // a team-up pair is found from either side
+                    var a = heroes.First(x => J.A(x.Raw, "team").Length > 0); var up = TeamUpsOf(a, heroes);
+                    if (up.Count == 0) throw new Exception("no team-up resolved for " + a.Name);
+                    // every hero, as the only teammate and as a 5-team, with and without enemies
+                    foreach (var h in heroes.ToList())
+                    {
+                        pickAllies = true; pickerOpen = false;
+                        allies = new List<string> { h.Id }; enemies = new List<string>(); Show("counter");
+                        allies = heroes.Where(x => x.Id != h.Id).Take(5).Select(x => x.Id).Concat(new[] { h.Id }).ToList(); enemies = heroes.Take(6).Select(x => x.Id).ToList(); Show("counter");
+                    }
+                    // typing a team does not touch the saved config
+                    allies = new List<string> { a.Id, up[0].Other.Id }; enemies = new List<string>(); Show("counter");
+                    AddAlly(a.Id); if (allies.Contains(a.Id) || allies.Count != 1) throw new Exception("clicking a teammate again should take them off");
+                }
+                finally { enemies = en0; allies = al0; pickAllies = pa0; pickerOpen = po0; }
+            });
             step("multi-role hero (Deadpool): under every role, counted once", () =>
             {
                 var mh = heroes.FirstOrDefault(x => x.Multi);

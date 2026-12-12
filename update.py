@@ -136,6 +136,23 @@ def fetch_assets(log=print):
         except Exception as e:
             P.step(ASSET_W)
             log(f'asset skipped {rel}: {e}')
+    # rank crests (one per tier, ~6 KB each) from RivalsVision's public static files, never its /api/
+    for tier in ('bronze', 'silver', 'gold', 'platinum', 'diamond', 'grandmaster', 'celestial', 'eternity', 'one-above-all'):
+        dst = os.path.join(ASSETS, 'rank', tier + '-88.webp')
+        if os.path.exists(dst):
+            continue
+        try:
+            req = urllib.request.Request(BASE + '/static/game/rank/' + tier + '-88.webp', headers=UA)
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = r.read()
+            if len(data) < 500:
+                continue
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            open(dst, 'wb').write(data)
+            got += 1
+            time.sleep(0.5)
+        except Exception as e:
+            log(f'rank crest skipped {tier}: {e}')
     log(f'assets: {got} new, {len(urls)} total')
 
 

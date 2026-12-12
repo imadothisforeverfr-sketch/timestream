@@ -34,6 +34,14 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.2.0", "2026-12-12", "Matchup helper, rank crests and streamer links",
+                "Hero pages: \"Learn advanced tech\" now has one-click Twitch buttons for players who are very good with that hero or known one-tricks. Only channels confirmed from public pages are listed, so it starts small (Peni Parker, Rogue, Hawkeye, The Punisher, Mantis) and grows with updates.",
+                "Your own picks still work: add them under \"creators\" in config.json.",
+                "Counter Pick has a new MY TEAM button: click the heroes on your own team (typed by hand, nothing is read from the game) and get your team's balance (no tank, no healer, too many damage dealers), the team-ups you already have, and who to add next.",
+                "With both teams filled in, the \"add next\" list also weighs who counters the enemy team. Team-only works too.",
+                "Ranked Plan shows your current rank crest and your goal's crest in the banner, so progress to the goal reads at a glance. The crests are small pictures downloaded onto your PC on UPDATE; if one is missing the page just shows the rank name.",
+                "Tidier top bar: the PLAYER button is now a menu that also holds your RivalsVision, RivalsData and Tracker.gg profile links, and A− / A+ are gone from the bar (text size is still in Settings, or Ctrl + / Ctrl −).",
+                "Settings: the end-of-match auto-read switch moved from UPDATES to APP. Stats: a gap between the \"By mode\" and \"By queue\" lists. The installer is about 1.4 MB smaller (unused parts of the built-in Python removed)."),
             new PatchNote("1.1.1", "2026-12-12", "Faster refresh and a tidier app",
                 "Refresh on My Pool, Proficiency, Stats and Ranked Plan now takes about 2 seconds (it only fetches your profile) instead of about 10.",
                 "Proficiency missions are checked for changes on every refresh with one tiny request, so a new hero or changed mission shows up within the hour.",
