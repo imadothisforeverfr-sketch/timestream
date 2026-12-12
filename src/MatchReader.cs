@@ -1,0 +1,533 @@
+// Timestream - Match reader page, setup/upgrade flow, "What's new" popup and Patch notes.
+// The reader only looks at a picture of the screen (or a screenshot file the user opens). See ScreenReader.cs for the safety rules.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Interop;
+using System.Windows.Threading;
+
+namespace RivalsCompanion
+{
+    public class PatchNote
+    {
+        public string Ver, Date, Title; public string[] Items;
+        public PatchNote(string ver, string date, string title, params string[] items) { Ver = ver; Date = date; Title = title; Items = items; }
+    }
+
+    public partial class MainWindow
+    {
+        // Bump SetupVersion when a release adds something people should look at in the setup window:
+        // everyone whose saved setup_version is lower is sent to the setup window once after updating.
+        public const int SetupVersion = 2;
+
+        // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
+        // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
+        static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.1.0", "2026-12-12", "Read the end-of-match screen",
+                "NEW: MATCH tab. Press F9 (or the button) on the end-of-match scoreboard and Timestream reads all 12 players: name, hero, kills / deaths / assists, damage, healing and damage blocked. You check and fix anything, then save it.",
+                "It only looks at a picture of your screen with Windows' own text reader. It never touches Marvel Rivals' files or memory, never draws over the game, and nothing leaves your PC. It works best with the game in Borderless mode.",
+                "Optional: 'Read the end-of-match screen automatically' (off until you switch it on, in the setup window or Settings).",
+                "Timestream learns hero icons from the matches you save, so hero names fill in by themselves after a few games.",
+                "NEW: this Patch notes tab, and a small 'What's new' note the first time you open a new version.",
+                "The setup window now shows new features once after an update, so you can choose what you want."),
+            new PatchNote("1.0.5 to 1.0.9", "2026-12", "Earlier updates",
+                "My Favorites: a heart on each hero (Heroes tab) and a Favorites filter.",
+                "Refresh buttons on My Pool, Tier & Meta, Proficiency, Stats and Ranked Plan; everything in Settings now applies on Save.",
+                "Stats follows the season being played (Season 11.5).",
+                "Per-hero numbers count every stint, ranked heroes beyond RivalsVision's top 5 come from your saved games, and Deadpool's three versions are rated on their own.",
+                "Impact (beta) on Stats, and new views built from your saved games: last-game recap, rank score graph, streaks and tilt check, win rate by map and mode, role profile.",
+                "Typos fixed everywhere.")
+        };
+
+        int SetupSeen() { double n = J.N(cfg, "setup_version"); return double.IsNaN(n) ? 0 : (int)n; }
+
+        // After updating: the setup window opens once, with the new feature(s) at the top.
+        void ShowUpgradeSetup()
+        {
+            try { ShowSetup(false, true); }
+            finally
+            {
+                cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer;
+                try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { }
+                SaveState(); ApplyMatchAuto();
+                if (refreshTimer == null) StartRefreshTimer();
+            }
+        }
+
+        void MaybeWhatsNew()
+        {
+            if (SelfTest || J.S(state, "seenVersion") == AppVer) return;
+            state["seenVersion"] = AppVer; SaveState();
+            var n = Notes.FirstOrDefault(x => x.Ver == AppVer);
+            if (n != null) WhatsNewDialog(n);
+        }
+
+        void WhatsNewDialog(PatchNote n)
+        {
+            StackPanel sp; var w = MakeDialog(this, "New in " + n.Ver, n.Title, 480, out sp);
+            foreach (var it in n.Items.Take(4))
+            {
+                var t = U.T("•  " + it, 13, P.Text); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(t);
+            }
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            row.Children.Add(U.Button("ALL PATCH NOTES", () => { w.Close(); Show("notes"); }));
+            row.Children.Add(U.Button("GOT IT", () => w.Close(), true));
+            sp.Children.Add(row);
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+
+        FrameworkElement NotesPage()
+        {
+            var sp = new StackPanel { MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left };
+            bool first = true;
+            foreach (var n in Notes)
+            {
+                var c = new StackPanel();
+                var head = U.Row(U.H(n.Ver.ToUpperInvariant(), 22, first ? P.Yellow : P.Text), U.T("   " + n.Date, 12.5, P.Dim));
+                c.Children.Add(head);
+                var tt = U.T(n.Title, 14, P.Text, FontWeights.SemiBold); tt.Margin = new Thickness(0, 2, 0, 8); c.Children.Add(tt);
+                foreach (var it in n.Items) { var t = U.T("•  " + it, 13, P.Text); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 0, 5); c.Children.Add(t); }
+                sp.Children.Add(U.Card(c)); first = false;
+            }
+            var note = U.T("You are on " + AppVer + ". " + AppName() + " shows the newest entry once after each update.", 12, P.Dim2); note.Margin = new Thickness(10, 6, 0, 10); sp.Children.Add(note);
+            return U.Scroll(sp);
+        }
+
+        // The setup-window section for the match reader. Returns the "automatic" toggle.
+        CheckBox AddMatchFeature(StackPanel sp, Func<string, TextBlock> para, Func<string, TextBlock> lab, bool upgrade)
+        {
+            sp.Children.Add(lab(upgrade ? "NEW:  READ THE END-OF-MATCH SCREEN" : "4.  READ THE END-OF-MATCH SCREEN (OPTIONAL)"));
+            sp.Children.Add(para("After a match, press " + MatchHotkeyText() + " (or the button on the MATCH tab) and Timestream reads the scoreboard from your screen: all 12 players' name, hero, kills / deaths / assists, damage, healing and damage blocked. You check and fix anything it got wrong, then save the game to your history. It works best with the game in Borderless mode."));
+            var auto = U.Toggle(new CheckBox { IsChecked = J.S(cfg, "match_auto") == "True", Foreground = P.Text, Margin = new Thickness(0, 4, 0, 4),
+                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = P.Text, FontSize = 13, Text = "Read the end-of-match screen automatically (off by default). While Marvel Rivals is the window in front, Timestream checks every few seconds whether the end-of-match scoreboard is showing, using a small picture of your screen that is never saved or sent. When it is, it reads the scoreboard and tells you from the tray; you check it and save." } });
+            sp.Children.Add(auto);
+            var safe = para("Safe by design: it only looks at screen pixels, like a screenshot. It never reads Marvel Rivals' memory or files, never injects into or hooks the game, never talks to NetEase and never draws over the game. Unofficial: NetEase hasn't approved or banned this kind of tool.");
+            safe.FontSize = 11.5; sp.Children.Add(safe);
+            return auto;
+        }
+
+        // ------------------------------------------------------------ hotkey, capture
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int n);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+        const int MATCH_HOTKEY_ID = 0x5244;
+        bool matchHotkeyOk;
+
+        string MatchHotkeyText() { var t = J.S(cfg, "match_hotkey"); return t == "" ? "F9" : t; }
+
+        void SetupMatchHotkey(IntPtr hwnd)
+        {
+            matchHotkeyOk = RegisterHotkeyText(hwnd, MatchHotkeyText(), MATCH_HOTKEY_ID);
+            HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+            {
+                if (msg == 0x0312 && w.ToInt32() == MATCH_HOTKEY_ID) { handled = true; Dispatcher.BeginInvoke(new Action(ReadScreenNow)); }
+                return IntPtr.Zero;
+            });
+        }
+
+        static string WindowTitle(IntPtr h) { if (h == IntPtr.Zero) return ""; var sb = new StringBuilder(256); GetWindowText(h, sb, 256); return sb.ToString(); }
+        static bool IsGameTitle(string t) { return (t ?? "").Replace(" ", "").IndexOf("MarvelRivals", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        // Only the window's title and rectangle are looked at: the game's process is never opened.
+        IntPtr GameWindow()
+        {
+            var fg = GetForegroundWindow(); if (IsGameTitle(WindowTitle(fg))) return fg;
+            foreach (var t in new[] { "Marvel Rivals", "MarvelRivals" }) { var h = FindWindow(null, t); if (h != IntPtr.Zero) return h; }
+            return IntPtr.Zero;
+        }
+
+        // A plain copy of what one monitor shows.
+        System.Drawing.Bitmap CaptureMonitorOf(IntPtr hwnd)
+        {
+            System.Drawing.Rectangle r;
+            var mi = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
+            IntPtr mon = hwnd == IntPtr.Zero ? IntPtr.Zero : MonitorFromWindow(hwnd, 2);
+            if (mon != IntPtr.Zero && GetMonitorInfo(mon, ref mi)) r = new System.Drawing.Rectangle(mi.Monitor.L, mi.Monitor.T, mi.Monitor.R - mi.Monitor.L, mi.Monitor.B - mi.Monitor.T);
+            else r = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            var bmp = new System.Drawing.Bitmap(r.Width, r.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = System.Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(r.Left, r.Top, 0, 0, r.Size);
+            return bmp;
+        }
+
+        // ------------------------------------------------------------ reading
+        MatchRead curRead; List<PlayerRow> curRows; string curResult = ""; string curStamp = "";
+        volatile bool matchBusy; string matchMsg = ""; Brush matchMsgBrush = null;
+        DispatcherTimer autoTimer; DateTime lastAuto = DateTime.MinValue; bool balloonHooked;
+
+        string[] Markers()
+        {
+            var t = J.S(cfg, "match_markers"); if (t == "") t = "MEDALS, FINAL HITS";
+            return t.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 2).ToArray();
+        }
+
+        ReadOptions MakeOptions()
+        {
+            LoadIconTemplates(); SeedAssetSigs();
+            return new ReadOptions { Markers = Markers(), HeroMatcher = MatchHero };
+        }
+
+        void ReadScreenNow()
+        {
+            if (matchBusy || SelfTest) return;
+            var self = new WindowInteropHelper(this).Handle;
+            var game = GameWindow(); var target = game != IntPtr.Zero ? game : self;
+            bool restore = IsVisible && WindowState != WindowState.Minimized && IsActive;
+            matchBusy = true; SetMatchMsg("Reading the screen…", P.Yellow);
+            if (restore) Hide();
+            new Thread(() =>
+            {
+                System.Drawing.Bitmap shot = null; string err = null;
+                try { Thread.Sleep(450); shot = CaptureMonitorOf(target); }
+                catch (Exception ex) { err = "Couldn't copy the screen: " + ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() => { if (restore) BringUp(); }));
+                if (shot != null) RunRead(shot, false); else Dispatcher.BeginInvoke(new Action(() => { matchBusy = false; SetMatchMsg(err, P.Red); }));
+            }) { IsBackground = true }.Start();
+        }
+
+        void OpenScreenshotFile()
+        {
+            if (matchBusy) return;
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Pick a screenshot of the end-of-match scoreboard", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp|All files|*.*" };
+            if (dlg.ShowDialog(this) != true) return;
+            System.Drawing.Bitmap shot;
+            try { using (var raw = new System.Drawing.Bitmap(dlg.FileName)) shot = new System.Drawing.Bitmap(raw); }
+            catch (Exception ex) { SetMatchMsg("Couldn't open that picture: " + ex.Message, P.Red); return; }
+            matchBusy = true; SetMatchMsg("Reading the picture…", P.Yellow);
+            RunRead(shot, false);
+        }
+
+        void RunRead(System.Drawing.Bitmap shot, bool auto)
+        {
+            new Thread(() =>
+            {
+                MatchRead res = null; string err = null;
+                try
+                {
+                    err = ScreenReader.OcrError();
+                    if (err == null) { res = ScreenReader.Read(shot, MakeOptions()); if (res.Rows.Count == 0 && res.Note == "") res.Note = "No scoreboard found on that picture."; }
+                }
+                catch (Exception ex) { err = "Reading failed: " + ex.Message; }
+                finally { shot.Dispose(); }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    matchBusy = false;
+                    if (err != null) { SetMatchMsg(err, P.Red); return; }
+                    if (auto && res.Rows.Count < 8) return;               // not the scoreboard (yet): say nothing
+                    if (auto) lastAuto = DateTime.Now;
+                    LoadRead(res);
+                    if (auto && tray != null) { try { tray.ShowBalloonTip(8000, AppName(), "Scoreboard read. Click here to check it and save it.", System.Windows.Forms.ToolTipIcon.Info); } catch { } }
+                    else { BringUp(); Show("match"); }
+                }));
+            }) { IsBackground = true }.Start();
+        }
+
+        void LoadRead(MatchRead r)
+        {
+            curRead = r; curRows = r.Rows; curResult = r.Result; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            string n = r.Rows.Count + " players read" + (r.Note != "" ? ". " + r.Note : ".");
+            int low = r.Rows.Sum(x => x.Low.Count);
+            SetMatchMsg(n + (low > 0 ? " Orange boxes are the ones I'm not sure about: please check them." : " Everything looks consistent, but have a quick look."), r.Rows.Count == 12 ? P.Green : P.Yellow);
+            if (page == "match") Show("match");
+        }
+
+        void SetMatchMsg(string text, Brush b) { matchMsg = text ?? ""; matchMsgBrush = b ?? P.Dim; if (page == "match" && content != null && !matchBusy) Show("match"); else if (page == "match") UpdateMatchMsgOnly(); }
+        TextBlock matchMsgBlock;
+        void UpdateMatchMsgOnly() { if (matchMsgBlock != null) { matchMsgBlock.Text = matchMsg; matchMsgBlock.Foreground = matchMsgBrush; } }
+
+        // ------------------------------------------------------------ automatic mode
+        void StartMatchAuto()
+        {
+            if (autoTimer != null || SelfTest) return;
+            autoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            autoTimer.Tick += (s, e) => AutoTick();
+            autoTimer.Start();
+            if (tray != null && !balloonHooked) { balloonHooked = true; tray.BalloonTipClicked += (s, e) => { BringUp(); Show("match"); }; }
+        }
+        void StopMatchAuto() { if (autoTimer != null) { autoTimer.Stop(); autoTimer = null; } }
+        void ApplyMatchAuto() { if (page == "match") Show("match"); }
+        bool MatchAutoOn { get { return J.S(cfg, "match_auto") == "True"; } }
+
+        // Only runs when switched on AND Marvel Rivals is the window in front. It takes a small picture, looks for the
+        // user's end-screen words (Victory / Defeat), and throws the picture away. Only then does it read the scoreboard.
+        void AutoTick()
+        {
+            if (!MatchAutoOn || matchBusy || (DateTime.Now - lastAuto).TotalSeconds < 120) return;
+            var fg = GetForegroundWindow(); if (!IsGameTitle(WindowTitle(fg))) return;
+            matchBusy = true; var markers = Markers();
+            var th = new Thread(() =>
+            {
+                bool go = false; System.Drawing.Bitmap shot = null;
+                try
+                {
+                    using (var look = CaptureMonitorOf(fg)) { if (ScreenReader.OcrError() == null) go = ScreenReader.HasMarker(look, markers); }
+                    if (go) { Thread.Sleep(1800); shot = CaptureMonitorOf(fg); }
+                }
+                catch { go = false; }
+                if (go && shot != null) RunRead(shot, true);
+                else Dispatcher.BeginInvoke(new Action(() => { matchBusy = false; }));
+            }) { IsBackground = true, Priority = ThreadPriority.Lowest };
+            th.Start();
+        }
+
+        // ------------------------------------------------------------ hero icons (learned from the matches you save)
+        Dictionary<string, List<float[]>> iconTpl; Dictionary<string, float[]> assetSig;
+        string TplPath { get { return System.IO.Path.Combine(root, "data", "hero-icons.json"); } }
+        string HistPath { get { return System.IO.Path.Combine(root, "data", "screen-matches.json"); } }
+
+        void LoadIconTemplates()
+        {
+            if (iconTpl != null) return;
+            iconTpl = new Dictionary<string, List<float[]>>();
+            try
+            {
+                var d = ReadJson(TplPath); if (d == null) return;
+                foreach (var kv in d)
+                    iconTpl[kv.Key] = J.Arr(kv.Value).Select(x => { var b = Convert.FromBase64String(Convert.ToString(x)); var f = new float[b.Length / 4]; Buffer.BlockCopy(b, 0, f, 0, b.Length); return f; }).ToList();
+            }
+            catch { }
+        }
+
+        void SaveIconTemplates()
+        {
+            try
+            {
+                var d = new Dictionary<string, object>();
+                foreach (var kv in iconTpl) d[kv.Key] = kv.Value.Select(f => { var b = new byte[f.Length * 4]; Buffer.BlockCopy(f, 0, b, 0, b.Length); return Convert.ToBase64String(b); }).ToArray();
+                File.WriteAllText(TplPath, js.Serialize(d));
+            }
+            catch { }
+        }
+
+        void SeedAssetSigs()
+        {
+            if (assetSig != null) return;
+            assetSig = new Dictionary<string, float[]>();
+            foreach (var h in heroes)
+            {
+                try
+                {
+                    string p = System.IO.Path.Combine(root, "data", (h.Avatar ?? "").Replace('/', '\\'));
+                    if (h.Avatar == "" || !File.Exists(p)) continue;
+                    using (var raw = new System.Drawing.Bitmap(p)) using (var flat = new System.Drawing.Bitmap(raw.Width, raw.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(flat)) { g.Clear(System.Drawing.Color.Black); g.DrawImage(raw, 0, 0, raw.Width, raw.Height); }
+                        var sig = ScreenReader.IconSignature(flat, new System.Drawing.Rectangle(0, 0, flat.Width, flat.Height));
+                        if (sig != null) assetSig[h.Id] = sig;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        KeyValuePair<string, double> MatchHero(float[] sig)
+        {
+            string bk = null; double bs = -1;
+            foreach (var kv in iconTpl) foreach (var t in kv.Value) { double s = ScreenReader.Sim(sig, t); if (s > bs) { bs = s; bk = kv.Key; } }
+            foreach (var kv in assetSig) { double s = ScreenReader.Sim(sig, kv.Value) - 0.08; if (s > bs) { bs = s; bk = kv.Key; } }
+            return new KeyValuePair<string, double>(bk, bs);
+        }
+
+        void LearnIcons()
+        {
+            if (curRows == null) return;
+            LoadIconTemplates();
+            foreach (var r in curRows)
+            {
+                if (r.Icon == null || r.HeroId == "") continue;
+                List<float[]> l; if (!iconTpl.TryGetValue(r.HeroId, out l)) iconTpl[r.HeroId] = l = new List<float[]>();
+                if (l.Any(t => ScreenReader.Sim(t, r.Icon) > 0.985)) continue;
+                l.Add(r.Icon); while (l.Count > 8) l.RemoveAt(0);
+            }
+            SaveIconTemplates();
+        }
+
+        Hero HeroFromText(string t)
+        {
+            t = (t ?? "").Trim(); if (t == "") return null;
+            var ex = heroes.FirstOrDefault(h => h.Name.Equals(t, StringComparison.OrdinalIgnoreCase)); if (ex != null) return ex;
+            var pre = heroes.Where(h => h.Name.StartsWith(t, StringComparison.OrdinalIgnoreCase)).ToList(); return pre.Count == 1 ? pre[0] : null;
+        }
+
+        // ------------------------------------------------------------ saved matches
+        List<object> LoadHistory()
+        {
+            try { var d = ReadJson(HistPath); if (d != null) return J.A(d, "matches").ToList(); } catch { }
+            return new List<object>();
+        }
+
+        void SaveCurrent()
+        {
+            if (curRows == null) return;
+            LearnIcons();
+            var list = LoadHistory();
+            var players = curRows.Select(r => (object)new Dictionary<string, object> { { "team", r.Team }, { "name", r.Name }, { "hero", r.HeroId }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "damage", r.Damage }, { "healing", r.Healing }, { "blocked", r.Blocked } }).ToArray();
+            list.Insert(0, new Dictionary<string, object> { { "at", curStamp }, { "result", curResult }, { "players", players } });
+            try { File.WriteAllText(HistPath, js.Serialize(new Dictionary<string, object> { { "matches", list.ToArray() } })); }
+            catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return; }
+            curRows = null; curRead = null;
+            SetMatchMsg("Saved ✔ It is in your list below, and the hero icons were learned for next time.", P.Green);
+            Show("match");
+        }
+
+        void OpenSaved(object m)
+        {
+            var rows = new List<PlayerRow>();
+            foreach (var po in J.A(m, "players"))
+            {
+                var r = new PlayerRow { Team = (int)J.N(po, "team"), Name = J.S(po, "name"), HeroId = J.S(po, "hero"), K = (int)J.N(po, "k"), D = (int)J.N(po, "d"), A = (int)J.N(po, "a"), Damage = (long)J.N(po, "damage"), Healing = (long)J.N(po, "healing"), Blocked = (long)J.N(po, "blocked") };
+                rows.Add(r);
+            }
+            curRead = new MatchRead { Rows = rows }; curRows = rows; curResult = J.S(m, "result"); curStamp = J.S(m, "at");
+            SetMatchMsg("Opened a saved game. Change anything and save again to add it as a new copy.", P.Dim);
+            Show("match");
+        }
+
+        void DeleteSaved(object m)
+        {
+            var list = LoadHistory(); list.RemoveAll(x => J.S(x, "at") == J.S(m, "at") && J.A(x, "players").Length == J.A(m, "players").Length);
+            try { File.WriteAllText(HistPath, js.Serialize(new Dictionary<string, object> { { "matches", list.ToArray() } })); } catch { }
+            Show("match");
+        }
+
+        // ------------------------------------------------------------ the page
+        FrameworkElement MatchPage()
+        {
+            var sp = new StackPanel();
+            // header card
+            var top = new StackPanel();
+            top.Children.Add(U.Section("Read the end-of-match screen"));
+            var intro = U.T("After a game, open the scoreboard in Marvel Rivals and press " + MatchHotkeyText() + ". " + AppName() + " reads all 12 players from a picture of your screen, you fix anything it got wrong, then save it. Play in Borderless mode so the screen can be copied. It only reads pixels: nothing from the game's memory or files, nothing drawn over the game, nothing sent anywhere.", 13, P.Text);
+            intro.TextWrapping = TextWrapping.Wrap; top.Children.Add(intro);
+            var btns = U.Wrap(); btns.Margin = new Thickness(0, 12, 0, 0);
+            var readBtn = U.Button("READ MY SCREEN NOW  (" + MatchHotkeyText() + ")", ReadScreenNow, true); readBtn.Margin = new Thickness(0, 0, 8, 6);
+            btns.Children.Add(readBtn);
+            var openBtn = U.Button("OPEN A SCREENSHOT…", OpenScreenshotFile); openBtn.Margin = new Thickness(0, 0, 8, 6); btns.Children.Add(openBtn);
+            top.Children.Add(btns);
+            var auto = U.Toggle(new CheckBox { IsChecked = MatchAutoOn, Margin = new Thickness(0, 8, 0, 2), Content = new TextBlock { Text = "Read the end-of-match screen automatically", Foreground = P.Text, FontSize = 13 } });
+            auto.Checked += (s, e) => SetMatchAuto(true); auto.Unchecked += (s, e) => SetMatchAuto(false);
+            top.Children.Add(auto);
+            var autoNote = U.T("Off by default. When on, while Marvel Rivals is the window in front, a small picture of the screen is checked every few seconds for the scoreboard's \"Medals\" and \"Final Hits\" headings and thrown away. Only when both are there is the scoreboard read, and you get a tray note to check and save it. Words it looks for: " + string.Join(" + ", Markers()) + ".", 12, P.Dim);
+            autoNote.TextWrapping = TextWrapping.Wrap; autoNote.Margin = new Thickness(52, 0, 0, 4); top.Children.Add(autoNote);
+            matchMsgBlock = U.T(matchMsg, 13, matchMsgBrush ?? P.Dim, FontWeights.SemiBold); matchMsgBlock.TextWrapping = TextWrapping.Wrap; matchMsgBlock.Margin = new Thickness(0, 8, 0, 0);
+            top.Children.Add(matchMsgBlock);
+            sp.Children.Add(U.Card(top));
+
+            if (curRows != null && curRows.Count > 0) sp.Children.Add(U.Card(PreviewTable()));
+
+            // history
+            var hist = LoadHistory();
+            var hc = new StackPanel(); hc.Children.Add(U.Section("Your saved scoreboards"));
+            if (hist.Count == 0) { var t = U.T("Nothing saved yet. Your first read will show up here once you press SAVE.", 13, P.Dim); hc.Children.Add(t); }
+            foreach (var m in hist.Take(30))
+            {
+                var mm = m; var ps = J.A(mm, "players");
+                var me = ps.FirstOrDefault(p => J.S(p, "name") != "" && false);
+                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                var del = U.Button("DELETE", () => DeleteSaved(mm)); DockPanel.SetDock(del, Dock.Right); row.Children.Add(del);
+                var open = U.Button("OPEN", () => OpenSaved(mm)); DockPanel.SetDock(open, Dock.Right); row.Children.Add(open);
+                string res = J.S(mm, "result"); var rb = res == "Victory" ? P.Green : res == "Defeat" ? P.Red : P.Dim;
+                row.Children.Add(U.Row(U.T(J.S(mm, "at"), 13, P.Text), U.T("   " + (res == "" ? "result not set" : res) + "   ·   " + ps.Length + " players", 13, rb)));
+                hc.Children.Add(row);
+            }
+            sp.Children.Add(U.Card(hc));
+            return U.Scroll(sp);
+        }
+
+        void SetMatchAuto(bool on)
+        {
+            cfg["match_auto"] = on;
+            try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { }
+            if (on) StartMatchAuto();
+        }
+
+        FrameworkElement PreviewTable()
+        {
+            var c = new StackPanel(); c.Children.Add(U.Section("Check it, then save"));
+            // result + date
+            var rr = U.Wrap(); rr.Margin = new Thickness(0, 0, 0, 8);
+            rr.Children.Add(U.T("Result  ", 13, P.Dim));
+            var resBtns = new List<Border>(); string[] resNames = { "Victory", "Defeat", "Draw" };
+            for (int i = 0; i < resNames.Length; i++)
+            {
+                string rn = resNames[i]; int ii = i;
+                var b = U.Slant(U.H(rn.ToUpperInvariant(), 12.5, curResult == rn ? P.Black : P.Dim), curResult == rn ? (Brush)P.Hot : P.Panel2, new Thickness(10, 3, 10, 3), -12); b.Margin = new Thickness(0, 0, 6, 0); resBtns.Add(b);
+                U.Click(b, () => { curResult = rn; for (int k = 0; k < resBtns.Count; k++) U.SetPill(resBtns[k], k == ii); });
+                rr.Children.Add(b);
+            }
+            rr.Children.Add(U.T("    " + curStamp, 12, P.Dim2));
+            c.Children.Add(rr);
+
+            double[] w = { 34, 170, 130, 52, 52, 52, 92, 92, 92 };
+            string[] hd = { "", "NAME", "HERO", "K", "D", "A", "DAMAGE", "HEALING", "BLOCKED" };
+            Func<Grid> newRow = () => { var g = new Grid { Margin = new Thickness(0, 2, 0, 2) }; foreach (var x in w) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(x + 6) }); return g; };
+            var hg = newRow();
+            for (int i = 0; i < hd.Length; i++) { var t = U.T(hd[i], 11.5, P.Dim2, FontWeights.Bold); t.Margin = new Thickness(6, 0, 0, 0); Grid.SetColumn(t, i); hg.Children.Add(t); }
+            var table = new StackPanel(); table.Children.Add(hg);
+            int lastTeam = -1;
+            foreach (var r in curRows)
+            {
+                var pr = r;
+                if (r.Team != lastTeam) { var tl = U.H(r.Team == 0 ? "YOUR TEAM (top)" : "OTHER TEAM (bottom)", 14, P.Yellow); tl.Margin = new Thickness(2, lastTeam < 0 ? 4 : 12, 0, 2); table.Children.Add(tl); lastTeam = r.Team; }
+                var g = newRow();
+                if (r.IconBmp != null) { var im = new Image { Width = 30, Height = 30, Source = ToSource(r.IconBmp), Stretch = Stretch.UniformToFill, ToolTip = "What I saw here" }; Grid.SetColumn(im, 0); g.Children.Add(im); }
+                Action<int, string, string, Action<string>> cell = (col, key, text, set) =>
+                {
+                    var tb = new TextBox { Text = text, FontSize = 13 }; var f = U.Field(tb); f.Margin = new Thickness(3, 0, 3, 0); tb.Padding = new Thickness(6, 4, 6, 4);
+                    Action paint = () => f.BorderBrush = pr.Low.Contains(key) ? P.Orange : P.Line;
+                    paint(); tb.LostKeyboardFocus += (s, e) => paint();
+                    tb.TextChanged += (s, e) => { if (tb.IsKeyboardFocusWithin) { pr.Low.Remove(key); set(tb.Text); } };
+                    Grid.SetColumn(f, col); g.Children.Add(f);
+                };
+                Func<long, string> num = v => v < 0 ? "" : v.ToString(CultureInfo.InvariantCulture);
+                Func<string, long> parse = s => { long v; return long.TryParse(new string((s ?? "").Where(char.IsDigit).ToArray()), out v) ? v : -1; };
+                cell(1, "name", r.Name, s => pr.Name = s);
+                // hero: type the name; the box next to it shows who it is
+                var hero = byId.ContainsKey(r.HeroId ?? "") ? byId[r.HeroId] : null;
+                var htb = new TextBox { Text = hero != null ? hero.Name : "", FontSize = 13 }; var hf = U.Field(htb); hf.Margin = new Thickness(3, 0, 3, 0); htb.Padding = new Thickness(6, 4, 6, 4);
+                Action hpaint = () => hf.BorderBrush = pr.Low.Contains("hero") ? P.Orange : P.Line;
+                hpaint(); htb.LostKeyboardFocus += (s, e) => hpaint();
+                htb.ToolTip = "Type the hero's name (Spider-Man, Luna...). Timestream remembers the icon for next time.";
+                htb.TextChanged += (s, e) => { if (!htb.IsKeyboardFocusWithin) return; var h = HeroFromText(htb.Text); pr.HeroId = h != null ? h.Id : ""; if (h != null) pr.Low.Remove("hero"); };
+                Grid.SetColumn(hf, 2); g.Children.Add(hf);
+                cell(3, "k", r.K < 0 ? "" : "" + r.K, s => pr.K = (int)parse(s)); cell(4, "d", r.D < 0 ? "" : "" + r.D, s => pr.D = (int)parse(s)); cell(5, "a", r.A < 0 ? "" : "" + r.A, s => pr.A = (int)parse(s));
+                cell(6, "damage", num(r.Damage), s => pr.Damage = parse(s)); cell(7, "healing", num(r.Healing), s => pr.Healing = parse(s)); cell(8, "blocked", num(r.Blocked), s => pr.Blocked = parse(s));
+                table.Children.Add(g);
+            }
+            c.Children.Add(new ScrollViewer { Content = table, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            var note = U.T("Orange boxes are the ones I'm not sure about. Type over anything that's wrong. Looking players up: open RivalsVision and search the name (use the button; the name is copied for you). RivalsVision has no name page that Timestream may read, so this opens in your browser rather than fetching anything.", 12, P.Dim);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 10, 0, 0); c.Children.Add(note);
+            var bar = U.Wrap(); bar.Margin = new Thickness(0, 12, 0, 0);
+            bar.Children.Add(U.Button("SAVE THIS GAME", SaveCurrent, true));
+            var d1 = U.Button("DISCARD", () => { curRows = null; curRead = null; SetMatchMsg("", P.Dim); Show("match"); }); bar.Children.Add(d1);
+            var rv = U.Button("RIVALSVISION ↗", () => { Open("https://rivalsvision.com/"); }); bar.Children.Add(rv);
+            var names = U.Button("COPY ALL NAMES", () => { try { Clipboard.SetText(string.Join("\r\n", curRows.Select(x => x.Name))); SetMatchMsg("Names copied: paste them one at a time into RivalsVision's search.", P.Dim); } catch { } }); bar.Children.Add(names);
+            c.Children.Add(bar);
+            return c;
+        }
+
+        static BitmapSource ToSource(System.Drawing.Bitmap b)
+        {
+            try
+            {
+                using (var ms = new MemoryStream())
+                {
+                    b.Save(ms, System.Drawing.Imaging.ImageFormat.Png); ms.Position = 0;
+                    var bi = new BitmapImage(); bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.StreamSource = ms; bi.EndInit(); bi.Freeze(); return bi;
+                }
+            }
+            catch { return null; }
+        }
+    }
+}

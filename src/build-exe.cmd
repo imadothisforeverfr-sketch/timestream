@@ -2,4 +2,7 @@
 rem Rebuilds RivalsCompanion.exe with the C# compiler that ships with Windows (.NET Framework 4).
 set FW=C:\Windows\Microsoft.NET\Framework64\v4.0.30319
 cd /d "%~dp0.."
-"%FW%\csc.exe" /nologo /target:winexe /optimize+ /out:Timestream.exe /win32manifest:src\app.manifest /win32icon:src\app.ico /r:"%FW%\WPF\PresentationFramework.dll" /r:"%FW%\WPF\PresentationCore.dll" /r:"%FW%\WPF\WindowsBase.dll" /r:"%FW%\System.Xaml.dll" /r:"%FW%\System.Web.Extensions.dll" /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll src\RivalsCompanion.cs
+set WM=
+for /d %%d in ("%ProgramFiles(x86)%\Windows Kits\10\UnionMetadata\10.*") do if exist "%%d\Windows.winmd" set "WM=%%d\Windows.winmd"
+if "%WM%"=="" echo Windows SDK (UnionMetadata\Windows.winmd) not found & exit /b 1
+"%FW%\csc.exe" /nologo /target:winexe /optimize+ /out:Timestream.exe /win32manifest:src\app.manifest /win32icon:src\app.ico /r:"%FW%\WPF\PresentationFramework.dll" /r:"%FW%\WPF\PresentationCore.dll" /r:"%FW%\WPF\WindowsBase.dll" /r:"%FW%\System.Xaml.dll" /r:"%FW%\System.Web.Extensions.dll" /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:"%WM%" /r:"%FW%\System.Runtime.WindowsRuntime.dll" /r:"%FW%\System.Runtime.dll" src\RivalsCompanion.cs src\ScreenReader.cs src\MatchReader.cs

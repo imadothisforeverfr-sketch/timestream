@@ -541,7 +541,7 @@ namespace RivalsCompanion
     }
 
     // ------------------------------------------------------------------ main window
-    public class MainWindow : Window
+    public partial class MainWindow : Window
     {
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
@@ -638,7 +638,7 @@ namespace RivalsCompanion
             {
                 if (shownByHotkey && !topmost && J.S(cfg, "hide_when_game_focused") != "False") HideToGame();
             };
-            Closing += (s, e) => { SaveState(); try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HOTKEY_ID); } catch { } };
+            Closing += (s, e) => { SaveState(); StopMatchAuto(); try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HOTKEY_ID); } catch { } };
             PreviewKeyDown += OnKey;
             SetupAutoScroll(); SetupTray();
             if (launchGame) LaunchGame();
@@ -650,7 +650,9 @@ namespace RivalsCompanion
                 ut.Tick += (s1, e1) => { ut.Interval = TimeSpan.FromHours(6); MaybeCheckForUpdate(); };
                 ut.Start();
                 if (!(J.G(cfg, "setup_done") is bool && (bool)J.G(cfg, "setup_done"))) Dispatcher.BeginInvoke(new Action(() => ShowSetup(true)), DispatcherPriority.ApplicationIdle);
-                else StartRefreshTimer();
+                else if (SetupSeen() < SetupVersion) Dispatcher.BeginInvoke(new Action(ShowUpgradeSetup), DispatcherPriority.ApplicationIdle);
+                else { StartRefreshTimer(); Dispatcher.BeginInvoke(new Action(MaybeWhatsNew), DispatcherPriority.ApplicationIdle); }
+                StartMatchAuto();
             };
             narrow = Width / scale < 1250 || Height > Width * 1.15;
             var relayout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
@@ -937,7 +939,7 @@ namespace RivalsCompanion
         void BuildNav()
         {
             nav.Children.Clear();
-            var tabs = new[] { new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "stats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "guide", "GUIDE" } };
+            var tabs = new[] { new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "stats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" }, new[] { "notes", "PATCH NOTES" } };
             foreach (var t in tabs)
             {
                 if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
@@ -982,6 +984,8 @@ namespace RivalsCompanion
                 case "meta": el = MetaPage(); break;
                 case "plan": el = PlanPage(); break;
                 case "guide": el = GuidePage(); break;
+                case "match": el = MatchPage(); break;
+                case "notes": el = NotesPage(); break;
                 case "sens": el = SensPage(); break;
                 case "pool": el = PoolPage(); break;
                 case "prof": el = ProfPage(); break;
@@ -2033,6 +2037,8 @@ namespace RivalsCompanion
             double used = J.N(u, "used"), nothing = J.N(u, "nothing"), full = J.N(u, "diedWithFull");
             double total = J.N(dt, "total"), mistake = J.N(dt, "mistake");
             sp.Children.Add(Countdown(p));
+            var mi0 = J.G(D, "mine");
+            if (mi0 != null) { var rg2 = U.Cols(3, 2); rg2.Children.Add(U.At(RankGraphCard(mi0), 0)); rg2.Children.Add(U.At(TiltCard(mi0), 1)); sp.Children.Add(R(rg2)); }
             if (f == null || double.IsNaN(played) || played <= 0)
             {
                 // RivalsVision hasn't read any of their replays yet: no made-up numbers, just what to do
@@ -2402,6 +2408,166 @@ namespace RivalsCompanion
             return U.Card(sp);
         }
 
+        // ---------- Timestream's own analysis of your saved matches (build.py: data.json "mine") ----------
+        static string F1(double v) { return double.IsNaN(v) ? "—" : v.ToString("0.#", CultureInfo.InvariantCulture); }
+        static string Signed(double v) { return double.IsNaN(v) ? "—" : (v >= 0 ? "+" : "−") + Math.Abs(v).ToString("0.#", CultureInfo.InvariantCulture); }
+        static string WhenOf(double t) { return double.IsNaN(t) || t <= 0 ? "" : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t).ToLocalTime().ToString("MMM d HH:mm", CultureInfo.InvariantCulture); }
+        UIElement SrcLine(string s) { var t = U.T("Source: " + s, 11.5, P.Dim2); t.Margin = new Thickness(0, 8, 0, 0); return t; }
+        string StreakText(object st)
+        {
+            double n = J.N(st, "n"); if (double.IsNaN(n) || n <= 0) return "—";
+            return n + " " + (J.S(st, "win") == "True" ? (n == 1 ? "win" : "wins") : (n == 1 ? "loss" : "losses")) + " in a row";
+        }
+        // the tilt check: shows on the Ranked Plan and on Stats
+        FrameworkElement TiltCard(object mi)
+        {
+            var tl = J.G(mi, "tilt"); var st = J.G(mi, "streak");
+            var s = new StackPanel();
+            bool warn = J.S(tl, "warn") == "True";
+            s.Children.Add(U.Section(warn ? "Tilt check" : "Streak", warn ? (Brush)P.G(90, "#FF3D5A", "#C2187A") : null));
+            var row = U.Cols(1, 1);
+            row.Children.Add(U.At(U.Col(U.T("ALL GAMES", 11.5, P.Dim, FontWeights.Bold), U.H(StreakText(st), 22, J.S(st, "win") == "True" ? P.Green : P.Red)), 0));
+            var rs = J.G(mi, "rankedStreak");
+            row.Children.Add(U.At(U.Col(U.T("RANKED", 11.5, P.Dim, FontWeights.Bold), U.H(StreakText(rs), 22, J.S(rs, "win") == "True" ? P.Green : P.Red)), 1));
+            s.Children.Add(row);
+            double g = J.N(tl, "g"), rg = J.N(tl, "rg");
+            string t = g > 0 ? "After 2+ losses in a row you won " + J.S(tl, "wr") + "% of the next " + g + " games (" + J.S(tl, "allWr") + "% overall)." : "No games yet after 2+ losses in a row.";
+            if (rg > 0) t += " Ranked: " + J.S(tl, "rwr") + "% of " + rg + " (" + J.S(tl, "rAllWr") + "% overall)" +
+                (J.S(tl, "imp") != "" ? ", Impact (beta) " + Signed(J.N(tl, "imp")) + " vs " + Signed(J.N(tl, "allImp")) + " usual" : "") + ".";
+            if (warn) t = "You've lost " + J.S(st, "n") + " in a row. " + t + " A short break often helps.";
+            var tb = U.T(t, 13, warn ? P.Text : P.Dim); tb.Margin = new Thickness(0, 8, 0, 0); s.Children.Add(tb);
+            s.Children.Add(SrcLine("Timestream, " + J.S(mi, "n") + " saved matches since " + J.S(mi, "since") + "; Impact (beta) is Timestream's estimate"));
+            var c = U.Card(s); c.Tag = "mine:tilt";
+            if (warn) { c.BorderBrush = P.G(0, "#FFD23F", "#FF3D5A"); c.BorderThickness = new Thickness(1.5); }
+            return c;
+        }
+        FrameworkElement RankGraphCard(object mi)
+        {
+            var pts = J.A(mi, "rankGraph");
+            var s = new StackPanel();
+            s.Children.Add(U.Section("Rank score · " + (J.S(mi, "rankScope") != "" ? J.S(mi, "rankScope") : "ranked")));
+            if (pts.Length == 0) { s.Children.Add(U.T("No saved ranked games with a rank change yet. Each ranked game Timestream saves adds a point.", 13, P.Dim)); }
+            else
+            {
+                var vals = new List<double>(); var wins = new List<bool>();
+                double st0 = J.N(mi, "rankStart"); if (!double.IsNaN(st0)) { vals.Add(st0); wins.Add(true); }
+                foreach (var x in pts) { vals.Add(J.N(x, "rs")); wins.Add(J.S(x, "win") == "True"); }
+                double lo = vals.Min(), hi = vals.Max(); if (hi - lo < 20) { lo -= 10; hi += 10; }
+                double first = vals[0], lastV = vals[vals.Count - 1];
+                s.Children.Add(U.Row(U.H(F1(lastV), 30, P.Text), U.T("   " + Signed(lastV - first) + " over " + pts.Length + " ranked games · " + J.S(pts[pts.Length - 1], "rn"), 13.5, lastV >= first ? P.Green : P.Red)));
+                var cv = new Canvas { Height = 130, Margin = new Thickness(0, 10, 0, 0), ClipToBounds = true, Background = Brushes.Transparent };
+                cv.SizeChanged += (o, e) =>
+                {
+                    cv.Children.Clear(); double w = cv.ActualWidth, h = cv.ActualHeight; if (w < 20) return;
+                    Func<int, Point> at = i => new Point(48 + (vals.Count == 1 ? 0 : i * (w - 58) / (vals.Count - 1)), 10 + (hi - vals[i]) / (hi - lo) * (h - 20));
+                    foreach (var y in new[] { hi, lo })
+                    {
+                        var lb = U.T(F1(y), 10.5, P.Dim2); Canvas.SetLeft(lb, 0); Canvas.SetTop(lb, y == hi ? 0 : h - 15); cv.Children.Add(lb);
+                    }
+                    var pl = new Polyline { Stroke = P.Hot, StrokeThickness = 2.5, StrokeLineJoin = PenLineJoin.Round };
+                    for (int i = 0; i < vals.Count; i++) pl.Points.Add(at(i));
+                    cv.Children.Add(pl);
+                    for (int i = 0; i < vals.Count; i++)
+                    {
+                        var d = new Ellipse { Width = 9, Height = 9, Fill = i == 0 && !double.IsNaN(st0) ? (Brush)P.Dim : wins[i] ? P.Green : P.Red };
+                        var pp = at(i); Canvas.SetLeft(d, pp.X - 4.5); Canvas.SetTop(d, pp.Y - 4.5);
+                        d.ToolTip = i == 0 && !double.IsNaN(st0) ? "before your first saved game: " + F1(vals[i]) : F1(vals[i]) + " (" + Signed(J.N(pts[i - (double.IsNaN(st0) ? 0 : 1)], "rd")) + ") " + WhenOf(J.N(pts[i - (double.IsNaN(st0) ? 0 : 1)], "t"));
+                        cv.Children.Add(d);
+                    }
+                };
+                s.Children.Add(cv);
+            }
+            s.Children.Add(SrcLine("rank score after each ranked game and its change, as RivalsVision's match list shows them, saved by Timestream"));
+            var c = U.Card(s); c.Tag = "mine:rank"; return c;
+        }
+        FrameworkElement RecapCard(object mi)
+        {
+            var r = J.G(mi, "recap"); var s = new StackPanel();
+            string hid = J.S(r, "hero"); var hero = heroes.FirstOrDefault(x => hid.Length >= 4 && x.Id == hid.Substring(0, 4));
+            bool won = J.S(r, "win") == "True";
+            s.Children.Add(U.Section("Last game recap", won ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E")));
+            var top = U.Cols(-52, 1, -140);
+            if (hero != null) top.Children.Add(U.At(U.Avatar(hero, 44), 0));
+            string sub = J.S(r, "mode") + " · " + J.S(r, "map") + (J.S(r, "mm") != "" ? " (" + J.S(r, "mm") + ")" : "") + " · " + Math.Round(J.N(r, "dur") / 60) + " min · " + WhenOf(J.N(r, "t"));
+            top.Children.Add(U.At(U.Col(U.H((won ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant()) + " · " + (hero != null ? hero.Name : hid) + (J.S(r, "role") != "" && hero != null && J.S(r, "role") != hero.Role ? " (" + J.S(r, "role") + ")" : ""), 22, won ? P.Green : P.Red), U.T(sub, 12.5, P.Dim)), 1));
+            var ts = J.A(r, "ts");
+            if (ts.Length == 2 && ts[0] != null) top.Children.Add(U.At(U.H(ts[0] + " – " + ts[1], 26, P.Text), 2));
+            s.Children.Add(top);
+            var us = J.G(r, "usual");
+            var kda = U.Cols(1, 1, 1, 1);
+            string[] ks = { "k", "d", "a" }; string[] ls = { "KILLS", "DEATHS", "ASSISTS" };
+            for (int i = 0; i < 3; i++)
+            {
+                double v = J.N(r, ks[i]), u0 = J.N(us, ks[i]);
+                bool better = !double.IsNaN(u0) && (i == 1 ? v < u0 : v > u0);
+                kda.Children.Add(U.At(U.Col(U.T(ls[i], 11.5, P.Dim, FontWeights.Bold), U.H(F1(v), 26, P.Text), U.T(double.IsNaN(u0) ? "" : "usual " + F1(u0), 12, better ? P.Green : P.Red)), i));
+            }
+            var extra = new List<string>();
+            if (J.S(r, "pl") != "") extra.Add("scoreboard #" + F1(J.N(r, "pl")));
+            if (J.S(r, "aw") != "") extra.Add(J.S(r, "aw"));
+            if (J.S(r, "sw") == "True") extra.Add("switched hero");
+            if (J.S(r, "rd") != "") extra.Add("rank " + Signed(J.N(r, "rd")) + " → " + F1(J.N(r, "rs")));
+            if (J.S(r, "est") != "") extra.Add("Impact (beta) " + Signed(J.N(r, "est")));
+            kda.Children.Add(U.At(U.Col(U.T("GAME", 11.5, P.Dim, FontWeights.Bold), U.T(extra.Count > 0 ? string.Join(" · ", extra) : "—", 13, P.Text)), 3));
+            kda.Margin = new Thickness(0, 10, 0, 0); s.Children.Add(kda);
+            var an = J.G(r, "an");
+            if (an != null)
+            {
+                s.Children.Add(U.T("RivalsVision review: overall " + F1(J.N(an, "ov")) + (J.S(an, "vs") != "" ? " (your rank's typical " + F1(J.N(an, "vs")) + ")" : "") + " · " + J.S(an, "mis") + " mistakes · " + J.S(an, "job"), 13, P.Text));
+                foreach (var nt in J.A(an, "notes").Take(4)) s.Children.Add(U.T((J.S(nt, "k") == "good" ? "✓ " : "• ") + J.S(nt, "t"), 12.5, J.S(nt, "k") == "good" ? P.Green : P.Orange));
+            }
+            s.Children.Add(SrcLine(J.S(r, "src") + (J.S(r, "usualN") != "0" ? "; usual = your average over " + J.S(r, "usualN") + " saved " + J.S(r, "mode") + " games on this hero" : "")));
+            var c = U.Card(s); c.Tag = "mine:recap"; return c;
+        }
+        FrameworkElement WinRateList(string title, object[] rows, int take)
+        {
+            var s = new StackPanel(); s.Children.Add(U.Section(title));
+            if (rows.Length == 0) s.Children.Add(U.T("Not enough saved games yet.", 13, P.Dim));
+            foreach (var x in rows.Take(take))
+            {
+                double wr = J.N(x, "wr");
+                var row = U.Cols(1, -60, -54); row.Margin = new Thickness(0, 2, 0, 2);
+                row.Children.Add(U.At(U.Col(U.T(J.S(x, "n"), 13, P.Text), U.Bar(wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5)), 0));
+                row.Children.Add(U.At(U.T(J.S(x, "g") + (J.N(x, "g") == 1 ? " game" : " games"), 12, P.Dim), 1));
+                row.Children.Add(U.At(U.H(J.S(x, "wr") + "%", 16, wr >= 50 ? P.Green : P.Red), 2));
+                if (J.N(x, "rg") > 0) row.ToolTip = "ranked " + J.S(x, "rw") + "-" + (J.N(x, "rg") - J.N(x, "rw"));
+                s.Children.Add(row);
+            }
+            return s;
+        }
+        FrameworkElement MyGamesBlock()
+        {
+            var mi = J.G(D, "mine"); var sp = new StackPanel();
+            if (mi == null) return sp;
+            var two = U.Cols(3, 2);
+            var rcp = RecapCard(mi);
+            two.Children.Add(U.At(rcp, 0));
+            two.Children.Add(U.At(TiltCard(mi), 1));
+            sp.Children.Add(R(two));
+            var three = U.Cols(1, 1, 1);
+            three.Children.Add(U.At(U.Card(U.Col(WinRateList("Win rate by map", J.A(mi, "maps"), 8), SrcLine("saved matches with a map name"))), 0));
+            three.Children.Add(U.At(U.Card(U.Col(WinRateList("By mode", J.A(mi, "mapModes"), 5), WinRateList("By queue", J.A(mi, "queues"), 3), SrcLine("map mode is only saved for games since this update; older ones are left out"))), 1));
+            var rl = new StackPanel(); rl.Children.Add(U.Section("Role profile · last " + J.S(mi, "rolesN") + " games"));
+            foreach (var x in J.A(mi, "roles"))
+            {
+                rl.Children.Add(U.Row(U.H(J.S(x, "pct") + "%", 20, P.Text), U.T("   " + J.S(x, "r") + " · " + F1(J.N(x, "min")) + " min", 13.5, P.Dim)));
+                rl.Children.Add(U.Bar(J.N(x, "pct") / 100, P.G(0, "#4F7BFF", "#A06BFF"), 6));
+            }
+            rl.Children.Add(SrcLine("time played per role in your last saved games; Deadpool counts as the role of the version played"));
+            var rc = U.Card(rl); rc.Tag = "mine:roles";
+            three.Children.Add(U.At(rc, 2));
+            sp.Children.Add(R(three));
+            // where every number came from, and which pages are old
+            var srcs = J.G(D, "sources") as IDictionary<string, object>;
+            if (srcs != null && srcs.Count > 0)
+            {
+                var parts = srcs.Select(kv => kv.Key + " " + J.S(kv.Value, "at") + (J.S(kv.Value, "stale") == "True" ? " (STALE: page missing or changed, last good copy used)" : "")).ToArray();
+                bool anyStale = srcs.Values.Any(v => J.S(v, "stale") == "True");
+                var t = U.T("RivalsVision pages last read: " + string.Join(" · ", parts), 11.5, anyStale ? P.Orange : P.Dim2); t.Margin = new Thickness(0, 4, 0, 0);
+                ((Panel)((Border)rcp).Child).Children.Add(t);
+            }
+            return sp;
+        }
         FrameworkElement StatsPage()
         {
             var sp = new StackPanel();
@@ -2598,6 +2764,7 @@ namespace RivalsCompanion
             }
             g.Children.Add(U.At(right, 1));
             sp.Children.Add(R(g));
+            sp.Children.Insert(0, MyGamesBlock());
             return narrow ? (FrameworkElement)U.Scroll(sp) : U.Scroll(sp);
         }
 
@@ -3172,9 +3339,10 @@ namespace RivalsCompanion
                 return IntPtr.Zero;
             });
             SetStatus(hotkeyOk ? "" : "Hotkey " + hotkeyText + " is taken by another program: pick another in ⚙ SETTINGS");
+            SetupMatchHotkey(hwnd);
         }
 
-        bool RegisterHotkeyText(IntPtr hwnd, string text)
+        bool RegisterHotkeyText(IntPtr hwnd, string text, int id = HOTKEY_ID)
         {
             uint mods = 0x4000; Key key = Key.None; // MOD_NOREPEAT
             foreach (var part in text.Split('+'))
@@ -3183,7 +3351,7 @@ namespace RivalsCompanion
                 if (t == "ctrl" || t == "control") mods |= 2; else if (t == "alt") mods |= 1; else if (t == "shift") mods |= 4; else if (t == "win") mods |= 8;
                 else { try { key = (Key)new KeyConverter().ConvertFromString(part.Trim()); } catch { } }
             }
-            return key != Key.None && RegisterHotKey(hwnd, HOTKEY_ID, mods, (uint)KeyInterop.VirtualKeyFromKey(key));
+            return key != Key.None && RegisterHotKey(hwnd, id, mods, (uint)KeyInterop.VirtualKeyFromKey(key));
         }
 
         // Swap the global hotkey; puts the old one back if the new one is taken. Returns null or an error.
@@ -3501,7 +3669,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.9";                 // release.py bumps this
+        public const string AppVer = "1.1.0";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3541,7 +3709,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ SETTINGS
         static readonly Dictionary<string, object> SettingDefaults = new Dictionary<string, object> {
             { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
-            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true } };
+            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false } };
 
         void ShowSettings()
         {
@@ -3623,6 +3791,7 @@ namespace RivalsCompanion
 
             // ---- UPDATES
             sp.Children.Add(head("UPDATES"));
+            sp.Children.Add(tog("Read the end-of-match screen automatically (off by default; see the MATCH tab for what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
             sp.Children.Add(tog("Tell me when a new version of " + AppName() + " is out (checks once a day)", str(v["check_updates"]) != "False", b => v["check_updates"] = b));
             sp.Children.Add(note("Only asks GitHub for the newest version number. Nothing about you is sent. Hero data updates on its own either way."));
             var upRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
@@ -3992,13 +4161,15 @@ namespace RivalsCompanion
             catch (Exception ex) { err = ex.Message; return null; }
         }
 
-        void ShowSetup(bool first)
+        void ShowSetup(bool first, bool upgrade = false)
         {
-            StackPanel sp; var w = MakeDialog(this, first ? "Welcome to " + AppName() : "Player and settings", first ? "Three quick questions and you're in" : "Change who you are, your goal and permissions", 620, out sp);
+            StackPanel sp; var w = MakeDialog(this, first ? "Welcome to " + AppName() : upgrade ? "Welcome back: new in " + AppVer : "Player and settings", first ? "A few quick questions and you're in" : upgrade ? "Look at what's new and choose what you want" : "Change who you are, your goal and permissions", 620, out sp);
             Func<string, TextBlock> para = t => { var x = U.T(t, 13, P.Dim); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 4, 0, 8); return x; };
             Func<string, TextBlock> lab = t => { var l = U.T(t, 12, P.Yellow, FontWeights.Bold); l.Margin = new Thickness(0, 12, 0, 4); return l; };
             if (first) sp.Children.Add(para("Hero guides, counters and ranked tips for Marvel Rivals. You can change all of this later with the 👤 PLAYER button."));
 
+            CheckBox matchBox = null;
+            if (upgrade) matchBox = AddMatchFeature(sp, para, lab, true);
             // 1. UID
             sp.Children.Add(lab("1.  YOUR MARVEL RIVALS UID (OPTIONAL)"));
             sp.Children.Add(para("Find it in game: open your Profile; the UID is the number under your name. You can also paste your RivalsVision player link. Skip this and the hero pages still work; your pool, proficiency and ranked plan need it."));
@@ -4058,6 +4229,7 @@ namespace RivalsCompanion
             var shortcut = U.Toggle(new CheckBox { IsChecked = first && !ShortcutExists(), Foreground = P.Text, Margin = new Thickness(0, 8, 0, 4), Content = new TextBlock { Text = "Add " + AppName() + " to my Desktop and Start menu", Foreground = P.Text, FontSize = 13 } });
             if (first && !installed && J.S(cfg, "player_id") == "") sp.Children.Add(install);
             else if (!ShortcutExists() || !first) sp.Children.Add(shortcut);
+            if (!upgrade) matchBox = AddMatchFeature(sp, para, lab, false);
             var priv = para("Nothing about you is sent anywhere. Timestream only downloads public pages: RivalsVision (heroes and your public profile), rivalstracker.com (win rates) and marvelrivals.com (hero art).");
             priv.FontSize = 11.5; priv.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(priv);
 
@@ -4068,11 +4240,11 @@ namespace RivalsCompanion
                 string uid = UidFrom(uidBox.Text);
                 if (uidBox.Text.Trim() != "" && uid == "") { status.Text = "The UID should be a number. Clear the box to skip it."; status.Foreground = P.Yellow; return; }
                 string old = J.S(cfg, "player_id");
-                cfg["player_id"] = uid; cfg["rank_goal"] = goal; cfg["read_game_settings"] = readGame.IsChecked == true && uid != ""; cfg["setup_done"] = true;
+                cfg["player_id"] = uid; cfg["rank_goal"] = goal; cfg["read_game_settings"] = readGame.IsChecked == true && uid != ""; cfg["setup_done"] = true; cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer; cfg["match_auto"] = matchBox != null && matchBox.IsChecked == true;
                 if (uid != old) { cfg.Remove("tracker_url"); cfg["my_pool"] = new string[0]; }
                 rankGoal = goal;
                 try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch (Exception ex) { status.Text = "Couldn't save settings: " + ex.Message; status.Foreground = P.Red; return; }
-                SaveState();
+                SaveState(); ApplyMatchAuto();
                 if (install.Parent != null && install.IsChecked == true)
                 {
                     string ierr = InstallSelf();
@@ -4090,7 +4262,7 @@ namespace RivalsCompanion
             if (!first) btns.Children.Add(U.Button("CANCEL", () => w.Close()));
             btns.Children.Add(go);
             sp.Children.Add(btns);
-            w.Closed += (s0, e0) => { if (first && !(J.G(cfg, "setup_done") is bool)) { cfg["setup_done"] = true; try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { } if (refreshTimer == null) { UpdateData(!File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"))); StartRefreshTimer(); } } };
+            w.Closed += (s0, e0) => { if (!SelfTest && first && !(J.G(cfg, "setup_done") is bool)) { cfg["setup_done"] = true; cfg["setup_version"] = SetupVersion; state["seenVersion"] = AppVer; try { File.WriteAllText(cfgPath, js.Serialize(cfg)); } catch { } if (refreshTimer == null) { UpdateData(!File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"))); StartRefreshTimer(); } } };
             if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
             w.ShowDialog();
         }
@@ -4196,6 +4368,8 @@ namespace RivalsCompanion
             shot("plan", () => Show("plan"));
             shot("sens", () => Show("sens"));
             shot("guide", () => Show("guide"));
+            shot("match", () => Show("match"));
+            shot("notes", () => Show("notes"));
             shot("search-bucky", () => { Show("heroes"); search.Text = "bucky"; OnSearch(); });
             Action<string, Action> dlg = (name, open) =>
             {
@@ -4227,13 +4401,56 @@ namespace RivalsCompanion
                 try { a(); content.UpdateLayout(); UpdateLayout(); }
                 catch (Exception ex) { fails++; log.AppendLine("FAIL " + name + ": " + ex.GetType().Name + " " + ex.Message + " @ " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault()); }
             };
-            var pages = new[] { "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide" };
+            var pages = new[] { "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide", "match", "notes" };
             foreach (var mode in new[] { false, true })
             {
                 narrow = mode; string L = mode ? "[stacked] " : "[wide] ";
                 foreach (var pg in pages) step(L + "page " + pg, () => Show(pg));
                 foreach (var r in RankSlugs) step(L + "rank " + r[0], () => { statRank = r[0]; ApplyRank(); Show("meta"); });
                 foreach (var h in heroes.ToList()) step(L + "stats " + h.Name, () => { statsHero = h.Id; Show("stats"); });
+                step(L + "saved games: recap, tilt, maps and roles on Stats, rank graph on Ranked Plan (real and made-up data)", () =>
+                {
+                    var dd = D as Dictionary<string, object>; if (dd == null || J.G(D, "player") == null) return;
+                    var keep = dd.ContainsKey("mine") ? dd["mine"] : null;
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    Action<string, string[]> need = (pg, tags) =>
+                    {
+                        Show(pg);
+                        var have = all((DependencyObject)Content).OfType<Border>().Select(b => b.Tag as string).Where(t => t != null).ToList();
+                        var miss = tags.Where(t => !have.Contains(t)).ToList();
+                        if (miss.Count > 0) throw new Exception(pg + " is missing " + string.Join(",", miss));
+                    };
+                    try
+                    {
+                        string hid0 = heroes[0].Id;
+                        Func<string, bool, double, object> m = (n, w, rs) => new Dictionary<string, object> { { "t", 1797000000.0 }, { "rs", rs }, { "rd", w ? 25.0 : -20.0 }, { "win", w }, { "rn", "Gold I" }, { "n", n }, { "g", 3 }, { "w", w ? 2 : 1 }, { "wr", w ? 67 : 33 }, { "rg", 1 }, { "rw", 1 } };
+                        var fake = new Dictionary<string, object> {
+                            { "n", 9 }, { "since", "2026-12-01" }, { "rankScope", "Test" }, { "rankStart", 3000.0 }, { "rolesN", 9 },
+                            { "recap", new Dictionary<string, object> { { "hero", hid0 }, { "mode", "Competitive" }, { "map", "X" }, { "mm", "Convoy" }, { "win", false }, { "out", "loss" }, { "k", 3 }, { "d", 9 }, { "a", 2 }, { "dur", 600 }, { "t", 1797000000.0 },
+                                { "ts", new object[] { 1, 3 } }, { "rs", 2980.0 }, { "rd", -20.0 }, { "pl", 11.0 }, { "sw", true }, { "aw", "SVP" }, { "est", -0.4 }, { "usual", new Dictionary<string, object> { { "k", 10.0 }, { "d", 5.0 }, { "a", 3.0 } } }, { "usualN", 4 },
+                                { "an", new Dictionary<string, object> { { "ov", 40.0 }, { "vs", 55.0 }, { "mis", 2 }, { "job", "Test" }, { "notes", new object[] { new Dictionary<string, object> { { "k", "good" }, { "t", "a" } }, new Dictionary<string, object> { { "k", "review" }, { "t", "b" } } } } } }, { "src", "test" } } },
+                            { "rankGraph", new object[] { m("a", true, 3025.0), m("b", false, 3005.0), m("c", false, 2985.0) } },
+                            { "streak", new Dictionary<string, object> { { "n", 3 }, { "win", false } } }, { "rankedStreak", new Dictionary<string, object> { { "n", 2 }, { "win", false } } },
+                            { "tilt", new Dictionary<string, object> { { "g", 4 }, { "wr", 25 }, { "allWr", 50 }, { "rg", 2 }, { "rwr", 0 }, { "rAllWr", 40 }, { "imp", -0.3 }, { "allImp", 0.1 }, { "warn", true } } },
+                            { "maps", new object[] { m("Map A", true, 0), m("Map B", false, 0) } }, { "mapModes", new object[] { m("Convoy", true, 0) } }, { "queues", new object[0] },
+                            { "roles", new object[] { new Dictionary<string, object> { { "r", "Duelist" }, { "min", 50.0 }, { "pct", 70 } }, new Dictionary<string, object> { { "r", "Vanguard" }, { "min", 20.0 }, { "pct", 30 } } } } };
+                        var empty = new Dictionary<string, object> { { "n", 1 }, { "rankGraph", new object[0] }, { "recap", new Dictionary<string, object> { { "hero", "" } } }, { "maps", new object[0] }, { "roles", new object[0] } };
+                        foreach (var mm in new[] { keep, fake, empty })
+                        {
+                            if (mm == null) continue;
+                            dd["mine"] = mm;
+                            need("stats", new[] { "mine:recap", "mine:tilt", "mine:roles" });
+                            need("plan", new[] { "mine:rank", "mine:tilt" });
+                        }
+                        dd["mine"] = fake; Show("plan"); content.UpdateLayout(); UpdateLayout();
+                        var cv = all((DependencyObject)Content).OfType<Canvas>().FirstOrDefault(c => c.Height == 130);
+                        if (cv == null) throw new Exception("no rank graph");
+                        if (!cv.Children.OfType<Ellipse>().Any()) throw new Exception("rank graph drew no points (width " + cv.ActualWidth + ")");
+                        if (cv.Children.OfType<Ellipse>().Count() != 4) throw new Exception("rank graph shows " + cv.Children.OfType<Ellipse>().Count() + " points, expected 4");
+                    }
+                    finally { if (keep == null) dd.Remove("mine"); else dd["mine"] = keep; }
+                });
                 step(L + "favorites: heart a hero, it shows in MY FAVORITES and the ♥ filter, then un-heart", () =>
                 {
                     var before = state.ContainsKey("favorites") ? state["favorites"] : null;
@@ -4452,6 +4669,17 @@ namespace RivalsCompanion
             foreach (var h in heroes) step("callouts " + h.Name, () => { var c = Logic.Callouts(h); if (c.Any(x => x[0].Contains("  ") || x[1].Contains("the  ") || x[1].Contains("during the until"))) throw new Exception("odd wording: " + string.Join(" | ", c.Select(x => x[0] + " - " + x[1]))); });
             step("feedback window: click every type pill", () => { ShowFeedback(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
             step("player window: click every rank goal pill", () => { ShowSetup(false); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
+            step("setup window, upgrade version (new feature section at the top)", () => { ShowSetup(false, true); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
+            step("setup window, first run (feature section last)", () => { var keep = J.G(cfg, "setup_done"); cfg.Remove("setup_done"); try { ShowSetup(true); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } } finally { if (keep != null) cfg["setup_done"] = keep; } });
+            step("what's new popup + patch notes", () => { WhatsNewDialog(Notes[0]); lastDialog.Close(); Show("notes"); });
+            step("an upgraded profile (no setup_version) is sent to setup; a current one is not", () => { var keep = J.G(cfg, "setup_version"); try { cfg.Remove("setup_version"); if (SetupSeen() >= SetupVersion) throw new Exception("old profile not detected"); cfg["setup_version"] = SetupVersion; if (SetupSeen() < SetupVersion) throw new Exception("current profile flagged"); } finally { if (keep != null) cfg["setup_version"] = keep; else cfg.Remove("setup_version"); } });
+            step("match page with a made-up scoreboard (edits, orange boxes)", () =>
+            {
+                var rows = new List<PlayerRow>();
+                for (int i = 0; i < 12; i++) { var r = new PlayerRow { Team = i < 6 ? 0 : 1, Name = "Player" + i, HeroId = heroes[i % heroes.Count].Id, K = i, D = 2, A = 3, Damage = 1000 * i, Healing = 0, Blocked = 500 }; if (i == 3) r.Low.Add("name"); rows.Add(r); }
+                curRows = rows; curRead = new MatchRead { Rows = rows }; curResult = "Victory"; curStamp = "2026-12-12 12:00"; matchMsg = "test"; matchMsgBrush = P.Green;
+                Show("match"); curRows = null; curRead = null; Show("match");
+            });
             step("settings window: click every pill", () => { ShowSettings(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
             step("pill toggle (setup + feedback pills)", () => { var b = U.Slant(U.H("X", 12, P.Dim), P.Panel2, new Thickness(4), -12); U.SetPill(b, true); U.SetPill(b, false); });
             step("rapid switching x200", () => { for (int i = 0; i < 200; i++) Show(pages[i % pages.Length]); });
@@ -4466,7 +4694,7 @@ namespace RivalsCompanion
             try
             {
                 state["hero"] = sel; state["page"] = page; state["rankGoal"] = rankGoal; state["statRank"] = statRank; state["me"] = meId; state["enemies"] = enemies.ToArray(); state["sensDone"] = sensDone.ToArray();
-                state["scale"] = scaleWide; state["scaleTall"] = scaleTall; state["topmost"] = topmost.ToString();
+                state["seenVersion"] = J.S(state, "seenVersion"); state["scale"] = scaleWide; state["scaleTall"] = scaleTall; state["topmost"] = topmost.ToString();
                 var rb = RestoreBounds;
                 if (!rb.IsEmpty) { state["w"] = rb.Width; state["h"] = rb.Height; state["x"] = rb.Left; state["y"] = rb.Top; }
                 state["max"] = (WindowState == WindowState.Maximized).ToString();
@@ -4511,6 +4739,30 @@ namespace RivalsCompanion
             try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + System.IO.Path.GetDirectoryName(inst) + "\"") { UseShellExecute = true }); } catch { };
         }
 
+        // Starts Timestream if it isn't running, then the game command Steam passed in (or the game itself when "Skip Rivals launcher" is on).
+        static void WithRivals(string root)
+        {
+            try
+            {
+                bool created; using (var ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Show", out created)) { }
+                if (created) Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location) { WorkingDirectory = root, UseShellExecute = false });
+                string cl = Environment.CommandLine; int k = cl.IndexOf("--with-rivals", StringComparison.OrdinalIgnoreCase);
+                string rest = k < 0 ? "" : cl.Substring(k + "--with-rivals".Length).Trim();
+                if (rest == "") return;
+                string exe, argv = "";
+                if (rest.StartsWith("\"")) { int q = rest.IndexOf('"', 1); if (q < 0) return; exe = rest.Substring(1, q - 1); argv = rest.Substring(q + 1).Trim(); }
+                else { int sp = rest.IndexOf(' '); exe = sp < 0 ? rest : rest.Substring(0, sp); argv = sp < 0 ? "" : rest.Substring(sp + 1).Trim(); }
+                if (File.Exists(System.IO.Path.Combine(root, "skip-launcher.on")) && System.IO.Path.GetFileName(exe).Equals("MarvelRivals_Launcher.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    string game = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exe), @"MarvelGame\Marvel\Binaries\Win64\Marvel-Win64-Shipping.exe");
+                    if (File.Exists(game)) { exe = game; argv = ""; }
+                }
+                var p = Process.Start(new ProcessStartInfo(exe, argv) { WorkingDirectory = System.IO.Path.GetDirectoryName(exe), UseShellExecute = false });
+                if (p != null) p.WaitForExit();      // Steam counts the game as running while this launcher is
+            }
+            catch { }
+        }
+
         static Mutex appMutex; // held while the app runs; the installer and uninstaller look for it
 
         [STAThread]
@@ -4526,6 +4778,10 @@ namespace RivalsCompanion
                 e.Handled = true;
             };
             if (args.Contains("--uninstall")) { Uninstall(root); return; }
+            int wri = Array.IndexOf(args, "--with-rivals");   // Steam launch option: "Timestream.exe" --with-rivals %command%  (same as with-rivals.cmd, but no black console window)
+            if (wri >= 0) { WithRivals(root); return; }
+            int rsi = Array.IndexOf(args, "--readshot");   // developer check: Timestream.exe --readshot picture.png  ->  picture.png.read.txt
+            if (rsi >= 0 && rsi + 1 < args.Length) { File.WriteAllText(args[rsi + 1] + ".read.txt", ScreenReader.DescribeFile(args[rsi + 1])); return; }
             if (!Directory.Exists(System.IO.Path.Combine(root, "data")) || !File.Exists(System.IO.Path.Combine(root, "config.json")))
             {
                 MainWindow.Notice("Timestream", "Timestream needs its other files next to it.\n\nIf you opened it from inside the zip: close this, right-click the zip > Extract All..., then open Timestream.exe from the extracted folder.");
