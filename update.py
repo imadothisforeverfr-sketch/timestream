@@ -142,6 +142,33 @@ def fetch_assets(log=print):
 STAMP = ['20261012144108']
 
 
+# Proficiency missions and hero averages from the open-source MR Proficiency Calculator
+# (github.com/mr-calculator/mr-calculator.github.io, credited in the app). Read from its public GitHub files,
+# at most once a week; only replaced when every file downloaded.
+MRC_REPO = 'mr-calculator/mr-calculator.github.io'
+MRC_RAW = f'https://raw.githubusercontent.com/{MRC_REPO}/main/app/assets/data/'
+
+
+def fetch_mrcalc(log, quick):
+    out = os.path.join(RAW, 'mrcalc')
+    stamp = os.path.join(out, 'heroes.json')
+    if os.path.exists(stamp) and (quick or time.time() - os.path.getmtime(stamp) < 7 * 86400):
+        return
+    try:
+        lst = json.loads(get_retry(f'https://api.github.com/repos/{MRC_REPO}/contents/app/assets/data/heroes'))
+        names = [x['name'] for x in lst if x.get('type') == 'file' and x['name'].endswith('.ts')]
+        files = {n: get_retry(MRC_RAW + 'heroes/' + n) for n in names}
+        files['average-hero-stats.json'] = get_retry(MRC_RAW + 'average-hero-stats.json')
+        files['common.ts'] = get_retry(MRC_RAW + 'common.ts')
+        os.makedirs(out, exist_ok=True)
+        for n, body in files.items():
+            open(os.path.join(out, n), 'w', encoding='utf-8').write(body)
+        json.dump(names, open(stamp, 'w', encoding='utf-8'))
+        log(f'proficiency missions ok ({len(names)} heroes)')
+    except Exception as e:
+        log(f'proficiency missions skipped: {e}')
+
+
 def build(log):
     import importlib.util
     spec = importlib.util.spec_from_file_location('build', os.path.join(HERE, 'build.py'))
@@ -164,6 +191,7 @@ def run(log=print, quick=False):
     pics_est = (800 if n_assets < 100 else 10) * ASSET_W  # first run downloads every picture
     P.left(n_ranks + len(pages) + BUILD_W if quick else n_ranks + 1 + len(pages) + 1 + 2 * 60 + 1 + pics_est + BUILD_W)
     fetch_ranks(log, only=mine if quick else None)
+    fetch_mrcalc(log, quick)
     if quick:
         for p, n in pages:
             try:

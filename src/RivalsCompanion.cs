@@ -993,11 +993,12 @@ namespace RivalsCompanion
             }
         }
 
-        List<Hero> Filtered()
+        // allRoles: pickers (Counter Pick, Who Counters Me) always offer every hero; only the Heroes page uses its role filter
+        List<Hero> Filtered(bool allRoles = false)
         {
             string q = search == null ? "" : search.Text.Trim().ToLowerInvariant();
             return heroes.Where(h =>
-                (roleFilter == "All" || (roleFilter == "Pool" ? pool.Contains(h.Id) : h.Roles.Contains(roleFilter))) &&
+                (allRoles || roleFilter == "All" || (roleFilter == "Pool" ? pool.Contains(h.Id) : h.Roles.Contains(roleFilter))) &&
                 (q == "" || h.Name.ToLowerInvariant().Contains(q) || Logic.Short(h).ToLowerInvariant().Contains(q) || h.Abil.Any(a => J.S(a, "n").ToLowerInvariant().Contains(q)))).ToList();
         }
 
@@ -1412,7 +1413,7 @@ namespace RivalsCompanion
             if (me == null) return U.Scroll(sp);
             var head = new StackPanel();
             head.Children.Add(U.Section("Who counters me"));
-            head.Children.Add(U.T("Tap the hero you're on, or type any hero name and press Enter. The list fills in by itself.", 13.5, P.Dim));
+            head.Children.Add(U.T("Click the hero you're on, or PICK ANY HERO for one outside your pool.", 13.5, P.Dim));
             var pick = U.Wrap(); pick.Margin = new Thickness(0, 8, 0, 4);
             var ids = pool.ToList(); if (!ids.Contains(me.Id)) ids.Insert(0, me.Id);
             foreach (var id in ids)
@@ -1447,7 +1448,7 @@ namespace RivalsCompanion
                     var a = Logic.Answers(t, me);
                     int hard = a.Keys.Count(k => k != "shield" && k != "barrier");
                     bool known = me.Mu.Contains(t.Id);
-                    double s = hard + (known ? 1.5 : 0) + (double.IsNaN(t.Wr) ? 0 : (t.Wr - 50) / 4);
+                    double s = hard + (known ? 1.5 : 0) + (double.IsNaN(t.Wr) || t.G < MinWrGames ? 0 : (t.Wr - 50) / 4);
                     return new { t, a, hard, known, s };
                 }).Where(x => x.hard > 0 || x.known).OrderByDescending(x => x.s).Take(narrow ? 6 : 8).ToList();
                 if (list.Count == 0) col.Children.Add(U.T("Nothing in this role hard-counters you.", 13.5, P.Dim2));
@@ -1458,7 +1459,12 @@ namespace RivalsCompanion
                     var info = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
                     var nameRow = U.Row(U.H(x.t.Name, 18, P.Text));
                     if (x.known) { var badge = U.Slant(U.H("KNOWN COUNTER", 10.5, P.Black), P.B("#FF4D5E"), new Thickness(7, 1, 7, 1), -12); badge.Margin = new Thickness(10, 0, 0, 0); nameRow.Children.Add(badge); }
-                    if (!double.IsNaN(x.t.Wr)) nameRow.Children.Add(U.T("   " + Pct(x.t.Wr) + " WR", 12.5, x.t.Wr >= 50 ? P.Green : P.Dim, FontWeights.SemiBold));
+                    if (!double.IsNaN(x.t.Wr) && x.t.G >= MinWrGames)
+                    {
+                        var wt = U.T("   " + Pct(x.t.Wr) + " WR", 12.5, x.t.Wr >= 50 ? P.Green : P.Dim, FontWeights.SemiBold);
+                        wt.ToolTip = x.t.Name + "'s win rate in all ranked games at " + RankLabel(statRank) + " (" + x.t.G.ToString("N0") + " games), not just against you.";
+                        nameRow.Children.Add(wt);
+                    }
                     info.Children.Add(nameRow);
                     var hitTxt = Logic.AbilityText(x.a, 3);
                     if (hitTxt != "") info.Children.Add(U.T("Their answer to you: " + hitTxt, 13, P.Orange));
@@ -1511,7 +1517,7 @@ namespace RivalsCompanion
                 slots.Children.Add(Slot(e, "ENEMY " + (i + 1), false, id == null ? (Action)null : () => { enemies.Remove(id); Show("counter"); }));
             }
             top.Children.Add(slots);
-            var pickHint = U.T(counterOne ? "Pick the one hero you want to beat (type a name + Enter, or click)." : "Type a name + Enter to add  ·  Backspace removes the last  ·  Delete clears  ·  click a card to remove it", 13, P.Yellow);
+            var pickHint = U.T(counterOne ? "Click the hero you want to beat." : "Click the heroes they're playing. Click one again to take it out.", 13, P.Dim);
             pickHint.Margin = new Thickness(0, 10, 0, 8);
             top.Children.Add(pickHint);
             pickerWrap = new StackPanel();
@@ -1574,7 +1580,7 @@ namespace RivalsCompanion
         // Heroes in three role columns (stacked when narrow), big enough to hit fast.
         UIElement RolePicker(Func<Hero, bool> isOn, Action<string> pick)
         {
-            var all = Filtered();
+            var all = Filtered(true);
             var cols = U.Cols(1, 1, 1); int ci = 0;
             foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
             {
@@ -1648,7 +1654,7 @@ namespace RivalsCompanion
             var en = enemies.Select(Get).Where(x => x != null).ToList();
             if (en.Count == 0)
             {
-                var t = U.Col(U.H("WHAT ARE THEY PLAYING?", 26, P.HotV), U.T("Add the enemy heroes (type a name + Enter). You get what to swap to, your pool first, grouped by role, then a card per enemy with what stops them and when to use it.", 14, P.Dim));
+                var t = U.Col(U.H("WHAT ARE THEY PLAYING?", 26, P.HotV), U.T("Click the heroes they're playing above. You get what to swap to, your pool first, grouped by role, then a card per enemy with what stops them and when to use it.", 14, P.Dim));
                 counterResults.Children.Add(U.Card(t));
                 return;
             }
@@ -1842,6 +1848,8 @@ namespace RivalsCompanion
         static readonly string[][] RankSlugs = { new[] {"all","ALL"}, new[] {"bronze","BRONZE"}, new[] {"silver","SILVER"}, new[] {"gold","GOLD"}, new[] {"platinum","PLATINUM"},
             new[] {"diamond","DIAMOND"}, new[] {"diamond-plus","DIAMOND+"}, new[] {"grandmaster","GM"}, new[] {"grandmaster-plus","GM+"}, new[] {"celestial","CELESTIAL"},
             new[] {"celestial-plus","CELESTIAL+"}, new[] {"eternity","ETERNITY"}, new[] {"eternity-plus","ETERNITY+"} };
+        const int MinWrGames = 30; // below this a win rate is mostly luck, so it isn't shown or used for sorting
+
         string MyRankSlug()
         {
             var n = J.S(J.G(J.G(D, "player"), "comp"), "name").ToLowerInvariant();
@@ -1859,7 +1867,7 @@ namespace RivalsCompanion
             {
                 var x = J.G(hs, h.Id);
                 if (x != null) { h.Wr = J.N(x, "wr"); h.Pr = J.N(x, "pr"); h.Br = J.N(x, "br"); h.G = (int)(double.IsNaN(J.N(x, "g")) ? 0 : J.N(x, "g")); }
-                else { h.Wr = h.Wr0; h.Pr = h.Pr0; h.Br = h.Br0; h.G = 0; }
+                else { h.Wr = h.Wr0; h.Pr = h.Pr0; h.Br = h.Br0; h.G = double.IsNaN(h.Wr0) ? 0 : MinWrGames; } // all-ranks meta: big sample
             }
         }
         string StatSource()
@@ -2308,21 +2316,29 @@ namespace RivalsCompanion
             return narrow ? (FrameworkElement)U.Scroll(sp) : U.Scroll(sp);
         }
 
-        // Proficiency goal: pick a tier, see the levels to go and, once Timestream has seen you level this hero up,
-        // how many games and how much time that takes at your own pace.
+        // Proficiency goal: points each level needs, and the points this player earns per 10 minutes on the hero from
+        // the game's repeatable missions (time played + two stat missions), using their own KOs / final hits / assists
+        // where RivalsVision has them and the average player's damage / healing / blocked otherwise.
+        static readonly Dictionary<string, string> MissionLabel = new Dictionary<string, string> {
+            { "play", "time played" }, { "damage", "damage" }, { "heal", "healing" }, { "damage_heal", "damage + healing" },
+            { "take_damage", "damage blocked" }, { "finals", "final hits" }, { "kos", "KOs" }, { "kos_assists", "KOs + assists" } };
+
         UIElement ProfGoal(Hero hero, int level, string tierName, object pace)
         {
-            var names = J.A(D, "profTiers").Select(t => { var a = (t as IEnumerable).Cast<object>().ToList(); return new { N = Convert.ToString(a[0]), Min = Convert.ToInt32(a[1]), Max = Convert.ToInt32(a[2]) }; }).ToList();
             var sp = new StackPanel();
             sp.Children.Add(U.Section("Proficiency goal"));
-            var ahead = names.Where(t => t.Min > level).ToList();
+            var pc = J.G(D, "profCalc");
+            var ranks = J.A(pc, "ranks").Select(t => { var a = (t as IEnumerable).Cast<object>().ToList(); return new { N = Convert.ToString(a[0]), Min = Convert.ToInt32(a[1]), Max = Convert.ToInt32(a[2]), Xp = Convert.ToDouble(a[3]) }; }).ToList();
+            if (ranks.Count == 0) { sp.Children.Add(U.T("Proficiency data isn't downloaded yet. Press ⟳ UPDATE.", 13.5, P.Dim)); return sp; }
+            var ahead = ranks.Where(t => t.Min > level).ToList();
             if (ahead.Count == 0) { sp.Children.Add(U.T(hero.Name + " is at the top proficiency tier. Nothing left to unlock.", 13.5, P.Dim)); return sp; }
             var goals = J.G(state, "profGoals") as IDictionary<string, object>;
             string goalName = goals != null && goals.ContainsKey(hero.Id) ? Convert.ToString(goals[hero.Id]) : ahead[0].N;
             var goal = ahead.FirstOrDefault(t => t.N == goalName) ?? ahead[0];
+            // goal pills
             var pills = U.Wrap(); pills.Margin = new Thickness(0, 0, 0, 10);
             var pl = U.T("GOAL", 11.5, P.Dim, FontWeights.Bold); pl.VerticalAlignment = VerticalAlignment.Center; pl.Margin = new Thickness(0, 0, 8, 0); pills.Children.Add(pl);
-            foreach (var t in ahead.Take(5))
+            foreach (var t in ahead.Take(6))
             {
                 bool on = t.N == goal.N; string tn = t.N;
                 var b = U.Slant(U.H(t.N.ToUpperInvariant() + " · " + t.Min, 12, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(9, 3, 9, 3), -12);
@@ -2331,22 +2347,93 @@ namespace RivalsCompanion
                 pills.Children.Add(b);
             }
             sp.Children.Add(pills);
+            // points already into the current level (the game shows "153 / 240"); RivalsVision only has the level
+            var ptsD = J.G(state, "profPts") as IDictionary<string, object>;
+            double ptsNow = ptsD != null && ptsD.ContainsKey(hero.Id) ? Convert.ToDouble(ptsD[hero.Id], CultureInfo.InvariantCulture) : 0;
+            var cur = ranks.FirstOrDefault(r => level >= r.Min && level <= r.Max) ?? ranks[0];
+            ptsNow = Math.Max(0, Math.Min(ptsNow, cur.Xp - 1));
+            var ptsBox = new TextBox { Text = ptsNow > 0 ? ptsNow.ToString(CultureInfo.InvariantCulture) : "", Width = 70, FontSize = 13 };
+            Action savePts = () =>
+            {
+                double v; if (!double.TryParse(ptsBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) v = 0;
+                var pd = J.G(state, "profPts") as IDictionary<string, object>; if (pd == null) { pd = new Dictionary<string, object>(); state["profPts"] = pd; }
+                if (Math.Abs(v - ptsNow) < 0.5) return;
+                pd[hero.Id] = v; SaveState(); Show("stats");
+            };
+            ptsBox.KeyDown += (o, e) => { if (e.Key == Key.Enter) { savePts(); e.Handled = true; } };
+            ptsBox.LostFocus += (o, e) => savePts();
+            var ptsRow = U.Row(U.T("POINTS INTO LV " + level + "  ", 11.5, P.Dim, FontWeights.Bold), U.Field(ptsBox), U.T("  / " + cur.Xp + "   (optional, from the game's Proficiency tab)", 12, P.Dim2));
+            ptsRow.Margin = new Thickness(0, 0, 0, 10); sp.Children.Add(ptsRow);
+
+            // points per 10 minutes for each rank on the way
+            var hp = J.G(J.G(pc, "heroes"), hero.Id.Substring(0, 4));
+            var avg = J.G(hp, "avg");
+            var st = J.G(J.G(J.G(D, "player"), "heroStats"), hero.Id.Substring(0, 4));
+            Func<string, double> mine = ty =>
+            {
+                double k = J.N(st, "kos10"), a = J.N(st, "ast10"), f = J.N(st, "fin10");
+                if (ty == "kos") return k; if (ty == "finals") return f; if (ty == "kos_assists") return double.IsNaN(k) || double.IsNaN(a) ? double.NaN : k + a;
+                return double.NaN;
+            };
+            var used = new List<string>(); bool anyGeneric = false, anyMissing = false;
+            Func<string, double> rate = rn =>
+            {
+                var chs = J.A(J.G(hp, "ranks"), rn).ToList();
+                if (chs.Count == 0) { var known = ranks.Where(r => J.A(J.G(hp, "ranks"), r.N).Length > 0 && ranks.IndexOf(r) < ranks.FindIndex(x => x.N == rn)).LastOrDefault(); if (known != null) chs = J.A(J.G(hp, "ranks"), known.N).ToList(); }
+                double sum = 0;
+                foreach (var c in chs)
+                {
+                    var a = (c as IEnumerable).Cast<object>().ToList(); string ty = Convert.ToString(a[0]); double need = Convert.ToDouble(a[1]), rew = Convert.ToDouble(a[2]);
+                    if (need <= 0) continue;
+                    if (ty == "play") { sum += 10 * rew / need; continue; }
+                    double v = mine(ty); bool own = !double.IsNaN(v);
+                    if (!own) { v = J.N(avg, ty); if (double.IsNaN(v)) { anyMissing = true; continue; } anyGeneric = true; }
+                    sum += v * rew / need;
+                    string lab = (MissionLabel.ContainsKey(ty) ? MissionLabel[ty] : ty) + (own ? " (yours: " : " (average player: ") + (v >= 100 ? Math.Round(v).ToString("N0") : v.ToString("0.#", CultureInfo.InvariantCulture)) + " per 10 min)";
+                    if (!used.Contains(lab)) used.Add(lab);
+                }
+                return sum;
+            };
+            double needTotal = 0, minutes = 0; bool ok = hp != null;
+            for (int lv = level; lv < goal.Min && ok; lv++)
+            {
+                var r = ranks.First(x => lv >= x.Min && lv <= x.Max);
+                double need = r.Xp - (lv == level ? ptsNow : 0);
+                double pp10 = rate(r.N);
+                if (pp10 <= 0) { ok = false; break; }
+                needTotal += need; minutes += need / pp10 * 10;
+            }
             int togo = goal.Min - level;
-            double gpl = J.N(pace, "gpl"), mpl = J.N(pace, "mpl"), seen = J.N(pace, "levels");
+            double gameMin = !double.IsNaN(J.N(st, "g")) && J.N(st, "g") > 0 && J.N(st, "pt") > 0 ? J.N(st, "pt") / 60 / J.N(st, "g") : 10;
             var tiles = new UniformGrid { Columns = narrow ? 2 : 3 };
-            tiles.Children.Add(Tile("NOW", "LV " + level, ProfColor(tierName), tierName, (double)level / 70, P.G(0, "#A855F7", "#EC4899")));
-            tiles.Children.Add(Tile("LEVELS TO GO", togo.ToString(), P.Yellow, "to " + goal.N + " (level " + goal.Min + ")", 1 - (double)togo / Math.Max(1, goal.Min), P.HotV));
+            tiles.Children.Add(Tile("NOW", "LV " + level, ProfColor(tierName), tierName + (ptsNow > 0 ? " · " + ptsNow + " / " + cur.Xp : ""), (double)level / 70, P.G(0, "#A855F7", "#EC4899")));
+            tiles.Children.Add(Tile("TO " + goal.N.ToUpperInvariant(), needTotal.ToString("N0"), P.Yellow, togo + " level" + (togo == 1 ? "" : "s") + " · points needed", 0, P.HotV));
+            if (ok && minutes > 0)
+            {
+                double h = minutes / 60, games = Math.Ceiling(minutes / gameMin);
+                string hs = h >= 10 ? Math.Round(h).ToString() : h.ToString("0.#", CultureInfo.InvariantCulture);
+                string range = (h * 0.9 >= 10 ? Math.Round(h * 0.9).ToString() : (h * 0.9).ToString("0.#", CultureInfo.InvariantCulture)) + "–" + (h * 1.1 >= 10 ? Math.Round(h * 1.1).ToString() : (h * 1.1).ToString("0.#", CultureInfo.InvariantCulture)) + " h";
+                tiles.Children.Add(Tile("TIME ON " + hero.Name.ToUpperInvariant(), "≈ " + hs + " h", P.Green, "about " + games.ToString("N0") + " games (" + range + ")", 0, P.Green));
+            }
+            else tiles.Children.Add(Tile("TIME", "—", P.Dim, "no mission data for this hero yet", 0, P.Dim));
+            sp.Children.Add(tiles);
+            // how it was worked out
+            if (ok && used.Count + 1 > 0)
+            {
+                var how = "Points come from the game's repeatable proficiency missions in Quick Match and Competitive: time played, " + string.Join(", ", used) + ". "
+                    + (anyGeneric ? "RivalsVision doesn't split damage, healing or blocked damage by hero, so those use the average player's numbers. " : "")
+                    + (anyMissing ? "One mission has no data yet, so this is on the slow side. " : "")
+                    + "Arcade's daily missions aren't counted.";
+                var ht = U.T(how, 12, P.Dim); ht.TextWrapping = TextWrapping.Wrap; ht.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(ht);
+            }
+            double gpl = J.N(pace, "gpl");
             if (!double.IsNaN(gpl) && gpl > 0)
             {
-                double games = Math.Ceiling(gpl * togo), mins = double.IsNaN(mpl) ? 0 : mpl * togo;
-                tiles.Children.Add(Tile("AT YOUR PACE", "≈ " + games + " games", P.Green, mins > 0 ? "about " + (mins >= 90 ? Math.Round(mins / 60, 1).ToString(CultureInfo.InvariantCulture) + " hours" : Math.Round(mins) + " min") + " on " + hero.Name : "", 0, P.Green));
+                var pt = U.T("Check: since " + J.S(pace, "since") + " Timestream has seen you gain " + J.S(pace, "levels") + " level(s) on " + hero.Name + " at about " + gpl.ToString("0.#", CultureInfo.InvariantCulture) + " games a level.", 12, P.Dim);
+                pt.TextWrapping = TextWrapping.Wrap; pt.Margin = new Thickness(0, 4, 0, 0); sp.Children.Add(pt);
             }
-            else tiles.Children.Add(Tile("AT YOUR PACE", "learning…", P.Dim, "needs one level-up", 0, P.Dim));
-            sp.Children.Add(tiles);
-            string basis = !double.IsNaN(gpl) && gpl > 0
-                ? "Your pace: about " + gpl.ToString("0.#", CultureInfo.InvariantCulture) + " games per level on " + hero.Name + ", from the " + seen + " level" + (seen == 1 ? "" : "s") + " Timestream has seen you gain since " + J.S(pace, "since") + ". Higher levels can need more, so treat it as a minimum."
-                : "Timestream has been tracking your " + hero.Name + " level since " + (J.S(pace, "since") != "" ? J.S(pace, "since") : "today") + ". After your next level-up on " + hero.Name + " it can tell how many games a level takes you, and shows your time to " + goal.N + " here.";
-            var bt = U.T(basis, 12, P.Dim); bt.TextWrapping = TextWrapping.Wrap; bt.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(bt);
+            var cr = U.Row(U.T("Mission data: MR Proficiency Calculator (open source)  ", 11, P.Dim2), U.Button("MR-CALCULATOR ↗", () => Open("https://mr-calculator.github.io/heroes/")));
+            cr.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(cr);
             return sp;
         }
 
@@ -2675,7 +2762,7 @@ namespace RivalsCompanion
         {
             if (e.Key == Key.Enter)
             {
-                var f = Filtered();
+                var f = Filtered(page != "heroes");
                 if (f.Count == 0) return;
                 var id = f[0].Id;
                 if (page == "threats") { search.Text = ""; meId = id; Show("threats"); }
@@ -3010,7 +3097,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.3";                 // release.py bumps this
+        public const string AppVer = "1.0.4";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3732,6 +3819,19 @@ namespace RivalsCompanion
                 foreach (var pg in pages) step(L + "page " + pg, () => Show(pg));
                 foreach (var r in RankSlugs) step(L + "rank " + r[0], () => { statRank = r[0]; ApplyRank(); Show("meta"); });
                 foreach (var h in heroes.ToList()) step(L + "stats " + h.Name, () => { statsHero = h.Id; Show("stats"); });
+                step(L + "counter pick lists every hero even with the Heroes page on MY POOL", () =>
+                {
+                    string rf = roleFilter; roleFilter = "Pool"; counterOne = false; enemies = new List<string>(); pickerOpen = true; search.Text = "";
+                    try
+                    {
+                        Show("counter");
+                        Func<DependencyObject, int> count = null;
+                        count = d => (d is Border && ((Border)d).ToolTip is string ? 1 : 0) + LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().Sum(c => count(c));
+                        int n = pickerWrap == null ? 0 : count(pickerWrap);
+                        if (n < heroes.Count) throw new Exception("picker shows " + n + " of " + heroes.Count + " heroes");
+                    }
+                    finally { roleFilter = rf; pickerOpen = false; }
+                });
                 foreach (var h in heroes.ToList()) step(L + "hero " + h.Name, () => { page = "heroes"; SelectHero(h.Id); if (page != "heroes") Show("heroes"); });
                 foreach (var h in heroes.ToList()) step(L + "threats " + h.Name, () => { meId = h.Id; threatPick = false; Show("threats"); });
                 step(L + "threats picker", () => { threatPick = true; Show("threats"); threatPick = false; });

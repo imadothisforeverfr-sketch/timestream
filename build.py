@@ -313,6 +313,16 @@ if s:
     for e in hs.values():  # per-game averages
         g = max(1, e['g']); e['k'], e['d'], e['a'] = round(e['k'] / g, 1), round(e['d'] / g, 1), round(e['a'] / g, 1)
         e['kda'] = round((e['k'] + e['a']) / max(0.1, e['d']), 2)
+    # per 10 minutes on each hero, from this player's own games (the unit proficiency missions are counted in)
+    fh = [x for x in ((an or {}).get('seasons') or []) if x.get('kills')]
+    fin_ratio = sum(x.get('final_hits') or 0 for x in fh) / max(1, sum(x['kills'] for x in fh)) if fh else None
+    for e in hs.values():
+        mins = e['pt'] / 60
+        if mins >= 20:  # enough time on the hero to trust the rate
+            e['kos10'] = round(e['k'] * e['g'] / mins * 10, 2)
+            e['ast10'] = round(e['a'] * e['g'] / mins * 10, 2)
+            if fin_ratio: e['fin10'] = round(e['kos10'] * fin_ratio, 2)
+    player['finRatio'] = round(fin_ratio, 3) if fin_ratio else None
     player['heroStats'] = hs
     player['statsScope'] = (s.get('season') or {}).get('name', '') if isinstance(s.get('season'), dict) else ''
     prof = (s.get('proficiency') or {}).get('heroes') or []
@@ -456,7 +466,34 @@ for f in glob.glob(os.path.join(RAW, 'h_*.html'))[:1]:
     i_ = t_.find('"tiers":[{"name":"Agent"')
     found = re.findall(r'"name":"(\w+)","min_level":(\d+),"max_level":(\d+)', t_[i_:i_ + 8000]) if i_ >= 0 else []
     if len(found) >= 5: prof_tiers = [[n, int(a), int(b)] for n, a, b in found]
-data = {'rankMeta': rank_meta, 'profTiers': prof_tiers, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
+# proficiency missions per hero and rank (MR Proficiency Calculator, open source on GitHub; credited in the app)
+prof_calc = {'ranks': [['Agent', 1, 4, 125], ['Knight', 5, 9, 240], ['Captain', 10, 14, 400], ['Centurion', 15, 19, 480],
+                       ['Lord', 20, 24, 1600], ['Count', 25, 29, 1600], ['Colonel', 30, 34, 1600], ['Warrior', 35, 39, 1600],
+                       ['Elite', 40, 44, 1600], ['Guardian', 45, 49, 1600], ['Champion', 50, 70, 3100]], 'heroes': {}}
+MRC = os.path.join(RAW, 'mrcalc')
+if os.path.isdir(MRC):
+    try:
+        ct = open(os.path.join(MRC, 'common.ts'), encoding='utf-8').read()
+        rk = re.findall(r"name: '(\w+)',[^}]*?levelStart: (\d+),\s*levelEnd: (\d+),\s*xpPerLevel: (\d+)", ct, re.S)
+        if len(rk) >= 10: prof_calc['ranks'] = [[n, int(a_), int(b_), int(x_)] for n, a_, b_, x_ in rk]
+    except Exception:
+        pass
+    try:
+        avg = json.load(open(os.path.join(MRC, 'average-hero-stats.json'), encoding='utf-8'))
+    except Exception:
+        avg = {}
+    for f in glob.glob(os.path.join(MRC, '*.ts')):
+        if f.endswith('common.ts'): continue
+        t_ = open(f, encoding='utf-8').read()
+        m_id, m_slug = re.search(r"internalId: '(\d+)'", t_), re.search(r"\bid: '([\w-]+)'", t_)
+        if not m_id: continue
+        ranks = {}
+        for rn, body in re.findall(r"PROFICIENCY_RANKS\.(\w+)!?,\s*challenges: \[(.*?)\]\s*,?\s*\}", t_, re.S):
+            ch = [[ty, float(nd), float(rw)] for ty, nd, rw in re.findall(r"type: '(\w+)',\s*needed: ([\d.]+),\s*reward: ([\d.]+)", body)]
+            if ch: ranks[rn.capitalize()] = ch
+        if ranks:
+            prof_calc['heroes'][m_id.group(1)] = {'ranks': ranks, 'avg': avg.get(m_slug.group(1) if m_slug else '', {})}
+data = {'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
         'player': player, 'built': time.strftime('%Y-%m-%d %H:%M')}
