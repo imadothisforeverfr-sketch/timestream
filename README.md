@@ -5,27 +5,39 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 **[⬇ Download the latest version](https://github.com/imadothisforeverfr-sketch/timestream/releases/latest)**: get `Timestream-Setup.exe` and run it.
 
 ## Screenshots
-<p align="center"><img src="docs/screenshots/home.png" alt="HOME: days left in the season, the new hero, what's coming next and your season at a glance" width="100%"></p>
-<p align="center"><i>HOME: days left in the season, the new and next hero, and your season at a glance</i></p>
 
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/heroes.png" alt="Heroes"><br><b>Heroes</b>: combos with the real ability names and keys, every ability and what stops it</td>
-<td width="50%"><img src="docs/screenshots/counter-pick.png" alt="Counter pick"><br><b>Counter pick</b>: pick the enemies, get a quick look and who to swap to</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/who-counters-me.png" alt="Who counters me"><br><b>Who counters me</b>: the heroes that beat yours and what they stop you with</td>
-<td><img src="docs/screenshots/tier-and-meta.png" alt="Tier and meta"><br><b>Tier &amp; meta</b>: the tier list and ranked win, pick and ban rates by rank</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/ranked-plan.png" alt="Ranked plan"><br><b>Ranked plan</b>: how far your goal is and what your replays say to fix</td>
-<td><img src="docs/screenshots/stats.png" alt="Stats"><br><b>Stats</b>: last game recap, streaks, win rate by map and mode</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/my-pool.png" alt="My pool"><br><b>My pool</b>: your best heroes by role, from your public profile</td>
-<td></td>
-</tr>
-</table>
+**HOME**: days left in the season, the new and next hero, and your season at a glance
+
+<img src="docs/screenshots/home.png" alt="HOME" width="100%">
+
+**Counter pick**: pick the enemies and get a quick look: who to play, what to watch, who to swap to
+
+<img src="docs/screenshots/counter-pick.png" alt="Counter pick" width="100%">
+
+**Heroes**: combos with the real ability names and keys, every ability and what stops it
+
+<img src="docs/screenshots/heroes.png" alt="Heroes" width="100%">
+
+<details>
+<summary><b>More screenshots</b> (Who counters me, Tier &amp; meta, Ranked plan, Stats)</summary>
+
+**Who counters me**: the heroes that beat yours and what they stop you with
+
+<img src="docs/screenshots/who-counters-me.png" alt="Who counters me" width="100%">
+
+**Tier & meta**: the tier list and ranked win, pick and ban rates by rank
+
+<img src="docs/screenshots/tier-and-meta.png" alt="Tier & meta" width="100%">
+
+**Ranked plan**: how far your goal is, your rank score and what your replays say to fix
+
+<img src="docs/screenshots/ranked-plan.png" alt="Ranked plan" width="100%">
+
+**Stats**: last game recap, streaks, win rate by map, mode and queue
+
+<img src="docs/screenshots/stats.png" alt="Stats" width="100%">
+
+</details>
 
 <sub>Screenshots show a demo player. Hero art in them is © Marvel / NetEase.</sub>
 
