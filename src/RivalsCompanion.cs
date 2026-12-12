@@ -1228,7 +1228,7 @@ namespace RivalsCompanion
         {
             nav.Children.Clear();
             // COUNTERS = Who Counters Me + Counter Pick, STATS = Stats + Proficiency (one tab each, a switch on the page; 2026-12-12)
-            var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "counters", "COUNTERS" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "mystats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" } };
+            var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "counters", "COUNTERS" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "mystats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "help", "GUIDE" } };
             foreach (var t in tabs)
             {
                 if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
@@ -1245,7 +1245,8 @@ namespace RivalsCompanion
 
         static readonly Dictionary<string, string[][]> TabGroups = new Dictionary<string, string[][]> {
             { "counters", new[] { new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" } } },
-            { "mystats", new[] { new[] { "stats", "STATS" }, new[] { "prof", "PROFICIENCY" } } } };
+            { "mystats", new[] { new[] { "stats", "STATS" }, new[] { "prof", "PROFICIENCY" } } },
+            { "help", new[] { new[] { "guide", "GUIDE" }, new[] { "notes", "PATCH NOTES" } } } };
         readonly Dictionary<string, string> lastInGroup = new Dictionary<string, string>();
         static string TabGroupOf(string p) { foreach (var g in TabGroups) if (g.Value.Any(x => x[0] == p)) return g.Key; return null; }
         string LastInGroup(string g) { string v; return lastInGroup.TryGetValue(g, out v) ? v : TabGroups[g][0][0]; }
@@ -2786,13 +2787,19 @@ namespace RivalsCompanion
             {
                 var ob = U.Button(RdWatching ? "OPEN MY RIVALSDATA AGAIN ↗" : "OPEN MY RIVALSDATA ↗", () => OpenRivalsDataAndWatch(rdUrl), !RdWatching);
                 ob.ToolTip = "Opens " + rdUrl + " in your browser and watches for you to copy its Proficiency tab (10 minutes).";
-                steps.Children.Add(stepRow(1, new UIElement[] { ob, say("   your RivalsData page opens in your browser") }));
+                steps.Children.Add(stepRow(1, new UIElement[] { ob, say("   your RivalsData page opens in your web browser (Chrome, Edge…)") }));
             }
-            else steps.Children.Add(stepRow(1, new UIElement[] { say("Open your RivalsData page in your browser (rivalsdata.com, search your name)") }));
-            steps.Children.Add(stepRow(2, new UIElement[] { say("On that page, click the "), U.T("Proficiency", 14, P.Yellow, FontWeights.Bold), say(" tab (under your name, next to Live Game)") }));
-            steps.Children.Add(stepRow(3, new UIElement[] { say("Press"), key("Ctrl"), say("+"), key("A"), say(", then"), key("Ctrl"), say("+"), key("C"), say("  (this copies the whole list)") }));
-            steps.Children.Add(stepRow(4, new UIElement[] { say("Come back here: your levels appear below. Check them and press "), U.T("APPLY", 14, P.Yellow, FontWeights.Bold) }));
-            var dont = U.T("Pasting the link doesn't work: RivalsData doesn't allow apps to read its pages, so Timestream needs the copy from step 3.", 12, P.Orange);
+            else steps.Children.Add(stepRow(1, new UIElement[] { say("Open your RivalsData page in your web browser (go to rivalsdata.com and search your name)") }));
+            steps.Children.Add(stepRow(2, new UIElement[] { say("On that page, click the word "), U.T("Proficiency", 14, P.Yellow, FontWeights.Bold), say(" (under your name, next to Live Game). Your heroes and levels show.") }));
+            steps.Children.Add(stepRow(3, new UIElement[] { say("Click once on an empty part of that page, so the page is selected.") }));
+            steps.Children.Add(stepRow(4, new UIElement[] { say("Hold"), key("Ctrl"), say("and press"), key("A"), say(": the whole page turns blue (that's \"select all\").") }));
+            steps.Children.Add(stepRow(5, new UIElement[] { say("Hold"), key("Ctrl"), say("and press"), key("C"), say(": that copies it. Nothing seems to happen, that's normal.") }));
+            steps.Children.Add(stepRow(6, new UIElement[] { say("Come back to Timestream: your levels show up below by themselves. Check them and press "), U.T("APPLY", 14, P.Yellow, FontWeights.Bold) }));
+            var stuck = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(40, 2, 0, 0) };
+            foreach (var x in new UIElement[] { U.T("Nothing showed up? Click inside the big box below, then hold", 12.5, P.Dim), key("Ctrl"), U.T("and press", 12.5, P.Dim), key("V"), U.T("to paste it in.", 12.5, P.Dim) })
+            { var fe = x as FrameworkElement; if (fe != null) fe.VerticalAlignment = VerticalAlignment.Center; stuck.Children.Add(x); }
+            steps.Children.Add(stuck);
+            var dont = U.T("Pasting the page's link doesn't work: RivalsData doesn't allow apps to read its pages, so Timestream needs the copy from steps 4 and 5.", 12, P.Orange);
             dont.TextWrapping = TextWrapping.Wrap; dont.Margin = new Thickness(40, 2, 0, 0); steps.Children.Add(dont);
             sp.Children.Add(steps);
             if (RdWatching)
@@ -2819,6 +2826,11 @@ namespace RivalsCompanion
                 catch { }   // a broken clipboard just pastes as normal
             });
             sp.Children.Add(U.Field(box));
+            // START OVER: empties the box (and the preview with it) so a wrong paste can be redone; nothing saved is touched
+            var reset = U.Button("↺ START OVER (EMPTY THE BOX)", () => { box.Text = ""; profPasteText = ""; profPasteDone = ""; box.Focus(); });
+            reset.ToolTip = "Empties the box so you can paste again. Levels you already applied stay as they are.";
+            reset.HorizontalAlignment = HorizontalAlignment.Left; reset.Margin = new Thickness(0, 8, 0, 0);
+            sp.Children.Add(reset);
             var prev = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
             sp.Children.Add(prev);
             Action render = null;
@@ -2838,7 +2850,7 @@ namespace RivalsCompanion
                         string u2 = "https://rivalsdata.com/player/" + rdAddr.Groups[1].Value;
                         if (u2 != rdOpenedUrl) { Dispatcher.BeginInvoke(new Action(() => { profPasteText = ""; OpenRivalsDataAndWatch(u2); })); return; }
                     }
-                    string hint = Regex.IsMatch(t0, @"^\S*rivalsdata\.com\S*$", RegexOptions.IgnoreCase) ? "That's the link, not the list. The page is open in your browser now: do steps 2 and 3 there (click Proficiency, then Ctrl+A and Ctrl+C). Your levels then show up here by themselves."
+                    string hint = Regex.IsMatch(t0, @"^\S*rivalsdata\.com\S*$", RegexOptions.IgnoreCase) ? "That's the link, not the list. The page is open in your browser now: do steps 2 to 5 there (click Proficiency, click the page, hold Ctrl and press A, then hold Ctrl and press C). Your levels then show up here by themselves."
                         : pasteLvTag.IsMatch(t0) ? "That text has levels but no hero names. Clear the box and paste again with Ctrl+V straight from your browser (the names come from the hero pictures), or set levels with − / + below."
                         : "";
                     if (hint != "") { var ht = U.T(hint, 12, P.Dim); ht.Margin = new Thickness(0, 0, 0, 4); prev.Children.Add(ht); }
@@ -2878,6 +2890,41 @@ namespace RivalsCompanion
             render();
             var c = U.Card(sp); return c;   // default margin: lines up with the other cards
         }
+        // Heroes RivalsVision's proficiency list doesn't have (2026-12-12: Dracula, out Dec 11, list last read Dec 8). Says why, and lets you type a level.
+        UIElement MissingProfCard(object[] prof)
+        {
+            var have = new HashSet<string>(prof.Select(x => J.S(x, "id")));
+            var miss = heroes.Where(h => !have.Contains(h.Id) && !h.Multi).ToList();
+            if (miss.Count == 0) return null;
+            var sa = J.G(J.G(D, "player"), "srcAt"); double pr = J.N(sa, "prof");
+            DateTime? read = double.IsNaN(pr) || pr <= 0 ? (DateTime?)null : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(pr).ToLocalTime();
+            object cur, next; SeasonNow(out cur, out next, DateTime.UtcNow);
+            var cStart = SeasonDate(cur, "start"); string newHero = J.S(cur, "hero");
+            var c = new StackPanel();
+            c.Children.Add(U.Section("Not in RivalsVision's list yet"));
+            string why = "RivalsVision's proficiency list for you doesn't have " + (miss.Count == 1 ? miss[0].Name : miss.Count + " heroes") + ".";
+            if (read.HasValue && cStart.HasValue && read.Value < cStart.Value.ToLocalTime() && miss.Any(h => h.Name.Equals(newHero, StringComparison.OrdinalIgnoreCase)))
+                why += " It was last read " + read.Value.ToString("MMM d, HH:mm", CultureInfo.InvariantCulture) + ", before " + newHero + " came out, so " + newHero + " can't be in it yet.";
+            else why += " Usually that means you haven't played them, or RivalsVision hasn't re-read your levels since.";
+            why += " Played them? Press REFRESH ON RIVALSVISION above (it re-reads your profile on its side), use Paste from RivalsData, or type your level here.";
+            var wt = U.T(why, 13, P.Text); wt.TextWrapping = TextWrapping.Wrap; wt.Margin = new Thickness(0, 0, 0, 8); c.Children.Add(wt);
+            var wp = U.Wrap();
+            foreach (var h in miss)
+            {
+                var box = new TextBox { Width = 46, FontSize = 13, MaxLength = 3, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Your level on " + h.Name };
+                string id = h.Id;
+                Action go = () => { if (SetManualProf(id, box.Text)) Show("prof"); else box.BorderBrush = P.Red; };
+                box.KeyDown += (s0, e0) => { if (e0.Key == Key.Enter) { go(); e0.Handled = true; } };
+                var set = U.Button("SET", go); set.Margin = new Thickness(6, 0, 0, 0);
+                var lab = U.T("  " + h.Name + "  ", 13.5, P.Text, FontWeights.SemiBold); lab.VerticalAlignment = VerticalAlignment.Center;
+                var row = U.Row(U.Avatar(h, 30), lab, U.Field(box), set);
+                var cb = new Border { Child = row, Background = P.Panel2, CornerRadius = new CornerRadius(16), Padding = new Thickness(4, 3, 8, 3), Margin = new Thickness(0, 0, 10, 6) };
+                wp.Children.Add(cb);
+            }
+            c.Children.Add(wp);
+            return U.Card(c);
+        }
+
         FrameworkElement ProfPage()
         {
             var sp = new StackPanel();
@@ -2911,6 +2958,7 @@ namespace RivalsCompanion
             if (profPasteDone != "") { var dn = U.T(profPasteDone, 12, P.Green, FontWeights.Bold); dn.Margin = new Thickness(0, 4, 0, 0); head.Children.Add(dn); profPasteDone = ""; }
             sp.Children.Add(U.Card(head));
             if (hasPlayer && profPasteOpen) sp.Children.Add(Safe("paste box", ProfPasteCard));
+            if (hasPlayer && prof.Length > 0) { var miss = MissingProfCard(prof); if (miss != null) sp.Children.Add(miss); }
             if (prof.Length == 0) { sp.Children.Add(U.Card(U.T(J.S(cfg, "player_id") == "" ? "Add your Marvel Rivals UID with the 👤 PLAYER button (top bar) to see this." : "No proficiency data yet. Press UPDATE.", 14, P.Dim))); return U.Scroll(sp); }
             double max = Math.Max(1, prof.Max(x => J.N(x, "lv")));
             var rg = U.Cols(1, 1, 1); int ri = 0;
@@ -4466,7 +4514,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.5";                 // release.py bumps this
+        public const string AppVer = "1.3.6";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4541,11 +4589,19 @@ namespace RivalsCompanion
             };
             Func<object, string> str = o => Convert.ToString(o, CultureInfo.InvariantCulture);
 
-            // ---- APP
-            sp.Children.Add(head("APP"));
-            sp.Children.Add(tog("Keep " + AppName() + " on top of other windows", newTop, b => newTop = b));
-            sp.Children.Add(tog("Minimize to the tray (the ^ by the clock) instead of the taskbar", str(v["minimize_to_tray"]) != "False", b => v["minimize_to_tray"] = b));
-            sp.Children.Add(tog("After the hotkey brings it up, hide it again when I click back into the game", str(v["hide_when_game_focused"]) != "False", b => v["hide_when_game_focused"] = b));
+            // Settings in cards (2026-12-12): what most people change first, the rest folded under ADVANCED.
+            StackPanel sec = null;
+            Action<string, string> section = (title, sub) =>
+            {
+                sec = new StackPanel();
+                var hh = U.H(title, 16, P.Yellow); sec.Children.Add(hh);
+                var st = U.T(sub, 12, P.Dim); st.TextWrapping = TextWrapping.Wrap; st.Margin = new Thickness(0, 0, 0, 6); sec.Children.Add(st);
+                sp.Children.Add(new Border { Child = sec, Background = P.Panel2, CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 12, 16, 12), Margin = new Thickness(0, 10, 0, 0),
+                    BorderBrush = P.B("#FFFFFF", 0.06), BorderThickness = new Thickness(1) });
+            };
+
+            // ---- WINDOW AND HOTKEY
+            section("WINDOW AND HOTKEY", "How " + AppName() + " shows up over the game.");
             var hkRow = new Grid { Margin = new Thickness(0, 8, 0, 4) };
             hkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(215) }); hkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) }); hkRow.ColumnDefinitions.Add(new ColumnDefinition());
             var hkl = U.T("Show / hide hotkey", 13, P.Text); hkl.VerticalAlignment = VerticalAlignment.Center; hkRow.Children.Add(hkl);
@@ -4567,30 +4623,28 @@ namespace RivalsCompanion
                 if (parts.Count == 0 && !fkey && !(k >= Key.Insert && k <= Key.Down) && k != Key.Pause && k != Key.Scroll) { hkHint.Text = "a plain letter would block typing: add Ctrl or Alt"; return; }
                 parts.Add(k.ToString()); hk.Text = string.Join("+", parts); v["hotkey"] = hk.Text; hkHint.Text = "saved when you press Save";
             };
-            sp.Children.Add(hkRow);
+            sec.Children.Add(hkRow);
+            sec.Children.Add(tog("Keep " + AppName() + " on top of other windows", newTop, b => newTop = b));
+            sec.Children.Add(tog("After the hotkey brings it up, hide it again when I click back into the game", str(v["hide_when_game_focused"]) != "False", b => v["hide_when_game_focused"] = b));
+            sec.Children.Add(tog("Minimize to the tray (the ^ by the clock) instead of the taskbar", str(v["minimize_to_tray"]) != "False", b => v["minimize_to_tray"] = b));
+
+            // ---- LOOK
             var sizes = new[] { 0.9, 1.0, 1.1, 1.25, 1.4 };
             double nearest = sizes.OrderBy(x => Math.Abs(x - scaleWide)).First();
-            sp.Children.Add(pills("Text size", new[] { "SMALL", "NORMAL", "LARGE", "LARGER", "HUGE" }, sizes.Cast<object>().ToArray(), str(nearest), o => newScale = Convert.ToDouble(o)));
-            sp.Children.Add(tog("Read the end-of-match screen automatically (off by default; see the MATCH tab for what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
-            if (RvLiveOn) sp.Children.Add(tog("Jump to the MATCH tab when a match starts (checks your public profile every 2 minutes while Marvel Rivals is open)", str(v["match_snap"]) != "False", b => v["match_snap"] = b));
-            sp.Children.Add(tog("Show where every number comes from (the small \"Source:\" lines)", str(v["show_sources"]) == "True", b => v["show_sources"] = b));
-            sp.Children.Add(note("Off: each card gets a small ⓘ instead. Point at it to read where its numbers come from. Warnings about old data always show."));
+            section("LOOK", "Text size and how much detail the pages show.");
+            sec.Children.Add(pills("Text size", new[] { "SMALL", "NORMAL", "LARGE", "LARGER", "HUGE" }, sizes.Cast<object>().ToArray(), str(nearest), o => newScale = Convert.ToDouble(o)));
+            sec.Children.Add(tog("Show where every number comes from (the small \"Source:\" lines)", str(v["show_sources"]) == "True", b => v["show_sources"] = b));
+            sec.Children.Add(note("Off: each card gets a small ⓘ instead. Point at it to read where its numbers come from. Warnings about old data always show."));
 
-            // ---- DATA
-            sp.Children.Add(head("DATA"));
-            sp.Children.Add(pills("Refresh win rates and tier list", new[] { "30 MIN", "1 HOUR", "2 HOURS", "OFF" }, new object[] { 30, 60, 120, 0 }, str(v["quick_refresh_minutes"]), o => v["quick_refresh_minutes"] = o));
-            sp.Children.Add(pills("Full update (every hero + art)", new[] { "6 HOURS", "12 HOURS", "DAILY", "OFF" }, new object[] { 6, 12, 24, 0 }, str(v["full_refresh_hours"]), o => v["full_refresh_hours"] = o));
-            sp.Children.Add(note("Off means it only updates when you press ⟳ UPDATE."));
-            var pp = U.T("YOUR POOL: a hero counts when you have played it in", 12, P.Dim, FontWeights.Bold); pp.Margin = new Thickness(0, 10, 0, 2); sp.Children.Add(pp);
-            sp.Children.Add(pills("at least this many games", new[] { "1", "2", "3", "5", "10" }, new object[] { 1, 2, 3, 5, 10 }, str(v["pool_min_games"]), o => v["pool_min_games"] = o));
-            sp.Children.Add(pills("and won at least", new[] { "40%", "45%", "50%", "55%" }, new object[] { 40, 45, 50, 55 }, str(v["pool_min_winrate"]), o => v["pool_min_winrate"] = o));
-            sp.Children.Add(pills("or have a KDA of at least", new[] { "2.5", "3", "3.5", "4", "5" }, new object[] { 2.5, 3, 3.5, 4, 5 }, str(v["pool_min_kda"]), o => v["pool_min_kda"] = o));
-            sp.Children.Add(pills("Rank points per win (countdown)", new[] { "25", "30", "35" }, new object[] { 25, 30, 35 }, str(v["points_per_win"]), o => v["points_per_win"] = o));
+            // ---- MATCH
+            section("MATCH", "What happens around your games.");
+            if (RvLiveOn) sec.Children.Add(tog("Jump to the MATCH tab when a match starts (checks your public profile every 2 minutes while Marvel Rivals is open)", str(v["match_snap"]) != "False", b => v["match_snap"] = b));
+            sec.Children.Add(tog("Read the end-of-match screen automatically (beta, off by default; the MATCH tab explains what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
 
             // ---- UPDATES
-            sp.Children.Add(head("UPDATES"));
-            sp.Children.Add(tog("Tell me when a new version of " + AppName() + " is out (checks once a day)", str(v["check_updates"]) != "False", b => v["check_updates"] = b));
-            sp.Children.Add(note("Only asks GitHub for the newest version number. Nothing about you is sent. Hero data updates on its own either way."));
+            section("UPDATES", "New versions of " + AppName() + ". Hero data updates on its own either way.");
+            sec.Children.Add(tog("Tell me when a new version is out (checks once a day)", str(v["check_updates"]) != "False", b => v["check_updates"] = b));
+            sec.Children.Add(note("Only asks GitHub for the newest version number. Nothing about you is sent."));
             var upRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
             var upStatus = U.T("You have version " + AppVer + ".", 12.5, P.Dim); upStatus.VerticalAlignment = VerticalAlignment.Center; upStatus.Margin = new Thickness(10, 0, 0, 0); upStatus.TextWrapping = TextWrapping.Wrap; upStatus.MaxWidth = 420;
             Border upNow = null;
@@ -4599,13 +4653,28 @@ namespace RivalsCompanion
             upRow.Children.Add(upNow);
             upRow.Children.Add(upStatus);
             if (pendingUpdate != null) upStatus.Text = AppName() + " " + pendingUpdate.Ver + " is ready to install.";
-            sp.Children.Add(upRow);
+            sec.Children.Add(upRow);
+
+            // ---- ADVANCED (folded): data refresh, pool rules, points per win
+            section("ADVANCED", "Most people never need these.");
+            var adv = new StackPanel { Visibility = Visibility.Collapsed };
+            Border advBtn = null;
+            advBtn = U.Button("▸ SHOW DATA REFRESH AND POOL RULES", () => { adv.Visibility = Visibility.Visible; advBtn.Visibility = Visibility.Collapsed; });
+            advBtn.HorizontalAlignment = HorizontalAlignment.Left; sec.Children.Add(advBtn); sec.Children.Add(adv);
+            var advHead = U.T("HOW OFTEN DATA REFRESHES", 12, P.Dim, FontWeights.Bold); advHead.Margin = new Thickness(0, 10, 0, 2); adv.Children.Add(advHead);
+            adv.Children.Add(pills("Win rates and tier list", new[] { "30 MIN", "1 HOUR", "2 HOURS", "OFF" }, new object[] { 30, 60, 120, 0 }, str(v["quick_refresh_minutes"]), o => v["quick_refresh_minutes"] = o));
+            adv.Children.Add(pills("Full update (every hero + art)", new[] { "6 HOURS", "12 HOURS", "DAILY", "OFF" }, new object[] { 6, 12, 24, 0 }, str(v["full_refresh_hours"]), o => v["full_refresh_hours"] = o));
+            var offNote = note("Off means it only updates when you press ⟳ UPDATE."); offNote.Margin = new Thickness(0, 0, 0, 6); adv.Children.Add(offNote);
+            var pp = U.T("YOUR POOL: a hero counts when you have played it in", 12, P.Dim, FontWeights.Bold); pp.Margin = new Thickness(0, 10, 0, 2); adv.Children.Add(pp);
+            adv.Children.Add(pills("at least this many games", new[] { "1", "2", "3", "5", "10" }, new object[] { 1, 2, 3, 5, 10 }, str(v["pool_min_games"]), o => v["pool_min_games"] = o));
+            adv.Children.Add(pills("and won at least", new[] { "40%", "45%", "50%", "55%" }, new object[] { 40, 45, 50, 55 }, str(v["pool_min_winrate"]), o => v["pool_min_winrate"] = o));
+            adv.Children.Add(pills("or have a KDA of at least", new[] { "2.5", "3", "3.5", "4", "5" }, new object[] { 2.5, 3, 3.5, 4, 5 }, str(v["pool_min_kda"]), o => v["pool_min_kda"] = o));
+            adv.Children.Add(pills("Rank points per win (countdown)", new[] { "25", "30", "35" }, new object[] { 25, 30, 35 }, str(v["points_per_win"]), o => v["points_per_win"] = o));
 
             // ---- MORE
-            sp.Children.Add(head("MORE"));
+            section("MORE", "Your player, your files, and starting over.");
             var more = U.Wrap();
             Action<Border> addMore = b => { b.Margin = new Thickness(0, 0, 6, 6); more.Children.Add(b); };
-            addMore(U.Button("📝 PATCH NOTES", () => { w.Close(); Show("notes"); }));
             addMore(U.Button("👤 PLAYER AND RANK GOAL", () => { w.Close(); ShowSetup(false); }));
             addMore(U.Button("OPEN DATA FOLDER", () => Open(System.IO.Path.Combine(root, "data"))));
             bool installed = root.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase);
@@ -4618,7 +4687,7 @@ namespace RivalsCompanion
                 try { WriteCfg(); } catch { }
                 ChangeHotkey("F8"); w.Close(); BuildShell(); Show(page); UpdateData(true);
             }));
-            sp.Children.Add(more);
+            sec.Children.Add(more);
 
             var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(status);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
@@ -5865,8 +5934,11 @@ namespace RivalsCompanion
             if (si >= 0 && si + 1 < args.Length)
             {
                 string dir = args[si + 1];
-                var tw = new MainWindow(root, false, "heroes") { SelfTest = true, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, Width = 1600, Height = 1000 };
-                tw.Loaded += (s0, e0) => tw.Dispatcher.BeginInvoke(new Action(() => { tw.WindowState = WindowState.Normal; tw.Left = -32000; tw.Width = 1600; tw.Height = 1000; tw.RunShots(dir); tw.Close(); app.Shutdown(0); }), DispatcherPriority.ApplicationIdle);
+                // --size WxH (optional): e.g. 900x1100 for the narrow layout (README pictures that stay readable on phones)
+                double sw = 1600, sh = 1000; int zi = Array.IndexOf(args, "--size");
+                if (zi >= 0 && zi + 1 < args.Length) { var m = Regex.Match(args[zi + 1], @"^(\d{3,4})x(\d{3,4})$"); if (m.Success) { sw = double.Parse(m.Groups[1].Value); sh = double.Parse(m.Groups[2].Value); } }
+                var tw = new MainWindow(root, false, "heroes") { SelfTest = true, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, Width = sw, Height = sh };
+                tw.Loaded += (s0, e0) => tw.Dispatcher.BeginInvoke(new Action(() => { tw.WindowState = WindowState.Normal; tw.Left = -32000; tw.Width = sw; tw.Height = sh; tw.RunShots(dir); tw.Close(); app.Shutdown(0); }), DispatcherPriority.ApplicationIdle);
                 app.Run(tw);
                 return;
             }

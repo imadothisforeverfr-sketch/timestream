@@ -444,8 +444,12 @@ if s:
     byid = {p_['id']: p_ for p_ in player['prof']}
     for x in s.get('heroes') or []:
         pl = (x.get('proficiency') or {}).get('level')
-        if pl and str(x.get('hero')) in byid and pl > byid[str(x['hero'])]['lv']:
-            byid[str(x['hero'])].update(lv=pl, t=(x['proficiency'].get('tier') or ''))
+        if not pl: continue
+        hid_ = str(x.get('hero'))
+        if hid_ not in byid:   # a hero the proficiency list doesn't have yet (e.g. a new hero after the list was last read): add it
+            byid[hid_] = {'id': hid_, 'lv': pl, 't': x['proficiency'].get('tier') or ''}; player['prof'].append(byid[hid_])
+        elif pl > byid[hid_]['lv']:
+            byid[hid_].update(lv=pl, t=(x['proficiency'].get('tier') or ''))
     player['prof'].sort(key=lambda x: -x['lv'])
     # when RivalsVision itself last read this profile (unix seconds), so the app can tell stale source data from an app bug
     cc_ = s.get('current_competitive') or {}; ps_ = s.get('proficiency_status') or {}; pr_ = s.get('proficiency') or {}

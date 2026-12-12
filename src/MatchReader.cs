@@ -34,6 +34,12 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.6", "2026-12-12", "Easier Settings, patch notes in the Guide",
+                "Settings is easier to find your way around: cards for Window and hotkey, Look, Match and Updates, with the data refresh and pool rules folded under ADVANCED.",
+                "Patch notes moved into the GUIDE tab (GUIDE › PATCH NOTES), next to the guide. The What's new link at the bottom right still opens them.",
+                "The Guide is up to date with HOME, the merged COUNTERS and STATS tabs and the new Counter Pick.",
+                "Proficiency: heroes missing from RivalsVision's list (like Dracula, when your levels were last read before he came out) now get their own box that says why, with a field to type your level. A new hero RivalsVision does have a level for is no longer dropped.",
+                "Proficiency: the Paste from RivalsData steps now spell out every click and key (click the page, hold Ctrl and press A, hold Ctrl and press C), plus what to do if nothing shows up, and a START OVER button that empties the box if a paste went wrong."),
             new PatchNote("1.3.5", "2026-12-12", "A cleaner HOME, fewer tabs, clearer RivalsData steps",
                 "HOME: Doctor Doom's official Season 12 trailer picture is the banner background, with a WATCH THE TRAILER button (Marvel Rivals' own YouTube video).",
                 "Timestream always opens on HOME.",
