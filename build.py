@@ -421,8 +421,71 @@ if player is not None:
         if player.get('finRatio'): e['fin10'] = round(e['kos10'] * player['finRatio'], 2)
         rates[hid] = e
     player['profRates'] = rates
+    # ---- every season: account totals + per-hero numbers, kept in history so older seasons stay after they end ----
+    hist.setdefault('acct', {}); hist.setdefault('rich', {})
+    for x in (s.get('seasons') or []) if s else []:
+        hist['acct'].setdefault(x['scope'], {}).update({'matches': x.get('matches') or 0, 'wins': x.get('wins') or 0, 'losses': x.get('losses') or 0,
+            'rank': (x.get('rank') or {}).get('name'), 'peak': ((x.get('peak') or {}).get('rank') or {}).get('name')})
+    realm = (s.get('player') or {}).get('realm') if s else None
+    for x in ((an or {}).get('seasons') or []):
+        if realm and x.get('season') is not None:
+            hist['acct'].setdefault(f"{realm}-s{x['season']}", {})['an'] = {k: x.get(k) for k in ('games', 'wins', 'minutes', 'kills', 'deaths', 'assists', 'final_hits', 'damage', 'healing', 'damage_taken')}
+    if cur_sc and hs:
+        hist['rich'][cur_sc] = {k: {f: v[f] for f in ('g', 'w', 'l', 'pt', 'k', 'd', 'a', 'kda', 'top') if f in v} for k, v in hs.items()}
+
+    def from_hist(scope, ranked):
+        out = {}
+        for m in hist['matches'].values():
+            if scope and m.get('scope') != scope: continue
+            if (m.get('mode') == 'Competitive') != ranked: continue
+            e = out.setdefault(m['hero'][:4], {'g': 0, 'w': 0, 'l': 0, 'pt': 0, 'k': 0, 'd': 0, 'a': 0})
+            e['g'] += 1; e['w'] += 1 if m.get('win') else 0; e['l'] += 1 if m.get('out') == 'loss' or (m.get('out') == '' and not m.get('win')) else 0
+            e['pt'] += m.get('dur') or 0; e['k'] += m['k']; e['d'] += m['d']; e['a'] += m['a']
+        for e in out.values():
+            g = max(1, e['g']); e['kda'] = round((e['k'] + e['a']) / max(1, e['d']), 2)
+            e['k'], e['d'], e['a'] = round(e['k'] / g, 1), round(e['d'] / g, 1), round(e['a'] / g, 1)
+        return out
+
+    def ranked_of(sc):
+        if sc in hist['rich']: return {k: dict(v) for k, v in hist['rich'][sc].items()}
+        if sc in hist['totals']:
+            out = {}
+            for x in hist['totals'][sc]:
+                e = out.setdefault(x['id'][:4], {'g': 0, 'w': 0, 'l': 0, 'kda': 0})
+                g0 = e['g']; e['g'] += x['g']; e['w'] += x['w']; e['l'] += x['g'] - x['w']
+                e['kda'] = round((e['kda'] * g0 + (x.get('kda') or 0) * x['g']) / max(1, e['g']), 2)
+            return out
+        return from_hist(sc, True)
+
+    all_sc = sorted(set(hist['names']) | set(hist['acct']) | {m['scope'] for m in hist['matches'].values() if m.get('scope')},
+                    key=lambda x: int(re.sub(r'\D', '', x.split('-s')[-1]) or 0), reverse=True)
+    slist = []
+    for sc in all_sc:
+        ac = hist['acct'].get(sc, {})
+        slist.append({'scope': sc, 'name': hist['names'].get(sc, sc), 'acct': ac, 'ranked': ranked_of(sc), 'qp': from_hist(sc, False)})
+
+    def merge(dicts):
+        out = {}
+        for d in dicts:
+            for hid, e in d.items():
+                o = out.setdefault(hid, {'g': 0, 'w': 0, 'l': 0, 'pt': 0, 'kg': 0, 'k': 0, 'd': 0, 'a': 0, 'kdaw': 0})
+                g = e.get('g') or 0
+                o['g'] += g; o['w'] += e.get('w') or 0; o['l'] += e.get('l') or 0; o['pt'] += e.get('pt') or 0
+                o['kdaw'] += (e.get('kda') or 0) * g
+                if 'k' in e: o['kg'] += g; o['k'] += e['k'] * g; o['d'] += e['d'] * g; o['a'] += e['a'] * g
+        for o in out.values():
+            o['kda'] = round(o.pop('kdaw') / max(1, o['g']), 2); kg = o.pop('kg')
+            if kg: o['k'], o['d'], o['a'] = round(o['k'] / kg, 1), round(o['d'] / kg, 1), round(o['a'] / kg, 1)
+            else: del o['k'], o['d'], o['a']
+            if not o['pt']: del o['pt']
+        return out
+    tot = {'matches': sum((x['acct'].get('matches') or 0) for x in slist), 'wins': sum((x['acct'].get('wins') or 0) for x in slist),
+           'losses': sum((x['acct'].get('losses') or 0) for x in slist)}
+    slist.append({'scope': 'all', 'name': 'All seasons', 'acct': tot,
+                  'ranked': merge([x['ranked'] for x in slist]), 'qp': merge([x['qp'] for x in slist])})
+    player['seasonList'] = slist
     player['recent'] = sorted([{'h': m['hero'][:4], 't': m.get('t') or 0, 'mode': m.get('mode') or '', 'map': m.get('map', ''), 'win': m.get('win'),
-                                'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0)}
+                                'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0), 'sc': m.get('scope') or ''}
                                for m in hist['matches'].values()], key=lambda m: -m['t'])[:300]
 
 POOL_MIN_GAMES, POOL_WR, POOL_KDA = CFG.get('pool_min_games', 2), CFG.get('pool_min_winrate', 50), CFG.get('pool_min_kda', 3.5)
@@ -519,14 +582,18 @@ if os.path.isdir(MRC):
         m_id, m_slug = re.search(r"internalId: '(\d+)'", t_), re.search(r"\bid: '([\w-]+)'", t_)
         if not m_id: continue
         ranks = {}
-        for rn, body in re.findall(r"PROFICIENCY_RANKS\.(\w+)!?,\s*challenges: \[(.*?)\]\s*,?\s*\}", t_, re.S):
-            ch = [[ty, float(nd), float(rw)] for ty, nd, rw in re.findall(r"type: '(\w+)',\s*needed: ([\d.]+),\s*reward: ([\d.]+)", body)]
-            if ch: ranks[rn.capitalize()] = ch
+        # each challenges list belongs to the last rank named before it (also covers `type: { ...PROFICIENCY_RANKS.champion!, ... }`)
+        for cm in re.finditer(r"challenges:\s*\[(.*?)\]", t_, re.S):
+            before = re.findall(r"PROFICIENCY_RANKS\.(\w+)", t_[:cm.start()])
+            if not before: continue
+            ch = [[ty, float(nd), float(rw)] for ty, nd, rw in re.findall(r"type:\s*'(\w+)',\s*needed:\s*([\d.]+),\s*reward:\s*([\d.]+)", cm.group(1))]
+            if ch: ranks[before[-1].capitalize()] = ch
         if ranks:
             prof_calc['heroes'][m_id.group(1)] = {'ranks': ranks, 'avg': avg.get(m_slug.group(1) if m_slug else '', {})}
 data = {'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'mySens': my_sens, 'mySensAt': time.strftime('%b %d %H:%M', time.localtime(os.path.getmtime(gs))) if my_sens else '', 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
         'player': player, 'built': time.strftime('%Y-%m-%d %H:%M')}
+json.dump(hist, open(HISTF, 'w', encoding='utf-8'))  # again: season totals added above
 json.dump(data, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False)
 print('built', len(heroes), 'heroes ->', OUT)

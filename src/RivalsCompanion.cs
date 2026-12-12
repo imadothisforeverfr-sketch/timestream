@@ -2252,7 +2252,88 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ STATS (one hero: your numbers, matches, proficiency goal)
-        string statsHero, statsMode;
+        string statsHero, statsMode, statsSeason;
+        double lastProfMinutes = double.NaN; // the last proficiency estimate, for --profcheck
+
+        // --profcheck in.json out.json: work out the proficiency time for each case with the given numbers typed into CUSTOM
+        // (used to check the calculator against MR Proficiency Calculator's own formula)
+        public void ProfCheck(string inFile, string outFile)
+        {
+            var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            var cases = js.DeserializeObject(File.ReadAllText(inFile)) as object[];
+            var outp = new List<object>();
+            foreach (var c in cases)
+            {
+                var h = Get(J.S(c, "id")); int lv = (int)J.N(c, "lv"), gl = (int)J.N(c, "goal");
+                lastProfMinutes = double.NaN;
+                if (h != null)
+                {
+                    state["profMode"] = new Dictionary<string, object> { { h.Id, "custom" } };
+                    state["profCustom"] = new Dictionary<string, object> { { h.Id, J.G(c, "stats") } };
+                    state["profGoals"] = new Dictionary<string, object> { { h.Id, gl } };
+                    state.Remove("profPts");
+                    if (J.N(c, "pts") > 0) state["profPts"] = new Dictionary<string, object> { { h.Id, new Dictionary<string, object> { { "lv", lv }, { "pts", J.N(c, "pts") } } } };
+                    try { ProfGoal(h, lv, "", null); } catch (Exception ex) { outp.Add(new { id = J.S(c, "id"), lv = lv, goal = gl, err = ex.Message }); continue; }
+                }
+                outp.Add(new { id = J.S(c, "id"), lv = lv, goal = gl, min = double.IsNaN(lastProfMinutes) ? -1 : lastProfMinutes });
+            }
+            File.WriteAllText(outFile, js.Serialize(outp));
+        }
+
+        // one part of a page that fails (a bad saved record) shows a short note instead of stopping the whole page
+        UIElement Safe(string what, Func<UIElement> make)
+        {
+            try { return make(); }
+            catch (Exception ex)
+            {
+                try { File.AppendAllText(System.IO.Path.Combine(root, "data", "error.log"), DateTime.Now + " [" + page + " / " + what + "] " + ex + "\r\n"); } catch { }
+                if (SelfTest) throw;
+                return U.Card(U.T("Couldn't show the " + what + " here (the details are in data\\error.log). Everything else on the page still works.", 13, P.Dim));
+            }
+        }
+
+        // a past season or ALL SEASONS: the account's totals for it
+        UIElement SeasonCard(object se, bool qpMode)
+        {
+            var ac = J.G(se, "acct"); var an = J.G(ac, "an");
+            bool all = J.S(se, "scope") == "all";
+            var sp = new StackPanel(); sp.Children.Add(U.Section(J.S(se, "name") + (qpMode ? " · quick play" : " · ranked")));
+            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            if (!qpMode)
+            {
+                double m = J.N(ac, "matches"), w = J.N(ac, "wins"), l = J.N(ac, "losses");
+                if (!double.IsNaN(m) && m > 0)
+                {
+                    tiles.Children.Add(Tile("RANKED GAMES", m.ToString("N0"), P.Text, w + " won · " + l + " lost", Math.Min(1, m / 100), P.G(0, "#4FA3FF", "#A06BFF")));
+                    double wr = 100 * w / m;
+                    tiles.Children.Add(Tile("WIN RATE", Math.Round(wr) + "%", wr >= 50 ? P.Green : P.Red, all ? "every season together" : "all heroes", wr / 100, wr >= 50 ? (Brush)P.Green : P.Red));
+                }
+                if (J.S(ac, "rank") != "") tiles.Children.Add(Tile("RANK", J.S(ac, "rank"), P.Yellow, J.S(ac, "peak") != "" ? "peak " + J.S(ac, "peak") : "end of season", double.NaN, null));
+                if (an != null && J.N(an, "minutes") > 0)
+                {
+                    double mins = J.N(an, "minutes");
+                    tiles.Children.Add(Tile("PER 10 MIN", Math.Round(J.N(an, "kills") / mins * 10, 1).ToString(CultureInfo.InvariantCulture) + " KOs", P.Text,
+                        Math.Round(J.N(an, "damage") / mins * 10).ToString("N0") + " damage · " + Math.Round(J.N(an, "final_hits") / mins * 10, 1).ToString(CultureInfo.InvariantCulture) + " final hits", double.NaN, null));
+                }
+            }
+            else
+            {
+                double g = 0, w = 0; var md = J.G(se, "qp") as IDictionary<string, object>;
+                if (md != null) foreach (var v in md.Values) { g += J.N(v, "g"); w += J.N(v, "w"); }
+                if (g > 0)
+                {
+                    tiles.Children.Add(Tile("QUICK PLAY GAMES", g.ToString("N0"), P.Text, "saved by Timestream", Math.Min(1, g / 100), P.G(0, "#4FA3FF", "#A06BFF")));
+                    tiles.Children.Add(Tile("WIN RATE", Math.Round(100 * w / g) + "%", 100 * w / g >= 50 ? P.Green : P.Red, "all heroes", w / g, 100 * w / g >= 50 ? (Brush)P.Green : P.Red));
+                }
+            }
+            if (tiles.Children.Count > 0) sp.Children.Add(tiles);
+            else sp.Children.Add(U.T("Nothing saved for " + J.S(se, "name") + (qpMode ? " quick play" : " ranked") + ".", 13, P.Dim2));
+            var note = U.T(qpMode
+                ? "Quick play numbers are the matches Timestream has saved. Seasons before you installed it only have what was still in your recent matches."
+                : "Season totals and ranks come from your RivalsVision profile. Hero numbers for older seasons are the ones Timestream saved while that season was current; from now on every season is kept.", 11.5, P.Dim2);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(note);
+            return U.Card(sp);
+        }
 
         FrameworkElement StatsPage()
         {
@@ -2264,6 +2345,18 @@ namespace RivalsCompanion
             var hsQ = J.G(p, "heroStatsQp") as IDictionary<string, object>;
             var hs = qpMode ? hsQ : hsR;
             string scopeName = J.S(p, qpMode ? "qpScope" : "statsScope");
+            // season picker: the latest season has the full numbers; older seasons and ALL SEASONS use what was saved for them
+            var seasonList = J.A(p, "seasonList");
+            string defScope = seasonList.Where(x => J.S(x, "name") == scopeName).Select(x => J.S(x, "scope")).FirstOrDefault() ?? "";
+            if (statsSeason == null) statsSeason = J.S(state, "statsSeason");
+            string selScope = statsSeason != "" && seasonList.Any(x => J.S(x, "scope") == statsSeason) ? statsSeason : defScope;
+            var selSeason = seasonList.FirstOrDefault(x => J.S(x, "scope") == selScope);
+            bool pastSeason = selSeason != null && selScope != defScope;
+            if (pastSeason)
+            {
+                hs = J.G(selSeason, qpMode ? "qp" : "ranked") as IDictionary<string, object>;
+                scopeName = J.S(selSeason, "name");
+            }
             var prof = J.A(p, "prof");
             if (p == null || (hsR == null && hsQ == null && prof.Length == 0))
             {
@@ -2292,6 +2385,27 @@ namespace RivalsCompanion
             var modeNote = U.T(qpMode ? "Quick Play numbers come from the matches Timestream has saved this season (every refresh adds your newest games)." : "Ranked numbers are RivalsVision's totals for your latest ranked season.", 12, P.Dim2);
             modeNote.VerticalAlignment = VerticalAlignment.Center; modeNote.TextWrapping = TextWrapping.Wrap; modeNote.MaxWidth = 520; modeRow.Children.Add(modeNote);
             sp.Children.Add(modeRow);
+            if (seasonList.Length > 0)
+            {
+                var sr = U.Wrap(); sr.Margin = new Thickness(0, 0, 0, 10);
+                var sl = U.T("SEASON", 11.5, P.Dim, FontWeights.Bold); sl.VerticalAlignment = VerticalAlignment.Center; sl.Margin = new Thickness(2, 0, 10, 0); sr.Children.Add(sl);
+                foreach (var se in seasonList)
+                {
+                    string sc0 = J.S(se, "scope"); bool on = sc0 == selScope;
+                    var md = J.G(se, qpMode ? "qp" : "ranked") as IDictionary<string, object>;
+                    double ag = J.N(J.G(se, "acct"), "matches");
+                    bool has = (md != null && md.Count > 0) || (!qpMode && ag > 0);
+                    string nm0 = J.S(se, "name").Replace("Season ", "S");
+                    if (sc0 == "all") nm0 = "ALL SEASONS"; else if (sc0 == defScope) nm0 += " · LATEST";
+                    var pb = U.Slant(U.H(nm0, 12.5, on ? P.Black : has ? P.Text : P.Dim2), on ? (Brush)P.Hot : P.Panel2, new Thickness(11, 3, 11, 3), -12);
+                    pb.Margin = new Thickness(0, 0, 6, 4);
+                    pb.ToolTip = has ? J.S(se, "name") : J.S(se, "name") + ": nothing saved for " + (qpMode ? "quick play" : "ranked") + " in this season";
+                    string set = sc0 == defScope ? "" : sc0;
+                    U.Click(pb, () => { statsSeason = set; state["statsSeason"] = set; SaveState(); Show("stats"); });
+                    sr.Children.Add(pb);
+                }
+                sp.Children.Add(sr);
+            }
             var g = U.Cols(-300, 1);
 
             // left: hero list
@@ -2329,6 +2443,7 @@ namespace RivalsCompanion
                 var openHero = U.Button("HERO GUIDE ↗", () => SelectHero(hero.Id)); openHero.Margin = new Thickness(0, 10, 0, 0); openHero.HorizontalAlignment = HorizontalAlignment.Left;
                 var srow = U.Row(openHero, RefreshButton("your stats")); srow.Margin = new Thickness(-5, 10, 0, 0); openHero.Margin = new Thickness(0);
                 right.Children.Add(U.Card(U.Col(hd, srow)));
+                if (pastSeason || selScope == "all") right.Children.Add(Safe("season summary", () => SeasonCard(selSeason, qpMode)));
 
                 // numbers
                 if (stt != null)
@@ -2337,8 +2452,9 @@ namespace RivalsCompanion
                     var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
                     tiles.Children.Add(Tile("GAMES", gms.ToString(), P.Text, w + " won · " + l + " lost", Math.Min(1, gms / 50), P.G(0, "#4FA3FF", "#A06BFF")));
                     tiles.Children.Add(Tile("WIN RATE", Math.Round(wr) + "%", wr >= 50 ? P.Green : P.Red, (qpMode ? "quick play, " : "ranked, ") + (scopeName != "" ? scopeName : "this season"), wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E")));
-                    tiles.Children.Add(Tile("KDA", J.N(stt, "kda").ToString("0.0", CultureInfo.InvariantCulture), P.Yellow, J.S(stt, "k") + " kills · " + J.S(stt, "d") + " deaths · " + J.S(stt, "a") + " assists a game", Math.Min(1, J.N(stt, "kda") / 6), P.HotV));
-                    tiles.Children.Add(Tile("TIME PLAYED", (int)(pt / 3600) + "h " + (int)(pt % 3600 / 60) + "m", P.Text, double.IsNaN(top) ? "this season" : "top half of the scoreboard in " + top + "% of games", double.IsNaN(top) ? 0 : top / 100, P.G(0, "#FFD23F", "#FF7A1A")));
+                    tiles.Children.Add(Tile("KDA", J.N(stt, "kda").ToString("0.0", CultureInfo.InvariantCulture), P.Yellow, double.IsNaN(J.N(stt, "k")) ? "(kills + assists) ÷ deaths" : J.S(stt, "k") + " kills · " + J.S(stt, "d") + " deaths · " + J.S(stt, "a") + " assists a game", Math.Min(1, J.N(stt, "kda") / 6), P.HotV));
+                    if (double.IsNaN(pt)) tiles.Children.Add(Tile("TIME PLAYED", "—", P.Dim, "not saved for this season", 0, P.Dim)); else
+                    tiles.Children.Add(Tile("TIME PLAYED", (int)(pt / 3600) + "h " + (int)(pt % 3600 / 60) + "m", P.Text, double.IsNaN(top) ? (selScope == "all" ? "every season saved" : "this season") : "top half of the scoreboard in " + top + "% of games", double.IsNaN(top) ? 0 : top / 100, P.G(0, "#FFD23F", "#FF7A1A")));
                     right.Children.Add(tiles);
                 }
                 else
@@ -2356,10 +2472,12 @@ namespace RivalsCompanion
                 }
 
                 // proficiency goal
-                if (!double.IsNaN(level)) right.Children.Add(U.Card(ProfGoal(hero, (int)level, tierName, J.G(J.G(p, "profPace"), hero.Id))));
+                if (!double.IsNaN(level)) right.Children.Add(Safe("proficiency goal", () => U.Card(ProfGoal(hero, (int)level, tierName, J.G(J.G(p, "profPace"), hero.Id)))));
+                right.Children.Add(Safe("recent matches", () => {
 
                 // recent matches on this hero
-                var rec = J.A(p, "recent").Where(m => J.S(m, "h") == hero.Id.Substring(0, 4) && (J.S(m, "mode") == "Competitive") != qpMode).Take(12).ToList();
+                var rec = J.A(p, "recent").Where(m => J.S(m, "h") == hero.Id.Substring(0, 4) && (J.S(m, "mode") == "Competitive") != qpMode
+                    && (selScope == "all" || J.S(m, "sc") == "" || J.S(m, "sc") == selScope)).Take(12).ToList();
                 var rm = new StackPanel(); rm.Children.Add(U.Section(qpMode ? "Recent quick play matches" : "Recent ranked matches"));
                 if (rec.Count == 0) rm.Children.Add(U.T("No recent " + (qpMode ? "quick play" : "ranked") + " matches on " + hero.Name + " yet. Matches show up here as you play (Timestream keeps the ones it has seen since you installed it).", 13, P.Dim2));
                 foreach (var m in rec)
@@ -2368,16 +2486,19 @@ namespace RivalsCompanion
                     var r = U.Cols(-70, 1, -130, -70);
                     var res = U.Slant(U.H(win ? "WIN" : draw ? "DRAW" : "LOSS", 12, P.Black), win ? (Brush)P.Green : draw ? P.Dim : P.Red, new Thickness(8, 1, 8, 1), -12); res.HorizontalAlignment = HorizontalAlignment.Left;
                     r.Children.Add(U.At(res, 0));
-                    var when = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(J.N(m, "t")).ToLocalTime();
-                    r.Children.Add(U.At(U.Col(U.T(J.S(m, "map"), 13, P.Text, FontWeights.SemiBold), U.T(J.S(m, "mode") + " · " + when.ToString("MMM d, h:mm tt") + " · " + Math.Round(J.N(m, "dur") / 60) + " min", 11, P.Dim)), 1));
+                    double tsec = J.N(m, "t"), dsec = J.N(m, "dur");
+                    string whenS = double.IsNaN(tsec) || tsec <= 0 ? "" : " · " + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(tsec).ToLocalTime().ToString("MMM d, h:mm tt");
+                    string durS = double.IsNaN(dsec) || dsec <= 0 ? "" : " · " + Math.Round(dsec / 60) + " min";
+                    r.Children.Add(U.At(U.Col(U.T(J.S(m, "map") != "" ? J.S(m, "map") : "Match", 13, P.Text, FontWeights.SemiBold), U.T(J.S(m, "mode") + whenS + durS, 11, P.Dim)), 1));
                     r.Children.Add(U.At(U.H(J.S(m, "k") + " / " + J.S(m, "d") + " / " + J.S(m, "a"), 15, P.Text), 2));
                     if (J.S(m, "aw") != "") r.Children.Add(U.At(U.Slant(U.H(J.S(m, "aw"), 11, P.Black), P.Hot, new Thickness(7, 1, 7, 1), -12), 3));
                     rm.Children.Add(new Border { Child = r, Padding = new Thickness(6, 5, 6, 5), Margin = new Thickness(0, 1, 0, 1), CornerRadius = new CornerRadius(8), Background = P.B("#1E2135", 0.5) });
                 }
                 if (rec.Count > 0) { var kh = U.T("K / D / A", 10.5, P.Dim2); kh.HorizontalAlignment = HorizontalAlignment.Right; kh.Margin = new Thickness(0, 4, 80, 0); rm.Children.Add(kh); }
-                right.Children.Add(U.Card(rm));
+                return U.Card(rm); }));
 
                 // seasons
+                right.Children.Add(Safe("season list", () => {
                 var ss = new StackPanel(); ss.Children.Add(U.Section("By season"));
                 int rows = 0;
                 foreach (var sn in J.A(J.G(D, "pool"), "seasons"))
@@ -2392,7 +2513,7 @@ namespace RivalsCompanion
                             r.Margin = new Thickness(0, 3, 0, 3); ss.Children.Add(r); rows++;
                         }
                 if (rows == 0) ss.Children.Add(U.T("No season records on " + hero.Name + " yet.", 13, P.Dim2));
-                right.Children.Add(U.Card(ss));
+                return U.Card(ss); }));
             }
             g.Children.Add(U.At(right, 1));
             sp.Children.Add(R(g));
@@ -2479,6 +2600,24 @@ namespace RivalsCompanion
                 if (ty == "kos") return k; if (ty == "finals") return f; if (ty == "kos_assists") return double.IsNaN(k) || double.IsNaN(a) ? double.NaN : k + a;
                 return double.NaN;
             };
+            // AUTO = Timestream's numbers; CUSTOM = numbers the player typed for this hero (saved per hero on this PC)
+            var modes = J.G(state, "profMode") as IDictionary<string, object>;
+            bool custom = modes != null && modes.ContainsKey(hero.Id) && Convert.ToString(modes[hero.Id]) == "custom";
+            var cust = J.G(J.G(state, "profCustom"), hero.Id) as IDictionary<string, object>;
+            Func<string, Tuple<double, string>> autoVal = ty =>
+            {
+                double v = mine(ty); if (!double.IsNaN(v)) return Tuple.Create(v, "yours");
+                v = J.N(avg, ty); if (!double.IsNaN(v)) return Tuple.Create(v, "average player");
+                var same = (J.G(pc, "heroes") as IDictionary<string, object> ?? new Dictionary<string, object>())
+                    .Where(kv => { var hh = Get(kv.Key); return hh != null && hh.Role == hero.Role && !double.IsNaN(J.N(J.G(kv.Value, "avg"), ty)); })
+                    .Select(kv => J.N(J.G(kv.Value, "avg"), ty)).ToList();
+                return same.Count > 0 ? Tuple.Create(same.Average(), "average " + hero.Role) : Tuple.Create(double.NaN, "");
+            };
+            Func<string, Tuple<double, string>> valOf = ty =>
+            {
+                if (custom && cust != null && cust.ContainsKey(ty)) { double cv = J.N(cust, ty); if (!double.IsNaN(cv) && cv >= 0) return Tuple.Create(cv, "your custom number"); }
+                return autoVal(ty);
+            };
             var used = new List<string>(); bool anyGeneric = false, anyMissing = false;
             Func<string, double> rate = rn =>
             {
@@ -2490,21 +2629,9 @@ namespace RivalsCompanion
                     var a = (c as IEnumerable).Cast<object>().ToList(); string ty = Convert.ToString(a[0]); double need = Convert.ToDouble(a[1]), rew = Convert.ToDouble(a[2]);
                     if (need <= 0) continue;
                     if (ty == "play") { sum += 10 * rew / need; continue; }
-                    double v = mine(ty); bool own = !double.IsNaN(v);
-                    string who = own ? "yours" : "average player";
-                    if (!own)
-                    {
-                        v = J.N(avg, ty);
-                        if (double.IsNaN(v)) // new hero with no averages yet: the average of other heroes in the same role
-                        {
-                            var same = (J.G(pc, "heroes") as IDictionary<string, object> ?? new Dictionary<string, object>())
-                                .Where(kv => { var hh = Get(kv.Key); return hh != null && hh.Role == hero.Role && !double.IsNaN(J.N(J.G(kv.Value, "avg"), ty)); })
-                                .Select(kv => J.N(J.G(kv.Value, "avg"), ty)).ToList();
-                            if (same.Count == 0) { anyMissing = true; continue; }
-                            v = same.Average(); who = "average " + hero.Role;
-                        }
-                        anyGeneric = true;
-                    }
+                    var vw = valOf(ty); double v = vw.Item1; string who = vw.Item2;
+                    if (double.IsNaN(v)) { anyMissing = true; continue; }
+                    if (who.StartsWith("average")) anyGeneric = true;
                     sum += v * rew / need;
                     string lab = (MissionLabel.ContainsKey(ty) ? MissionLabel[ty] : ty) + " (" + who + ": " + (v >= 100 ? Math.Round(v).ToString("N0") : v.ToString("0.#", CultureInfo.InvariantCulture)) + " per 10 min)";
                     if (!used.Contains(lab)) used.Add(lab);
@@ -2521,15 +2648,63 @@ namespace RivalsCompanion
                 needTotal += need; minutes += need / pp10 * 10;
             }
             int togo = goal.Min - level;
-            double gameMin = !double.IsNaN(J.N(gst, "g")) && J.N(gst, "g") > 0 && J.N(gst, "pt") > 0 ? J.N(gst, "pt") / 60 / J.N(gst, "g") : 10;
+            double gameMinAuto = !double.IsNaN(J.N(gst, "g")) && J.N(gst, "g") > 0 && J.N(gst, "pt") > 0 ? J.N(gst, "pt") / 60 / J.N(gst, "g") : 10;
+            double gameMin = gameMinAuto;
+            if (custom && cust != null && cust.ContainsKey("gameMin")) { double gm = J.N(cust, "gameMin"); if (!double.IsNaN(gm) && gm >= 1) gameMin = gm; }
+            // AUTO / CUSTOM tabs
+            var mrow = U.Row(); mrow.Margin = new Thickness(0, 0, 0, 10);
+            foreach (var m in new[] { "auto", "custom" })
+            {
+                bool on = (m == "custom") == custom; string mm = m;
+                var tb = U.Slant(U.H(m == "auto" ? "AUTO" : "CUSTOM", 13, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(12, 3, 12, 3), -12);
+                tb.Margin = new Thickness(0, 0, 6, 0);
+                tb.ToolTip = m == "auto" ? "Timestream works it out from your games and the averages" : "Type your own numbers and the calculator does the rest";
+                U.Click(tb, () => { var md = J.G(state, "profMode") as IDictionary<string, object>; if (md == null) { md = new Dictionary<string, object>(); state["profMode"] = md; } md[hero.Id] = mm; SaveState(); Show("stats"); });
+                mrow.Children.Add(tb);
+            }
+            var mnote = U.T(custom ? "Your numbers per 10 minutes on " + hero.Name + ". Change any box, press Enter, and the time updates." : "Uses your own KOs, final hits and assists, and averages for the rest.", 12, P.Dim2);
+            mnote.VerticalAlignment = VerticalAlignment.Center; mnote.Margin = new Thickness(6, 0, 0, 0); mrow.Children.Add(mnote);
+            sp.Children.Add(mrow);
+            if (custom && hp != null)
+            {
+                var types = new List<string>();
+                foreach (var r in ranks) foreach (var c in J.A(J.G(hp, "ranks"), r.N)) { var ty0 = Convert.ToString(((c as IEnumerable).Cast<object>().First())); if (ty0 != "play" && !types.Contains(ty0)) types.Add(ty0); }
+                types.Add("gameMin");
+                var grid = U.Wrap(); grid.Margin = new Thickness(0, 0, 0, 10);
+                string hidc = hero.Id;
+                foreach (var ty in types)
+                {
+                    double autoV = ty == "gameMin" ? gameMinAuto : autoVal(ty).Item1;
+                    double curV = cust != null && cust.ContainsKey(ty) && !double.IsNaN(J.N(cust, ty)) ? J.N(cust, ty) : autoV;
+                    var box = new TextBox { Text = double.IsNaN(curV) ? "" : (curV >= 100 ? Math.Round(curV).ToString(CultureInfo.InvariantCulture) : Math.Round(curV, 1).ToString(CultureInfo.InvariantCulture)), Width = 90, FontSize = 13, Tag = "custom:" + ty };
+                    string key = ty;
+                    box.TextChanged += (o, e) =>
+                    {
+                        var cd = J.G(state, "profCustom") as IDictionary<string, object>; if (cd == null) { cd = new Dictionary<string, object>(); state["profCustom"] = cd; }
+                        var hd0 = J.G(cd, hidc) as IDictionary<string, object>; if (hd0 == null) { hd0 = new Dictionary<string, object>(); cd[hidc] = hd0; }
+                        double v; if (double.TryParse(box.Text.Trim().Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 0) hd0[key] = v; else hd0.Remove(key);
+                        SaveState();
+                    };
+                    Action redrawC = () => { if (page == "stats" && statsHero == hidc) Show("stats"); };
+                    box.KeyDown += (o, e) => { if (e.Key == Key.Enter) { redrawC(); e.Handled = true; } };
+                    box.LostFocus += (o, e) => Dispatcher.BeginInvoke(redrawC, DispatcherPriority.Background);
+                    string label = ty == "gameMin" ? "MINUTES A GAME" : (MissionLabel.ContainsKey(ty) ? MissionLabel[ty] : ty).ToUpperInvariant() + " / 10 MIN";
+                    var cell = U.Col(U.T(label, 10.5, P.Dim, FontWeights.Bold), U.Field(box), U.T(double.IsNaN(autoV) ? "auto: no data" : "auto: " + (autoV >= 100 ? Math.Round(autoV).ToString("N0") : autoV.ToString("0.#", CultureInfo.InvariantCulture)), 10.5, P.Dim2));
+                    cell.Margin = new Thickness(0, 0, 14, 6);
+                    grid.Children.Add(cell);
+                }
+                var reset = U.Button("BACK TO AUTO NUMBERS", () => { var cd = J.G(state, "profCustom") as IDictionary<string, object>; if (cd != null) cd.Remove(hidc); SaveState(); Show("stats"); });
+                reset.VerticalAlignment = VerticalAlignment.Center; grid.Children.Add(reset);
+                sp.Children.Add(grid);
+            }
             var tiles = new UniformGrid { Columns = narrow ? 2 : 3 };
             tiles.Children.Add(Tile("NOW", "LV " + level, ProfColor(tierName), tierName + (ptsNow > 0 ? " · " + ptsNow + " / " + cur.Xp : ""), (double)level / 70, P.G(0, "#A855F7", "#EC4899")));
             tiles.Children.Add(Tile("TO " + goal.N.ToUpperInvariant(), needTotal.ToString("N0"), P.Yellow, togo + " level" + (togo == 1 ? "" : "s") + " · points needed", 0, P.HotV));
             if (ok && minutes > 0)
             {
-                double h = minutes / 60, games = Math.Ceiling(minutes / gameMin);
+                double h = minutes / 60, games = Math.Ceiling(minutes / gameMin); lastProfMinutes = minutes;
                 string hs = h >= 10 ? Math.Round(h).ToString() : h.ToString("0.#", CultureInfo.InvariantCulture);
-                string range = (h * 0.9 >= 10 ? Math.Round(h * 0.9).ToString() : (h * 0.9).ToString("0.#", CultureInfo.InvariantCulture)) + "–" + (h * 1.1 >= 10 ? Math.Round(h * 1.1).ToString() : (h * 1.1).ToString("0.#", CultureInfo.InvariantCulture)) + " h";
+                string range = (h / 1.1 >= 10 ? Math.Round(h / 1.1).ToString() : (h / 1.1).ToString("0.#", CultureInfo.InvariantCulture)) + "–" + (h / 0.9 >= 10 ? Math.Round(h / 0.9).ToString() : (h / 0.9).ToString("0.#", CultureInfo.InvariantCulture)) + " h";
                 tiles.Children.Add(Tile("TIME ON " + hero.Name.ToUpperInvariant(), "≈ " + hs + " h", P.Green, "about " + games.ToString("N0") + " games (" + range + ")", 0, P.Green));
             }
             else tiles.Children.Add(Tile("TIME", "—", P.Dim, "no mission data for this hero yet", 0, P.Dim));
@@ -3230,7 +3405,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.6";                 // release.py bumps this
+        public const string AppVer = "1.0.7";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -3916,8 +4091,12 @@ namespace RivalsCompanion
             shot("pool", () => Show("pool"));
             shot("prof", () => Show("prof"));
             shot("stats", () => { statsHero = null; statsMode = "ranked"; Show("stats"); });
-            shot("stats-qp", () => { statsHero = null; statsMode = "qp"; Show("stats"); });
-            shot("stats-dracula", () => { statsHero = "1071"; statsMode = "ranked"; Show("stats"); });
+            shot("stats-custom", () => { statsHero = "1036"; statsMode = "ranked"; state["profMode"] = new Dictionary<string, object> { { "1036", "custom" } }; Show("stats"); });
+            shot("stats-qp", () => { state.Remove("profMode"); }); shot("stats-qp", () => { statsHero = null; statsMode = "qp"; Show("stats"); });
+            shot("stats-season-all", () => { statsHero = "1036"; statsMode = "ranked"; statsSeason = "all"; Show("stats"); });
+            shot("stats-season-old", () => { statsHero = "1036"; statsMode = "ranked"; statsSeason = J.A(J.G(D, "player"), "seasonList").Select(x => J.S(x, "scope")).FirstOrDefault(x => x.EndsWith("-s21")) ?? "all"; Show("stats"); });
+            shot("stats-season-qp-all", () => { statsHero = null; statsMode = "qp"; statsSeason = "all"; Show("stats"); });
+            shot("stats-dracula", () => { statsSeason = ""; }); shot("stats-dracula", () => { statsHero = "1071"; statsMode = "ranked"; Show("stats"); });
             shot("plan", () => Show("plan"));
             shot("sens", () => Show("sens"));
             shot("guide", () => Show("guide"));
@@ -4000,7 +4179,90 @@ namespace RivalsCompanion
                     }
                     finally { if (keep == null) state.Remove("profPts"); else state["profPts"] = keep; }
                 });
+                step(L + "stats: CUSTOM numbers change the time (bigger numbers, less time), AUTO goes back", () =>
+                {
+                    var prof0 = J.A(J.G(D, "player"), "prof").FirstOrDefault(x => J.N(x, "lv") < 40 && J.G(J.G(J.G(D, "profCalc"), "heroes"), J.S(x, "id")) != null);
+                    if (prof0 == null) return;
+                    string hid = J.S(prof0, "id");
+                    var keepM = state.ContainsKey("profMode") ? state["profMode"] : null; var keepC = state.ContainsKey("profCustom") ? state["profCustom"] : null;
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    Func<double> hours = () =>
+                    {
+                        var t = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Select(x => x.Text).FirstOrDefault(x => x.StartsWith("≈ ") && x.EndsWith(" h"));
+                        if (t == null) throw new Exception("no time shown");
+                        return double.Parse(t.Substring(2, t.Length - 4), CultureInfo.InvariantCulture);
+                    };
+                    try
+                    {
+                        state["profMode"] = new Dictionary<string, object> { { hid, "auto" } }; state.Remove("profCustom");
+                        statsHero = hid; Show("stats"); double a = hours();
+                        state["profMode"] = new Dictionary<string, object> { { hid, "custom" } }; Show("stats");
+                        var boxes = all((DependencyObject)Content).OfType<TextBox>().Where(b => (b.Tag as string ?? "").StartsWith("custom:") && b.Tag as string != "custom:gameMin").ToList();
+                        if (boxes.Count == 0) throw new Exception("no custom boxes");
+                        foreach (var b in boxes) { double v; double.TryParse(b.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out v); b.Text = (Math.Max(1, v) * 10).ToString(CultureInfo.InvariantCulture); }
+                        Show("stats"); double c = hours();
+                        if (!(c < a)) throw new Exception("custom x10 numbers gave " + c + " h, auto " + a + " h");
+                        state["profMode"] = new Dictionary<string, object> { { hid, "auto" } }; Show("stats");
+                        if (Math.Abs(hours() - a) > 0.05) throw new Exception("AUTO didn't come back to " + a);
+                    }
+                    finally { if (keepM == null) state.Remove("profMode"); else state["profMode"] = keepM; if (keepC == null) state.Remove("profCustom"); else state["profCustom"] = keepC; }
+                });
                 step(L + "stats: ranked and quick play tabs", () => { statsMode = "qp"; Show("stats"); statsMode = "ranked"; Show("stats"); });
+                step(L + "stats: every season (and ALL SEASONS) opens for every hero, ranked and quick play", () =>
+                {
+                    string kH = statsHero, kM = statsMode, kS = statsSeason; var bad = new List<string>();
+                    try
+                    {
+                        foreach (var se in J.A(J.G(D, "player"), "seasonList"))
+                            foreach (var m in new[] { "ranked", "qp" })
+                                foreach (var h in heroes.Where(h0 => (L == "[wide] " || h0.Id == "1036") && J.A(J.G(D, "player"), "prof").Any(x => J.S(x, "id") == h0.Id)))
+                                {
+                                    statsSeason = J.S(se, "scope"); statsMode = m; statsHero = h.Id;
+                                    try { Show("stats"); if (statsHero != h.Id) bad.Add(J.S(se, "name") + " " + m + " " + h.Name + ": not selected"); }
+                                    catch (Exception ex) { bad.Add(J.S(se, "name") + " " + m + " " + h.Name + ": " + ex.Message); }
+                                }
+                    }
+                    finally { statsHero = kH; statsMode = kM; statsSeason = kS; }
+                    if (bad.Count > 0) throw new Exception(bad.Count + " failed: " + string.Join(" | ", bad.Take(10)));
+                });
+                if (L == "[wide] ")
+                step(L + "stats: every hero opens at levels 1/14/27/50/69, ranked and quick play, with and without own stats", () =>
+                {
+                    var pl = J.G(D, "player") as IDictionary<string, object>; if (pl == null) return;
+                    var keys = new[] { "prof", "heroStats", "heroStatsQp", "profRates" };
+                    var keep = keys.ToDictionary(k => k, k => pl.ContainsKey(k) ? pl[k] : null);
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    string keepH = statsHero, keepM = statsMode; var bad = new List<string>();
+                    Func<int, string> tier = lv => lv < 5 ? "Agent" : lv < 10 ? "Knight" : lv < 15 ? "Captain" : lv < 20 ? "Centurion" : lv < 25 ? "Lord" : lv < 30 ? "Count" : lv < 35 ? "Colonel" : lv < 40 ? "Warrior" : lv < 45 ? "Elite" : lv < 50 ? "Guardian" : "Champion";
+                    try
+                    {
+                        foreach (bool own in new[] { true, false })
+                        {
+                            if (!own) foreach (var k in keys.Skip(1)) pl.Remove(k); else foreach (var k in keys.Skip(1)) if (keep[k] != null) pl[k] = keep[k];
+                            foreach (var h in heroes)
+                                foreach (int lv in new[] { 1, 14, 27, 50, 69 })
+                                    foreach (var m in new[] { "ranked", "qp" })
+                                    {
+                                        var list = (keep["prof"] as IEnumerable ?? new object[0]).Cast<object>().Where(x => J.S(x, "id") != h.Id).ToList();
+                                        list.Add(new Dictionary<string, object> { { "id", h.Id }, { "lv", lv }, { "t", tier(lv) } });
+                                        pl["prof"] = list.ToArray();
+                                        statsMode = m; statsHero = h.Id;
+                                        try
+                                        {
+                                            Show("stats");
+                                            if (statsHero != h.Id) { bad.Add(h.Name + " lv" + lv + " " + m + ": not selected"); continue; }
+                                            bool named = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Any(t => t.Text == h.Name.ToUpperInvariant());
+                                            if (!named) bad.Add(h.Name + " lv" + lv + " " + m + (own ? "" : " no-stats") + ": page didn't show the hero");
+                                        }
+                                        catch (Exception ex) { bad.Add(h.Name + " lv" + lv + " " + m + (own ? "" : " no-stats") + ": " + ex.GetType().Name + " " + ex.Message); }
+                                    }
+                        }
+                    }
+                    finally { foreach (var k in keys) { if (keep[k] == null) pl.Remove(k); else pl[k] = keep[k]; } statsHero = keepH; statsMode = keepM; }
+                    if (bad.Count > 0) throw new Exception(bad.Count + " failed: " + string.Join(" | ", bad.Take(12)));
+                });
                 step(L + "counter pick lists every hero even with the Heroes page on MY POOL", () =>
                 {
                     string rf = roleFilter; roleFilter = "Pool"; counterOne = false; enemies = new List<string>(); pickerOpen = true; search.Text = "";
@@ -4121,6 +4383,15 @@ namespace RivalsCompanion
             {
                 var tw = new MainWindow(root, false, "heroes") { SelfTest = true, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, Width = 1700, Height = 1000 };
                 tw.Loaded += (s0, e0) => tw.Dispatcher.BeginInvoke(new Action(() => { tw.WindowState = WindowState.Normal; tw.Left = -32000; int f = tw.RunSelfTest(); tw.Close(); app.Shutdown(f); }), DispatcherPriority.ApplicationIdle);
+                app.Run(tw);
+                return;
+            }
+            int pci = Array.IndexOf(args, "--profcheck");
+            if (pci >= 0 && pci + 2 < args.Length)
+            {
+                var tw = new MainWindow(root, false, "heroes") { SelfTest = true, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000, Width = 1600, Height = 1000 };
+                string a1 = args[pci + 1], a2 = args[pci + 2];
+                tw.Loaded += (s0, e0) => tw.Dispatcher.BeginInvoke(new Action(() => { try { tw.ProfCheck(a1, a2); } finally { tw.Close(); app.Shutdown(0); } }), DispatcherPriority.ApplicationIdle);
                 app.Run(tw);
                 return;
             }
