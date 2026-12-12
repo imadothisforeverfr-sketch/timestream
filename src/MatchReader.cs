@@ -34,7 +34,17 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
-            new PatchNote("1.3.2", "2026-12", "Second-screen reading and Replay IDs",
+            new PatchNote("1.3.3", "2026-12-12", "Easier to read, real combos",
+                "Proficiency: Paste from RivalsData is now 1 · OPEN MY RIVALSDATA, 2 · click its Proficiency tab and press Ctrl+A, Ctrl+C, 3 · done: the levels show up by themselves, no Ctrl+V. Pasting your rivalsdata.com address into the box opens it for you. For 10 minutes Timestream watches only for a copy with hero levels; anything else you copy is ignored and not kept. Nothing changes until you press APPLY.",
+                "Heroes: SOMJUU added as a Black Panther streamer.",
+                "Heroes: every combo now has its steps (some were empty), each step shows its key (RMB, Shift, Q…), and a short line under each combo says its damage and time or what it's for.",
+                "Who Counters Me: a BIGGEST THREATS strip at the top, known counters listed first, and a tip shared by several heroes is said once instead of on every row.",
+                "Counter Pick: one line at the top with the BEST SWAP and the best pick FROM YOUR POOL.",
+                "Easier to read: the small \"Source:\" lines are now an ⓘ you point at (Settings can show them in full), My Pool's header is one line, and Stats' hero list no longer says \"no ranked games\" on every row.",
+                "Heroes: TECHNIQUES TO PRACTICE now say how to do each one and what it gets you. Payoffs RivalsVision hasn't confirmed say \"Payoff not confirmed yet\" instead of a claim, and a trick that relies on a bug says it may get patched. The first 5 show; the rest are one click away.",
+                "Heroes: every hero's move speed now shows in m/s (12 heroes showed \"600\").",
+                "Settings: new PATCH NOTES button (also the \"What's new\" link at the bottom right)."),
+            new PatchNote("1.3.2", "2026-12-12", "Second-screen reading and Replay IDs",
                 "Match: READ MY SCREEN NOW reads the screen Marvel Rivals is on, so Timestream can stay open on your other screen (it no longer hides itself unless it's on the same screen). With two or more screens there's a GAME SCREEN picker: AUTO, or pick the screen yourself.",
                 "Match: the match reader picks up the Replay ID under the end-of-match scoreboard and shows it with a COPY button. It's kept with the match when you save it.",
                 "Match: fixed a crash on some scoreboards (a nearly all-white part of the picture), found by testing on real end-of-match screens. All 12 rows read correctly on them.",
@@ -128,6 +138,9 @@ namespace RivalsCompanion
         FrameworkElement NotesPage()
         {
             var sp = new StackPanel { MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left };
+            // a title, so the page says what it is (no tab is lit for it); Settings > PATCH NOTES and "What's new" both open it
+            var title = U.Card(U.Col(U.Section("Patch notes"), U.T("What changed in each version, newest first.", 13, P.Dim)), 14);
+            sp.Children.Add(title);
             bool first = true;
             foreach (var n in Notes)
             {

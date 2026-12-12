@@ -254,7 +254,7 @@ namespace RivalsCompanion
             RenderLive();
             StartLiveTimer();
             if (!SelfTest && uidOk.IsMatch(J.S(cfg, "player_id")) && (DateTime.Now - liveChecked).TotalSeconds > 90) Dispatcher.BeginInvoke(new Action(() => LiveCheck(false)), DispatcherPriority.Background);
-            var c = U.Card(liveHost); c.Margin = new Thickness(0, 0, 0, 10); return c;
+            var c = U.Card(liveHost); return c;   // the default 7 margin lines it up with the cards below
         }
 
         static string LiveAgo(double unix)

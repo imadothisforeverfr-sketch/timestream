@@ -94,13 +94,62 @@ def nums(s):
     return out[:6]
 
 
-def chain(c):
-    head = tx(c).split('. ')[0]
-    if ':' in head:
-        t, rest = head.split(':', 1)
-        rest = rest.strip()
-        return {'t': t.strip(), 'c': rest if ('→' in rest and len(rest) < 170) else ''}
-    return {'t': head[:70], 'c': ''}
+def first_sentence(t, n=200):
+    t = (t or '').strip()
+    m = re.match(r'(.+?[.!?])(?:\s+[A-Z(]|$)', t)
+    t = m.group(1) if m else t
+    return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0] + '…'
+
+
+def technique(t):
+    """A playbook technique -> {t: title, how: what to press, why: what it gets you, u: payoff unconfirmed, bug}.
+    RivalsVision tags each part's status; an 'unverified' payoff is not shown as fact (2026-12-12)."""
+    st, be = t.get('steps') or {}, t.get('benefit') or {}
+    unconf = be.get('status') == 'unverified' or st.get('status') == 'unverified'
+    title = t.get('title', '')
+    return {'t': title, 'how': first_sentence(tx(st)), 'why': '' if unconf else first_sentence(tx(be)), 'u': unconf,
+            'bug': bool(re.search(r'\bbug\b', title + ' ' + tx(st) + ' ' + tx(be), re.I))}
+
+
+def speed_text(v):
+    """'6m/s', '6 m/s' and '600' (cm/s on newer pages) all become '6 m/s'."""
+    v = (v or '').strip()
+    m = re.match(r'^([\d.]+)\s*(m/s)?$', v)
+    if not m:
+        return v
+    n = float(m.group(1))
+    if not m.group(2) and n >= 100:
+        n /= 100
+    return ('%g' % n) + ' m/s'
+
+
+def chain(c, own=()):
+    """A playbook combo -> {'t': title, 'c': 'A → B → C', 'd': one short line (damage, time or what it's for)}.
+    Combos written as a sentence ("Spear Toss into a group and back off") get their steps from the ability names in it,
+    in the order they appear, so no combo shows up empty (2026-12-12)."""
+    text = tx(c).strip()
+    sents = [x.strip() for x in re.split(r'(?<![Vv]s\.)(?<=[.!?])\s+(?=[A-Z])', text) if x.strip()]   # "Vs. Invisible Woman" is one sentence
+    head = sents[0] if sents else text
+    if ':' not in head:
+        return {'t': head[:70].rstrip('.'), 'c': '', 'd': ''}
+    t, rest = head.split(':', 1)
+    rest = rest.strip().rstrip('.')
+    if '→' in rest and len(rest) < 170:
+        d = sents[1] if len(sents) > 1 else ''
+        return {'t': t.strip(), 'c': rest, 'd': d if len(d) <= 160 else d[:157].rsplit(' ', 1)[0] + '…'}
+    # sentence-style: abilities named in it, in order of appearance (longest name first so "Spirit Rend" beats "Rend")
+    # the title counts too ("Brainiac Bounce: three slams ..." is that ability)
+    whole = t + ': ' + rest
+    low, hits = whole.lower(), []
+    for n in sorted({x for x in own if x}, key=len, reverse=True):
+        i = low.find(n.lower())
+        if i >= 0 and not any(i >= a and i < a + len(m) for a, m in hits):
+            hits.append((i, n))
+    steps = [n for _, n in sorted(hits)]
+    if not steps:  # an ability the hero page doesn't list (a team-up stance's moves): its Capitalized Name from the text
+        steps = [m for m in re.findall(r"\b([A-Z][a-z']+(?: [A-Z][a-z']+)+)\b", rest) if not m.startswith(('The ', 'With ', 'All '))][:3]
+        steps = [re.sub(r'^(Hold|Tap|Press|Use) ', '', m) for m in steps]
+    return {'t': t.strip(), 'c': ' → '.join(steps), 'd': rest if len(rest) <= 160 else rest[:157].rsplit(' ', 1)[0] + '…'}
 
 
 SENS = {}
@@ -219,8 +268,9 @@ for h in learn['heroes']:
         'hp': tx((d.get('health') or {}).get('summary')),
         'abil': abil,
         'ult': {'n': ult.get('name', ''), 'f': [tx(x) for x in ult.get('facts', [])][:5], 'stop': ult_stop},
-        'combos': [chain(c) for c in pb.get('combos', [])],
+        'combos': [chain(c, own) for c in pb.get('combos', [])],
         'tech': [t.get('title', '') for t in pb.get('techniques', [])],
+        'techs': [technique(t) for t in pb.get('techniques', []) if t.get('title')],
         'keys': [{'n': k['name'], 'k': k.get('inputLabel', ''), 'cd': tx(k.get('availability'))} for k in cp.get('keyAbilities', [])],
         'team': [{'n': t['name'], 'p': t.get('partnerName', ''), 'rec': bool(t.get('recommendedInSnapshot'))} for t in d.get('teamups', [])],
         'mu': sorted({str(m['playingHeroId']) for m in d.get('matchups', [])} - {hid}),
@@ -273,7 +323,7 @@ for f in glob.glob(os.path.join(RAW, 'o_*.json')):
                     for st in s.get('stats', []) if st.get('value')]
             skills.append({'n': s['name'].title(), 'k': KEYMAP.get(s.get('key', ''), (s.get('key') or '').upper()), 'st': rows,
                            'team': s.get('type') == 'teamup', 'ic': rel(s.get('icon'))})
-        off[norm(o['nickname'])] = {'hp': vstats.get('HEALTH', ''), 'speed': vstats.get('MOVEMENT SPEED', ''), 'skills': skills, 'img': img, 'tups': tups}
+        off[norm(o['nickname'])] = {'hp': vstats.get('HEALTH', ''), 'speed': speed_text(vstats.get('MOVEMENT SPEED', '')), 'skills': skills, 'img': img, 'tups': tups}
     except Exception as e:
         print('skipped hero sheet', os.path.basename(f), '-', e)
 for h in heroes:
