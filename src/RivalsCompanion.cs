@@ -590,7 +590,7 @@ namespace RivalsCompanion
             if (badFiles.Count > 0) loadNotice = "Couldn't read " + string.Join(" and ", badFiles.Select(System.IO.Path.GetFileName)) + " (a typo or damaged file). It was left as it is and a copy is saved next to it as .bad. This session runs on defaults and will not overwrite it. Fix the typo (or delete the file) and restart.";
             pool = J.SL(cfg, "my_pool");
             if (state.ContainsKey("hero")) sel = J.S(state, "hero");
-            if (state.ContainsKey("page")) page = J.S(state, "page");
+            // always opens on HOME (2026-12-12); the last page is no longer restored
             rankGoal = J.S(state, "rankGoal"); statRank = J.S(state, "statRank");
             if (state.ContainsKey("me")) meId = J.S(state, "me");
             enemies = J.SL(state, "enemies").Where(x => x != "").ToList();
@@ -626,6 +626,7 @@ namespace RivalsCompanion
             BuildShell();
             if (!string.IsNullOrEmpty(startPage)) page = startPage;
             Show(page);
+            if (RvLiveOn) Loaded += (s0, e0) => StartLiveTimer();   // your build: watch for a match start from any tab (see SnapToMatch)
             SourceInitialized += (s, e) =>
             {
                 var hwnd = new WindowInteropHelper(this).Handle;
@@ -1226,19 +1227,44 @@ namespace RivalsCompanion
         void BuildNav()
         {
             nav.Children.Clear();
-            var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "stats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" } };
+            // COUNTERS = Who Counters Me + Counter Pick, STATS = Stats + Proficiency (one tab each, a switch on the page; 2026-12-12)
+            var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "counters", "COUNTERS" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "mystats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" } };
             foreach (var t in tabs)
             {
                 if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
-                bool on = t[0] == page;
+                bool on = t[0] == page || TabGroupOf(page) == t[0];
                 var tb = U.H(t[1], 15, on ? P.Black : P.Dim);
                 var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, new Thickness(16, 7, 16, 7), -14);
                 b.Margin = new Thickness(2, 0, 2, 0);
                 string key = t[0];
-                U.Click(b, () => Show(key));
+                U.Click(b, () => Show(TabGroups.ContainsKey(key) ? LastInGroup(key) : key));
                 if (!on) { b.MouseEnter += (s, e) => tb.Foreground = P.Text; b.MouseLeave += (s, e) => tb.Foreground = P.Dim; }
                 nav.Children.Add(b);
             }
+        }
+
+        static readonly Dictionary<string, string[][]> TabGroups = new Dictionary<string, string[][]> {
+            { "counters", new[] { new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" } } },
+            { "mystats", new[] { new[] { "stats", "STATS" }, new[] { "prof", "PROFICIENCY" } } } };
+        readonly Dictionary<string, string> lastInGroup = new Dictionary<string, string>();
+        static string TabGroupOf(string p) { foreach (var g in TabGroups) if (g.Value.Any(x => x[0] == p)) return g.Key; return null; }
+        string LastInGroup(string g) { string v; return lastInGroup.TryGetValue(g, out v) ? v : TabGroups[g][0][0]; }
+        // The switch at the top of a merged tab (COUNTERS, STATS); the page itself fills the rest.
+        FrameworkElement WithGroupSwitch(string p, FrameworkElement el)
+        {
+            string g = TabGroupOf(p); if (g == null) return el;
+            lastInGroup[g] = p;
+            var bar = U.Row(); bar.Margin = new Thickness(9, 0, 0, 6);
+            foreach (var t in TabGroups[g])
+            {
+                bool on = t[0] == p; string k = t[0];
+                var pill = U.Slant(U.H(t[1], 14, on ? P.Black : P.Dim), on ? (Brush)P.Yellow : P.Panel2, new Thickness(16, 5, 16, 5), -14);
+                pill.Margin = new Thickness(0, 0, 6, 0);
+                if (!on) U.Click(pill, () => Show(k));
+                bar.Children.Add(pill);
+            }
+            var dp = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); dp.Children.Add(bar); dp.Children.Add(el);
+            return dp;
         }
 
         void SetStatus(string right)
@@ -1281,6 +1307,7 @@ namespace RivalsCompanion
                 case "home": el = HomePage(); break;
                 default: el = HeroesPage(); break;
             }
+            el = WithGroupSwitch(p, el);
             if (NoAnim) { content.Children.Clear(); content.Children.Add(el); return; }
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             int ms = samePage ? 120 : 200;
@@ -1907,15 +1934,9 @@ namespace RivalsCompanion
             var top = new StackPanel();
             var head = U.Wrap();
             head.Children.Add(U.Section("Counter pick"));
+            // one mode (2026-12-12): starts with one enemy slot; every pick adds the next empty slot, up to 6, and the results grow with it
+            counterOne = false;
             var modeRow = U.Row();
-            foreach (var m in new[] { false, true })
-            {
-                bool on = counterOne == m, mm = m;
-                var b = U.Slant(U.H(m ? "ONE HERO" : "WHOLE TEAM", 14, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(14, 5, 14, 5), -12);
-                b.Margin = new Thickness(4, 0, 4, 0);
-                U.Click(b, () => { counterOne = mm; if (mm && enemies.Count > 1) enemies = enemies.Take(1).ToList(); Show("counter"); });
-                modeRow.Children.Add(b);
-            }
             var clear = U.Button("CLEAR", () => { enemies.Clear(); allies.Clear(); Show("counter"); });
             clear.Margin = new Thickness(12, 0, 0, 0);
             modeRow.Children.Add(clear);
@@ -1924,22 +1945,24 @@ namespace RivalsCompanion
             top.Children.Add(head);
 
             var slots = U.Wrap();
-            for (int i = 0; i < (counterOne ? 1 : 6); i++)
+            for (int i = 0; i < Math.Min(6, enemies.Count + 1); i++)
             {
                 Hero e = i < enemies.Count ? Get(enemies[i]) : null;
                 string id = e == null ? null : e.Id;
-                slots.Children.Add(Slot(e, "ENEMY " + (i + 1), false, id == null ? (Action)null : () => { enemies.Remove(id); Show("counter"); }));
+                slots.Children.Add(Slot(e, "ENEMY " + (i + 1), false, id == null ? (Action)(() => { pickAllies = false; pickerOpen = true; Show("counter"); }) : () => { enemies.Remove(id); Show("counter"); }));
             }
             top.Children.Add(slots);
+            var ql = pickAllies ? null : CounterQuickLook(enemies.Select(Get).Where(x => x != null).ToList());
+            if (ql != null) top.Children.Add(ql);
             MatchupSlots(top);
-            var pickHint = U.T(pickAllies ? "Click the heroes on YOUR team (optional). Click one again to take it out." : counterOne ? "Click the hero you want to beat." : "Click the heroes they're playing. Click one again to take it out.", 13, P.Dim);
+            var pickHint = U.T(pickAllies ? "Click the heroes on YOUR team (optional). Click one again to take it out." : enemies.Count == 0 ? "Click the hero you want to beat. Keep clicking to add more of their team (up to 6): the picks below update as you go." : enemies.Count < 6 ? "Picks below. Press + to add another enemy and they update for the whole team; click an enemy to take it out." : "Their whole team is in. Click one to swap it out.", 13, P.Dim);
             pickHint.Margin = new Thickness(0, 10, 0, 8);
             top.Children.Add(pickHint);
             pickerWrap = new StackPanel();
-            bool folded = !pickerOpen && (pickAllies ? allies.Count > 0 : enemies.Count > 0 && (counterOne || enemies.Count >= 6));
+            bool folded = !pickerOpen && (pickAllies ? allies.Count > 0 : enemies.Count > 0);
             if (folded)
             {
-                var again = U.Button(pickAllies ? "EDIT MY TEAM ▼" : counterOne ? "CHANGE HERO ▼" : "EDIT TEAM ▼", () => { pickerOpen = true; Show("counter"); }, true);
+                var again = U.Button(pickAllies ? "EDIT MY TEAM ▼" : enemies.Count < 6 ? "+ ADD ANOTHER ENEMY ▼" : "EDIT TEAM ▼", () => { pickerOpen = true; Show("counter"); }, true);
                 again.HorizontalAlignment = HorizontalAlignment.Left;
                 top.Children.Add(again);
             }
@@ -1989,7 +2012,7 @@ namespace RivalsCompanion
             if (pickAllies) { AddAlly(id); return; }
             if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
             else if (enemies.Contains(id)) enemies.Remove(id);
-            else if (enemies.Count < 6) { enemies.Add(id); if (enemies.Count >= 6) pickerOpen = false; }
+            else if (enemies.Count < 6) { enemies.Add(id); pickerOpen = false; }   // show the picks right away; + or ADD ANOTHER opens the picker again
             Show("counter");
         }
 
@@ -2062,6 +2085,59 @@ namespace RivalsCompanion
             string id = c.Id;
             U.Click(b, () => SelectHero(id));
             return b;
+        }
+
+        // QUICK LOOK under the enemy slots: the answer at a glance (top picks, your best pool hero, the one thing to watch),
+        // with jump links down to the full breakdown and the call outs.
+        FrameworkElement cpCalls;
+        UIElement CounterQuickLook(List<Hero> en)
+        {
+            if (en.Count == 0) return null;
+            var ranked = heroes.Select(c => { int h; double sc = Logic.Score(c, en, out h); return new { c, sc, h }; }).OrderByDescending(x => x.sc).ToList();
+            var box = new StackPanel();
+            var head = U.Row(U.H("QUICK LOOK", 15, P.Yellow), U.T("   vs " + string.Join(", ", en.Select(e => e.Name)), 12.5, P.Dim));
+            box.Children.Add(head);
+            var picks = U.Wrap(); picks.Margin = new Thickness(0, 6, 0, 0);
+            var pl = U.T("PLAY", 11.5, P.Dim, FontWeights.Bold); pl.Width = 64; pl.VerticalAlignment = VerticalAlignment.Center; picks.Children.Add(pl);
+            foreach (var x in ranked.Take(3))
+            {
+                var chip = U.Row(U.Avatar(x.c, 28), U.T("  " + x.c.Name, 14, P.Text, FontWeights.SemiBold),
+                    U.T(x.h > 0 ? "  answers " + x.h + "/" + en.Count : (double.IsNaN(x.c.Wr) ? "" : "  " + Pct(x.c.Wr) + " WR"), 12, x.h > 0 ? P.Green : P.Dim));
+                var cb = new Border { Child = chip, Background = P.Panel2, CornerRadius = new CornerRadius(15), Padding = new Thickness(3, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
+                string id = x.c.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = "Open " + x.c.Name; picks.Children.Add(cb);
+            }
+            var bp = ranked.FirstOrDefault(x => pool.Contains(x.c.Id));
+            if (bp != null && !ranked.Take(3).Any(x => x.c.Id == bp.c.Id))
+            {
+                var yl = U.T("  ·  your pool: ", 12.5, P.Dim); yl.VerticalAlignment = VerticalAlignment.Center; picks.Children.Add(yl);
+                var chip = U.Row(U.Avatar(bp.c, 28), U.T("  " + bp.c.Name, 14, P.Yellow, FontWeights.SemiBold));
+                var cb = new Border { Child = chip, Background = P.Panel2, CornerRadius = new CornerRadius(15), Padding = new Thickness(3, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
+                string id = bp.c.Id; U.Click(cb, () => SelectHero(id)); picks.Children.Add(cb);
+            }
+            box.Children.Add(picks);
+            // the one thing to watch: dive, anti-heal, or an ult you can interrupt
+            string watch = null;
+            int dive = en.Count(e => (e.Tags.Contains("dash") || e.Tags.Contains("flight")) && e.Role != "Strategist");
+            var ints = en.Where(e => e.UltStop.Count > 0).ToList();
+            if (en.Count >= 3 && dive >= 3) watch = "Dive comp: stay with your tank and supports, save CC for their engage.";
+            else if (en.Any(e => e.Tags.Contains("anti-heal"))) watch = en.First(e => e.Tags.Contains("anti-heal")).Name + " brings anti-heal: fight in short bursts, use cover.";
+            else if (ints.Count > 0) { var st = ints[0].UltStop; watch = "Save a " + (st.Count == 1 ? st[0] : string.Join(", ", st.Take(st.Count - 1)) + " or " + st.Last()) + " for " + ints[0].Name + "'s ult: it stops it."; }
+            if (watch != null)
+            {
+                var wr = U.Row(U.T("WATCH", 11.5, P.Dim, FontWeights.Bold), U.T(watch, 13.5, P.Orange, FontWeights.SemiBold));
+                ((TextBlock)wr.Children[0]).Width = 64; ((TextBlock)wr.Children[1]).TextWrapping = TextWrapping.Wrap; wr.Margin = new Thickness(0, 4, 0, 0); box.Children.Add(wr);
+            }
+            var jumps = U.Row(); jumps.Margin = new Thickness(0, 8, 0, 0);
+            Action<string, Func<FrameworkElement>> jump = (label, target) =>
+            {
+                var b = U.Button(label, () => { var t = target(); if (t != null) t.BringIntoView(new Rect(0, 0, 1, Math.Max(1, t.ActualHeight))); });
+                b.Margin = new Thickness(0, 0, 8, 0); jumps.Children.Add(b);
+            };
+            jump("FULL BREAKDOWN ↓", () => counterResults);
+            jump("CALL OUTS ↓", () => cpCalls);
+            box.Children.Add(jumps);
+            return new Border { Child = box, Margin = new Thickness(0, 12, 0, 4), Padding = new Thickness(14, 10, 14, 12), CornerRadius = new CornerRadius(10),
+                Background = P.B("#FFD23F", 0.06), BorderBrush = P.B("#FFD23F", 0.35), BorderThickness = new Thickness(1) };
         }
 
         void FillCounterResults()
@@ -2156,6 +2232,7 @@ namespace RivalsCompanion
                 cg.Children.Add(cs);
             }
             calls.Children.Add(cg);
+            cpCalls = calls;
             counterResults.Children.Add(U.Card(calls));
 
             // enemy cards
@@ -2692,18 +2769,31 @@ namespace RivalsCompanion
             sp.Children.Add(U.Section("Paste from RivalsData"));
             string uid = J.S(cfg, "player_id");
             string rdUrl = "https://rivalsdata.com/player/" + uid;
-            // three big steps; step 1 is a button when we know the UID
-            var steps = U.Wrap(); steps.Margin = new Thickness(-5, 0, 0, 6);
+            // four plain steps, one per line, each with a big number (2026-12-12: people pasted the link and stopped there)
+            var steps = new StackPanel { Margin = new Thickness(0, 2, 0, 8) };
+            Func<int, UIElement[], UIElement> stepRow = (num, parts) =>
+            {
+                var r = U.Row(); r.Margin = new Thickness(0, 3, 0, 3);
+                var nb = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = P.Hot, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = num.ToString(), FontWeight = FontWeights.Bold, FontSize = 14, Foreground = P.Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                r.Children.Add(nb);
+                foreach (var x in parts) { var fe = x as FrameworkElement; if (fe != null) fe.VerticalAlignment = VerticalAlignment.Center; r.Children.Add(x); }
+                return r;
+            };
+            Func<string, TextBlock> say = t => U.T(t, 14, P.Text);
+            Func<string, UIElement> key = k => { var kb = U.Key(k); kb.Margin = new Thickness(4, 0, 4, 0); return kb; };
             if (uidOk.IsMatch(uid))
             {
-                var ob = U.Button(RdWatching ? "1 · OPEN MY RIVALSDATA AGAIN ↗" : "1 · OPEN MY RIVALSDATA ↗", () => OpenRivalsDataAndWatch(rdUrl), !RdWatching);
+                var ob = U.Button(RdWatching ? "OPEN MY RIVALSDATA AGAIN ↗" : "OPEN MY RIVALSDATA ↗", () => OpenRivalsDataAndWatch(rdUrl), !RdWatching);
                 ob.ToolTip = "Opens " + rdUrl + " in your browser and watches for you to copy its Proficiency tab (10 minutes).";
-                steps.Children.Add(ob);
+                steps.Children.Add(stepRow(1, new UIElement[] { ob, say("   your RivalsData page opens in your browser") }));
             }
-            else steps.Children.Add(U.T("1 · Open your RivalsData profile in your browser", 13, P.Text, FontWeights.Bold));
-            Func<string, TextBlock> stepT = t => { var x = U.T(t, 13, P.Text, FontWeights.Bold); x.VerticalAlignment = VerticalAlignment.Center; x.Margin = new Thickness(14, 0, 0, 0); return x; };
-            steps.Children.Add(stepT("2 · click its PROFICIENCY tab, then press Ctrl+A and Ctrl+C"));
-            steps.Children.Add(stepT("3 · the levels show up here by themselves"));
+            else steps.Children.Add(stepRow(1, new UIElement[] { say("Open your RivalsData page in your browser (rivalsdata.com, search your name)") }));
+            steps.Children.Add(stepRow(2, new UIElement[] { say("On that page, click the "), U.T("Proficiency", 14, P.Yellow, FontWeights.Bold), say(" tab (under your name, next to Live Game)") }));
+            steps.Children.Add(stepRow(3, new UIElement[] { say("Press"), key("Ctrl"), say("+"), key("A"), say(", then"), key("Ctrl"), say("+"), key("C"), say("  (this copies the whole list)") }));
+            steps.Children.Add(stepRow(4, new UIElement[] { say("Come back here: your levels appear below. Check them and press "), U.T("APPLY", 14, P.Yellow, FontWeights.Bold) }));
+            var dont = U.T("Pasting the link doesn't work: RivalsData doesn't allow apps to read its pages, so Timestream needs the copy from step 3.", 12, P.Orange);
+            dont.TextWrapping = TextWrapping.Wrap; dont.Margin = new Thickness(40, 2, 0, 0); steps.Children.Add(dont);
             sp.Children.Add(steps);
             if (RdWatching)
             {
@@ -2748,7 +2838,7 @@ namespace RivalsCompanion
                         string u2 = "https://rivalsdata.com/player/" + rdAddr.Groups[1].Value;
                         if (u2 != rdOpenedUrl) { Dispatcher.BeginInvoke(new Action(() => { profPasteText = ""; OpenRivalsDataAndWatch(u2); })); return; }
                     }
-                    string hint = Regex.IsMatch(t0, @"^\S*rivalsdata\.com\S*$", RegexOptions.IgnoreCase) ? "That's the page address, not the list. It's open in your browser now: click its Proficiency tab and press Ctrl+A, then Ctrl+C. The levels show up here by themselves."
+                    string hint = Regex.IsMatch(t0, @"^\S*rivalsdata\.com\S*$", RegexOptions.IgnoreCase) ? "That's the link, not the list. The page is open in your browser now: do steps 2 and 3 there (click Proficiency, then Ctrl+A and Ctrl+C). Your levels then show up here by themselves."
                         : pasteLvTag.IsMatch(t0) ? "That text has levels but no hero names. Clear the box and paste again with Ctrl+V straight from your browser (the names come from the hero pictures), or set levels with − / + below."
                         : "";
                     if (hint != "") { var ht = U.T(hint, 12, P.Dim); ht.Margin = new Thickness(0, 0, 0, 4); prev.Children.Add(ht); }
@@ -4376,7 +4466,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.4";                 // release.py bumps this
+        public const string AppVer = "1.3.5";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4416,7 +4506,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ SETTINGS
         static readonly Dictionary<string, object> SettingDefaults = new Dictionary<string, object> {
             { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
-            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "show_sources", false } };
+            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "show_sources", false }, { "match_snap", true } };
 
         void ShowSettings()
         {
@@ -4482,6 +4572,7 @@ namespace RivalsCompanion
             double nearest = sizes.OrderBy(x => Math.Abs(x - scaleWide)).First();
             sp.Children.Add(pills("Text size", new[] { "SMALL", "NORMAL", "LARGE", "LARGER", "HUGE" }, sizes.Cast<object>().ToArray(), str(nearest), o => newScale = Convert.ToDouble(o)));
             sp.Children.Add(tog("Read the end-of-match screen automatically (off by default; see the MATCH tab for what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
+            if (RvLiveOn) sp.Children.Add(tog("Jump to the MATCH tab when a match starts (checks your public profile every 2 minutes while Marvel Rivals is open)", str(v["match_snap"]) != "False", b => v["match_snap"] = b));
             sp.Children.Add(tog("Show where every number comes from (the small \"Source:\" lines)", str(v["show_sources"]) == "True", b => v["show_sources"] = b));
             sp.Children.Add(note("Off: each card gets a small ⓘ instead. Point at it to read where its numbers come from. Warnings about old data always show."));
 
@@ -4937,7 +5028,7 @@ namespace RivalsCompanion
             if (first && !installed && J.S(cfg, "player_id") == "") sp.Children.Add(install);
             else if (!ShortcutExists() || !first) sp.Children.Add(shortcut);
             if (!upgrade) matchBox = AddMatchFeature(sp, para, lab, false);
-            var priv = para("Timestream only downloads public pages: RivalsVision (heroes and your public profile), rivalstracker.com (win rates) and marvelrivals.com (hero art), plus a daily GitHub check for the newest version. Nothing about you is sent, except a message you send yourself with the FEEDBACK button.");
+            var priv = para("Timestream only downloads public pages: RivalsVision (heroes and your public profile), rivalstracker.com (win rates) and marvelrivals.com (hero art), the picture of the new season's official trailer (YouTube), plus a daily GitHub check for the newest version. Nothing about you is sent, except a message you send yourself with the FEEDBACK button.");
             priv.FontSize = 11.5; priv.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(priv);
 
             var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(status);
@@ -5404,7 +5495,7 @@ namespace RivalsCompanion
                         Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                         all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                         var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        if (!texts.Any(t => t == "LV " + (src + 3) + " → LV " + (src + 5)) || !texts.Any(t => t == "APPLY 1 LEVEL") || (uidOk.IsMatch(J.S(cfg, "player_id")) && !texts.Any(t => t == "1 · OPEN MY RIVALSDATA ↗"))) throw new Exception("preview, APPLY or OPEN MY RIVALSDATA missing on the page");
+                        if (!texts.Any(t => t == "LV " + (src + 3) + " → LV " + (src + 5)) || !texts.Any(t => t == "APPLY 1 LEVEL") || (uidOk.IsMatch(J.S(cfg, "player_id")) && !texts.Any(t => t == "OPEN MY RIVALSDATA ↗"))) throw new Exception("preview, APPLY or OPEN MY RIVALSDATA missing on the page");
                         // the copy watcher picks the HTML copy (names from the pictures) over RivalsData's name-less plain text
                         string best; int nb = BestProfText(rdHtml, "Level " + (src + 4) + "\nLevel 28\nLevel 3", out best);
                         if (nb != 3 || best != rdText) throw new Exception("watcher would not use the HTML copy (" + nb + ")");
@@ -5412,7 +5503,7 @@ namespace RivalsCompanion
                         // OPEN MY RIVALSDATA (no browser in the self-test): the card says it's watching, and stops after the time is up
                         OpenRivalsDataAndWatch("https://rivalsdata.com/player/123456789"); Show("prof");
                         texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        if (!RdWatching || !texts.Any(t => t.StartsWith("● Watching for your copy")) || !texts.Any(t => t == "1 · OPEN MY RIVALSDATA AGAIN ↗")) throw new Exception("watching state not shown");
+                        if (!RdWatching || !texts.Any(t => t.StartsWith("● Watching for your copy")) || !texts.Any(t => t == "OPEN MY RIVALSDATA AGAIN ↗")) throw new Exception("watching state not shown");
                     }
                     finally { rdWatchUntil = DateTime.MinValue; rdOpenedUrl = ""; profPasteOpen = false; profPasteText = ""; if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
                 });

@@ -34,6 +34,15 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.5", "2026-12-12", "A cleaner HOME, fewer tabs, clearer RivalsData steps",
+                "HOME: Doctor Doom's official Season 12 trailer picture is the banner background, with a WATCH THE TRAILER button (Marvel Rivals' own YouTube video).",
+                "Timestream always opens on HOME.",
+                "HOME looks cleaner: the season's new hero in official art, your rank emblem, the season name (Season 11.5 · Doomsday), and a new ALL SEASONS list with every season's name and heroes.",
+                "Counter Pick: no more ONE HERO / WHOLE TEAM switch. Pick one enemy and you get picks against them; keep picking and it adds slots and updates for their whole team (up to 6).",
+                "Counter Pick: a QUICK LOOK box right under the enemies with the top 3 picks, your best pool hero and the one thing to watch, plus FULL BREAKDOWN and CALL OUTS links that jump down to the details.",
+                "Fewer tabs: COUNTERS holds Who Counters Me and Counter Pick, STATS holds Stats and Proficiency. A switch at the top of each picks the page.",
+                "HOME: your in-game name shows even before your next update (it said \"Agent\" for some people).",
+                "Proficiency: Paste from RivalsData is now four plain steps with the keys drawn out: open your page, click Proficiency, press Ctrl+A then Ctrl+C, come back and press APPLY. Pasting the link alone doesn't work, because RivalsData doesn't allow apps to read its pages, and the card now says so."),
             new PatchNote("1.3.4", "2026-12-12", "A HOME screen",
                 "HOME: Timestream now opens on a welcome screen. It counts down the days left in the season, shows the season's new hero (Dracula) and what's coming next (Season 12: The Emperor Returns, Doctor Doom, January 8, both announced at The Game Awards). A next hero or date only shows once it's officially announced; until then it says \"not announced yet\".",
                 "HOME with your UID: it greets you by your in-game name and shows your rank, how many wins your rank goal needs (and per day until the season ends), your last game, your streak, your top heroes and the one thing your replays say to work on.",

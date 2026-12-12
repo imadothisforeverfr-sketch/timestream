@@ -1,12 +1,13 @@
 {
-  "_about": "Season dates and heroes for the HOME screen. Built into the exe (like creators.json). Only put a date or hero here with confirmed: true once NetEase/Marvel announced it officially; unconfirmed ones show as 'not announced yet'. Times are UTC.",
+  "_about": "Season dates and heroes for the HOME screen. Built into the exe (like creators.json). Only put a date or hero here with confirmed: true once NetEase/Marvel announced it officially; unconfirmed ones show as 'not announced yet'. Times are UTC. 'video' must be from the official Marvel Rivals YouTube channel; 'art' is that video's picture (downloaded once into data\\art\\season\\, cached for personal use).",
   "current": {
     "name": "Season 11.5",
     "start": "2026-12-11T09:00:00Z",
     "end": "2027-01-08T09:00:00Z",
     "end_confirmed": true,
     "hero": "Dracula",
-    "source": "Marvel Entertainment on X, 2026-12-11 (The Game Awards): Season 12 goes live January 8"
+    "source": "Marvel Entertainment on X, 2026-12-11 (The Game Awards): Season 12 goes live January 8",
+    "title": "Doomsday"
   },
   "next": {
     "name": "Season 12",
@@ -16,6 +17,153 @@
     "hero": "Doctor Doom",
     "hero_role": "",
     "hero_confirmed": true,
-    "source": "Marvel Entertainment on X, 2026-12-11: Season 12: The Emperor Returns, Doctor Doom playable January 8"
-  }
+    "source": "Marvel Entertainment on X, 2026-12-11: Season 12: The Emperor Returns, Doctor Doom playable January 8",
+    "video": "https://www.youtube.com/watch?v=m9ymll6HJMk",
+    "video_title": "Doctor Doom Joins Marvel Rivals | Season 12 Trailer",
+    "video_channel": "Marvel Rivals",
+    "art": "https://i.ytimg.com/vi/m9ymll6HJMk/maxresdefault.jpg",
+    "art_credit": "Season 12 trailer picture, Marvel Rivals on YouTube"
+  },
+  "seasons": [
+    {
+      "name": "Season 0",
+      "title": "Dooms' Rise",
+      "start": "2024-12-06",
+      "heroes": [
+        "33 launch heroes"
+      ],
+      "half_heroes": []
+    },
+    {
+      "name": "Season 1",
+      "title": "Eternal Night Falls",
+      "start": "2025-01-10",
+      "heroes": [
+        "Mister Fantastic",
+        "Invisible Woman"
+      ],
+      "half_heroes": [
+        "Human Torch",
+        "The Thing"
+      ]
+    },
+    {
+      "name": "Season 2",
+      "title": "Hellfire Gala",
+      "start": "2025-04-11",
+      "heroes": [
+        "Emma Frost"
+      ],
+      "half_heroes": [
+        "Ultron"
+      ]
+    },
+    {
+      "name": "Season 3",
+      "title": "The Abyss Awakens",
+      "start": "2025-07-11",
+      "heroes": [
+        "Phoenix"
+      ],
+      "half_heroes": [
+        "Blade"
+      ]
+    },
+    {
+      "name": "Season 4",
+      "title": "Heart of the Dragon",
+      "start": "2025-09-12",
+      "heroes": [
+        "Angela"
+      ],
+      "half_heroes": [
+        "Daredevil"
+      ]
+    },
+    {
+      "name": "Season 5",
+      "title": "Love is a Battlefield",
+      "start": "2025-11-14",
+      "heroes": [
+        "Gambit"
+      ],
+      "half_heroes": [
+        "Rogue"
+      ]
+    },
+    {
+      "name": "Season 6",
+      "title": "Night at the Museum",
+      "start": "2026-01-16",
+      "heroes": [
+        "Deadpool"
+      ],
+      "half_heroes": [
+        "Elsa Bloodstone"
+      ]
+    },
+    {
+      "name": "Season 7",
+      "title": "The Hunt is On",
+      "start": "2026-03-20",
+      "heroes": [
+        "White Fox"
+      ],
+      "half_heroes": [
+        "Black Cat"
+      ]
+    },
+    {
+      "name": "Season 8",
+      "title": "Sins of Alchemax",
+      "start": "2026-05-15",
+      "heroes": [
+        "Devil Dinosaur"
+      ],
+      "half_heroes": [
+        "Cyclops"
+      ]
+    },
+    {
+      "name": "Season 9",
+      "title": "The Mystery of Thebes",
+      "start": "2026-07-10",
+      "heroes": [
+        "Jubilee"
+      ],
+      "half_heroes": [
+        "The Hood"
+      ]
+    },
+    {
+      "name": "Season 10",
+      "title": "Butcher's Blasphemy",
+      "start": "2026-09-11",
+      "heroes": [
+        "Gorr the God Butcher"
+      ],
+      "half_heroes": []
+    },
+    {
+      "name": "Season 11",
+      "title": "Doomsday",
+      "start": "2026-11-13",
+      "heroes": [
+        "Nightcrawler"
+      ],
+      "half_heroes": [
+        "Dracula"
+      ]
+    },
+    {
+      "name": "Season 12",
+      "title": "The Emperor Returns",
+      "start": "2027-01-08",
+      "heroes": [
+        "Doctor Doom"
+      ],
+      "half_heroes": []
+    }
+  ],
+  "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12. half_heroes = the .5 half-season's new heroes."
 }

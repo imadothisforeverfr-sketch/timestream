@@ -160,7 +160,7 @@ namespace RivalsCompanion
                     liveErr = ""; bool was = liveWasInGame; liveStatus = status; liveOnline = online; liveParty = party; liveWasInGame = status == "in_game";
                     if (rows != null && rows.Count > 0) liveRows = rows;
                     if (was && status != "in_game") note = "Match over. Getting its replay code as soon as RivalsVision has it.";
-                    if (!was && status == "in_game") planOpen = true;   // a match just started: open PLAN THIS MATCH
+                    if (!was && status == "in_game") { planOpen = true; if (SnapOn && page != "match") Show("match"); }   // a match just started: open PLAN THIS MATCH (and jump to MATCH)
                     if (note != null) { liveNote = note; liveNoteBrush = P.Green; }
                     RenderLive();
                     FetchMissingCodes(3);
@@ -237,13 +237,20 @@ namespace RivalsCompanion
         // config.json "rivalsvision_live": true turns it on; missing or false = off. The public build ships it false (release.py checks);
         // the developer's own config has it true. If RivalsVision says yes: set it true in the public config.json and release.
         // If they say no: it stays false, and "rivalsvision": "off" also stops update.py's RivalsVision pages (see HANDOFF).
+        // Your build: jump to the MATCH tab when a match starts (config "match_snap", on unless set false). Only with live match on.
+        bool SnapOn { get { return RvLiveOn && J.G(cfg, "match_snap") as bool? != false; } }
         bool RvLiveOn { get { var v = J.G(cfg, "rivalsvision_live"); return v is bool && (bool)v; } }
 
         void StartLiveTimer()
         {
             if (liveTimer != null || SelfTest || !RvLiveOn) return;
             liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
-            liveTimer.Tick += (s, e) => { if (page == "match" && IsActive && WindowState != WindowState.Minimized && J.G(cfg, "live_auto") as bool? != false) LiveCheck(false); };
+            liveTimer.Tick += (s, e) =>
+            {
+                if (J.G(cfg, "live_auto") as bool? == false) return;
+                if (page == "match" && IsActive && WindowState != WindowState.Minimized) LiveCheck(false);
+                else if (SnapOn && GameWindow() != IntPtr.Zero) LiveCheck(false);   // the game is open: watch for the match start from any tab
+            };
             liveTimer.Start();
         }
 

@@ -2,6 +2,7 @@
 // officially announced (data\season.json, built into the exe), and your own season from your UID's public profile.
 // Nothing here reads the game. 2026-12-12.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -41,6 +42,56 @@ namespace RivalsCompanion
             return seasonCache ?? (seasonCache = new Dictionary<string, object>());
         }
 
+        // The in-game name from the saved public profile page (data\raw\player_all.html, og:title), for data built before 1.3.4.
+        string profileName;
+        string ProfileNameFromPage()
+        {
+            if (profileName != null) return profileName;
+            profileName = "";
+            try
+            {
+                var f = System.IO.Path.Combine(root, "data", "raw", "player_all.html");
+                if (File.Exists(f))
+                {
+                    string head; using (var rd = new StreamReader(f, System.Text.Encoding.UTF8)) { var buf = new char[20000]; int n = rd.Read(buf, 0, buf.Length); head = new string(buf, 0, n); }
+                    var m = System.Text.RegularExpressions.Regex.Match(head, "og:title\" content=\"([^\"]{1,40})\"");
+                    if (m.Success) profileName = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value).Trim();
+                }
+            }
+            catch { }
+            return profileName;
+        }
+
+        // The next season's trailer picture: downloaded once (official video picture, see season.json "art") into
+        // data\art\season\, then shown from disk. Returns null until it's there; the page redraws when it arrives.
+        static readonly HashSet<string> artTrying = new HashSet<string>();
+        System.Windows.Media.Imaging.BitmapImage SeasonArt(object s)
+        {
+            string url = J.S(s, "art");
+            if (!url.StartsWith("https://i.ytimg.com/", StringComparison.OrdinalIgnoreCase)) return null;   // only official video pictures
+            string rel = "art/season/" + System.Text.RegularExpressions.Regex.Replace(url.Substring(20), "[^A-Za-z0-9._-]", "_");
+            var b = U.Bmp(rel, 1600);
+            if (b != null || SelfTest || artTrying.Contains(url)) return b;
+            artTrying.Add(url);
+            string path = System.IO.Path.Combine(root, "data", rel.Replace('/', '\\'));
+            new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
+                    var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url); req.UserAgent = "Timestream"; req.Timeout = 15000;
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                    using (var resp = req.GetResponse()) using (var st = resp.GetResponseStream()) using (var f = File.Create(path + ".part")) st.CopyTo(f);
+                    if (new FileInfo(path + ".part").Length < 2000) { File.Delete(path + ".part"); return; }
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(path + ".part", path);
+                    Dispatcher.BeginInvoke(new Action(() => { if (page == "home") Show("home"); }));
+                }
+                catch { try { File.Delete(path + ".part"); } catch { } }
+            }) { IsBackground = true }.Start();
+            return null;
+        }
+
         static DateTime? SeasonDate(object o, string k)
         {
             DateTime d;
@@ -69,41 +120,56 @@ namespace RivalsCompanion
             var sp = new StackPanel();
             var p = J.G(D, "player");
             string name = J.S(p, "name");
+            if (name == "" && p != null) name = ProfileNameFromPage();
             bool hasUid = J.S(cfg, "player_id") != "";
             object cur, next; SeasonNow(out cur, out next, nowUtc);
             var cStart = SeasonDate(cur, "start"); var cEnd = SeasonDate(cur, "end");
             bool endKnown = cEnd.HasValue && J.S(cur, "end_confirmed") == "True";
             TimeSpan left = endKnown ? cEnd.Value - nowUtc : TimeSpan.Zero;
 
-            // ---- banner: welcome + the season clock
-            var bg = new Grid { MinHeight = 200, ClipToBounds = true };
-            var bb = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(7), Background = P.G(15, "#0B1026", "#2A1260", "#8E2DE2", "#FF4D5E"), ClipToBounds = true, Child = bg };
-            bg.Children.Add(new Rectangle { Fill = P.Halftone(0.09) });
-            var wm = U.H((J.S(cur, "name") != "" ? J.S(cur, "name") : "RIVALS").ToUpperInvariant(), 150, P.B("#FFFFFF", 0.035));
-            wm.TextWrapping = TextWrapping.NoWrap; wm.HorizontalAlignment = HorizontalAlignment.Right; wm.Margin = new Thickness(0, -20, -30, 0); bg.Children.Add(wm);
-            bg.ColumnDefinitions.Add(new ColumnDefinition()); bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumnSpan(wm, 2); Grid.SetColumnSpan(bg.Children[0], 2);
+            // ---- banner: welcome + the season clock, with the season's new hero (official card art) on the right
+            string seasonTitle = J.S(cur, "title");
+            var curHero = heroes.FirstOrDefault(x => x.Name.Equals(J.S(cur, "hero"), StringComparison.OrdinalIgnoreCase));
+            var heroArt = curHero != null ? U.Bmp(curHero.Card, 0) : null;
+            var bg = new Grid { Height = 250, ClipToBounds = true };
+            var bb = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(7), Background = P.G(0, "#090C1E", "#141034", "#2A0E36"), ClipToBounds = true, Child = bg,
+                BorderBrush = P.B("#FFFFFF", 0.08), BorderThickness = new Thickness(1) };
+            bg.ColumnDefinitions.Add(new ColumnDefinition()); bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Action<UIElement> layer = el => { Grid.SetColumnSpan(el, 3); bg.Children.Add(el); };
+            // a soft glow behind the hero, and the season's name as a faint watermark
+            layer(new Rectangle { Fill = new RadialGradientBrush(Color.FromArgb(90, 255, 77, 94), Color.FromArgb(0, 255, 77, 94)) { Center = new Point(0.9, 0.55), GradientOrigin = new Point(0.9, 0.55), RadiusX = 0.35, RadiusY = 0.9 } });
+            if (heroArt != null)
+            {
+                var img = new Image { Source = heroArt, Height = 300, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -6, 26, -60) };
+                img.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Black, 0), new GradientStop(Colors.Black, 0.62), new GradientStop(Colors.Transparent, 0.92) }, 90);
+                img.Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 0, Opacity = 0.7, Color = Color.FromRgb(255, 77, 94) };
+                img.ToolTip = curHero.Name + ", new this season (art © Marvel / NetEase)";
+                Grid.SetColumn(img, 2); bg.Children.Add(img);
+            }
+            var accent = new Rectangle { Height = 3, VerticalAlignment = VerticalAlignment.Bottom, Fill = P.G(0, "#FFD23F", "#FF4D5E", "#8E2DE2") }; layer(accent);
 
-            var bl = new StackPanel { Margin = new Thickness(30, 24, 20, 20) };
+            var bl = new StackPanel { Margin = new Thickness(32, 26, 20, 20), VerticalAlignment = VerticalAlignment.Center };
             var tag = U.Slant(U.H(hasUid ? "WELCOME BACK" : "WELCOME", 13, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -14); tag.HorizontalAlignment = HorizontalAlignment.Left; bl.Children.Add(tag);
-            var title = U.H(name != "" ? name : (hasUid ? "AGENT" : AppName().ToUpperInvariant()), 50, Brushes.White);
+            var title = U.H(name != "" ? name : (hasUid ? "AGENT" : AppName().ToUpperInvariant()), 54, Brushes.White);
             title.RenderTransform = new SkewTransform(-8, 0); title.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6 };
-            title.TextTrimming = TextTrimming.CharacterEllipsis; bl.Children.Add(title);
-            string sub;
+            title.TextTrimming = TextTrimming.CharacterEllipsis; title.Margin = new Thickness(0, 2, 0, 6); bl.Children.Add(title);
+            string sub; FrameworkElement crest = null;
             if (!hasUid) sub = "Add your UID with the 👤 PLAYER button and this page becomes yours: rank, goal, pool and what to work on.";
             else if (p == null) sub = "Getting your profile… press UPDATE if this stays empty.";
             else
             {
                 var cp = J.G(p, "comp"); string now = J.S(cp, "name") != "" ? J.S(cp, "name") : J.S(p, "rank");
+                if (now != "") crest = Crest(now, 46, "");
                 sub = (now != "" ? now : "Unranked this season") + (CurLevel() < TopLevel ? "  ·  goal " + GoalName() : "") + (J.S(p, "job") != "" ? "  ·  " + J.S(p, "job") : "");
             }
-            var st = U.T(sub, 15, P.B("#FFFFFF", 0.88)); st.TextWrapping = TextWrapping.Wrap; bl.Children.Add(st);
+            var st = U.T(sub, 15.5, P.B("#FFFFFF", 0.9)); st.TextWrapping = TextWrapping.Wrap; st.VerticalAlignment = VerticalAlignment.Center;
+            if (crest != null) { crest.Margin = new Thickness(-6, 0, 8, -14); bl.Children.Add(U.Row(crest, st)); } else bl.Children.Add(st);
             bg.Children.Add(bl);
 
             // the clock
-            var clock = new StackPanel { Margin = new Thickness(20, 24, 34, 20), HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 260 };
+            var clock = new StackPanel { Margin = new Thickness(20, 0, heroArt != null ? 6 : 34, 0), VerticalAlignment = VerticalAlignment.Center, Width = 250 };
             Grid.SetColumn(clock, 1);
-            clock.Children.Add(U.T((J.S(cur, "name") != "" ? J.S(cur, "name") : "This season").ToUpperInvariant(), 12, P.B("#FFFFFF", 0.75), FontWeights.Bold));
+            clock.Children.Add(U.T((J.S(cur, "name") != "" ? J.S(cur, "name") : "This season").ToUpperInvariant() + (seasonTitle != "" ? "  ·  " + seasonTitle.ToUpperInvariant() : ""), 12, P.B("#FFFFFF", 0.75), FontWeights.Bold));
             if (endKnown && left.TotalSeconds > 0)
             {
                 var big = U.H(DaysText(left).ToUpperInvariant(), 54, P.Yellow); big.Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 0, Opacity = 0.5 };
@@ -142,6 +208,10 @@ namespace RivalsCompanion
                 sp.Children.Add(U.Card(c));
             }
 
+            // ---- every season so far, newest first
+            var all = SeasonsCard(cur, next);
+            if (all != null) sp.Children.Add(all);
+
             // ---- jump in
             var go = new StackPanel();
             go.Children.Add(U.Section("Jump in"));
@@ -167,8 +237,27 @@ namespace RivalsCompanion
             var start = SeasonDate(s, "start"); bool startKnown = start.HasValue && (isCurrent || J.S(s, "start_confirmed") == "True");
             string seasonLine = J.S(s, "name") + (J.S(s, "title") != "" ? ": " + J.S(s, "title") : "");
             var h = heroName != "" ? heroes.FirstOrDefault(x => x.Name.Equals(heroName, StringComparison.OrdinalIgnoreCase)) : null;
-            var row = U.Cols(-84, 1);
+            var sart = !isCurrent && heroName != "" ? SeasonArt(s) : null;
+            string vid0 = J.S(s, "video");
+            bool vidOk = vid0.StartsWith("https://www.youtube.com/watch?v=", StringComparison.OrdinalIgnoreCase);
+            var row = U.Cols(sart != null && h == null ? -214 : -84, 1);
             if (h != null) row.Children.Add(U.At(U.Avatar(h, 72), 0));
+            else if (sart != null)
+            {
+                // the official trailer's picture, 16:9, with a play button
+                var pic = new Grid { Width = 200, Height = 112.5, VerticalAlignment = VerticalAlignment.Top };
+                pic.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = new ImageBrush(sart) { Stretch = Stretch.UniformToFill }, BorderBrush = P.B("#FFFFFF", 0.15), BorderThickness = new Thickness(1) });
+                if (vidOk)
+                {
+                    var play = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(22), Background = P.B("#000000", 0.6), BorderBrush = Brushes.White, BorderThickness = new Thickness(2),
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock { Text = "▶", FontSize = 18, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0) } };
+                    pic.Children.Add(play);
+                    pic.Cursor = Cursors.Hand; pic.ToolTip = J.S(s, "video_title") + " (" + J.S(s, "video_channel") + " on YouTube)";
+                    U.Click(pic, () => Open(vid0));
+                }
+                row.Children.Add(U.At(pic, 0));
+            }
             else
             {
                 var ph = new Border { Width = 72, Height = 72, CornerRadius = new CornerRadius(36), Background = P.Panel2, BorderBrush = P.Yellow, BorderThickness = new Thickness(2), VerticalAlignment = VerticalAlignment.Top };
@@ -201,6 +290,12 @@ namespace RivalsCompanion
                 }
                 else info.Children.Add(U.T("Start date not announced yet", 13, P.Dim));
                 if (heroName == "") info.Children.Add(U.T("Shows here once NetEase announces it.", 12.5, P.Dim2));
+                string vid = J.S(s, "video");
+                if (vid.StartsWith("https://www.youtube.com/watch?v=", StringComparison.OrdinalIgnoreCase))
+                {
+                    var tb = U.Button("▶ WATCH THE TRAILER", () => Open(vid), true); tb.HorizontalAlignment = HorizontalAlignment.Left; tb.Margin = new Thickness(0, 8, 0, 0);
+                    tb.ToolTip = J.S(s, "video_title") + " (" + J.S(s, "video_channel") + " on YouTube)"; info.Children.Add(tb);
+                }
             }
             if (J.S(s, "source") != "") info.Children.Add(InfoLine("Source: " + J.S(s, "source"), "ⓘ where this comes from", new Thickness(0, 6, 0, 0)));
             row.Children.Add(U.At(info, 1));
@@ -278,6 +373,59 @@ namespace RivalsCompanion
             foreach (var t in new[] { new[] { "RANKED PLAN", "plan" }, new[] { "STATS", "stats" }, new[] { "MY POOL", "pool" } })
             { string pg = t[1]; var b = U.Button(t[0] + " →", () => Show(pg)); b.Margin = new Thickness(0, 0, 8, 0); more.Children.Add(b); }
             c.Children.Add(more);
+            return U.Card(c);
+        }
+
+        // ALL SEASONS: one tile per season (name as NetEase writes it, start month, its new heroes), newest first.
+        UIElement SeasonsCard(object cur, object next)
+        {
+            var list = J.A(SeasonInfo(), "seasons").ToList();
+            if (list.Count == 0) return null;
+            string curBase = System.Text.RegularExpressions.Regex.Replace(J.S(cur, "name"), @"\.5$", "");
+            string nextName = next != null && J.S(next, "start_confirmed") == "True" ? J.S(next, "name") : "";
+            var c = new StackPanel();
+            c.Children.Add(U.Section("All seasons"));
+            var w = U.Wrap();
+            foreach (var e in Enumerable.Reverse(list))
+            {
+                string nm = J.S(e, "name");
+                bool isNow = nm == curBase, isNext = nm == nextName && nm != curBase;
+                var start = SeasonDate(e, "start");
+                if (!isNext && start.HasValue && start.Value > DateTime.UtcNow.AddDays(1) && nm != curBase) continue;   // not out yet and not announced as next
+                var t = new StackPanel();
+                var top = U.Row(U.T(nm.ToUpperInvariant(), 11.5, isNow ? (Brush)P.Hot : isNext ? P.Yellow : P.Dim, FontWeights.Bold),
+                    U.T(start.HasValue ? "   " + start.Value.ToString("MMM yyyy", CultureInfo.InvariantCulture) : "", 11.5, P.Dim2));
+                if (isNow || isNext)
+                {
+                    var pill = U.Slant(U.H(isNow ? "NOW" : "NEXT", 11, P.Black), isNow ? (Brush)P.Hot : P.Yellow, new Thickness(7, 0, 7, 0), -14);
+                    pill.Margin = new Thickness(8, 0, 0, 0); top.Children.Add(pill);
+                }
+                t.Children.Add(top);
+                var ttl = U.H(J.S(e, "title"), 19, P.Text); ttl.TextTrimming = TextTrimming.CharacterEllipsis; ttl.Margin = new Thickness(0, 2, 0, 6); t.Children.Add(ttl);
+                var hr = U.Wrap();
+                Action<object, bool> addHeroes = (arr, half) =>
+                {
+                    foreach (var o in (arr as IEnumerable ?? new object[0]))
+                    {
+                        string hn = Convert.ToString(o);
+                        var hh = heroes.FirstOrDefault(x => x.Name.Equals(hn, StringComparison.OrdinalIgnoreCase));
+                        FrameworkElement chip;
+                        if (hh != null) { chip = U.Avatar(hh, 30); string id = hh.Id; U.Click(chip, () => SelectHero(id)); chip.Cursor = Cursors.Hand; }
+                        else chip = U.T(hn, 12, P.Dim);
+                        chip.ToolTip = hn + (half ? " (the .5 half-season)" : "");
+                        chip.Margin = new Thickness(0, 0, 5, 0); chip.VerticalAlignment = VerticalAlignment.Center;
+                        if (half && hr.Children.Count > 0 && !(hr.Children[hr.Children.Count - 1] is TextBlock && ((TextBlock)hr.Children[hr.Children.Count - 1]).Text == "½")) { var hl = U.T("½", 12, P.Dim2, FontWeights.Bold); hl.VerticalAlignment = VerticalAlignment.Center; hl.Margin = new Thickness(4, 0, 6, 0); hl.ToolTip = "Added in the .5 half-season"; hr.Children.Add(hl); }
+                        hr.Children.Add(chip);
+                    }
+                };
+                addHeroes(J.G(e, "heroes"), false); addHeroes(J.G(e, "half_heroes"), true);
+                t.Children.Add(hr);
+                var tile = new Border { Child = t, Width = 232, Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new CornerRadius(10),
+                    Background = isNow ? P.B("#FF4D5E", 0.10) : P.Panel2, BorderBrush = isNow ? (Brush)P.Hot : isNext ? P.Yellow : P.B("#FFFFFF", 0.06), BorderThickness = new Thickness(isNow || isNext ? 1.5 : 1) };
+                w.Children.Add(tile);
+            }
+            c.Children.Add(w);
+            c.Children.Add(InfoLine("Source: " + J.S(SeasonInfo(), "seasons_source"), "ⓘ where these come from", new Thickness(0, 2, 0, 0)));
             return U.Card(c);
         }
 
