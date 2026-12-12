@@ -34,7 +34,9 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
-            new PatchNote("1.3.0", "2026-12", "Live match, replay codes and pasted proficiency",
+            new PatchNote("1.3.1", "2026-12", "Plan this match",
+                "Match: LIVE MATCH has a new PLAN THIS MATCH box. Click your hero and the heroes on their team (the Tab screen shows them) and it shows their comp, what on their team stops your hero, and who to swap to: your role first, then any role. It opens by itself when a match starts. Nothing is read from the game: you click it in, and it shares the lists with Counter Pick and Who Counters Me."),
+            new PatchNote("1.3.0", "2026-12-12", "Live match, replay codes and pasted proficiency",
                 "Match: new LIVE MATCH section at the top. It shows when you're in a match, lists your recent matches with their replay codes (COPY, ☆ SAVE to keep them), and opens any match's scoreboard: both teams' heroes, K/D/A, damage, healing, ranks and bans. It all comes from your public RivalsVision profile and match pages; nothing is read from the game, and only your own replay codes are saved.",
                 "Proficiency: new \"Paste from RivalsData\" box. On RivalsData in your own browser, open the Proficiency tab, press Ctrl+A and Ctrl+C, and paste it in; Timestream picks out the hero names (from the hero pictures) and levels and shows each change (current level → new level) before anything is saved. Names it doesn't know are skipped and listed, levels are kept between 1 and the max, and APPLY saves them as manual levels. A COPY MY UID button copies your UID so you can paste it into RivalsData's search. Timestream never opens or reads RivalsData itself: it only reads the text you paste.",
                 "Typing a level (or anything else) into a box on a page no longer jumps to another tab or the hero search.",

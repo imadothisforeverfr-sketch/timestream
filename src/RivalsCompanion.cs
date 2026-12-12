@@ -4205,7 +4205,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.0";                 // release.py bumps this
+        public const string AppVer = "1.3.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5115,7 +5115,8 @@ namespace RivalsCompanion
                         Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                         all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                         var tx = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        foreach (var need in new[] { "IN A MATCH  ·  party of 6", "106485119301", "COPY", "☆ SAVE", "▾ SCOREBOARD", "YOUR TEAM  ·  WON", "OTHER TEAM  ·  LOST", "Player 0  · MVP" })
+                        foreach (var need in new[] { "IN A MATCH  ·  party of 6", "106485119301", "COPY", "☆ SAVE", "▾ SCOREBOARD", "YOUR TEAM  ·  WON", "OTHER TEAM  ·  LOST", "Player 0  · MVP",
+                                                       "▾ PLAN THIS MATCH", "THEIR COMP  ", "SWAP IN YOUR ROLE", "ANY ROLE", "FULL COUNTER PICK →" })
                             if (!tx.Contains(need)) throw new Exception("live card is missing \"" + need + "\"");
                     }
                     finally { LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; }

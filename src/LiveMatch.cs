@@ -160,6 +160,7 @@ namespace RivalsCompanion
                     liveErr = ""; bool was = liveWasInGame; liveStatus = status; liveOnline = online; liveParty = party; liveWasInGame = status == "in_game";
                     if (rows != null && rows.Count > 0) liveRows = rows;
                     if (was && status != "in_game") note = "Match over. Getting its replay code as soon as RivalsVision has it.";
+                    if (!was && status == "in_game") planOpen = true;   // a match just started: open PLAN THIS MATCH
                     if (note != null) { liveNote = note; liveNoteBrush = P.Green; }
                     RenderLive();
                     FetchMissingCodes(3);
@@ -293,6 +294,8 @@ namespace RivalsCompanion
             how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 8); sp.Children.Add(how);
             if (liveNote != "") { var nt = U.T(liveNote, 12.5, liveNoteBrush ?? P.Dim, FontWeights.SemiBold); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(nt); }
 
+            PlanSection(sp);
+
             // saved replays
             if (ReplaySaved.Count > 0)
             {
@@ -401,6 +404,118 @@ namespace RivalsCompanion
         }
         static string SafeHero(string id) { id = id ?? ""; return id.Length > 4 ? id.Substring(0, 4) : id; }
 
+        // ---------------------------------------------------------------- PLAN THIS MATCH (typed in by you)
+        // You click your hero and the enemy heroes you see; it shows their comp, what on their team stops your hero, and who to swap to
+        // (your role first). Nothing is read from the game or a website: same click-in data and counter logic as COUNTER PICK / WHO
+        // COUNTERS ME, and it shares their lists (meId, enemies), so what you click here is there too.
+        bool planOpen, planPickMe;
+        void PlanSection(StackPanel sp)
+        {
+            var me = Get(meId);
+            var en = enemies.Select(Get).Where(x => x != null).ToList();
+            var hdr = U.Row(U.T((planOpen ? "▾" : "▸") + " PLAN THIS MATCH", 12.5, liveStatus == "in_game" ? P.Yellow : P.Orange, FontWeights.Bold),
+                U.T(planOpen ? "   click your hero and the heroes on their team (Tab in game shows them)" : "   your comp vs theirs and who to swap to", 11.5, P.Dim2));
+            hdr.Margin = new Thickness(0, 4, 0, 4); U.Click(hdr, () => { planOpen = !planOpen; RenderLive(); });
+            sp.Children.Add(hdr);
+            if (!planOpen) return;
+            var box = new StackPanel { Margin = new Thickness(14, 0, 0, 8) };
+
+            // who: your hero + their team, as small chips; click a chip to change it
+            var who = U.Wrap();
+            var meChip = U.Slant(U.Row(me != null ? U.Avatar(me, 24) : null, U.H("  YOU: " + (me != null ? me.Name.ToUpperInvariant() : "PICK"), 13, planPickMe ? P.Black : P.Text)),
+                planPickMe ? (Brush)P.Hot : P.Panel2, new Thickness(8, 3, 12, 3), -10);
+            meChip.Margin = new Thickness(0, 0, 10, 6); U.Click(meChip, () => { planPickMe = true; RenderLive(); }); meChip.ToolTip = "Click, then click the hero you're playing.";
+            who.Children.Add(meChip);
+            var theirs = U.Slant(U.H("THEIR TEAM " + en.Count + "/6", 13, !planPickMe ? P.Black : P.Text), !planPickMe ? (Brush)P.Hot : P.Panel2, new Thickness(10, 4, 10, 4), -10);
+            theirs.Margin = new Thickness(0, 0, 6, 6); U.Click(theirs, () => { planPickMe = false; RenderLive(); });
+            who.Children.Add(theirs);
+            foreach (var e in en)
+            {
+                var a = U.Avatar(e, 28); a.Margin = new Thickness(2, 0, 2, 6); ((FrameworkElement)a).ToolTip = e.Name + " (click to take out)";
+                string eid = e.Id; U.Click((FrameworkElement)a, () => { enemies.Remove(eid); RenderLive(); }); who.Children.Add(a);
+            }
+            if (en.Count > 0) { var clr = U.Button("CLEAR", () => { enemies.Clear(); RenderLive(); }); clr.Margin = new Thickness(6, 0, 0, 6); who.Children.Add(clr); }
+            box.Children.Add(who);
+
+            // compact picker: three role rows of small faces
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var row = U.Wrap(); row.Margin = new Thickness(0, 1, 0, 1);
+                var lab = U.T(role == "Vanguard" ? "TANK" : role == "Duelist" ? "DPS" : "SUPPORT", 10.5, P.RoleB(role), FontWeights.Bold); lab.Width = 58; lab.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(lab);
+                foreach (var h in heroes.Where(x => x.Is(role)).OrderBy(x => x.Name))
+                {
+                    bool on = planPickMe ? h.Id == meId : enemies.Contains(h.Id);
+                    var av = U.Avatar(h, 26);
+                    var b = new Border { Child = av, Padding = new Thickness(2), Margin = new Thickness(1), CornerRadius = new CornerRadius(14), ToolTip = h.Name,
+                        Background = on ? P.B(planPickMe ? "#FFC72C" : "#FF4D5E", 0.30) : Brushes.Transparent, BorderBrush = on ? (planPickMe ? P.Yellow : P.Red) : Brushes.Transparent, BorderThickness = new Thickness(1.5) };
+                    string hid = h.Id;
+                    U.Click(b, () =>
+                    {
+                        if (planPickMe) { meId = hid; planPickMe = false; }
+                        else if (enemies.Contains(hid)) enemies.Remove(hid);
+                        else if (enemies.Count < 6) enemies.Add(hid);
+                        RenderLive();
+                    });
+                    row.Children.Add(b);
+                }
+                box.Children.Add(row);
+            }
+
+            // the plan
+            if (en.Count == 0)
+            {
+                var t = U.T(planPickMe ? "Click the hero you're playing." : "Click the heroes on their team. Suggestions show up as you click.", 12.5, P.Dim); t.Margin = new Thickness(0, 6, 0, 0); box.Children.Add(t);
+                sp.Children.Add(box); return;
+            }
+            var res = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var rc = Logic.RoleCounts(en);
+            var shape = new List<string>();
+            int dive = en.Count(e => (e.Tags.Contains("dash") || e.Tags.Contains("flight")) && e.Role != "Strategist");
+            if (dive >= 3) shape.Add("dive");
+            if (en.Any(e => e.Tags.Contains("anti-heal"))) shape.Add("anti-heal");
+            if (rc[2] == 0 && en.Count >= 4) shape.Add("no healer");
+            res.Children.Add(U.Row(U.T("THEIR COMP  ", 11.5, P.Dim, FontWeights.Bold),
+                U.T(rc[0] + " tank · " + rc[1] + " DPS · " + rc[2] + " support" + (rc[3] > 0 ? " · " + rc[3] + " flex" : "") + (shape.Count > 0 ? "  ·  " + string.Join(", ", shape) : ""), 13, P.Text, FontWeights.SemiBold)));
+            if (me != null)
+            {
+                int hits; Logic.Score(me, en, out hits);
+                var threats = en.Select(e => new { e, a = Logic.Answers(e, me) }).Where(x => x.a.Count > 0).ToList();
+                res.Children.Add(U.Row(U.T("ON " + me.Name.ToUpperInvariant() + "  ", 11.5, P.Dim, FontWeights.Bold),
+                    U.T("you have answers to " + hits + " of " + en.Count, 13, hits * 2 >= en.Count ? P.Green : P.Orange, FontWeights.SemiBold)));
+                if (threats.Count > 0)
+                {
+                    var wt = U.T("Watch out: " + string.Join("  ·  ", threats.Take(4).Select(x => { var at = Logic.AbilityText(x.a, 1); if (at.Trim() == "" || at.Contains("()")) at = string.Join(", ", x.a.Keys.Take(2).Select(Logic.W)); return x.e.Name + (at == "" ? "" : " (" + at + ")"); })), 12, P.Orange);
+                    wt.TextWrapping = TextWrapping.Wrap; res.Children.Add(wt);
+                }
+            }
+            // swaps: your role first, then any role; your pool gets a small nudge like on COUNTER PICK
+            Func<Hero, double> sc = c => { int h; double v = Logic.Score(c, en, out h); if (pool.Contains(c.Id)) v += 0.75; return v; };
+            string myRole = me != null ? me.Role : "";
+            var same = heroes.Where(c => me != null && c.Is(myRole) && c.Id != me.Id).OrderByDescending(sc).Take(3).ToList();
+            var any = heroes.Where(c => (me == null || c.Id != me.Id) && !same.Contains(c)).OrderByDescending(sc).Take(3).ToList();
+            Action<string, List<Hero>> swapRow = (label, list) =>
+            {
+                if (list.Count == 0) return;
+                var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0);
+                var l = U.T(label, 11.5, P.Dim, FontWeights.Bold); l.Width = 150; l.VerticalAlignment = VerticalAlignment.Center; w.Children.Add(l);
+                foreach (var c in list)
+                {
+                    int h; Logic.Score(c, en, out h);
+                    var chip = U.Row(U.Avatar(c, 24), U.T("  " + c.Name, 12.5, P.Text, FontWeights.SemiBold), U.T("  " + h + "/" + en.Count + (pool.Contains(c.Id) ? " · pool" : "") + "   ", 11, h * 2 >= en.Count ? P.Green : P.Dim2));
+                    chip.Margin = new Thickness(0, 0, 8, 2); chip.ToolTip = c.Name + " has answers to " + h + " of their " + en.Count + " heroes" + (double.IsNaN(c.Wr) ? "" : ", " + Pct(c.Wr) + " win rate at " + RankLabel(statRank));
+                    w.Children.Add(chip);
+                }
+                res.Children.Add(w);
+            };
+            swapRow(me != null ? "SWAP IN YOUR ROLE" : "SWAP TO", me != null ? same : any);
+            if (me != null) swapRow("ANY ROLE", any);
+            var full = U.Button("FULL COUNTER PICK →", () => Show("counter")); full.Margin = new Thickness(-5, 8, 0, 0); full.HorizontalAlignment = HorizontalAlignment.Left;
+            res.Children.Add(full);
+            box.Children.Add(res);
+            sp.Children.Add(box);
+        }
+
         // ---------------------------------------------------------------- self-test / screenshots (no network)
         // Pages shaped like RivalsVision's real ones (2026-12): the data sits in <script id="vision-boot" type="application/json">.
         static string LiveSamplePlayerPage(string uid, string matchId)
@@ -431,8 +546,15 @@ namespace RivalsCompanion
             liveStatus = st; liveOnline = on; liveParty = party; liveRows = rows; liveChecked = DateTime.Now; liveErr = ""; liveNote = "";
             var b = ParseMatchBoot(RvBoot(LiveSampleMatchPage(uid, mid)), uid);
             liveBoards[mid] = b; ReplayCodes[mid] = b.Code; liveOpen = mid;
+            planKeep = Tuple.Create(meId, enemies.ToList());
+            meId = "1036"; enemies = new List<string> { "1024", "1029", "1049", "1031", "1037", "1050" }.Where(x => Get(x) != null).ToList(); planOpen = true; planPickMe = false;
             return mid;
         }
-        void LiveClearSample() { liveRows = null; liveStatus = ""; liveChecked = DateTime.MinValue; liveBoards.Clear(); liveOpen = ""; replays = null; liveNote = ""; }
+        Tuple<string, List<string>> planKeep;
+        void LiveClearSample()
+        {
+            liveRows = null; liveStatus = ""; liveChecked = DateTime.MinValue; liveBoards.Clear(); liveOpen = ""; replays = null; liveNote = ""; planOpen = false;
+            if (planKeep != null) { meId = planKeep.Item1; enemies = planKeep.Item2; planKeep = null; }
+        }
     }
 }
