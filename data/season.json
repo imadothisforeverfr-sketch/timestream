@@ -165,5 +165,7 @@
       "half_heroes": []
     }
   ],
-  "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12. half_heroes = the .5 half-season's new heroes."
+  "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12. half_heroes = the .5 half-season's new heroes.",
+  "_skins_about": "skins: upcoming costumes, filled by hand once a season (user's decision 2026-12-12). Sources: the marvelrivals.gg season roadmap (e.g. https://marvelrivals.gg/season-11-5-roadmap/; it refuses automated reading, so copy from your browser) and Marvel Rivals' own X account (https://x.com/MarvelRivals) for skins announced later. Each: hero (exact app name), name, date (UTC) with date_confirmed true once dated, source (site + date), video (official Marvel Rivals YouTube link, optional). Shown on HOME and on that hero's page; drops off 2 days after its date.",
+  "skins": []
 }

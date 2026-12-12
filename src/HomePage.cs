@@ -85,7 +85,7 @@ namespace RivalsCompanion
                     if (new FileInfo(path + ".part").Length < 2000) { File.Delete(path + ".part"); return; }
                     if (File.Exists(path)) File.Delete(path);
                     File.Move(path + ".part", path);
-                    Dispatcher.BeginInvoke(new Action(() => { if (page == "home") Show("home"); }));
+                    Dispatcher.BeginInvoke(new Action(() => { if (page == "home" || page == "heroes") Show(page); }));
                 }
                 catch { try { File.Delete(path + ".part"); } catch { } }
             }) { IsBackground = true }.Start();
@@ -130,7 +130,7 @@ namespace RivalsCompanion
             // ---- banner: welcome + the season clock, with the season's new hero (official card art) on the right
             string seasonTitle = J.S(cur, "title");
             var curHero = heroes.FirstOrDefault(x => x.Name.Equals(J.S(cur, "hero"), StringComparison.OrdinalIgnoreCase));
-            var heroArt = curHero != null ? U.Bmp(curHero.Card, 0) : null;
+            var heroArt = curHero != null && !narrow ? U.Bmp(curHero.Card, 0) : null;   // narrow window: no room for the art, the name and rank need it
             var bg = new Grid { Height = 250, ClipToBounds = true };
             var bb = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(7), Background = P.G(0, "#090C1E", "#141034", "#2A0E36"), ClipToBounds = true, Child = bg,
                 BorderBrush = P.B("#FFFFFF", 0.08), BorderThickness = new Thickness(1) };
@@ -163,11 +163,11 @@ namespace RivalsCompanion
                 sub = (now != "" ? now : "Unranked this season") + (CurLevel() < TopLevel ? "  ·  goal " + GoalName() : "") + (J.S(p, "job") != "" ? "  ·  " + J.S(p, "job") : "");
             }
             var st = U.T(sub, 15.5, P.B("#FFFFFF", 0.9)); st.TextWrapping = TextWrapping.Wrap; st.VerticalAlignment = VerticalAlignment.Center;
-            if (crest != null) { crest.Margin = new Thickness(-6, 0, 8, -14); bl.Children.Add(U.Row(crest, st)); } else bl.Children.Add(st);
+            if (crest != null) { crest.Margin = new Thickness(-6, 0, 8, -14); var dp = new DockPanel(); DockPanel.SetDock(crest, Dock.Left); dp.Children.Add(crest); dp.Children.Add(st); bl.Children.Add(dp); }   // DockPanel so the line wraps instead of running off else bl.Children.Add(st);
             bg.Children.Add(bl);
 
             // the clock
-            var clock = new StackPanel { Margin = new Thickness(20, 0, heroArt != null ? 6 : 34, 0), VerticalAlignment = VerticalAlignment.Center, Width = 250 };
+            var clock = new StackPanel { Margin = new Thickness(20, 0, heroArt != null ? 6 : 34, 0), VerticalAlignment = VerticalAlignment.Center, Width = narrow ? 220 : 250 };
             Grid.SetColumn(clock, 1);
             clock.Children.Add(U.T((J.S(cur, "name") != "" ? J.S(cur, "name") : "This season").ToUpperInvariant() + (seasonTitle != "" ? "  ·  " + seasonTitle.ToUpperInvariant() : ""), 12, P.B("#FFFFFF", 0.75), FontWeights.Bold));
             if (endKnown && left.TotalSeconds > 0)
@@ -197,6 +197,10 @@ namespace RivalsCompanion
             hg.Children.Add(U.At(SeasonHeroCard("COMING NEXT", next, false, nowUtc), 1));
             sp.Children.Add(R(hg));
 
+            // ---- skins: official patch notes + reveal videos (data.json) and season.json
+            var sk = SkinsCard(nowUtc, null);
+            if (sk != null) sp.Children.Add(sk);
+
             // ---- your season (needs the UID)
             if (p != null) sp.Children.Add(YourSeasonCard(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null));
             else
@@ -221,6 +225,109 @@ namespace RivalsCompanion
             go.Children.Add(gw);
             sp.Children.Add(U.Card(go));
             return U.Scroll(sp);
+        }
+
+        // Upcoming skins (user, 2026-12-12). From season.json "skins": [{ "hero", "name", "date" (UTC, only with "date_confirmed": true),
+        // "source" (who announced it, where, when), "video" (official Marvel Rivals YouTube link, optional) }]. Only skins NetEase / Marvel
+        // announced themselves go in; the video is linked, never copied. Skins whose date has passed by more than 2 days drop off.
+        // heroName null: HOME (all of them); else only that hero's (hero page). Returns null when there is nothing to show.
+        bool skinsAll;   // HOME: show every skin available now, not just the first 8
+        class SkinRow { public string Hero, Name, How, Source, Link, Video, VideoTitle; public DateTime? From, Until; }
+        UIElement SkinsCard(DateTime nowUtc, string heroName)
+        {
+            // two sources: data.json "skins" (build.py: Marvel Rivals' weekly patch notes + costume reveal videos) and season.json "skins"
+            // (by hand from the season roadmap). Same hero + name: the first wins.
+            var rows = new List<SkinRow>(); var seen = new HashSet<string>();
+            foreach (var x in J.A(D, "skins"))
+            {
+                if (J.S(x, "hero") == "" || !seen.Add((J.S(x, "hero") + "|" + J.S(x, "name") + "|" + J.S(x, "video")).ToLowerInvariant())) continue;
+                string v = J.S(x, "video");
+                rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = SeasonDate(x, "from"), Until = SeasonDate(x, "until"), How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "url"),
+                    Video = System.Text.RegularExpressions.Regex.IsMatch(v, @"^[\w-]{11}$") ? v : "", VideoTitle = J.S(x, "videoTitle") });
+            }
+            foreach (var x in J.A(SeasonInfo(), "skins"))
+            {
+                if (J.S(x, "hero") == "" || J.S(x, "source") == "" || !seen.Add((J.S(x, "hero") + "|" + J.S(x, "name") + "|").ToLowerInvariant())) continue;
+                var d = J.G(x, "date_confirmed") is bool && (bool)J.G(x, "date_confirmed") ? SeasonDate(x, "date") : null;
+                string v = System.Text.RegularExpressions.Regex.Match(J.S(x, "video"), @"[?&]v=([\w-]{11})").Groups[1].Value;
+                rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = d, How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "video"), Video = v });
+            }
+            if (heroName != null) rows = rows.Where(r => r.Hero.Equals(heroName, StringComparison.OrdinalIgnoreCase)).ToList();
+            rows = rows.Where(r => r.Until == null || r.Until.Value > nowUtc.AddDays(-2)).ToList();
+            if (rows.Count == 0) return null;
+            var coming = rows.Where(r => r.From == null || r.From.Value > nowUtc).OrderBy(r => r.From ?? DateTime.MaxValue).ThenBy(r => r.Hero).ToList();
+            var now = rows.Where(r => r.From != null && r.From.Value <= nowUtc).OrderBy(r => r.Video == "" ? 1 : 0).ThenBy(r => r.Until ?? DateTime.MaxValue).ThenBy(r => r.Hero).ToList();
+
+            double tw = heroName == null ? (narrow ? 228 : 248) : 300;
+            var c = new StackPanel();
+            var head = U.Wrap(); head.Children.Add(U.Section(heroName == null ? "Skins" : "Skins for " + heroName));
+            c.Children.Add(head);
+            Action<string, List<SkinRow>, int> section = (label, list, max) =>
+            {
+                if (list.Count == 0) return;
+                var lh = U.Row(U.H(label, 14, P.Dim), U.T("   " + list.Count, 12.5, P.Dim2, FontWeights.SemiBold)); lh.Margin = new Thickness(2, 6, 0, 6);
+                c.Children.Add(lh);
+                var wrap = U.Wrap();
+                foreach (var r in list.Take(max)) wrap.Children.Add(SkinTile(r, nowUtc, tw));
+                c.Children.Add(wrap);
+                if (list.Count > max)
+                {
+                    var more = U.Button("SHOW ALL " + list.Count + " ▼", () => { skinsAll = true; Show(page); }); more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 4, 0, 0);
+                    c.Children.Add(more);
+                }
+            };
+            section("COMING SOON", coming, 99);
+            section("AVAILABLE NOW", now, heroName != null || skinsAll ? 99 : 8);
+            var note = U.T("From Marvel Rivals' weekly patch notes and official costume reveal videos. Click a skin to watch its reveal (or read its patch notes).", 11, P.Dim2);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(2, 8, 0, 0); c.Children.Add(note);
+            return U.Card(c);
+        }
+
+        // One skin as a tile: picture (reveal video thumbnail, else the hero's official card art), status badge, hero, costume, how and when.
+        FrameworkElement SkinTile(SkinRow r, DateTime nowUtc, double w)
+        {
+            var h = heroes.FirstOrDefault(y => y.Name.Equals(r.Hero, StringComparison.OrdinalIgnoreCase));
+            Func<DateTime, string> day = t => t.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture).ToUpperInvariant();
+            double ih = Math.Round(w * 9 / 16);
+            var pic = new Grid { Height = ih, ClipToBounds = true };
+            System.Windows.Media.Imaging.BitmapImage img = r.Video != "" ? SeasonArt(new Dictionary<string, object> { { "art", "https://i.ytimg.com/vi/" + r.Video + "/mqdefault.jpg" } }) : null;
+            bool art = img == null && h != null;
+            if (img == null && h != null) img = U.Bmp(h.Card, 600) ?? U.Bmp(h.Avatar, 300);
+            pic.Children.Add(new Border { Background = img != null ? (Brush)new ImageBrush(img) { Stretch = Stretch.UniformToFill, AlignmentY = art ? AlignmentY.Top : AlignmentY.Center } : P.Panel2 });
+            if (art) pic.Children.Add(new Border { Background = P.G(90, "#33000000", "#B3000000") });   // card art stands in for a missing picture: dimmed, so the real pictures stand out
+            // status badge
+            string badge; Brush bb;
+            if (r.From == null) { badge = r.How == "revealed" ? "REVEALED" : "COMING"; bb = P.Hot; }
+            else if (r.From.Value > nowUtc) { badge = "COMING " + day(r.From.Value); bb = P.Yellow; }
+            else { badge = "OUT NOW"; bb = P.Green; }
+            var bdg = U.Slant(U.H(badge, 11.5, P.Black), bb, new Thickness(8, 2, 8, 2), -12);
+            bdg.HorizontalAlignment = HorizontalAlignment.Left; bdg.VerticalAlignment = VerticalAlignment.Top; bdg.Margin = new Thickness(8, 8, 0, 0);
+            pic.Children.Add(bdg);
+            if (r.Video != "")
+            {
+                var play = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = P.B("#000000", 0.6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 8),
+                    Child = new TextBlock { Text = "▶", FontSize = 14, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 1) } };
+                pic.Children.Add(play);
+            }
+            // text
+            var txt = new StackPanel { Margin = new Thickness(12, 9, 12, 11) };
+            var hn = U.T(r.Hero.ToUpperInvariant(), 10.5, h != null ? (Brush)P.RoleB(h.Role) : P.Dim, FontWeights.Bold); txt.Children.Add(hn);
+            var nm = U.H(r.Name != "" ? r.Name : "New costume", 17, P.Text); nm.TextTrimming = TextTrimming.CharacterEllipsis; nm.TextWrapping = TextWrapping.NoWrap; nm.Margin = new Thickness(0, 1, 0, 3); txt.Children.Add(nm);
+            string how = r.How == "store" ? "Store" : r.How == "event" ? "Event reward" : r.How == "rank reward" ? "Rank reward" : r.How == "revealed" ? "Revealed" : r.How;
+            string when = r.From == null ? "date not announced yet" : r.From.Value > nowUtc ? "from " + r.From.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) + " · in " + Math.Max(1, (int)Math.Ceiling((r.From.Value - nowUtc).TotalDays)) + " d"
+                : r.Until != null ? "until " + r.Until.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) : "in the store";
+            var sub = U.T((how != "" ? how + "  ·  " : "") + when, 12, P.Dim); sub.TextTrimming = TextTrimming.CharacterEllipsis; txt.Children.Add(sub);
+            var tile = new Border { Width = w, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), ClipToBounds = true };
+            tile.Child = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = U.Col(pic, txt) };
+            string link = r.Video != "" ? "https://www.youtube.com/watch?v=" + r.Video : r.Link;
+            tile.ToolTip = (r.Video != "" ? (r.VideoTitle != "" ? r.VideoTitle : "Reveal video") + "\nClick to watch it on Marvel Rivals' YouTube.\n" : "Click to read the patch notes.\n") + "Source: " + r.Source;
+            if (link.StartsWith("https://www.youtube.com/", StringComparison.OrdinalIgnoreCase) || link.StartsWith("https://www.marvelrivals.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                tile.Cursor = Cursors.Hand;
+                tile.MouseEnter += (s, e) => tile.BorderBrush = P.Hot; tile.MouseLeave += (s, e) => tile.BorderBrush = P.Line;
+                tile.MouseLeftButtonUp += (s, e) => { Open(link); e.Handled = true; };
+            }
+            return tile;
         }
 
         // A hero card for HOME. For "next", the hero shows only when hero_confirmed; the date only when start_confirmed.
@@ -332,7 +439,7 @@ namespace RivalsCompanion
             if (rec != null)
             {
                 var rh = Get(J.S(rec, "h")); bool win = J.S(rec, "win") == "True";
-                tiles.Children.Add(Tile("LAST GAME", win ? "WIN" : "LOSS", win ? (Brush)P.Green : P.Red, (rh != null ? rh.Name + " · " : "") + J.S(rec, "map") + " · " + J.S(rec, "k") + "/" + J.S(rec, "d") + "/" + J.S(rec, "a"), double.NaN, null));
+                tiles.Children.Add(Tile("LAST GAME", win ? "WIN" : "LOSS", win ? (Brush)P.Green : P.Red, (rh != null ? rh.Name + " · " : "") + J.S(rec, "map") + (rh == null && J.N(rec, "k") == 0 && J.N(rec, "d") == 0 && J.N(rec, "a") == 0 ? "" : " · " + J.S(rec, "k") + "/" + J.S(rec, "d") + "/" + J.S(rec, "a")), double.NaN, null));
             }
             var stk = J.G(mine, "streak");
             if (stk != null && J.S(stk, "n") != "" && J.N(stk, "n") > 0)

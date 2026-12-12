@@ -54,6 +54,7 @@ namespace RivalsCompanion
         public string[] Markers = { "MEDALS", "FINAL HITS" };                 // ALL of these words must be on screen for it to count as the end-of-match scoreboard
         public Func<float[], KeyValuePair<string, double>> HeroMatcher;       // icon descriptor -> (hero id, similarity 0..1)
         public double HeroMin = 0.80;
+        public Func<Bitmap, Rectangle, string> HeroGuess;                      // first guess when no learned icon matches (row stays "check")
         public bool Verify = true;                                             // second pass: re-read every cell, enlarged
     }
 
@@ -426,6 +427,7 @@ namespace RivalsCompanion
                     else pr.Low.Add("hero");
                 }
                 else pr.Low.Add("hero");
+                if (pr.HeroId == "" && opt.HeroGuess != null) { try { pr.HeroId = opt.HeroGuess(shot, pr.IconRect) ?? ""; } catch { } }
                 res.Rows.Add(pr);
             }
             if (res.Rows.Count != 12) res.Note += (res.Note.Length > 0 ? " " : "") + "I found " + res.Rows.Count + " players instead of 12. Check the table below.";
@@ -600,6 +602,25 @@ namespace RivalsCompanion
             double n = Math.Sqrt(ss); if (n < 1e-3) return null;
             var o = new float[v.Length]; for (int i = 0; i < v.Length; i++) o[i] = (float)((v[i] - mean) / n); return o;
         }
+        // colour make-up of a picture without its background (the colour down its right edge: team colour or the avatar's backdrop), 6x6x6 bins, square-rooted
+        public static double[] ColourHist(Bitmap b, Rectangle r)
+        {
+            r.Intersect(new Rectangle(0, 0, b.Width, b.Height)); if (r.Width < 8 || r.Height < 8) return null;
+            const int B = 6; var h = new double[B * B * B];
+            long br = 0, bg = 0, bb = 0, bn = 0;
+            for (int y = r.Y; y < r.Bottom; y += 2) for (int x = r.Right - Math.Max(1, (int)(r.Width * 0.08)); x < r.Right; x++) { var c = b.GetPixel(x, y); br += c.R; bg += c.G; bb += c.B; bn++; }
+            if (bn == 0) return null; br /= bn; bg /= bn; bb /= bn;
+            double n = 0;
+            for (int y = r.Y; y < r.Bottom; y++) for (int x = r.X; x < r.Right; x++)
+            {
+                var c = b.GetPixel(x, y); if (c.A < 128 || Math.Abs(c.R - br) + Math.Abs(c.G - bg) + Math.Abs(c.B - bb) < 70) continue;
+                h[(c.R * B / 256) * B * B + (c.G * B / 256) * B + (c.B * B / 256)]++; n++;
+            }
+            if (n < 20) return null;
+            for (int i = 0; i < h.Length; i++) h[i] = Math.Sqrt(h[i] / n);
+            return h;
+        }
+        public static double HistSim(double[] a, double[] b) { double s = 0; for (int i = 0; i < a.Length && i < b.Length; i++) s += a[i] * b[i]; return s; }
         public static double Sim(float[] a, float[] b) { double s = 0; for (int i = 0; i < a.Length && i < b.Length; i++) s += a[i] * b[i]; return s; }
 
         // The big VICTORY / DEFEAT word is too stylised to read, but the strip down the left edge is gold after a win and blue after a loss.
@@ -618,7 +639,9 @@ namespace RivalsCompanion
         }
 
         // Developer check: read a screenshot FILE and describe what came out (used to measure accuracy).
-        public static string DescribeFile(string path)
+        public static string DescribeFile(string path) { return DescribeFile(path, null); }
+        // dev: with a hero guesser, also prints each row's guess and saves the icon crops next to the picture
+        public static string DescribeFile(string path, Func<Bitmap, Rectangle, string> guess)
         {
             var sb = new StringBuilder();
             try
@@ -627,10 +650,20 @@ namespace RivalsCompanion
                 using (var raw = new Bitmap(path)) using (var shot = new Bitmap(raw))
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
-                    var r = Read(shot, new ReadOptions());
+                    var r = Read(shot, new ReadOptions { HeroGuess = guess });
                     sb.AppendLine("read in " + sw.ElapsedMilliseconds + " ms, " + shot.Width + "x" + shot.Height + ", result=" + r.Result + ", marker=" + r.MarkerSeen + ", rows=" + r.Rows.Count + ", replay=" + r.ReplayId + ", note=" + r.Note);
                     foreach (var l in r.Log) sb.AppendLine("  " + l);
-                    foreach (var p in r.Rows) sb.AppendLine(p.Team + "|" + p.Name + "|" + p.K + "|" + p.D + "|" + p.A + "|" + p.Damage + "|" + p.Healing + "|" + p.Blocked + "|low:" + string.Join(",", p.Low.Where(x => x != "hero")));
+                    int ri = 0;
+                    foreach (var p in r.Rows)
+                    {
+                        sb.AppendLine(p.Team + "|" + p.Name + "|" + p.K + "|" + p.D + "|" + p.A + "|" + p.Damage + "|" + p.Healing + "|" + p.Blocked + "|low:" + string.Join(",", p.Low.Where(x => x != "hero")));
+                        if (guess != null)
+                        {
+                            sb.AppendLine("   hero guess: " + p.HeroId);
+                            try { if (p.IconBmp != null) p.IconBmp.Save(path + ".icon" + ri + ".png"); } catch { }
+                        }
+                        ri++;
+                    }
                 }
             }
             catch (Exception ex) { sb.AppendLine("failed: " + ex); }

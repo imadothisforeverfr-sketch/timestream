@@ -456,6 +456,37 @@ if s:
     player['srcAt'] = {'profile': cc_.get('fetched_at') or cc_.get('observed_at'), 'profileExpires': cc_.get('expires_at'),
                        'prof': ps_.get('fetched_at') or pr_.get('observed_at'), 'built': s.get('generated_at')}
 
+# ---------- rivalstracker profile: every season's ranked totals (raw/rtp_profile.html, fetched by update.py) ----------
+RT_LEVELS = [f'{t} {r}' for t in ('Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Grandmaster', 'Celestial') for r in ('III', 'II', 'I')] + ['Eternity', 'One Above All']
+
+
+def rt_seasons():
+    """{season number: {games (None when unknown), wins, rank, peak, score, peakScore}} for the PC set; {} if the page is missing or changed."""
+    out = {}
+    try:
+        h = open(os.path.join(RAW, 'rtp_profile.html'), encoding='utf-8').read()
+        d = json.loads(re.search(r'<script[^>]*id="__NUXT_DATA__"[^>]*>(.*?)</script>', h, re.S).group(1))
+        box = next(x for x in d if isinstance(x, dict) and 'rank_game_season' in x)
+        rs = d[box['rank_game_season']]
+        for k, i in rs.items():
+            if not (k.startswith('1001') and len(k) == 7):
+                continue
+            v = json.loads(d[i]) if isinstance(d[i], str) else None
+            if not isinstance(v, dict):
+                continue
+            n = int(k[4:]); g = v.get('battle_count'); w = v.get('win_count') or 0
+            if (g or 0) == 0 and w == 0:
+                continue  # not played that season
+            lv = lambda x: RT_LEVELS[x - 1] if isinstance(x, int) and 1 <= x <= len(RT_LEVELS) else None
+            out[n] = {'games': g, 'wins': w, 'rank': lv(v.get('level')), 'peak': lv(v.get('max_level')) or lv(v.get('level')),
+                      'score': round(v.get('rank_score') or 0), 'peakScore': round(v.get('max_rank_score') or 0)}
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print('rivalstracker seasons skipped:', e)
+    return out
+
+
 # ---------- your pool, per season, built from your own results ----------
 HISTF = os.path.join(HERE, 'data', 'history.json')
 HIST_LOCKED = False  # set when history.json exists but cannot be read: then it is never overwritten
@@ -626,6 +657,24 @@ if player is not None:
     for x in ((an or {}).get('seasons') or []):
         if realm and x.get('season') is not None:
             hist['acct'].setdefault(f"{realm}-s{x['season']}", {})['an'] = {k: x.get(k) for k in ('games', 'wins', 'minutes', 'kills', 'deaths', 'assists', 'final_hits', 'damage', 'healing', 'damage_taken')}
+    # rivalstracker.com: ranked games, wins, rank and peak for EVERY season since Season 0 (RivalsVision's public page starts at 9.5).
+    # PC set only ("1001" + season number, the same number as RivalsVision's scope "-s<n>"; checked: Season 11 = 40 games there, 38 on
+    # RivalsVision). Seasons before 5 have wins but no game count. Where rivalstracker has more games than RivalsVision, its numbers win.
+    rt_realm = realm or 'game-11001'
+    _rts = rt_seasons()
+    player['rtSeasons'] = len(_rts)   # 0: the Stats page shows how to get them (rivalstracker profile, press Update once)
+    for n, v in _rts.items():
+        sc = f"{rt_realm}-s{n}"
+        a = hist['acct'].setdefault(sc, {})
+        a['rt'] = v
+        hist['names'].setdefault(sc, 'Season 0' if n == 1 else f"Season {n // 2}" + ('.5' if n % 2 else ''))
+        g = v.get('games')
+        if g is not None and g > (a.get('matches') or 0):
+            a.update({'matches': g, 'wins': v['wins'], 'losses': g - v['wins'], 'src': 'rivalstracker'})
+        elif g is None and not a.get('matches'):
+            a['winsOnly'] = v['wins']
+        if v.get('rank'):
+            a['rank'] = a.get('rank') or v['rank']; a['peak'] = a.get('peak') or v.get('peak')
     if cur_sc and hs:
         hist['rich'][cur_sc] = {k: {f: v[f] for f in ('g', 'w', 'l', 'pt', 'k', 'd', 'a', 'kda', 'top') if f in v} for k, v in hs.items()}
 
@@ -675,8 +724,10 @@ if player is not None:
             else: del o['k'], o['d'], o['a']
             if not o['pt']: del o['pt']
         return out
-    tot = {'matches': sum((x['acct'].get('matches') or 0) for x in slist), 'wins': sum((x['acct'].get('wins') or 0) for x in slist),
-           'losses': sum((x['acct'].get('losses') or 0) for x in slist)}
+    counted = [x for x in slist if (x['acct'].get('matches') or 0) > 0]   # seasons with only a win count stay out of the win rate
+    tot = {'matches': sum(x['acct']['matches'] for x in counted), 'wins': sum((x['acct'].get('wins') or 0) for x in counted),
+           'losses': sum((x['acct'].get('losses') or 0) for x in counted), 'seasons': len(counted),
+           'winsOnly': sum((x['acct'].get('winsOnly') or 0) for x in slist)}
     slist.append({'scope': 'all', 'name': 'All seasons', 'acct': tot,
                   'ranked': merge([x['ranked'] for x in slist]), 'qp': merge([x['qp'] for x in slist])})
     player['seasonList'] = slist
@@ -899,8 +950,111 @@ if player is not None and hist['matches']:
             'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt,
             'maps': by('map'), 'mapModes': by('mm'), 'queues': by('mode'),
             'roles': roles, 'rolesN': len(l20)}
+# ---------- skins from Marvel Rivals' own patch notes (raw/pn_*.html, fetched by update.py) ----------
+def pn_skins():
+    import html as _h
+    from datetime import datetime, timezone
+    names = sorted((h['name'] for h in heroes), key=len, reverse=True)
+    def hero_of(x):
+        x = x.strip()
+        return next((n for n in names if x.lower() == n.lower()), None)
+    def when(t):
+        m = re.search(r'([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4}),? (?:at )?(\d{1,2}:\d{2}:\d{2})', t)
+        if not m: return None
+        try: return datetime.strptime(f'{m.group(1)} {m.group(2)} {m.group(3)} {m.group(4)}', '%B %d %Y %H:%M:%S').replace(tzinfo=timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        except ValueError: return None
+    def span(t):
+        parts = re.split(r'\bto\b', t, maxsplit=1)
+        return when(parts[0]), (when(parts[1]) if len(parts) > 1 else None)
+    out = {}
+    skip = re.compile(r'Chroma|Emoji|Accessory|Spray|Nameplate|MVP|Emote|animation|Take a Seat|Lore', re.I)
+    for f in sorted(glob.glob(os.path.join(RAW, 'pn_*.html'))):
+        try:
+            d, pid = re.match(r'pn_(\d{8})_(\d+_\d+)\.html', os.path.basename(f)).groups()
+            url = f'https://www.marvelrivals.com/gameupdate/{d}/{pid}.html'
+            src = f'Marvel Rivals patch notes, {d[:4]}-{d[4:6]}-{d[6:]}'
+            post = f'{d[:4]}-{d[4:6]}-{d[6:]}T00:00:00Z'
+            h = open(f, encoding='utf-8').read()
+            for sec in re.findall(r'<h3>(.*?)</h3>(.*?)(?=<h[23]>|$)', h, re.S):
+                title = _h.unescape(re.sub(r'<[^>]+>', '', sec[0])).strip()
+                body = _h.unescape(re.sub(r'<br\s*/?>', '\n', sec[1]))
+                text = re.sub(r'<[^>]+>', '', body).replace('\xa0', ' ')
+                def add(hero, name, how, fr, un):
+                    hn = hero_of(hero)
+                    if not hn or not name or skip.search(name): return
+                    name = re.sub(r'\s+Bundle$', '', name.strip())
+                    out[(hn, name.lower())] = {'hero': hn, 'name': name, 'from': fr or post, 'until': un, 'how': how, 'source': src, 'url': url}
+                if title.lower() == 'new in store':
+                    pend = []
+                    for line in text.split('\n'):
+                        line = line.strip()
+                        m = re.match(r'-\s*(.+?)\s+-\s+(.+)$', line)
+                        if m: pend.append((m.group(1), m.group(2))); continue
+                        if re.match(r'(Availability|Available From)', line, re.I):
+                            fr, un = span(line)
+                            for hero, nm in pend: add(hero, nm, 'store', fr, un)
+                            pend = []
+                elif title.lower().startswith('new event') or title.lower() in ('rank rewards', 'twitch drops') or (title.lower().startswith('pop & win') and 'combo' not in title.lower()):
+                    tl = title.lower()
+                    how = 'event' if tl.startswith('new event') else 'rank reward' if tl == 'rank rewards' else 'Pop & Win' if tl.startswith('pop') else 'Twitch drops'
+                    pm = re.search(r'(?:Event|Drops) (?:Period|Duration):\s*(.+)', text); fr, un = span(pm.group(1)) if pm else (post, None)
+                    for n in names:
+                        for m in re.finditer(re.escape(n) + r"'s ([A-Z][\w'’\- ]+?) costume", text): add(n, m.group(1), how, fr, un)
+                        for m in re.finditer(re.escape(n) + r" - ([A-Z][\w'’\- ]+?)(?: costume|\.|,| along| with| and| to )", text): add(n, m.group(1), how, fr, un)
+        except Exception as e:
+            print('patch notes skipped:', os.path.basename(f), e)
+    # ended more than 2 days ago: gone. No end date (permanent store items, rank rewards): shown for 3 weeks from their start.
+    ago2 = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 2 * 86400)); ago21 = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 21 * 86400))
+    keep = [v for v in out.values() if (v['until'] > ago2 if v['until'] else (v['from'] or '') > ago21)]
+    return sorted(keep, key=lambda v: (v['from'] or '', v['hero']))
+
+
+# ---------- costume reveal videos from the official Marvel Rivals YouTube channel (raw/yt_feed.xml) ----------
+def add_reveals(skins):
+    """Gives each skin its official reveal video (picture = the video's thumbnail). Reveals with no patch-notes entry yet are the
+    skins coming next: they are added with no date. Reveals are kept in history.json because the feed only holds 15 videos."""
+    from datetime import datetime, timezone, timedelta
+    import html as _h
+    hist.setdefault('reveals', {})
+    try:
+        x = open(os.path.join(RAW, 'yt_feed.xml'), encoding='utf-8').read()
+        names = sorted((h['name'] for h in heroes), key=len, reverse=True)
+        first = {}
+        for n in names:
+            f0 = re.split(r'[ -]', n)[0]
+            if len(f0) > 3: first.setdefault(f0, []).append(n)
+        alias = [(n, n) for n in names] + [(a, l[0]) for a, l in first.items() if len(l) == 1 and a not in names]
+        for e in re.findall(r'<entry>(.*?)</entry>', x, re.S):
+            vid = re.search(r'<yt:videoId>([\w-]{11})</yt:videoId>', e); tt = re.search(r'<title>(.*?)</title>', e); pub = re.search(r'<published>(.*?)</published>', e)
+            if not (vid and tt and pub): continue
+            title = _h.unescape(tt.group(1))
+            if 'costume' not in title.lower(): continue
+            hero = next((n for a, n in alias if re.search(re.escape(a) + r"['’]s\b", title)), None)
+            if hero: hist['reveals'][vid.group(1)] = {'hero': hero, 'title': title, 't': pub.group(1)[:19] + 'Z'}
+    except FileNotFoundError:
+        pass
+    except Exception as ex:
+        print('official videos skipped:', ex)
+    old = (datetime.now(timezone.utc) - timedelta(days=45)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    for k in [k for k, v in hist['reveals'].items() if v['t'] < old]: del hist['reveals'][k]
+    used = set()
+    prio = {'store': 0, 'event': 1, 'Pop & Win': 2, 'Twitch drops': 3, 'rank reward': 4}
+    for s0 in sorted(skins, key=lambda v: prio.get(v.get('how'), 5)):   # one video per skin; a bundle gets it before a rank reward
+        if not s0.get('from'): continue
+        f0 = datetime.strptime(s0['from'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+        for vid, r in sorted(hist['reveals'].items(), key=lambda kv: kv[1]['t'], reverse=True):
+            t = datetime.strptime(r['t'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+            if vid not in used and r['hero'] == s0['hero'] and f0 - timedelta(days=14) <= t <= f0 + timedelta(days=3):
+                s0['video'] = vid; s0['videoTitle'] = r['title']; used.add(vid); break
+    for vid, r in hist['reveals'].items():
+        if vid in used: continue
+        skins.append({'hero': r['hero'], 'name': '', 'from': None, 'until': None, 'how': 'revealed', 'video': vid, 'videoTitle': r['title'],
+                      'source': 'Marvel Rivals on YouTube, ' + r['t'][:10], 'url': f'https://www.youtube.com/watch?v={vid}'})
+    return skins
+
+
 save_json(LGF, lastgood)
-data = {'sources': sources, 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
+data = {'sources': sources, 'skins': add_reveals(pn_skins()), 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'metaMin': (mh or {}).get('minimum_samples') or 30,
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',

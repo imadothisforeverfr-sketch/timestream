@@ -34,6 +34,21 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.8", "2026-12-12", "One-click Counter Pick, APPLY where you can see it, match reader fixes",
+                "Counter Pick: after the first enemy, a strip of small hero pictures stays under the slots. One click adds the next enemy (or takes one out) and the picks below update right away, with no list to open and fold. SHOW BIG LIST still opens the full list.",
+                "Proficiency: APPLY now sits next to START OVER, always visible. It is greyed out until a paste has levels to change.",
+                "Match reader: hero pictures are guessed from the hero portraits from the first game on (shown orange, so you check them), and learned for good once you save. With live match on, FILL FROM RIVALSVISION looks the game up on RivalsVision's public match page and fills in heroes, names and numbers, so garbled names get fixed too.",
+                "Match reader: with automatic reading on, a clean read (all 12 players, nothing to check) is now saved by itself, with a small \"Match saved\" notice: UNDO takes it out, CHECK IT opens it to fix. Settings → MATCH turns this off.",
+                "Narrow windows: the tab bar wraps onto a second line instead of losing GUIDE off the right edge.",
+                "PLAY RIVALS times each step of starting the game (Steam, the Rivals launcher, the game, its window) and says which one took longest. The times go to data\\launch.log, handy if the game is slow to start.",
+                "HOME and each hero's page show skins coming soon and in the store now (store, events, rank rewards, Twitch drops), with their dates, read from Marvel Rivals' own weekly patch notes. Each has a link to the patch notes it came from, and skins with an official reveal video show the costume's picture (click it to watch). Costumes revealed before their patch notes show up as \"revealed\".",
+                    "HOME's welcome banner fits narrow windows, and a last game RivalsVision has no hero or stats for no longer shows as \"None 0/0/0\".",
+                "Stats → ALL SEASONS now reaches back to Season 1: ranked games, wins, end-of-season rank and peak for every season you played, from your rivalstracker profile (RivalsVision's public page only goes back to Season 9.5). Seasons before 5 only kept your wins. Until your rivalstracker profile has data, ALL SEASONS shows how to get it: open your profile there, press Update once, then ⟳ REFRESH here."),
+            new PatchNote("1.3.7", "2026-12-12", "Starting Rivals through Timestream works again, quicker Counter Pick, clearer REFRESH",
+                "⟳ REFRESH now tells you what it got: how many new games were added (or that RivalsVision has nothing new yet, with your newest game's time) and how long ago RivalsVision itself last read your profile.",
+                "When RivalsVision's copy of your profile is old, Stats, My Pool and Ranked Plan show REFRESH ON RIVALSVISION ↗ next to ⟳ REFRESH. It opens your profile on RivalsVision in your browser, which makes it read your account again; then press ⟳ REFRESH.",
+                "Counter Pick: your first enemy still shows the picks right away. From the second enemy on, the hero list stays open until their whole team is in, so each enemy is one click, and the page no longer jumps back to the top after each pick. DONE folds the list early.",
+                "If Marvel Rivals' Steam launch option starts it through Timestream (Timestream.exe --with-rivals %command%), the game now really starts. Windows refused to open Rivals' launcher that way because it asks for administrator rights, and the game silently never opened. If it still can't start, Timestream now says so and writes why to data\\error.log."),
             new PatchNote("1.3.6", "2026-12-12", "Easier Settings, patch notes in the Guide",
                 "Settings is easier to find your way around: cards for Window and hotkey, Look, Match and Updates, with the data refresh and pool rules folded under ADVANCED.",
                 "Patch notes moved into the GUIDE tab (GUIDE › PATCH NOTES), next to the guide. The What's new link at the bottom right still opens them.",
@@ -288,7 +303,7 @@ namespace RivalsCompanion
         ReadOptions MakeOptions()
         {
             LoadIconTemplates(); SeedAssetSigs();
-            return new ReadOptions { Markers = Markers(), HeroMatcher = MatchHero };
+            return new ReadOptions { Markers = Markers(), HeroMatcher = MatchHero, HeroGuess = GuessHeroFromAvatars };
         }
 
         void ReadScreenNow()
@@ -370,6 +385,12 @@ namespace RivalsCompanion
                     if (auto) lastAuto = DateTime.Now;                    // also after a miss: don't re-read every few seconds while the same screen is up
                     if (auto && (res.Rows.Count < 8 || curRows != null)) { ScreenReader.DisposeIcons(res.Rows); return; }   // not the scoreboard (yet), or you have an unsaved read or edits on screen: say nothing, change nothing
                     LoadRead(res);
+                    // clean automatic read + "match_autosave" (Settings, on unless set false): save it now and say so, with UNDO (user, 2026-12-12)
+                    if (auto && J.S(cfg, "match_autosave") != "False" && curRows.Count == 12 && curRows.All(x => x.Low.Count == 0 && x.HeroId != "") && (curResult ?? "") != "")
+                    {
+                        string sid = SaveCurrentId();
+                        if (sid != null) { ShowSavedToast(sid); if (tray != null && !IsActive) { try { tray.ShowBalloonTip(6000, AppName(), "Match saved. Open " + AppName() + " to undo or check it.", System.Windows.Forms.ToolTipIcon.Info); } catch { } } return; }
+                    }
                     if (auto && tray != null) { try { tray.ShowBalloonTip(8000, AppName(), "Scoreboard read. Click here to check it and save it.", System.Windows.Forms.ToolTipIcon.Info); } catch { } }
                     else { BringUp(); Show("match"); }
                 }));
@@ -427,7 +448,7 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ hero icons (learned from the matches you save)
-        Dictionary<string, List<float[]>> iconTpl; Dictionary<string, float[]> assetSig;
+        Dictionary<string, List<float[]>> iconTpl; Dictionary<string, double[]> assetSig;
         string TplPath { get { return System.IO.Path.Combine(root, "data", "hero-icons.json"); } }
         string HistPath { get { return System.IO.Path.Combine(root, "data", "screen-matches.json"); } }
 
@@ -458,29 +479,59 @@ namespace RivalsCompanion
         void SeedAssetSigs()
         {
             if (assetSig != null) return;
-            assetSig = new Dictionary<string, float[]>();
-            foreach (var h in heroes)
+            assetSig = AvatarHists(root, heroes.ToDictionary(h => h.Id, h => h.Avatar ?? ""));
+        }
+
+        // hero id -> avatar file (relative to data\), straight from data.json (for the --readshot developer check)
+        public static Dictionary<string, string> AvatarPathsFromData(string root)
+        {
+            var o = new Dictionary<string, string>();
+            try
+            {
+                var js = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                var d = js.DeserializeObject(File.ReadAllText(System.IO.Path.Combine(root, "data", "data.json")));
+                foreach (var h in J.A(d, "heroes")) o[J.S(h, "id")] = J.S(J.G(h, "img"), "avatar");
+            }
+            catch { }
+            return o;
+        }
+
+        // Learned icons only come from saved games, so before that the avatars Timestream already has give a first guess. Their art is not
+        // the in-game portrait (other crop, other drawing, team-coloured background), so the 16x16 fingerprint never matched (0.1-0.6 against
+        // the 0.88 it needed, checked 2026-12-12 on a real 2560x1440 scoreboard). A colour histogram without the background got 4 of 7 right
+        // first and most others in the top 3, so it is only a guess: the row is always orange ("check") and never saved automatically.
+        public static Dictionary<string, double[]> AvatarHists(string root, Dictionary<string, string> avatars)
+        {
+            var o = new Dictionary<string, double[]>();
+            foreach (var kv in avatars)
             {
                 try
                 {
-                    string p = System.IO.Path.Combine(root, "data", (h.Avatar ?? "").Replace('/', '\\'));
-                    if (h.Avatar == "" || !File.Exists(p)) continue;
-                    using (var raw = new System.Drawing.Bitmap(p)) using (var flat = new System.Drawing.Bitmap(raw.Width, raw.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+                    string p = System.IO.Path.Combine(root, "data", (kv.Value ?? "").Replace('/', '\\'));
+                    if (kv.Value == "" || !File.Exists(p)) continue;
+                    using (var b = new System.Drawing.Bitmap(p))
                     {
-                        using (var g = System.Drawing.Graphics.FromImage(flat)) { g.Clear(System.Drawing.Color.Black); g.DrawImage(raw, 0, 0, raw.Width, raw.Height); }
-                        var sig = ScreenReader.IconSignature(flat, new System.Drawing.Rectangle(0, 0, flat.Width, flat.Height));
-                        if (sig != null) assetSig[h.Id] = sig;
+                        double w = b.Width * 0.5, h = w / 1.69;   // the face band, shaped like the scoreboard's portrait
+                        var h0 = ScreenReader.ColourHist(b, new System.Drawing.Rectangle((int)(b.Width * 0.5 - w / 2), (int)Math.Max(0, b.Height * 0.55 - h / 2), (int)w, (int)h));
+                        if (h0 != null) o[kv.Key] = h0;
                     }
                 }
                 catch { }
             }
+            return o;
+        }
+        string GuessHeroFromAvatars(System.Drawing.Bitmap shot, System.Drawing.Rectangle r)
+        {
+            if (assetSig == null || assetSig.Count == 0) return null;
+            var ri = System.Drawing.Rectangle.Intersect(r, new System.Drawing.Rectangle(0, 0, shot.Width, shot.Height)); if (ri.Width < 10 || ri.Height < 10) return null;
+            var h = ScreenReader.ColourHist(shot, new System.Drawing.Rectangle(ri.X + ri.Width / 10, ri.Y + ri.Height / 10, ri.Width * 8 / 10, ri.Height * 8 / 10)); if (h == null) return null;
+            return assetSig.OrderByDescending(kv => ScreenReader.HistSim(h, kv.Value)).First().Key;
         }
 
         KeyValuePair<string, double> MatchHero(float[] sig)
         {
             string bk = null; double bs = -1;
             foreach (var kv in iconTpl) foreach (var t in kv.Value) { double s = ScreenReader.Sim(sig, t); if (s > bs) { bs = s; bk = kv.Key; } }
-            foreach (var kv in assetSig) { double s = ScreenReader.Sim(sig, kv.Value) - 0.08; if (s > bs) { bs = s; bk = kv.Key; } }
             return new KeyValuePair<string, double>(bk, bs);
         }
 
@@ -512,18 +563,147 @@ namespace RivalsCompanion
             return new List<object>();
         }
 
-        void SaveCurrent()
+        void SaveCurrent() { SaveCurrentId(); }
+        // Returns the saved entry's id (null if nothing was saved).
+        string SaveCurrentId()
         {
-            if (curRows == null) return;
+            if (curRows == null) return null;
             LearnIcons();
             var list = LoadHistory();
             var players = curRows.Select(r => (object)new Dictionary<string, object> { { "team", r.Team }, { "name", r.Name }, { "hero", r.HeroId }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "damage", r.Damage }, { "healing", r.Healing }, { "blocked", r.Blocked } }).ToArray();
-            list.Insert(0, new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") }, { "at", curStamp }, { "result", curResult }, { "replay", curRead != null ? curRead.ReplayId : "" }, { "players", players } });
+            string newId = Guid.NewGuid().ToString("N");
+            list.Insert(0, new Dictionary<string, object> { { "id", newId }, { "at", curStamp }, { "result", curResult }, { "replay", curRead != null ? curRead.ReplayId : "" }, { "players", players } });
             try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); }
-            catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return; }
+            catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return null; }
             ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null;
             SetMatchMsg("Saved ✔ It is in your list below, and the hero icons were learned for next time.", P.Green);
-            Show("match");
+            if (page == "match") Show("match");
+            return newId;
+        }
+
+        // Small "Match saved" notice (bottom right, any tab) after an automatic save: UNDO takes it out again, CHECK opens it. Goes away after 20 s.
+        Border savedToast;
+        void ShowSavedToast(string id)
+        {
+            if (shell == null) return;
+            if (savedToast != null) shell.Children.Remove(savedToast);
+            Border toast = null;
+            Action close = () => { if (toast != null) shell.Children.Remove(toast); if (savedToast == toast) savedToast = null; };
+            var row = U.Wrap();
+            var t = U.H("MATCH SAVED ✔", 15, P.Green); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 10, 0); row.Children.Add(t);
+            row.Children.Add(U.Button("UNDO", () =>
+            {
+                var m = LoadHistory().FirstOrDefault(x => J.S(x, "id") == id);
+                if (m != null) DeleteSaved(m);
+                SetMatchMsg("Took the automatic save out again.", P.Dim); close();
+            }));
+            row.Children.Add(U.Button("CHECK IT", () => { var m = LoadHistory().FirstOrDefault(x => J.S(x, "id") == id); close(); if (m != null) { OpenSavedForCheck(m, id); } else Show("match"); }));
+            var x0 = U.T("✕", 14, P.Dim); x0.Cursor = Cursors.Hand; x0.Margin = new Thickness(8, 0, 0, 0); x0.VerticalAlignment = VerticalAlignment.Center; x0.MouseLeftButtonUp += (s, e) => close(); row.Children.Add(x0);
+            var note = U.T("Read automatically from the end-of-match screen. Settings → MATCH turns this off.", 11, P.Dim2); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 6, 0, 0);
+            toast = new Border { Child = U.Col(row, note), Background = P.Panel, BorderBrush = P.Green, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Width = 380,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 24, 24),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 0, Opacity = 0.6, Color = Colors.Black } };
+            Grid.SetRow(toast, 1);
+            savedToast = toast; shell.Children.Add(toast);
+            var tm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            tm.Tick += (s, e) => { tm.Stop(); if (savedToast == toast && !toast.IsMouseOver) close(); };
+            tm.Start();
+        }
+        // CHECK IT: the saved copy goes back on the reader for editing and the automatic copy is taken out, so saving again doesn't leave two
+        void OpenSavedForCheck(object m, string id) { OpenSaved(m); DeleteSaved(m); SetMatchMsg("The automatic save is back on the reader: fix anything and press SAVE THIS GAME.", P.Yellow); }
+
+        // ------------------------------------------------------------ fill the read from RivalsVision's public /match/<id> page (user, 2026-12-12)
+        // Same rules as Live Match (LiveMatch.cs): only with live match on, public pages only (never /api/), one request at a time. The game is
+        // found among YOUR matches (replay codes you have, then your match list by time); the page's heroes, names and numbers replace what the
+        // picture got wrong. Nothing is fetched or saved beyond what SAVE THIS GAME already keeps.
+        bool rvFillBusy;
+        void FillFromRv()
+        {
+            if (curRows == null || rvFillBusy) return;
+            string uid = J.S(cfg, "player_id"); if (!RvLiveOn || !uidOk.IsMatch(uid)) return;
+            string code = curRead != null ? curRead.ReplayId ?? "" : "";
+            DateTime at; if (!DateTime.TryParseExact(curStamp, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out at)) at = DateTime.Now;
+            double readT = (at.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            var cands = new List<string>();
+            if (code != "") foreach (var kv in ReplayCodes) if (Convert.ToString(kv.Value) == code && matchIdOk.IsMatch(kv.Key)) cands.Add(kv.Key);
+            var byTime = new Dictionary<string, double>();
+            if (liveRows != null) foreach (var r in liveRows) if (!double.IsNaN(r.T)) byTime[r.Id] = r.T + (double.IsNaN(r.Dur) ? 0 : r.Dur);
+            try { var hd = ReadJson(System.IO.Path.Combine(root, "data", "history.json")); var hm = J.G(hd, "matches") as Dictionary<string, object>; if (hm != null) foreach (var kv in hm) { double t = J.N(kv.Value, "t"), du = J.N(kv.Value, "dur"); if (!double.IsNaN(t)) byTime[kv.Key] = t + (double.IsNaN(du) ? 0 : du); } } catch { }
+            cands.AddRange(byTime.Where(kv => Math.Abs(kv.Value - readT) < 25 * 60 && matchIdOk.IsMatch(kv.Key)).OrderBy(kv => Math.Abs(kv.Value - readT)).Select(kv => kv.Key).Take(2));
+            cands = cands.Distinct().Take(3).ToList();
+            if (cands.Count == 0) { SetMatchMsg("RivalsVision doesn't list a game of yours from around " + at.ToString("HH:mm") + " yet. It usually shows up a few minutes after the match: press ⟳ CHECK NOW at the top, then try again.", P.Orange); return; }
+            rvFillBusy = true; SetMatchMsg("Looking the game up on RivalsVision…", P.Yellow);
+            var rows = curRows; var names = rows.Select(r => r.Name).ToList();
+            new Thread(() =>
+            {
+                LiveBoard found = null; string err = null;
+                foreach (var id in cands)
+                {
+                    bool back; string e1; var html = RvGet("/match/" + id, out e1, out back);
+                    if (back) { err = "RivalsVision asked us to slow down; try again in a few minutes"; break; }
+                    if (html == null) { err = e1; continue; }
+                    LiveBoard b = null; try { var boot = RvBoot(html); b = boot == null ? null : ParseMatchBoot(boot, uid); } catch { }
+                    if (b == null) continue;
+                    bool codeOk = code != "" && b.Code != "" && b.Code == code;
+                    int same = b.Players.Count(p => names.Any(n => NameSim(n, J.S(p, "name")) >= 0.75));
+                    if (codeOk || ((code == "" || b.Code == "") && same >= 4)) { found = b; break; }
+                }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    rvFillBusy = false;
+                    if (curRows != rows) return;   // the read on screen changed meanwhile
+                    if (found == null) { SetMatchMsg(err != null ? "Couldn't look it up: " + err : "None of your recent games on RivalsVision matches this scoreboard (Replay ID or names differ).", P.Orange); return; }
+                    SetMatchMsg(ApplyRvBoard(found), P.Green);
+                    Show("match");
+                }));
+            }) { IsBackground = true }.Start();
+        }
+
+        // name likeness 0..1 (letters and digits only, case ignored)
+        static double NameSim(string a, string b)
+        {
+            Func<string, string> n = x => new string((x ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+            a = n(a); b = n(b); if (a == "" || b == "") return 0; if (a == b) return 1;
+            var d = new int[a.Length + 1, b.Length + 1];
+            for (int i = 0; i <= a.Length; i++) d[i, 0] = i; for (int j = 0; j <= b.Length; j++) d[0, j] = j;
+            for (int i = 1; i <= a.Length; i++) for (int j = 1; j <= b.Length; j++) d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            double s = 1 - (double)d[a.Length, b.Length] / Math.Max(a.Length, b.Length);
+            if (a.Length >= 4 && (a.Contains(b) || b.Contains(a))) s = Math.Max(s, 0.8);   // a name with extra screen text around it
+            return s;
+        }
+
+        // Pairs each read row with a page player (K/D/A match + name likeness), then fills hero, name and numbers. Returns what changed.
+        string ApplyRvBoard(LiveBoard b)
+        {
+            var left = b.Players.ToList(); int heroes0 = 0, names0 = 0, nums0 = 0, paired = 0;
+            Func<object, string, int> st = (p, k) => { double v = J.N(J.G(p, "stats"), k); return double.IsNaN(v) ? -1 : (int)v; };
+            var pairs = new List<Tuple<double, PlayerRow, object>>();
+            foreach (var r in curRows) foreach (var p in left)
+            {
+                double sc = NameSim(r.Name, J.S(p, "name")) + (r.K >= 0 && r.K == st(p, "kills") && r.D == st(p, "deaths") && r.A == st(p, "assists") ? 1 : 0);
+                if (sc >= 0.6) pairs.Add(Tuple.Create(sc, r, p));
+            }
+            var usedR = new HashSet<PlayerRow>(); var usedP = new HashSet<object>();
+            foreach (var t in pairs.OrderByDescending(x => x.Item1))
+            {
+                if (usedR.Contains(t.Item2) || usedP.Contains(t.Item3)) continue;
+                usedR.Add(t.Item2); usedP.Add(t.Item3); paired++;
+                var r = t.Item2; var p = t.Item3;
+                string hid = SafeHero(J.S(p, "hero"));
+                if (hid == "") hid = J.A(p, "heroes").Select(x => SafeHero(J.S(x, "id"))).FirstOrDefault(x => x != "") ?? "";
+                if (hid != "" && Get(hid) != null && hid != r.HeroId) { r.HeroId = hid; heroes0++; }
+                if (hid != "" && Get(hid) != null) r.Low.Remove("hero");
+                string pn = J.S(p, "name");
+                if (pn != "" && pn != r.Name) { r.NameAlt = r.Name; r.Name = pn; names0++; }
+                if (pn != "") r.Low.Remove("name");
+                Action<string, int, Action<int>> num = (f, v, set) => { if (v >= 0) { set(v); r.Low.Remove(f); } };
+                int k = st(p, "kills"), d = st(p, "deaths"), a = st(p, "assists"), dm = st(p, "damage"), he = st(p, "healing");
+                if ((k >= 0 && k != r.K) || (d >= 0 && d != r.D) || (a >= 0 && a != r.A) || (dm >= 0 && dm != r.Damage) || (he >= 0 && he != r.Healing)) nums0++;
+                num("k", k, v => r.K = v); num("d", d, v => r.D = v); num("a", a, v => r.A = v); num("damage", dm, v => r.Damage = v); num("healing", he, v => r.Healing = v);
+            }
+            if ((curResult ?? "") == "" && b.MyCamp >= 0 && b.Winner >= 0) curResult = b.Winner == b.MyCamp ? "Victory" : "Defeat";
+            if (curRead != null && (curRead.ReplayId ?? "") == "" && b.Code != "") curRead.ReplayId = b.Code;
+            return "Filled from RivalsVision's match page: " + paired + " of " + curRows.Count + " players found, " + heroes0 + " hero" + (heroes0 == 1 ? "" : "es") + ", " + names0 + " name" + (names0 == 1 ? "" : "s") + " and " + nums0 + " row" + (nums0 == 1 ? "" : "s") + " of numbers corrected. Blocked damage isn't on that page, so it stays as read. Check, then SAVE THIS GAME.";
         }
 
         void OpenSaved(object m)
@@ -693,6 +873,11 @@ namespace RivalsCompanion
             var bar = U.Wrap(); bar.Margin = new Thickness(0, 12, 0, 0);
             bar.Children.Add(U.Button("SAVE THIS GAME", SaveCurrent, true));
             var d1 = U.Button("DISCARD", () => { ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; SetMatchMsg("", P.Dim); Show("match"); }); bar.Children.Add(d1);
+            if (RvLiveOn && uidOk.IsMatch(J.S(cfg, "player_id")))
+            {
+                var fill = U.Button(rvFillBusy ? "FILLING…" : "FILL FROM RIVALSVISION", FillFromRv); fill.ToolTip = "Finds this game in your RivalsVision match list (by its Replay ID or time) and fills heroes, names and numbers from its public match page. Only when live match is on.";
+                bar.Children.Add(fill);
+            }
             var rv = U.Button("RIVALSVISION ↗", () => { Open("https://rivalsvision.com/"); }); bar.Children.Add(rv);
             var names = U.Button("COPY ALL NAMES", () => { try { Clipboard.SetText(string.Join("\r\n", curRows.Select(x => x.Name))); SetMatchMsg("Names copied: paste them one at a time into RivalsVision's search.", P.Dim); } catch { } }); bar.Children.Add(names);
             c.Children.Add(bar);

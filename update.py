@@ -225,6 +225,56 @@ def build(log):
     spec.loader.exec_module(importlib.util.module_from_spec(spec))
 
 
+def fetch_rt_profile(pid, log):
+    """rivalstracker.com/profile/<uid>: your ranked games, wins, rank and peak for every season since Season 0 (server-rendered,
+    robots.txt allows all). RivalsVision's public pages only go back to Season 9.5. Kept as raw/rtp_profile.html; if the page has
+    no season data (profile never updated on rivalstracker) the last good copy stays."""
+    try:
+        body = get_retry(f'https://rivalstracker.com/profile/{pid}')
+        if 'rank_game_season' not in body:
+            raise RuntimeError('no season data on the page (press Update on your rivalstracker profile once)')
+        open(os.path.join(TMP, 'rtp_profile.html'), 'w', encoding='utf-8').write(body)
+        log('ok rivalstracker seasons')
+    except Exception as e:
+        log(f'skip rivalstracker seasons: {e}')
+    time.sleep(1)
+
+
+def fetch_patchnotes(log):
+    """Marvel Rivals' own weekly patch notes (marvelrivals.com/gameupdate/): their "New In Store", event, rank reward and Twitch drop
+    costumes with dates become the upcoming / in-store skins on HOME and each hero page. One request for the list, then only posts not
+    already saved (raw/pn_<date>_<id>.html); the newest 6 are kept."""
+    try:
+        idx = get_retry('https://www.marvelrivals.com/gameupdate/')
+        urls = sorted(set(re.findall(r'https://www\.marvelrivals\.com/gameupdate/(\d{8})/(\d+_\d+)\.html', idx)), reverse=True)[:4]
+        for d, i in urls:
+            name = f'pn_{d}_{i}.html'
+            if os.path.exists(os.path.join(RAW, name)):
+                continue
+            body = get_retry(f'https://www.marvelrivals.com/gameupdate/{d}/{i}.html')
+            open(os.path.join(TMP, name), 'w', encoding='utf-8').write(body)
+            log(f'ok patch notes {d}')
+            time.sleep(1)
+        old = sorted(f for f in os.listdir(RAW) if f.startswith('pn_'))[:-6]
+        for f in old:
+            os.remove(os.path.join(RAW, f))
+    except Exception as e:
+        log(f'skip patch notes: {e}')
+
+
+def fetch_yt_feed(log):
+    """Marvel Rivals' official YouTube channel feed (public RSS, the last 15 videos). Its "<Hero>'s New Costume Reveal" videos give each
+    upcoming skin its picture (the video's thumbnail, shown by the app and cached under data\\art) and a link to watch it."""
+    try:
+        body = get_retry('https://www.youtube.com/feeds/videos.xml?channel_id=UCWzmOSSiSPbVnVu3ZAyDx2w')
+        if '<yt:videoId>' not in body:
+            raise RuntimeError('no videos in the feed')
+        open(os.path.join(TMP, 'yt_feed.xml'), 'w', encoding='utf-8').write(body)
+        log('ok official videos')
+    except Exception as e:
+        log(f'skip official videos: {e}')
+
+
 def run_player(log=print):
     """While Marvel Rivals is running: only your profile page (1 request), so every match gets saved before it drops
     out of the 25 recent matches the page lists."""
@@ -240,6 +290,7 @@ def run_player(log=print):
     except Exception as e:
         shutil.rmtree(TMP, ignore_errors=True)
         log(f'skip profile: {e}'); return 1
+    fetch_rt_profile(pid, log)
     for f in os.listdir(TMP):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
@@ -270,6 +321,7 @@ def run(log=print, quick=False):
     fetch_ranks(log, only=mine if quick else None)
     fetch_mrcalc(log, quick)
     if quick:
+        fetch_yt_feed(log)
         for p, n in pages:
             try:
                 fetch(p, n, log)
@@ -292,6 +344,10 @@ def run(log=print, quick=False):
             except Exception as e:
                 P.step()
                 log(f'skip {p}: {e}')
+        if pid:
+            fetch_rt_profile(pid, log)
+        fetch_patchnotes(log)
+        fetch_yt_feed(log)
         for i, h in enumerate(learn['heroes'], 1):
             try:
                 fetch(f"/heroes/{h['slug']}", f"h_{h['slug']}.html", lambda m: log(f'[{i}/{len(learn["heroes"])}] {m}'))

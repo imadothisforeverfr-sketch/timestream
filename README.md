@@ -6,7 +6,7 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 
 ## Screenshots
 
-**HOME**: days left in the season, the new and next hero, and your season at a glance
+**HOME**: days left in the season, the new and next hero, skins in the store and coming soon, and your season at a glance
 
 <img src="docs/screenshots/home.png" alt="HOME" width="100%">
 
@@ -39,7 +39,7 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 
 </details>
 
-<sub>Screenshots show a demo player. Hero art in them is © Marvel / NetEase.</sub>
+<sub>Screenshots show a demo player ("Rival"). Hero art in them is © Marvel / NetEase.</sub>
 
 ## What it does
 - **Heroes**: combos, abilities, ultimates and what stops them.
@@ -53,7 +53,7 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 ## Private, and hands off the game
 - Never touches the game: nothing injected, no game memory, files or settings read or changed, nothing drawn over it. The optional match reader only looks at a picture of your screen. NetEase has not reviewed or approved it.
 - Never shows anything the game hides (like enemy picks). Live match only uses your own public profile and public match pages.
-- Only downloads public pages: rivalsvision.com, rivalstracker.com and marvelrivals.com, plus the picture of the new season's official trailer (YouTube).
+- Only downloads public pages: rivalsvision.com, rivalstracker.com and marvelrivals.com (including the weekly patch notes, for skins), plus Marvel Rivals' official YouTube video list and the pictures of their trailer and costume reveal videos.
 - No account, nothing about you is sent. Feedback is anonymous.
 - Hero art is © Marvel / NetEase and is downloaded from the official site onto your own PC; it is not included here.
 

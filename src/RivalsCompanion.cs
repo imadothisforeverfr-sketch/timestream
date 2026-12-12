@@ -1,4 +1,4 @@
-// Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
+﻿// Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
 // Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 // Rivals Companion - native WPF app (C# 5, compiled with the .NET Framework compiler that ships with Windows).
 // Reads data/data.json built by build.py; update.py refreshes it. No browser involved.
@@ -574,7 +574,7 @@ namespace RivalsCompanion
         string meId = "1036"; List<string> enemies = new List<string>();
         HashSet<string> sensDone = new HashSet<string>();
         double scale = 1.0, scaleWide = 1.0, scaleTall = 1.3; bool tall;
-        Grid content; ScaleTransform zoom; TextBox search; TextBlock statusLeft, statusRight; StackPanel nav;
+        Grid content; ScaleTransform zoom; TextBox search; TextBlock statusLeft, statusRight; WrapPanel nav;
         Process updater; bool topmost;
         JavaScriptSerializer js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 512 };
 
@@ -1162,7 +1162,7 @@ namespace RivalsCompanion
             right.Children.Add(play);
             right.Margin = new Thickness(0, 4, 0, 4);
 
-            nav = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            nav = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };   // wraps instead of losing GUIDE off the right edge at ~860 px
             DockPanel.SetDock(nav, Dock.Left);
             top.Children.Add(nav);
 
@@ -1234,7 +1234,7 @@ namespace RivalsCompanion
                 if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
                 bool on = t[0] == page || TabGroupOf(page) == t[0];
                 var tb = U.H(t[1], 15, on ? P.Black : P.Dim);
-                var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, new Thickness(16, 7, 16, 7), -14);
+                var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, narrow ? new Thickness(11, 6, 11, 6) : new Thickness(16, 7, 16, 7), -14);
                 b.Margin = new Thickness(2, 0, 2, 0);
                 string key = t[0];
                 U.Click(b, () => Show(TabGroups.ContainsKey(key) ? LastInGroup(key) : key));
@@ -1284,6 +1284,14 @@ namespace RivalsCompanion
             statusRight.Text = right != "" ? right : (hotkeyText + " show / hide  ·  Esc back to game  ·  " + NextRefreshText());
         }
 
+        static ScrollViewer FirstScroll(object o)
+        {
+            var d = o as DependencyObject; if (d == null) return null;
+            if (d is ScrollViewer) return (ScrollViewer)d;
+            foreach (var c in LogicalTreeHelper.GetChildren(d)) { var r = FirstScroll(c); if (r != null) return r; }
+            return null;
+        }
+
         void Show(string p)
         {
             bool samePage = page == p && content.Children.Count > 0;
@@ -1291,6 +1299,8 @@ namespace RivalsCompanion
             // keep only the current page; it fades out underneath the new one (no black gap)
             while (content.Children.Count > 1) content.Children.RemoveAt(0);
             var old = content.Children.Count > 0 ? content.Children[0] as FrameworkElement : null;
+            // Counter Pick redraws after every pick: keep the scroll position so the open hero list stays under the mouse
+            double keepY = -1; if (samePage && p == "counter") { var osv = FirstScroll(old); if (osv != null) keepY = osv.VerticalOffset; }
             FrameworkElement el;
             switch (p)
             {
@@ -1309,6 +1319,7 @@ namespace RivalsCompanion
                 default: el = HeroesPage(); break;
             }
             el = WithGroupSwitch(p, el);
+            if (keepY > 0) { var nsv = FirstScroll(el); if (nsv != null) { double y = keepY; RoutedEventHandler h = null; h = (s3, e3) => { nsv.Loaded -= h; nsv.ScrollToVerticalOffset(y); }; nsv.Loaded += h; } }
             if (NoAnim) { content.Children.Clear(); content.Children.Add(el); return; }
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             int ms = samePage ? 120 : 200;
@@ -1609,6 +1620,7 @@ namespace RivalsCompanion
             sp.Children.Add(R(two));
             if (toolsCard.Parent == null) sp.Children.Add(toolsCard);
             sp.Children.Add(tiles);
+            var skinCard = SkinsCard(DateTime.UtcNow, h.Name); if (skinCard != null) sp.Children.Add(skinCard);
             sp.Children.Add(LearnCard(h));
 
             // ---- enemy section
@@ -1956,18 +1968,30 @@ namespace RivalsCompanion
             var ql = pickAllies ? null : CounterQuickLook(enemies.Select(Get).Where(x => x != null).ToList());
             if (ql != null) top.Children.Add(ql);
             MatchupSlots(top);
-            var pickHint = U.T(pickAllies ? "Click the heroes on YOUR team (optional). Click one again to take it out." : enemies.Count == 0 ? "Click the hero you want to beat. Keep clicking to add more of their team (up to 6): the picks below update as you go." : enemies.Count < 6 ? "Picks below. Press + to add another enemy and they update for the whole team; click an enemy to take it out." : "Their whole team is in. Click one to swap it out.", 13, P.Dim);
+            var pickHint = U.T(pickAllies ? "Click the heroes on YOUR team (optional). Click one again to take it out." : enemies.Count == 0 ? "Click the hero you want to beat. Keep clicking to add more of their team (up to 6): the picks below update as you go." : enemies.Count < 6 ? (pickerOpen ? "Click their next hero: the picks update for the whole team as you go. Click an enemy above to take it out; DONE folds this list." : "Picks below. Click a hero in the strip to add the next enemy (one click each, the picks update for the whole team); click an enemy above or in the strip to take it out.") : "Their whole team is in. Click one to swap it out.", 13, P.Dim);
             pickHint.Margin = new Thickness(0, 10, 0, 8);
             top.Children.Add(pickHint);
             pickerWrap = new StackPanel();
             bool folded = !pickerOpen && (pickAllies ? allies.Count > 0 : enemies.Count > 0);
             if (folded)
             {
-                var again = U.Button(pickAllies ? "EDIT MY TEAM ▼" : enemies.Count < 6 ? "+ ADD ANOTHER ENEMY ▼" : "EDIT TEAM ▼", () => { pickerOpen = true; Show("counter"); }, true);
-                again.HorizontalAlignment = HorizontalAlignment.Left;
+                // one-click strip (user, 2026-12-12: "too clunky"): small avatars by role stay under the slots, so each further enemy is one click
+                // and the picks below stay in view; the full list is still one click away (empty slot or SHOW BIG LIST)
+                if (!pickAllies && enemies.Count < 6) top.Children.Add(QuickStrip());
+                var again = U.Button(pickAllies ? "EDIT MY TEAM ▼" : enemies.Count < 6 ? "SHOW BIG LIST ▼" : "EDIT TEAM ▼", () => { pickerOpen = true; Show("counter"); }, pickAllies || enemies.Count >= 6);
+                again.HorizontalAlignment = HorizontalAlignment.Left; again.Margin = new Thickness(0, 6, 0, 0);
                 top.Children.Add(again);
             }
-            else { top.Children.Add(pickerWrap); FillPicker(); }
+            else
+            {
+                if (!pickAllies && enemies.Count > 0)
+                {
+                    var done = U.Button("DONE ▲", () => { pickerOpen = false; Show("counter"); }, true);
+                    done.HorizontalAlignment = HorizontalAlignment.Left; done.Margin = new Thickness(0, 0, 0, 8);
+                    top.Children.Add(done);
+                }
+                top.Children.Add(pickerWrap); FillPicker();
+            }
             sp.Children.Add(U.Card(top));
             counterResults = new StackPanel();
             sp.Children.Add(counterResults);
@@ -2008,12 +2032,40 @@ namespace RivalsCompanion
             pickerWrap.Children.Add(RolePicker(h => pickAllies ? allies.Contains(h.Id) : enemies.Contains(h.Id), AddEnemy));
         }
 
+        // Compact hero strip for Counter Pick: one row of small avatars per role; click adds (or takes out) an enemy without opening the big list.
+        UIElement QuickStrip()
+        {
+            var col = new StackPanel { Margin = new Thickness(0, 0, 0, 2) };
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var w = U.Wrap(); w.Margin = new Thickness(0, 1, 0, 1);
+                w.Children.Add(new Border { Width = 4, Height = 30, Background = P.RoleB(role), Margin = new Thickness(0, 2, 6, 2), ToolTip = role + "s" });
+                foreach (var h in Filtered(true).Where(x => x.Is(role)))
+                {
+                    bool on = enemies.Contains(h.Id);
+                    var av = U.Avatar(h, 30);
+                    var b = new Border { Child = av, Margin = new Thickness(1, 2, 1, 2), Padding = new Thickness(1), CornerRadius = new CornerRadius(4),
+                        BorderThickness = new Thickness(2), BorderBrush = on ? (Brush)P.Hot : Brushes.Transparent, Opacity = on ? 0.55 : 1,
+                        ToolTip = (on ? "Take out " : "Add ") + h.Name + (on ? "" : " to their team") };
+                    string id = h.Id;
+                    U.Click(b, () =>
+                    {
+                        if (enemies.Contains(id)) enemies.Remove(id); else if (enemies.Count < 6) enemies.Add(id);
+                        pickerOpen = false; Show("counter");
+                    });
+                    w.Children.Add(b);
+                }
+                col.Children.Add(w);
+            }
+            return col;
+        }
+
         void AddEnemy(string id)
         {
             if (pickAllies) { AddAlly(id); return; }
             if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
             else if (enemies.Contains(id)) enemies.Remove(id);
-            else if (enemies.Count < 6) { enemies.Add(id); pickerOpen = false; }   // show the picks right away; + or ADD ANOTHER opens the picker again
+            else if (enemies.Count < 6) { enemies.Add(id); pickerOpen = enemies.Count >= 2 && enemies.Count < 6; }   // 1 enemy: show the picks right away; from the 2nd on the picker stays open until the team is full (DONE folds it)
             Show("counter");
         }
 
@@ -2829,15 +2881,19 @@ namespace RivalsCompanion
             // START OVER: empties the box (and the preview with it) so a wrong paste can be redone; nothing saved is touched
             var reset = U.Button("↺ START OVER (EMPTY THE BOX)", () => { box.Text = ""; profPasteText = ""; profPasteDone = ""; box.Focus(); });
             reset.ToolTip = "Empties the box so you can paste again. Levels you already applied stay as they are.";
-            reset.HorizontalAlignment = HorizontalAlignment.Left; reset.Margin = new Thickness(0, 8, 0, 0);
-            sp.Children.Add(reset);
+            // APPLY sits right beside START OVER, always visible: greyed out until a paste has levels to change (user, 2026-12-12)
+            var applySlot = new Border();
+            var topBtns = U.Wrap(); topBtns.Margin = new Thickness(-5, 8, 0, 0);
+            topBtns.Children.Add(applySlot); topBtns.Children.Add(reset);
+            sp.Children.Add(topBtns);
             var prev = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
             sp.Children.Add(prev);
             Action render = null;
             render = () =>
             {
                 prev.Children.Clear();
-                if (profPasteText.Trim() == "") { prev.Children.Add(U.T("Waiting for your paste.", 12, P.Dim2)); return; }
+                Action<string> applyOff = why => { var ab = U.Button("APPLY", () => { }); ab.Opacity = 0.4; ab.IsHitTestVisible = false; applySlot.Child = ab; applySlot.ToolTip = why; };
+                if (profPasteText.Trim() == "") { applyOff("Paste your RivalsData proficiency list first."); prev.Children.Add(U.T("Waiting for your paste.", 12, P.Dim2)); return; }
                 var skipped = new List<string>();
                 var rows = ParseProfPaste(profPasteText, skipped);
                 var changes = rows.Where(r => r.Changes).ToList();
@@ -2874,17 +2930,18 @@ namespace RivalsCompanion
                     var sk = U.T("Skipped: " + string.Join(", ", skipped.Distinct().Take(30)) + (skipped.Distinct().Count() > 30 ? " …" : ""), 11.5, P.Dim2);
                     sk.Margin = new Thickness(0, 6, 0, 0); prev.Children.Add(sk);
                 }
-                var btns = U.Row(); btns.Margin = new Thickness(-5, 10, 0, 0);
                 if (changes.Count > 0)
-                    btns.Children.Add(U.Button("APPLY " + changes.Count + " LEVEL" + (changes.Count == 1 ? "" : "S"), () =>
+                {
+                    applySlot.ToolTip = null;
+                    applySlot.Child = U.Button("APPLY " + changes.Count + " LEVEL" + (changes.Count == 1 ? "" : "S"), () =>
                     {
                         int n = ApplyProfPaste(changes);
                         profPasteText = ""; profPasteOpen = false;
                         profPasteDone = n > 0 ? "✓ Set " + n + " level" + (n == 1 ? "" : "s") + " from your paste." : "Nothing changed.";
                         Show("prof");
-                    }, true));
-                btns.Children.Add(U.Button("CLEAR", () => { box.Text = ""; }));
-                prev.Children.Add(btns);
+                    }, true);
+                }
+                else applyOff(rows.Count == 0 ? "No hero levels found in the box yet." : "Every level in the paste is already set.");
             };
             box.TextChanged += (s, e) => { profPasteText = box.Text; render(); };
             render();
@@ -3096,6 +3153,28 @@ namespace RivalsCompanion
             }
         }
 
+        // Every season since Season 0 comes from your rivalstracker profile, which only has data once someone pressed Update on it.
+        // Until build.py found season data there (player.rtSeasons), this says where to go, what to press and what to look for (user, 2026-12-12).
+        UIElement RtSeasonsGuide()
+        {
+            double n = J.N(J.G(D, "player"), "rtSeasons");
+            if (!double.IsNaN(n) && n > 0) return null;
+            string uid = J.S(cfg, "player_id"); bool hasUid = Regex.IsMatch(uid, @"^\d{4,12}$");
+            string url = hasUid ? "https://rivalstracker.com/profile/" + uid : "https://rivalstracker.com/";
+            var c = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            c.Children.Add(U.T("Get every season since Season 0", 14, P.Yellow, FontWeights.Bold));
+            Action<int, string> stepT = (i, t) => { var x = U.T(i + ".  " + t, 12.5, P.Text); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 4, 0, 0); c.Children.Add(x); };
+            stepT(1, hasUid ? "Open your rivalstracker profile (button below). It opens in your browser at " + url + "."
+                            : "Open rivalstracker.com (button below) and type your Marvel Rivals name or UID in its search box to find your profile.");
+            stepT(2, "Press Update next to your name, once. If it says \"never updated\", it has nothing yet: that's what Update fixes.");
+            stepT(3, "Wait until it says \"updated just now\" and your rank shows under Current Rank. The S:0 … S:11.5 buttons under your name are your seasons.");
+            stepT(4, "Come back here and press ⟳ REFRESH. The season buttons above light up from S1 on, and ALL SEASONS counts every ranked game you played.");
+            var b = U.Button(hasUid ? "OPEN MY RIVALSTRACKER ↗" : "OPEN RIVALSTRACKER ↗", () => Open(url), true);
+            b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 8, 0, 0); c.Children.Add(b);
+            var note = U.T("Timestream only reads that page (your own profile); it never presses anything there for you.", 11, P.Dim2); note.Margin = new Thickness(0, 6, 0, 0); c.Children.Add(note);
+            return new Border { Child = c, Background = P.B("#FFD23F", 0.06), BorderBrush = P.B("#FFD23F", 0.35), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
+        }
+
         // a past season or ALL SEASONS: the account's totals for it
         UIElement SeasonCard(object se, bool qpMode)
         {
@@ -3112,6 +3191,9 @@ namespace RivalsCompanion
                     double wr = 100 * w / m;
                     tiles.Children.Add(Tile("WIN RATE", Math.Round(wr) + "%", wr >= 50 ? P.Green : P.Red, all ? "every season together" : "all heroes", wr / 100, wr >= 50 ? (Brush)P.Green : P.Red));
                 }
+                double wo = J.N(ac, "winsOnly");
+                if ((double.IsNaN(m) || m <= 0) && wo > 0) tiles.Children.Add(Tile("RANKED WINS", wo.ToString("N0"), P.Text, all ? "seasons without a game count" : "no game count kept for this season", double.NaN, null));
+                if (all && J.N(ac, "seasons") > 0) tiles.Children.Add(Tile("SEASONS", J.N(ac, "seasons").ToString("N0"), P.Text, "with ranked games counted", double.NaN, null));
                 if (J.S(ac, "rank") != "") tiles.Children.Add(Tile("RANK", J.S(ac, "rank"), P.Yellow, J.S(ac, "peak") != "" ? "peak " + J.S(ac, "peak") : "end of season", double.NaN, null));
                 if (an != null && J.N(an, "minutes") > 0)
                 {
@@ -3130,11 +3212,12 @@ namespace RivalsCompanion
                     tiles.Children.Add(Tile("WIN RATE", Math.Round(100 * w / g) + "%", 100 * w / g >= 50 ? P.Green : P.Red, "all heroes", w / g, 100 * w / g >= 50 ? (Brush)P.Green : P.Red));
                 }
             }
+            if (!qpMode) { var rg = RtSeasonsGuide(); if (rg != null) sp.Children.Add(rg); }
             if (tiles.Children.Count > 0) sp.Children.Add(tiles);
             else sp.Children.Add(U.T("Nothing saved for " + J.S(se, "name") + (qpMode ? " quick play" : " ranked") + ".", 13, P.Dim2));
             var note = U.T(qpMode
                 ? "Quick play numbers are the matches Timestream has saved (every 20 minutes while you play, and when the game closes). Seasons before you installed it only have what was still in your recent matches."
-                : "Season totals and ranks come from your RivalsVision profile. Hero numbers for older seasons are the ones Timestream saved while that season was current; from now on every season is kept.", 11.5, P.Dim2);
+                : "Season totals and ranks come from your rivalstracker profile (every season since Season 0; seasons before 5 only kept wins) and your RivalsVision profile. Hero numbers for older seasons are the ones Timestream saved while that season was current; from now on every season is kept.", 11.5, P.Dim2);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(note);
             return U.Card(sp);
         }
@@ -3229,7 +3312,7 @@ namespace RivalsCompanion
             var top = U.Cols(-52, 1, -140);
             if (hero != null) top.Children.Add(U.At(U.Avatar(hero, 44), 0));
             string sub = J.S(r, "mode") + " · " + J.S(r, "map") + (J.S(r, "mm") != "" ? " (" + J.S(r, "mm") + ")" : "") + " · " + Math.Round(J.N(r, "dur") / 60) + " min · " + WhenOf(J.N(r, "t"));
-            top.Children.Add(U.At(U.Col(U.H((won ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant()) + " · " + (hero != null ? hero.Name : hid) + (J.S(r, "role") != "" && hero != null && J.S(r, "role") != hero.Role ? " (" + J.S(r, "role") + ")" : ""), 22, won ? P.Green : P.Red), U.T(sub, 12.5, P.Dim)), 1));
+            top.Children.Add(U.At(U.Col(U.H((won ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant()) + (hero != null ? " · " + hero.Name : hid != "" && hid != "None" && hid != "null" ? " · " + hid : "") + (J.S(r, "role") != "" && hero != null && J.S(r, "role") != hero.Role ? " (" + J.S(r, "role") + ")" : ""), 22, won ? P.Green : P.Red), U.T(sub, 12.5, P.Dim)), 1));
             var ts = J.A(r, "ts");
             if (ts.Length == 2 && ts[0] != null) top.Children.Add(U.At(U.H(ts[0] + " – " + ts[1], 26, P.Text), 2));
             s.Children.Add(top);
@@ -3249,7 +3332,9 @@ namespace RivalsCompanion
             if (J.S(r, "rd") != "") extra.Add("rank " + Signed(J.N(r, "rd")) + " → " + F1(J.N(r, "rs")));
             if (J.S(r, "est") != "") extra.Add("Impact (beta) " + Signed(J.N(r, "est")));
             if (extra.Count > 0) kda.Children.Add(U.At(U.Col(U.T("GAME", 11.5, P.Dim, FontWeights.Bold), U.T(string.Join(" · ", extra), 13, P.Text)), 3));   // nothing extra known: no empty column
-            kda.Margin = new Thickness(0, 10, 0, 0); s.Children.Add(kda);
+            bool empty = hero == null && J.N(r, "k") == 0 && J.N(r, "d") == 0 && J.N(r, "a") == 0;   // no hero and 0/0/0: the site has no stats for this game
+            if (empty) { var nt = U.T("RivalsVision has no hero or kills for this game (it may have ended early).", 13, P.Dim); nt.Margin = new Thickness(0, 10, 0, 0); s.Children.Add(nt); }
+            else { kda.Margin = new Thickness(0, 10, 0, 0); s.Children.Add(kda); }
             var an = J.G(r, "an");
             if (an != null)
             {
@@ -3381,7 +3466,7 @@ namespace RivalsCompanion
                     string sc0 = J.S(se, "scope"); bool on = sc0 == selScope;
                     var md = J.G(se, qpMode ? "qp" : "ranked") as IDictionary<string, object>;
                     double ag = J.N(J.G(se, "acct"), "matches");
-                    bool has = (md != null && md.Count > 0) || (!qpMode && ag > 0);
+                    bool has = (md != null && md.Count > 0) || (!qpMode && (ag > 0 || J.N(J.G(se, "acct"), "winsOnly") > 0));
                     string nm0 = J.S(se, "name").Replace("Season ", "S");
                     if (sc0 == "all") nm0 = "ALL SEASONS"; else if (sc0 == defScope) nm0 += " · LATEST";
                     var pb = U.Slant(U.H(nm0, 12.5, on ? P.Black : has ? P.Text : P.Dim2), on ? (Brush)P.Hot : P.Panel2, new Thickness(11, 3, 11, 3), -12);
@@ -4122,7 +4207,7 @@ namespace RivalsCompanion
                 {
                     if (pickAllies) { if (!allies.Contains(id) && allies.Count < 6) allies.Add(id); }
                     else if (counterOne) { enemies = new List<string> { id }; pickerOpen = false; }
-                    else if (!enemies.Contains(id) && enemies.Count < 6) enemies.Add(id);
+                    else if (!enemies.Contains(id) && enemies.Count < 6) { enemies.Add(id); pickerOpen = enemies.Count >= 2 && enemies.Count < 6; }
                     search.Text = "";
                     Show("counter");
                 }
@@ -4244,8 +4329,59 @@ namespace RivalsCompanion
         void LaunchGame()
         {
             var id = J.S(cfg, "steam_app_id"); if (id == "") id = "2767030";
+            bool steamUp = ProcRunning("steam"), gameUp = ProcRunning("Marvel-Win64-Shipping");
+            var sw = Stopwatch.StartNew();
             try { Process.Start(new ProcessStartInfo("steam://rungameid/" + id) { UseShellExecute = true }); SetStatus("Starting Marvel Rivals through Steam…"); }
-            catch (Exception ex) { SetStatus("Could not start Steam: " + ex.Message); }
+            catch (Exception ex) { SetStatus("Could not start Steam: " + ex.Message); return; }
+            if (!gameUp) TimeLaunch(sw, steamUp, sw.Elapsed.TotalSeconds);
+        }
+
+        static bool ProcRunning(string name) { try { var ps = Process.GetProcessesByName(name); bool any = ps.Length > 0; foreach (var x in ps) x.Dispose(); return any; } catch { return false; } }
+
+        // "PLAY RIVALS is slow" (user, 2026-12-12): PLAY RIVALS only hands steam://rungameid to Windows and returns at once, so the wait is
+        // Steam, the Rivals launcher or the PC. This times each step by watching process names (Steam, launcher, game) and the game window
+        // appearing, for up to 5 minutes, and writes one line to data\launch.log. Nothing in the game is touched or read.
+        bool launchTiming;
+        void TimeLaunch(Stopwatch sw, bool steamWasUp, double handOff)
+        {
+            if (launchTiming || SelfTest) return; launchTiming = true;
+            string started = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            new Thread(() =>
+            {
+                double steam = steamWasUp ? 0 : -1, launcher = -1, game = -1, win = -1;
+                while (sw.Elapsed.TotalMinutes < 5)
+                {
+                    Thread.Sleep(500); double t = sw.Elapsed.TotalSeconds;
+                    if (steam < 0 && ProcRunning("steam")) steam = t;
+                    if (launcher < 0 && ProcRunning("MarvelRivals_Launcher")) launcher = t;
+                    if (game < 0 && ProcRunning("Marvel-Win64-Shipping")) game = t;
+                    if (game >= 0 && win < 0) { try { if (GameWindow() != IntPtr.Zero) win = t; } catch { } }
+                    if (win >= 0) break;
+                }
+                Func<double, string> f = v => v < 0 ? "not seen" : v.ToString("0.0", CultureInfo.InvariantCulture) + " s";
+                string line = started + "  PLAY RIVALS  handed to Windows " + f(handOff) + " · Steam " + (steamWasUp ? "already open" : f(steam)) + " · launcher " + f(launcher) + " · game " + f(game) + " · game window " + f(win)
+                    + "  (" + Environment.ProcessorCount + " CPU threads)";
+                try
+                {
+                    string lp = System.IO.Path.Combine(root, "data", "launch.log");
+                    var lines = File.Exists(lp) ? File.ReadAllLines(lp).ToList() : new List<string>();
+                    lines.Add(line); if (lines.Count > 200) lines.RemoveRange(0, lines.Count - 200);
+                    File.WriteAllLines(lp, lines);
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    launchTiming = false;
+                    // the slowest step is the one to look at
+                    var steps = new List<KeyValuePair<string, double>>();
+                    double prev = 0;
+                    foreach (var kv in new[] { new KeyValuePair<string, double>("Steam starting", steamWasUp ? 0 : steam), new KeyValuePair<string, double>("Steam handing over to the Rivals launcher", launcher), new KeyValuePair<string, double>("the Rivals launcher starting the game", game), new KeyValuePair<string, double>("the game opening its window", win) })
+                    { if (kv.Value >= 0) { steps.Add(new KeyValuePair<string, double>(kv.Key, kv.Value - prev)); prev = kv.Value; } }
+                    var slow = steps.OrderByDescending(x => x.Value).FirstOrDefault();
+                    SetStatus(win >= 0 ? "Marvel Rivals was up " + Math.Round(win) + " s after PLAY RIVALS" + (slow.Key != null && slow.Value >= 5 ? "; the longest wait was " + slow.Key + " (" + Math.Round(slow.Value) + " s)" : "") + ". Times are in data\\launch.log."
+                        : "Marvel Rivals' window didn't show up within 5 minutes of PLAY RIVALS. What was seen is in data\\launch.log.");
+                }));
+            }) { IsBackground = true }.Start();
         }
 
         // ---- scheduled refresh: quick (meta, tier list, your profile) and full (every hero page + new art)
@@ -4272,7 +4408,7 @@ namespace RivalsCompanion
                 var mt = U.T("Manual levels in use (" + manN + ")", 11.5, P.Orange); mt.Margin = new Thickness(0, 4, 0, 0); return mt;
             }
             string txt = "RivalsVision last read your profile " + AgoText(nowS - pf);
-            bool warn = nowS - pf > 3 * 3600 || (!double.IsNaN(ex) && ex > 0 && ex < nowS);
+            bool warn = nowS - pf > 3 * 3600;   // read time only: RivalsVision's own expiry passes a minute after every read, so it isn't a sign of old data
             bool profOld = withProf && !double.IsNaN(pr) && pr > 0 && nowS - pr > 3 * 3600;
             if (withProf && !double.IsNaN(pr) && pr > 0) txt += "  ·  proficiency levels read " + AgoText(nowS - pr);
             if (manN > 0) txt += "  ·  manual levels in use (" + manN + ")";
@@ -4296,7 +4432,51 @@ namespace RivalsCompanion
             });
             b.ToolTip = "Get your latest games and rebuild " + what + " now. Updated " + (ago < 1 ? "just now" : ago < 90 ? Math.Round(ago) + " min ago" : ago < 1e8 ? Math.Round(ago / 60, 1) + " h ago" : "never") + ".";
             if (busy) b.IsEnabled = false;
-            return b;
+            // RivalsVision's own copy of your profile is old: Timestream can't make it re-read (that's its site), so offer the site itself.
+            // Proficiency already has its own REFRESH ON RIVALSVISION button; Tier & Meta isn't built from your profile.
+            if (what == "the win rates" || what == "your proficiency" || !ProfileStale()) return b;
+            var rv = U.Button("REFRESH ON RIVALSVISION ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all"));
+            rv.ToolTip = "RivalsVision last read your profile " + ProfileAgeText() + ". Timestream only shows what RivalsVision has saved. This opens your profile on RivalsVision in your browser, which makes it read your account again; then press ⟳ REFRESH here.";
+            rv.Margin = new Thickness(6, 0, 0, 0);
+            var row = U.Row(b, rv); return row;
+        }
+        double ProfileReadSecsAgo()
+        {
+            double pf = J.N(J.G(J.G(D, "player"), "srcAt"), "profile");
+            if (double.IsNaN(pf) || pf <= 0) return double.NaN;
+            return (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - pf;
+        }
+        string ProfileAgeText() { double a = ProfileReadSecsAgo(); return double.IsNaN(a) ? "at an unknown time" : AgoText(a); }
+        bool ProfileStale()
+        {
+            if (J.S(cfg, "player_id") == "") return false;
+            // read time only: RivalsVision's expiry can be older than its own read time (seen 2026-12-12), and it expires a minute after each read anyway
+            double a = ProfileReadSecsAgo();
+            return !double.IsNaN(a) && a > 3 * 3600;
+        }
+        // What a refresh brought in: your saved games (data\history.json) before and after, and how old RivalsVision's copy is.
+        int HistCount(out double newest)
+        {
+            newest = 0;
+            try
+            {
+                var h = J.G(new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(File.ReadAllText(System.IO.Path.Combine(root, "data", "history.json"))), "matches") as IDictionary<string, object>;
+                if (h == null) return 0;
+                foreach (var m in h.Values) { double t = J.N(m, "t"); if (!double.IsNaN(t) && t > newest) newest = t; }
+                return h.Count;
+            }
+            catch { return -1; }
+        }
+        string RefreshResult(int before)
+        {
+            double newest; int after = HistCount(out newest);
+            string games;
+            if (before < 0 || after < 0) games = "";
+            else if (after > before) games = (after - before) + " new game" + (after - before == 1 ? "" : "s") + " added";
+            else games = "No new games on RivalsVision yet" + (newest > 0 ? " (newest " + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(newest).ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture) + ")" : "");
+            double a = ProfileReadSecsAgo();
+            string src = double.IsNaN(a) ? "" : "RivalsVision read your profile " + AgoText(a) + (ProfileStale() ? " (old: REFRESH ON RIVALSVISION makes it read again)" : "");
+            return string.Join("  ·  ", new[] { games, src }.Where(x => x != ""));
         }
 
         double MinsSince(string file)
@@ -4358,6 +4538,7 @@ namespace RivalsCompanion
         {
             if (updater != null && !updater.HasExited) return;
             firstRun = !quick && !File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"));
+            double nw0; int hist0 = HistCount(out nw0);
             string py = J.S(cfg, "python"); string own = System.IO.Path.Combine(root, "python", "python.exe");
             if (File.Exists(own)) py = own;
             else if (py == "" || !File.Exists(py)) py = File.Exists(@"C:\Python313\python.exe") ? @"C:\Python313\python.exe" : "python";
@@ -4380,7 +4561,8 @@ namespace RivalsCompanion
                     bool typing = search.IsKeyboardFocused && search.Text.Length > 0;
                     LoadData();
                     if (!typing) Show(page);
-                    SetStatus(ok ? (quick ? "Stats refreshed ✔  " : "Fully updated ✔  ") + NextRefreshText() : "Update failed, still using saved data");
+                    string got = ok && J.S(cfg, "player_id") != "" ? RefreshResult(hist0) : "";
+                    SetStatus(ok ? (quick ? "Stats refreshed ✔  " : "Fully updated ✔  ") + (got != "" ? got + "  ·  " : "") + NextRefreshText() : "Update failed, still using saved data");
                 }));
                 updater.Start(); updater.BeginOutputReadLine(); updater.BeginErrorReadLine();
                 if (progTrack != null) { progTrack.Visibility = Visibility.Visible; ((ScaleTransform)progFill.RenderTransform).ScaleX = 0; }
@@ -4514,7 +4696,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.6";                 // release.py bumps this
+        public const string AppVer = "1.3.8";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4554,7 +4736,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ SETTINGS
         static readonly Dictionary<string, object> SettingDefaults = new Dictionary<string, object> {
             { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
-            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "show_sources", false }, { "match_snap", true } };
+            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "show_sources", false }, { "match_snap", true } };
 
         void ShowSettings()
         {
@@ -4640,6 +4822,8 @@ namespace RivalsCompanion
             section("MATCH", "What happens around your games.");
             if (RvLiveOn) sec.Children.Add(tog("Jump to the MATCH tab when a match starts (checks your public profile every 2 minutes while Marvel Rivals is open)", str(v["match_snap"]) != "False", b => v["match_snap"] = b));
             sec.Children.Add(tog("Read the end-of-match screen automatically (beta, off by default; the MATCH tab explains what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
+            sec.Children.Add(tog("When an automatic read is clean (all 12 players, nothing to check), save it by itself and show a small \"Match saved\" notice with UNDO", str(v["match_autosave"]) != "False", b => v["match_autosave"] = b));
+            sec.Children.Add(note("Off: every automatic read waits on the MATCH tab for you to check it and press SAVE THIS GAME."));
 
             // ---- UPDATES
             section("UPDATES", "New versions of " + AppName() + ". Hero data updates on its own either way.");
@@ -5192,6 +5376,7 @@ namespace RivalsCompanion
         public void RunShots(string dir)
         {
             Directory.CreateDirectory(dir); NoAnim = true; int n = 0;
+            UpdateLayout(); CheckNarrow();   // the real window picks its layout 180 ms after a resize; shots run before that timer, so pick it now (an 860 px window was shot in the wide layout)
             try { File.WriteAllText(System.IO.Path.Combine(dir, "layout.txt"), "w=" + ActualWidth + " h=" + ActualHeight + " scale=" + scale + " wide=" + scaleWide + " tall=" + tall + " narrow=" + narrow); } catch { }
             Action<string, Action> shot = (name, a) =>
             {
@@ -5214,6 +5399,19 @@ namespace RivalsCompanion
                 catch (Exception ex) { File.AppendAllText(System.IO.Path.Combine(dir, "errors.txt"), name + ": " + ex + "\r\n"); }
             };
             shot("home", () => Show("home"));
+            {   // rivalstracker guide (shown until season data is found): pretend there is none, ALL SEASONS view
+                var pl0 = J.G(D, "player") as Dictionary<string, object>; object keepRt = null;
+                shot("stats-rt-guide", () => { if (pl0 == null) return; pl0.TryGetValue("rtSeasons", out keepRt); pl0["rtSeasons"] = 0.0; statsHero = "1036"; statsMode = "ranked"; statsSeason = "all"; Show("stats"); });
+                shot("stats-rt-guide-restore", () => { if (pl0 == null) return; if (keepRt != null) pl0["rtSeasons"] = keepRt; else pl0.Remove("rtSeasons"); statsSeason = ""; Show("stats"); });
+            }
+            {   // made-up skins (memory only) so the COMING SKINS card and the hero page line can be checked; the shipped list stays official-only
+                object keepSk = null; var sc0 = SeasonInfo() as Dictionary<string, object>;
+                shot("home-skins-sample", () => { if (sc0 == null) return; sc0.TryGetValue("skins", out keepSk); sc0["skins"] = new object[] {
+                    new Dictionary<string, object> { { "hero", "Thor" }, { "name", "Sample Skin" }, { "date", DateTime.UtcNow.AddDays(6).ToString("yyyy-MM-dd'T'09:00:00'Z'") }, { "date_confirmed", true }, { "source", "QC sample, not real" }, { "video", "https://www.youtube.com/@MarvelRivals" } },
+                    new Dictionary<string, object> { { "hero", "Magneto" }, { "name", "" }, { "date", "" }, { "source", "QC sample, not real" } } }; Show("home"); });
+                shot("hero-skins-sample", () => { var th = heroes.FirstOrDefault(x => x.Name == "Thor"); if (th != null) SelectHero(th.Id); });
+                shot("home-skins-restore", () => { if (sc0 == null) return; if (keepSk != null) sc0["skins"] = keepSk; else sc0.Remove("skins"); Show("home"); });
+            }
             var h0 = heroes.FirstOrDefault(x => x.Name == "Hela") ?? heroes[0];
             shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
@@ -5226,6 +5424,10 @@ namespace RivalsCompanion
             shot("threats", () => { if (favBefore == null) state.Remove("favorites"); else state["favorites"] = favBefore; roleFilter = "All"; meId = "1036"; threatPick = false; Show("threats"); });
             shot("counter-one", () => { counterOne = true; enemies = new List<string> { h0.Id }; pickerOpen = false; Show("counter"); });
             shot("counter-team", () => { counterOne = false; enemies = heroes.Take(6).Select(x => x.Id).ToList(); pickerOpen = false; Show("counter"); });
+            shot("counter-two-open", () => { counterOne = false; enemies = heroes.Take(2).Select(x => x.Id).ToList(); pickAllies = false; pickerOpen = true; Show("counter"); });
+            shot("counter-three-strip", () => { counterOne = false; enemies = heroes.Take(3).Select(x => x.Id).ToList(); pickAllies = false; pickerOpen = false; Show("counter"); });
+            shot("match-saved-toast", () => { Show("home"); ShowSavedToast("qc-none"); });
+            shot("match-saved-toast-close", () => { if (savedToast != null) { shell.Children.Remove(savedToast); savedToast = null; } });
             shot("counter-empty", () => { enemies = new List<string>(); pickerOpen = true; Show("counter"); });
             var mt1 = heroes.Where(x => x.Role == "Duelist" && !x.Multi).Take(3).Select(x => x.Id).ToList();
             var mt2 = heroes.Where(x => x.Role == "Vanguard" && !x.Multi).Take(1).Concat(heroes.Where(x => x.Role == "Duelist" && !x.Multi).Take(2)).Concat(heroes.Where(x => x.Role == "Strategist" && !x.Multi).Take(1)).Select(x => x.Id).ToList();
@@ -5255,6 +5457,11 @@ namespace RivalsCompanion
             shot("stats-season-qp-all", () => { statsHero = null; statsMode = "qp"; statsSeason = "all"; Show("stats"); });
             shot("stats-dracula", () => { statsSeason = ""; }); shot("stats-dracula", () => { statsHero = "1071"; statsMode = "ranked"; Show("stats"); });
             shot("plan", () => Show("plan"));
+            {   // RivalsVision's copy of the profile a day old: REFRESH ON RIVALSVISION shows beside ⟳ REFRESH (then the real age comes back)
+                var sa = J.G(J.G(D, "player"), "srcAt") as IDictionary<string, object>; object pf0 = null, ex0 = null;
+                shot("plan-stale-source", () => { if (sa != null) { sa.TryGetValue("profile", out pf0); sa.TryGetValue("profileExpires", out ex0); double old = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - 86400; sa["profile"] = old; sa["profileExpires"] = old + 60; } Show("plan"); });
+                shot("plan-stale-source-restore", () => { if (sa != null) { if (pf0 != null) sa["profile"] = pf0; if (ex0 != null) sa["profileExpires"] = ex0; } Show("plan"); });
+            }
             shot("sens", () => Show("sens"));
             shot("guide", () => Show("guide"));
             shot("guide-open", () => { guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
@@ -5794,6 +6001,23 @@ namespace RivalsCompanion
                 curRows = rows; curRead = new MatchRead { Rows = rows }; curResult = "Victory"; curStamp = "2026-12-12 12:00"; matchMsg = "test"; matchMsgBrush = P.Green;
                 Show("match"); curRows = null; curRead = null; Show("match");
             });
+            step("match reader: fill from a RivalsVision match page (garbled names, missing heroes, wrong K/D/A)", () =>
+            {
+                string uid = "1234567890"; const string mid = "4964513_1796850505_1310373_11001_12";
+                var b = ParseMatchBoot(RvBoot(LiveSampleMatchPage(uid, mid)), uid);
+                var rows = new List<PlayerRow>();
+                for (int i = 0; i < 12; i++) { var r = new PlayerRow { Team = i < 6 ? 0 : 1, Name = i == 2 ? "You've got an upvote Plaver 2" : i == 5 ? "PIayer S" : "Player " + i, K = i == 7 ? 99 : i + 2, D = 3, A = 5, Damage = 1, Healing = 0, Blocked = 500 }; r.Low.Add("hero"); rows.Add(r); }
+                curRows = rows; curRead = new MatchRead { Rows = rows }; curResult = ""; curStamp = "2026-12-12 12:00";
+                try
+                {
+                    string msg = ApplyRvBoard(b);
+                    if (Enumerable.Range(0, 12).Any(i => Get((1011 + i).ToString()) != null && (rows[i].Low.Contains("hero") || rows[i].HeroId != (1011 + i).ToString()))) throw new Exception("heroes not filled: " + msg);
+                    if (rows[2].Name != "Player 2" || rows[5].Name != "Player 5" || rows[7].K != 9) throw new Exception("names or numbers not fixed: " + rows[2].Name + " / " + rows[5].Name + " / " + rows[7].K);
+                    if (rows[3].HeroId != "1014" || curResult != "Victory" || curRead.ReplayId != "106485119301") throw new Exception("hero, result or replay id wrong: " + rows[3].HeroId + " " + curResult);
+                    if (NameSim("xAIterx", "xAlterx") < 0.8 || NameSim("abc", "xyz") > 0.2) throw new Exception("name likeness off");
+                }
+                finally { curRows = null; curRead = null; }
+            });
             step("settings window: click every pill", () => { ShowSettings(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
             step("pill toggle (setup + feedback pills)", () => { var b = U.Slant(U.H("X", 12, P.Dim), P.Panel2, new Thickness(4), -12); U.SetPill(b, true); U.SetPill(b, false); });
             step("rapid switching x200", () => { for (int i = 0; i < 200; i++) Show(pages[i % pages.Length]); });
@@ -5859,22 +6083,41 @@ namespace RivalsCompanion
         }
 
         // Starts Timestream if it isn't running, then runs the game command Steam passed in (Steam's own launcher), unchanged.
+        // MarvelRivals_Launcher.exe asks for administrator rights: a plain start of it fails with error 740 ("requires elevation"),
+        // so on 740 it is started through the Windows shell instead, the same way Steam and cmd.exe start it.
         static void WithRivals(string root)
         {
+            string exe = "";
             try
             {
                 bool created; using (var ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Show", out created)) { }
-                if (created) Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location) { WorkingDirectory = root, UseShellExecute = false });
+                if (created) try { Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location) { WorkingDirectory = root, UseShellExecute = false }); } catch (Exception ex) { LaunchLog(root, "could not open Timestream: " + ex.Message); }
                 string cl = Environment.CommandLine; int k = cl.IndexOf("--with-rivals", StringComparison.OrdinalIgnoreCase);
                 string rest = k < 0 ? "" : cl.Substring(k + "--with-rivals".Length).Trim();
                 if (rest == "") return;
-                string exe, argv = "";
-                if (rest.StartsWith("\"")) { int q = rest.IndexOf('"', 1); if (q < 0) return; exe = rest.Substring(1, q - 1); argv = rest.Substring(q + 1).Trim(); }
+                string argv = "";
+                if (rest.StartsWith("\"")) { int q = rest.IndexOf('"', 1); if (q < 0) { LaunchLog(root, "game command has no closing quote: " + rest); return; } exe = rest.Substring(1, q - 1); argv = rest.Substring(q + 1).Trim(); }
                 else { int sp = rest.IndexOf(' '); exe = sp < 0 ? rest : rest.Substring(0, sp); argv = sp < 0 ? "" : rest.Substring(sp + 1).Trim(); }
-                var p = Process.Start(new ProcessStartInfo(exe, argv) { WorkingDirectory = System.IO.Path.GetDirectoryName(exe), UseShellExecute = false });
+                string wd = System.IO.Path.GetDirectoryName(exe);
+                Process p;
+                try { p = Process.Start(new ProcessStartInfo(exe, argv) { WorkingDirectory = wd, UseShellExecute = false }); }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    if (ex.NativeErrorCode != 740) throw;
+                    p = Process.Start(new ProcessStartInfo(exe, argv) { WorkingDirectory = wd, UseShellExecute = true });
+                }
                 if (p != null) p.WaitForExit();      // Steam counts the game as running while this launcher is
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LaunchLog(root, "could not start the game (" + exe + "): " + ex.Message);
+                MainWindow.Notice("Marvel Rivals didn't start", "Timestream couldn't start the game Steam asked for:\n" + ex.Message +
+                    "\n\nThe details are in data\\error.log. To play now, remove Timestream from Rivals' launch options in Steam (Properties > General).");
+            }
+        }
+        static void LaunchLog(string root, string msg)
+        {
+            try { File.AppendAllText(System.IO.Path.Combine(root, "data", "error.log"), DateTime.Now + " --with-rivals: " + msg + "\r\n"); } catch { }
         }
 
         static Mutex appMutex; // held while the app runs; the installer and uninstaller look for it
@@ -5899,7 +6142,16 @@ namespace RivalsCompanion
             int wri = Array.IndexOf(args, "--with-rivals");   // Steam launch option: "Timestream.exe" --with-rivals %command%  (same as with-rivals.cmd, but no black console window)
             if (wri >= 0) { WithRivals(root); return; }
             int rsi = Array.IndexOf(args, "--readshot");   // developer check: Timestream.exe --readshot picture.png  ->  picture.png.read.txt
-            if (rsi >= 0 && rsi + 1 < args.Length) { File.WriteAllText(args[rsi + 1] + ".read.txt", ScreenReader.DescribeFile(args[rsi + 1])); return; }
+            if (rsi >= 0 && rsi + 1 < args.Length)
+            {
+                Func<System.Drawing.Bitmap, System.Drawing.Rectangle, string> guess = null;   // --icons: also guess heroes from the avatars (developer check)
+                if (args.Contains("--icons"))
+                {
+                    var hs = MainWindow.AvatarHists(root, MainWindow.AvatarPathsFromData(root));
+                    guess = (bmp, rc) => { var ri = System.Drawing.Rectangle.Intersect(rc, new System.Drawing.Rectangle(0, 0, bmp.Width, bmp.Height)); var h = ri.Width < 10 ? null : ScreenReader.ColourHist(bmp, new System.Drawing.Rectangle(ri.X + ri.Width / 10, ri.Y + ri.Height / 10, ri.Width * 8 / 10, ri.Height * 8 / 10)); return h == null || hs.Count == 0 ? "" : hs.OrderByDescending(kv => ScreenReader.HistSim(h, kv.Value)).First().Key; };
+                }
+                File.WriteAllText(args[rsi + 1] + ".read.txt", ScreenReader.DescribeFile(args[rsi + 1], guess)); return;
+            }
             if (!Directory.Exists(System.IO.Path.Combine(root, "data")) || !File.Exists(System.IO.Path.Combine(root, "config.json")))
             {
                 MainWindow.Notice("Timestream", "Timestream needs its other files next to it.\n\nIf you opened it from inside the zip: close this, right-click the zip > Extract All..., then open Timestream.exe from the extracted folder.");
