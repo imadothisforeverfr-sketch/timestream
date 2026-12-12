@@ -21,10 +21,13 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 If Windows says "Windows protected your PC", click **More info > Run anyway**. Some antivirus programs flag small new unsigned programs by mistake; see [READ ME FIRST](docs/READ%20ME%20FIRST.txt).
 
 ## Building from source
-Windows only, no extra tools needed for the app:
+For reference only (see License). Windows only, no extra tools needed for the app:
 ```
 src\build-exe.cmd
 ```
 uses the C# compiler that ships with Windows (.NET Framework 4). Data scripts (`update.py`, `build.py`) need Python 3.13; release builds bundle it. The installer is made with [Inno Setup 6](https://jrsoftware.org/isinfo.php) from `installer/Timestream.iss`.
+
+## License
+**© 2026 imadothisforeverfr-sketch. All rights reserved.** This is not open-source software. You may download and use the official releases for free and read the code, but copying, modifying, redistributing or re-uploading it, or any part of it, requires written permission. See [LICENSE.txt](LICENSE.txt).
 
 *Timestream is not affiliated with Marvel, NetEase or Marvel Rivals.*
