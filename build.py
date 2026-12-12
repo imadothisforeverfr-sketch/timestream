@@ -2,6 +2,7 @@
 # Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 """Turns the cached rivalsvision.com pages in data/raw into data/data.json for the app.
 Only facts (numbers, keys, cooldowns, ability names) are kept, plus counter tags derived here."""
+import html
 import re, json, os, time, glob, shutil, sys
 
 
@@ -428,6 +429,13 @@ if s:
             e['ast10'] = round(e['a'] * e['g'] / mins * 10, 2)
             if fin_ratio: e['fin10'] = round(e['kos10'] * fin_ratio, 2)
     player['finRatio'] = round(fin_ratio, 3) if fin_ratio else None
+    # the in-game name, for HOME's welcome: the public profile page's title (og:title), as anyone sees it
+    try:
+        _pa = open(os.path.join(RAW, 'player_all.html'), encoding='utf-8').read()
+        _m = re.search(r'og:title" content="([^"]{1,40})"', _pa)
+        if _m: player['name'] = html.unescape(_m.group(1)).strip()
+    except OSError:
+        pass
     player['heroStats'] = hs
     player['statsScope'] = (s.get('season') or {}).get('name', '') if isinstance(s.get('season'), dict) else ''
     prof = (s.get('proficiency') or {}).get('heroes') or []

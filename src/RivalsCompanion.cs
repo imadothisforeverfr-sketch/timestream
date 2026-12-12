@@ -570,7 +570,7 @@ namespace RivalsCompanion
         object D; Dictionary<string, object> cfg, state;
         List<Hero> heroes = new List<Hero>(); Dictionary<string, Hero> byId = new Dictionary<string, Hero>();
         List<string> pool = new List<string>();
-        string page = "heroes", sel = "1036", roleFilter = "All", pickFor = "enemy", metaSort = "wr";
+        string page = "home", sel = "1036", roleFilter = "All", pickFor = "enemy", metaSort = "wr";
         string meId = "1036"; List<string> enemies = new List<string>();
         HashSet<string> sensDone = new HashSet<string>();
         double scale = 1.0, scaleWide = 1.0, scaleTall = 1.3; bool tall;
@@ -1226,7 +1226,7 @@ namespace RivalsCompanion
         void BuildNav()
         {
             nav.Children.Clear();
-            var tabs = new[] { new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "stats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" } };
+            var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "stats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" } };
             foreach (var t in tabs)
             {
                 if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
@@ -1278,6 +1278,7 @@ namespace RivalsCompanion
                 case "prof": el = ProfPage(); break;
                 case "stats": el = StatsPage(); break;
                 case "threats": el = ThreatsPage(); break;
+                case "home": el = HomePage(); break;
                 default: el = HeroesPage(); break;
             }
             if (NoAnim) { content.Children.Clear(); content.Children.Add(el); return; }
@@ -4375,7 +4376,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.3";                 // release.py bumps this
+        public const string AppVer = "1.3.4";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5052,6 +5053,7 @@ namespace RivalsCompanion
                 }
                 catch (Exception ex) { File.AppendAllText(System.IO.Path.Combine(dir, "errors.txt"), name + ": " + ex + "\r\n"); }
             };
+            shot("home", () => Show("home"));
             var h0 = heroes.FirstOrDefault(x => x.Name == "Hela") ?? heroes[0];
             shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
@@ -5147,7 +5149,7 @@ namespace RivalsCompanion
                 try { a(); content.UpdateLayout(); UpdateLayout(); }
                 catch (Exception ex) { fails++; log.AppendLine("FAIL " + name + ": " + ex.GetType().Name + " " + ex.Message + " @ " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault()); }
             };
-            var pages = new[] { "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide", "match", "notes" };
+            var pages = new[] { "home", "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide", "match", "notes" };
             foreach (var mode in new[] { false, true })
             {
                 narrow = mode; string L = mode ? "[stacked] " : "[wide] ";
@@ -5271,6 +5273,29 @@ namespace RivalsCompanion
                         if (ManualCount() != 0 || J.N(now(), "lv") != src) throw new Exception("a manual level at or below the source was not dropped");
                     }
                     finally { if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
+                });
+                step(L + "home: days left, new hero, next hero only once confirmed", () =>
+                {
+                    Func<DependencyObject, IEnumerable<DependencyObject>> walk = null;
+                    walk = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => walk(c)));
+                    Func<DateTime, string> text = t => string.Join(" | ", walk(HomePage(t)).OfType<TextBlock>().Select(x => x.Text));
+                    var keep = seasonCache;
+                    try
+                    {
+                        var js = new JavaScriptSerializer();
+                        seasonCache = js.DeserializeObject("{\"current\":{\"name\":\"Season T\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-31T09:00:00Z\",\"end_confirmed\":true,\"hero\":\"Dracula\"},\"next\":{\"name\":\"Season U\",\"start\":\"2026-12-31T09:00:00Z\",\"start_confirmed\":false,\"hero\":\"Secret Guy\",\"hero_confirmed\":false}}") as Dictionary<string, object>;
+                        var a = text(new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc));
+                        if (!a.Contains("10 DAYS")) throw new Exception("days left wrong: " + a.Substring(0, Math.Min(300, a.Length)));
+                        if (a.Contains("Secret Guy") || a.Contains("SECRET GUY")) throw new Exception("unconfirmed next hero shown");
+                        if (!a.Contains("NOT ANNOUNCED YET") || !a.Contains("Start date not announced yet")) throw new Exception("unconfirmed next season not labeled");
+                        ((Dictionary<string, object>)seasonCache["next"])["hero_confirmed"] = true; ((Dictionary<string, object>)seasonCache["next"])["start_confirmed"] = true;
+                        var b = text(new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc));
+                        if (!b.Contains("SECRET GUY") || !b.Contains("in 10 days")) throw new Exception("confirmed next hero/date missing");
+                        // after the switch-over the next season becomes the current one
+                        var c = text(new DateTime(2027, 1, 2, 9, 0, 0, DateTimeKind.Utc));
+                        if (!c.Contains("SEASON U")) throw new Exception("season did not roll over");
+                    }
+                    finally { seasonCache = keep; }
                 });
                 step(L + "heroes: techniques say how and why; an unconfirmed payoff is never shown as fact", () =>
                 {

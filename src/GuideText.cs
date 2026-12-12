@@ -66,6 +66,7 @@ namespace RivalsCompanion
         Border GuideTabsCard()
         {
             return GuideFold("What each tab does", "Keys 1 to 9 jump between tabs. Typing anywhere searches heroes.", new[] {
+                new[] {"HOME", "Where Timestream opens: days left in the season, the season's new hero and the next one once it's officially announced. With your UID it's your page: your rank, the wins your goal needs before the season ends, your last game, your top heroes and the one thing to work on."},
                 new[] {"HEROES", "One page per hero: combos, abilities, ult, what stops them, team-ups and what to call out. \"Learn advanced tech\" also has Twitch buttons for players who are great on that hero. Only channels we could confirm are listed, so it grows slowly."},
                 new[] {"WHO COUNTERS ME", "Pick the hero you play. It lists the enemy heroes that cause you trouble and why."},
                 new[] {"COUNTER PICK", "ENEMY TEAM: click the enemy heroes and see who to swap to. MY TEAM: click your own team (typed by hand, nothing is read from the game) to see what it is missing, which team-ups you already have and who to add next."},

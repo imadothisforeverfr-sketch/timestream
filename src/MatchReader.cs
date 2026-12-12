@@ -34,6 +34,10 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.4", "2026-12-12", "A HOME screen",
+                "HOME: Timestream now opens on a welcome screen. It counts down the days left in the season, shows the season's new hero (Dracula) and what's coming next (Season 12: The Emperor Returns, Doctor Doom, January 8, both announced at The Game Awards). A next hero or date only shows once it's officially announced; until then it says \"not announced yet\".",
+                "HOME with your UID: it greets you by your in-game name and shows your rank, how many wins your rank goal needs (and per day until the season ends), your last game, your streak, your top heroes and the one thing your replays say to work on.",
+                "HEROES is still one click away, and keys 1 to 9 jump to the same tabs as before."),
             new PatchNote("1.3.3", "2026-12-12", "Easier to read, real combos",
                 "Proficiency: Paste from RivalsData is now 1 · OPEN MY RIVALSDATA, 2 · click its Proficiency tab and press Ctrl+A, Ctrl+C, 3 · done: the levels show up by themselves, no Ctrl+V. Pasting your rivalsdata.com address into the box opens it for you. For 10 minutes Timestream watches only for a copy with hero levels; anything else you copy is ignored and not kept. Nothing changes until you press APPLY.",
                 "Heroes: SOMJUU added as a Black Panther streamer.",
