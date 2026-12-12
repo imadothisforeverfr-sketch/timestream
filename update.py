@@ -150,10 +150,22 @@ MRC_RAW = f'https://raw.githubusercontent.com/{MRC_REPO}/main/app/assets/data/'
 
 
 def fetch_mrcalc(log, quick):
+    """Proficiency missions. One tiny request asks GitHub for the newest commit; everything is only downloaded again when it changed
+    (so a new hero or a changed mission shows up within the hour, and an unchanged copy costs well under a second)."""
     out = os.path.join(RAW, 'mrcalc')
     stamp = os.path.join(out, 'heroes.json')
-    if os.path.exists(stamp) and (quick or time.time() - os.path.getmtime(stamp) < 7 * 86400):
-        return
+    shaf = os.path.join(out, 'sha.txt')
+    latest = None
+    try:
+        latest = json.loads(get_retry(f'https://api.github.com/repos/{MRC_REPO}/commits?per_page=1'))[0]['sha']
+    except Exception:
+        pass
+    have = open(shaf).read().strip() if os.path.exists(shaf) else ''
+    if os.path.exists(stamp):
+        if latest is None or latest == have:
+            return
+        if latest is not None and not have and time.time() - os.path.getmtime(stamp) < 3600:
+            open(shaf, 'w').write(latest); return       # first run of this check: today's copy is recent enough
     try:
         lst = json.loads(get_retry(f'https://api.github.com/repos/{MRC_REPO}/contents/app/assets/data/heroes'))
         names = [x['name'] for x in lst if x.get('type') == 'file' and x['name'].endswith('.ts')]
@@ -164,6 +176,7 @@ def fetch_mrcalc(log, quick):
         for n, body in files.items():
             open(os.path.join(out, n), 'w', encoding='utf-8').write(body)
         json.dump(names, open(stamp, 'w', encoding='utf-8'))
+        if latest: open(shaf, 'w').write(latest)
         log(f'proficiency missions ok ({len(names)} heroes)')
     except Exception as e:
         log(f'proficiency missions skipped: {e}')

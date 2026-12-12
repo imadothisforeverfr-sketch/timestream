@@ -34,6 +34,12 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.1.1", "2026-12-12", "Faster refresh and a tidier app",
+                "Refresh on My Pool, Proficiency, Stats and Ranked Plan now takes about 2 seconds (it only fetches your profile) instead of about 10.",
+                "Proficiency missions are checked for changes on every refresh with one tiny request, so a new hero or changed mission shows up within the hour.",
+                "Hero pages: better Twitch and YouTube links (newest videos, most-watched live streams, top clips this week).",
+                "Patch notes moved out of the tab bar: click \"What's new\" at the bottom right.",
+                "\"Stay out of dead lanes\" tip now says what it means."),
             new PatchNote("1.1.0", "2026-12-12", "Read the end-of-match screen",
                 "NEW: MATCH tab. Press F9 (or the button) on the end-of-match scoreboard and Timestream reads all 12 players: name, hero, kills / deaths / assists, damage, healing and damage blocked. You check and fix anything, then save it.",
                 "It only looks at a picture of your screen with Windows' own text reader. It never touches Marvel Rivals' files or memory, never draws over the game, and nothing leaves your PC. It works best with the game in Borderless mode.",

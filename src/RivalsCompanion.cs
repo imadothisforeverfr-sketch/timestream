@@ -927,7 +927,10 @@ namespace RivalsCompanion
             DockPanel.SetDock(progTrack, Dock.Top); status.Children.Add(progTrack);
             statusRight = U.T("", 12, P.Dim); DockPanel.SetDock(statusRight, Dock.Right);
             statusLeft = U.T("", 12, P.Dim);
-            status.Children.Add(statusRight); status.Children.Add(statusLeft);
+            var ver = U.T("What's new in " + AppVer, 12, P.Yellow, FontWeights.SemiBold); ver.Cursor = Cursors.Hand; ver.Margin = new Thickness(14, 0, 0, 0); ver.ToolTip = "Patch notes";
+            ver.MouseLeftButtonUp += (s0, e0) => Show("notes"); ver.MouseEnter += (s0, e0) => ver.Foreground = P.Text; ver.MouseLeave += (s0, e0) => ver.Foreground = P.Yellow;
+            DockPanel.SetDock(ver, Dock.Right);
+            status.Children.Add(ver); status.Children.Add(statusRight); status.Children.Add(statusLeft);
             Grid.SetRow(status, 2);
             outer.Children.Add(status);
             Content = outer; shell = outer; updateToast = null; firstCard = null;
@@ -939,7 +942,7 @@ namespace RivalsCompanion
         void BuildNav()
         {
             nav.Children.Clear();
-            var tabs = new[] { new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "stats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" }, new[] { "notes", "PATCH NOTES" } };
+            var tabs = new[] { new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "prof", "PROFICIENCY" }, new[] { "stats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" } };
             foreach (var t in tabs)
             {
                 if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
@@ -3115,8 +3118,12 @@ namespace RivalsCompanion
             sp.Children.Add(U.Section("Learn advanced tech"));
             var q = Uri.EscapeDataString(h.Name + " marvel rivals advanced tech");
             var row = U.Wrap();
-            row.Children.Add(U.Button("YOUTUBE: " + h.Name.ToUpperInvariant() + " TECH ↗", () => Open("https://www.youtube.com/results?search_query=" + q)));
-            row.Children.Add(U.Button("TWITCH: LIVE " + h.Name.ToUpperInvariant() + " ↗", () => Open("https://www.twitch.tv/search?term=" + Uri.EscapeDataString("marvel rivals " + h.Name))));
+            string hn = h.Name.ToUpperInvariant(); string term = Uri.EscapeDataString("marvel rivals " + h.Name);
+            row.Children.Add(U.Button("YOUTUBE: " + hn + " TECH ↗", () => Open("https://www.youtube.com/results?search_query=" + q)));
+            row.Children.Add(U.Button("YOUTUBE: NEWEST " + hn + " ↗", () => Open("https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(h.Name + " marvel rivals gameplay") + "&sp=CAISAhAB")));
+            row.Children.Add(U.Button("TWITCH: " + hn + " VIDEOS ↗", () => Open("https://www.twitch.tv/search?type=videos&term=" + term)));
+            row.Children.Add(U.Button("TWITCH: LIVE RIVALS, MOST WATCHED ↗", () => Open("https://www.twitch.tv/directory/category/marvel-rivals?sort=VIEWER_COUNT")));
+            row.Children.Add(U.Button("TWITCH: TOP CLIPS THIS WEEK ↗", () => Open("https://www.twitch.tv/directory/category/marvel-rivals/clips?range=7d")));
             row.Children.Add(U.Button("TOP PLAYERS ↗", () => Open("https://rivalsdata.com/leaderboard")));
             foreach (var cr in J.A(J.G(cfg, "creators"), h.Id))
             {
@@ -3447,7 +3454,7 @@ namespace RivalsCompanion
             var b = U.Button(busy ? "REFRESHING…" : "⟳ REFRESH", () =>
             {
                 if (updater != null && !updater.HasExited) { SetStatus("Already refreshing, hang on…"); return; }
-                UpdateData(true); Show(page);
+                UpdateData(true, what != "the win rates"); Show(page);   // pages built from your games only need your profile page (about 2 s); the win rates need the ranked pages too (about 10 s)
             });
             b.ToolTip = "Get your latest games and rebuild " + what + " now. Updated " + (ago < 1 ? "just now" : ago < 90 ? Math.Round(ago) + " min ago" : ago < 1e8 ? Math.Round(ago / 60, 1) + " h ago" : "never") + ".";
             if (busy) b.IsEnabled = false;
@@ -3669,7 +3676,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.1.0";                 // release.py bumps this
+        public const string AppVer = "1.1.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4066,7 +4073,7 @@ namespace RivalsCompanion
                 string nums = l + ": you " + you + ", typical " + vs + " " + typ + ".";
                 double sc = -rt;
                 if (st == "unsupported") add(sc, "sight", "Stay in healer sight", nums + " " + (kind == "support" ? "Play where your other support can cover you." : "Before you go in, check that a support can see where you'll land."));
-                else if (st == "uncovered") add(sc, "lane", "Stay out of dead lanes", nums);
+                else if (st == "uncovered") add(sc, "lane", "Stay out of dead lanes", nums + " RivalsVision counts how often you are in a \"dead lane\" during fights. It does not spell out the exact meaning on its page; read it as being cut off from where the fight is, so stay close to your team. It is a small number for most players, so treat this as a light nudge.");
                 else if (st == "focus") add(sc, "focus", "Hit what your team hits", nums + " Shoot the enemy your team is already on; two on one wins fights.");
                 else if (st == "bestTarget" || st == "finishing") add(sc, "target", "Finish the weak target", nums + " Switch to the enemy that's already low.");
                 else if (st == "timeToDamage") add(sc, "speed", "Get on target faster", nums + " Pre-aim where enemies will come from.");
