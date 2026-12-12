@@ -1,3 +1,5 @@
+# Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
+# Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 """Turns the cached rivalsvision.com pages in data/raw into data/data.json for the app.
 Only facts (numbers, keys, cooldowns, ability names) are kept, plus counter tags derived here."""
 import re, json, os, time, glob

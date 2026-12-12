@@ -1,3 +1,5 @@
+# Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
+# Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 """Refreshes data/raw from rivalsvision.com public pages (not its /api/, which robots.txt disallows),
 then rebuilds data/data.json. About one request per second, roughly a minute in total."""
 import urllib.request, os, re, json, time, sys, shutil

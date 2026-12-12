@@ -1,3 +1,4 @@
+; Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved. See LICENSE.txt.
 ; Timestream installer (Inno Setup 6). Built by release.py:
 ;   ISCC /DAppVer=1.2.3 /DSrc=<app folder> /DOut=<output folder> /DRepo=<owner/repo> Timestream.iss
 ; Per-user install, no admin rights needed. Updating keeps the user's settings and data.
@@ -31,6 +32,7 @@ SetupIconFile={#Src}\src\app.ico
 UninstallDisplayIcon={app}\Timestream.exe
 UninstallDisplayName=Timestream
 WizardStyle=modern
+LicenseFile={#Src}\LICENSE.txt
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=no
@@ -41,7 +43,7 @@ VersionInfoProductName=Timestream
 VersionInfoProductVersion={#AppVer}
 VersionInfoDescription=Timestream Setup
 VersionInfoCompany=Timestream
-VersionInfoCopyright=Fan-made tool, not affiliated with Marvel or NetEase
+VersionInfoCopyright=(c) 2026 imadothisforeverfr-sketch. All rights reserved.
 
 [Messages]
 WelcomeLabel2=This installs Timestream {#AppVer}: Marvel Rivals hero guides, counter picks and ranked tips.%n%nIf Timestream is already installed, it is updated and keeps your player, settings and data.

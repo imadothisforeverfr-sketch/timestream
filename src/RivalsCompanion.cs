@@ -1,3 +1,5 @@
+// Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
+// Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 // Rivals Companion - native WPF app (C# 5, compiled with the .NET Framework compiler that ships with Windows).
 // Reads data/data.json built by build.py; update.py refreshes it. No browser involved.
 using System;
@@ -28,7 +30,7 @@ using System.Threading;
 [assembly: System.Reflection.AssemblyDescription("Timestream - Marvel Rivals hero guides, counters and ranked tips")]
 [assembly: System.Reflection.AssemblyProduct("Timestream")]
 [assembly: System.Reflection.AssemblyCompany("Timestream")]
-[assembly: System.Reflection.AssemblyCopyright("Fan-made tool, not affiliated with Marvel or NetEase")]
+[assembly: System.Reflection.AssemblyCopyright("(c) 2026 imadothisforeverfr-sketch. All rights reserved. Fan-made, not affiliated with Marvel or NetEase.")]
 [assembly: System.Reflection.AssemblyVersion(RivalsCompanion.MainWindow.AppVer)]
 [assembly: System.Reflection.AssemblyFileVersion(RivalsCompanion.MainWindow.AppVer)]
 [assembly: System.Reflection.AssemblyInformationalVersion(RivalsCompanion.MainWindow.AppVer)]
@@ -2772,7 +2774,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.0.0";                 // release.py bumps this
+        public const string AppVer = "1.0.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
