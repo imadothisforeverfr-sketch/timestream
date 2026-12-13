@@ -347,13 +347,13 @@ namespace RivalsCompanion
             section("COMING SOON", coming, 99);
             if (hiddenOwned > 0) { var ho = U.T("✓ " + hiddenOwned + " coming skin" + (hiddenOwned == 1 ? "" : "s") + " you already own " + (hiddenOwned == 1 ? "is" : "are") + " not shown.", 11.5, P.Dim2); ho.Margin = new Thickness(2, 0, 0, 6); c.Children.Add(ho); }
             section("AVAILABLE NOW", now, heroName != null || skinsAll ? 99 : 8);
-            var note = U.T("From Marvel Rivals' weekly patch notes and official costume reveal videos. Click a skin to watch its showcase on their YouTube channel; right-click for the patch notes; the round ✓ marks it as yours.", 11, P.Dim2);
+            var note = U.T("From Marvel Rivals' weekly patch notes (marvelrivals.com, and the same posts on Steam) and official costume reveal videos. Click a skin to watch its showcase on their YouTube channel; right-click for the patch notes; the round ✓ marks it as yours.", 11, P.Dim2);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(2, 8, 0, 0); c.Children.Add(note);
             return U.Card(c);
         }
 
         // Every skin Timestream knows: data.json "skins" (build.py: Marvel Rivals' weekly patch notes + costume reveal videos) and
-        // season.json "skins" (by hand from the season roadmap). Same hero + name: the first wins. Ended more than 2 days ago: dropped.
+        // season.json "skins" (by hand from the season roadmap). Same hero + name: the first wins. Past its end date: dropped.
         List<SkinRow> SkinRows(DateTime nowUtc)
         {
             var rows = new List<SkinRow>(); var seen = new HashSet<string>();
@@ -373,7 +373,7 @@ namespace RivalsCompanion
                 string v = System.Text.RegularExpressions.Regex.Match(J.S(x, "video"), @"[?&]v=([\w-]{11})").Groups[1].Value;
                 rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = d, How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "video"), Video = v });
             }
-            return rows.Where(r => r.Until == null || r.Until.Value > nowUtc.AddDays(-2)).ToList();
+            return rows.Where(r => r.Until == null || r.Until.Value > nowUtc).ToList();   // 1.4.21: gone at its end date (was 2 days later)
         }
 
         // ------------------------------------------------------------ skins you own (1.4.1)
@@ -731,7 +731,8 @@ namespace RivalsCompanion
             var nm = U.H(r.Name != "" ? r.Name : "New costume", 17, P.Text); nm.TextTrimming = TextTrimming.CharacterEllipsis; nm.TextWrapping = TextWrapping.NoWrap; nm.Margin = new Thickness(0, 1, 0, 3); txt.Children.Add(nm);
             string how = r.How == "store" ? "Store" : r.How == "event" ? "Event reward" : r.How == "rank reward" ? "Rank reward" : r.How == "revealed" ? "Revealed" : r.How;
             string when = r.From == null ? "date not announced yet" : r.From.Value > nowUtc ? "from " + r.From.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) + " · in " + Math.Max(1, (int)Math.Ceiling((r.From.Value - nowUtc).TotalDays)) + " d"
-                : r.Until != null ? "until " + r.Until.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) : "in the store";
+                : r.Until != null ? (r.How == "store" ? "in store until " : "until ") + r.Until.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) : r.How == "store" ? "in store now" : "out now";
+            if (r.How == "store" && r.From != null && r.From.Value <= nowUtc) { how = ""; when = Cap(when); }   // 1.4.21: "In store until Fri Jan 8"
             var sub = U.T((how != "" ? how + "  ·  " : "") + when, 12, P.Dim); sub.TextTrimming = TextTrimming.CharacterEllipsis; txt.Children.Add(sub);
             var tile = new Border { Width = w, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), ClipToBounds = true };
             tile.Child = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = U.Col(pic, txt) };
@@ -740,7 +741,7 @@ namespace RivalsCompanion
             string q = Uri.EscapeDataString((r.Hero + " " + (r.Name != "" ? r.Name : "") + " costume").Replace("  ", " "));
             bool postOk = post.StartsWith("https://www.youtube.com/post/", StringComparison.OrdinalIgnoreCase);
             string link = r.Video != "" ? "https://www.youtube.com/watch?v=" + r.Video : postOk ? post : "https://www.youtube.com/@MarvelRivals/search?query=" + q;
-            string notes = r.Link.StartsWith("https://www.marvelrivals.com/", StringComparison.OrdinalIgnoreCase) ? r.Link : "";
+            string notes = r.Link.StartsWith("https://www.marvelrivals.com/", StringComparison.OrdinalIgnoreCase) || r.Link.StartsWith("https://store.steampowered.com/news/app/2767030/", StringComparison.OrdinalIgnoreCase) ? r.Link : "";
             tile.ToolTip = (r.Video != "" ? (r.VideoTitle != "" ? r.VideoTitle : "Official reveal video") + "\nClick to watch it on Marvel Rivals' YouTube channel."
                                           : postOk ? "Picture from Marvel Rivals' official post (no reveal video for this one).\nClick to open the post."
                                           : "Click to look for its showcase on Marvel Rivals' YouTube channel.")
@@ -895,8 +896,10 @@ namespace RivalsCompanion
             var stk = J.G(mine, "streak");
             if (stk != null && J.S(stk, "n") != "" && J.N(stk, "n") > 0)
             {
-                bool w = J.S(stk, "kind") == "win" || J.S(stk, "w") == "True";
-                tiles.Children.Add(Tile("STREAK", J.S(stk, "n") + (w ? " win" : " loss") + (J.N(stk, "n") == 1 ? "" : (w ? "s" : "es")), w ? (Brush)P.Green : P.Red, "in a row, all games", double.NaN, null));
+                bool w = J.S(stk, "win") == "True";   // 1.4.21: build.py saves {"n", "win"} (this read "kind"/"w", so every streak showed as losses)
+                var stTile = Tile("STREAK", J.S(stk, "n") + (w ? " win" : " loss") + (J.N(stk, "n") == 1 ? "" : (w ? "s" : "es")), w ? (Brush)P.Green : P.Red, "in a row, Quick Play + Competitive", double.NaN, null);
+                stTile.Tag = "home:streak:" + (w ? "win" : "loss") + ":" + J.S(stk, "n");
+                tiles.Children.Add(stTile);
             }
             c.Children.Add(tiles);
 
@@ -1118,6 +1121,42 @@ namespace RivalsCompanion
                     if (keepFav == null) state.Remove("favorites"); else state["favorites"] = keepFav;
                     Show("home");
                 }
+            });
+            // 1.4.21: the store list is only as good as its source: every in-store skin needs its post and dates, and leaves at its end date
+            step(L + "skins: every in-store skin has a source post and dates; nothing past its end date shows; tiles say 'In store until'", () =>
+            {
+                var nowU = DateTime.UtcNow; var bad = new List<string>();
+                foreach (var x in J.A(D, "skins"))
+                {
+                    if (J.S(x, "how") != "store") continue;
+                    string who = J.S(x, "hero") + " - " + J.S(x, "name");
+                    var fr = SeasonDate(x, "from"); var un = SeasonDate(x, "until");
+                    if (J.S(x, "source") == "" || !(J.S(x, "url").StartsWith("https://www.marvelrivals.com/") || J.S(x, "url").StartsWith("https://store.steampowered.com/news/app/2767030/"))) bad.Add(who + ": no source post");
+                    if (fr == null) bad.Add(who + ": no start date");
+                    if (J.S(x, "until") != "" && un == null) bad.Add(who + ": end date unreadable");
+                }
+                var shown = SkinRows(nowU);
+                foreach (var r in shown) if (r.Until != null && r.Until.Value <= nowU) bad.Add(r.Hero + " - " + r.Name + ": shown after its end date");
+                if (bad.Count > 0) throw new Exception(string.Join("; ", bad.Take(5)));
+                var dd = D as Dictionary<string, object>; if (dd == null) return;
+                object keep; dd.TryGetValue("skins", out keep);
+                try
+                {
+                    Func<string, DateTime, DateTime, Dictionary<string, object>> mk = (n, f, u) => new Dictionary<string, object> { { "hero", "Thor" }, { "name", n }, { "how", "store" },
+                        { "from", f.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) }, { "until", u.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) },
+                        { "source", "self-test" }, { "url", "https://store.steampowered.com/news/app/2767030/view/1" } };
+                    dd["skins"] = new object[] { mk("Qc Ended Coat", nowU.AddDays(-30), nowU.AddHours(-1)), mk("Qc Live Coat", nowU.AddDays(-3), nowU.AddDays(10)) };
+                    var rows = SkinRows(nowU).Where(r => r.Hero == "Thor" && r.Name.StartsWith("Qc ")).Select(r => r.Name).ToList();
+                    if (rows.Contains("Qc Ended Coat")) throw new Exception("a bundle that ended an hour ago is still listed");
+                    if (!rows.Contains("Qc Live Coat")) throw new Exception("a bundle in the store now is missing");
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    var live = SkinRows(nowU).First(r => r.Name == "Qc Live Coat");
+                    var tile = SkinTile(live, nowU, 248, false);
+                    string want = "In store until " + live.Until.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture);
+                    if (!all(tile).OfType<TextBlock>().Any(t => t.Text == want)) throw new Exception("tile does not say '" + want + "'");
+                }
+                finally { if (keep == null) dd.Remove("skins"); else dd["skins"] = keep; }
             });
             step(L + "skins: a Short's 9:16 picture is cut to a 16:9 band across the costume; a 16:9 picture is refused", () =>
             {

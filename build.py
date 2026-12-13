@@ -959,6 +959,27 @@ if os.path.isdir(MRC):
         if ranks:
             prof_calc['heroes'][m_id.group(1)] = {'ranks': ranks, 'avg': avg.get(m_slug.group(1) if m_slug else '', {})}
 # ---------- Timestream's own analysis, from the matches saved in data/history.json ----------
+STREAK_MODES = ('Quick Play', 'Competitive')
+
+
+def streak_of(lst):
+    """The run of wins or losses at the end of a list of matches (oldest first): {'n', 'win'}."""
+    if not lst: return {'n': 0, 'win': None}
+    w = bool(lst[-1].get('win')); n = 0
+    for m in reversed(lst):
+        if bool(m.get('win')) != w: break
+        n += 1
+    return {'n': n, 'win': w}
+
+
+def _check_streaks():   # 1.4.21 self-check on every build: an arcade game neither breaks nor starts a streak
+    W = lambda mode, win: {'mode': mode, 'win': win}
+    a = [W('Quick Play', True), W('Competitive', True), W('Doom Match', False), W('Quick Play', True)]
+    b = [W('Competitive', False), W('Quick Play', False), W('Conquest', True), W('Arcade', True)]
+    ra = streak_of([m for m in a if m['mode'] in STREAK_MODES]); rb = streak_of([m for m in b if m['mode'] in STREAK_MODES])
+    if ra != {'n': 3, 'win': True} or rb != {'n': 2, 'win': False}:
+        raise SystemExit('streak self-check failed: %r %r' % (ra, rb))
+_check_streaks()
 mine = None
 if player is not None and hist['matches']:
     SRC_M = 'Timestream: your saved matches (data/history.json, from RivalsVision\'s public match list)'
@@ -992,13 +1013,7 @@ if player is not None and hist['matches']:
     graph = [{'t': m.get('t') or 0, 'rs': m['rs'], 'rd': m.get('rd'), 'win': bool(m.get('win')), 'rn': m.get('rn') or ''}
              for m in rsc if m.get('scope') == cur_rs]
     # 3. streaks and tilt: how you do in the game after two or more losses in a row
-    def streak(lst):
-        if not lst: return {'n': 0, 'win': None}
-        w = bool(lst[-1].get('win')); n = 0
-        for m in reversed(lst):
-            if bool(m.get('win')) != w: break
-            n += 1
-        return {'n': n, 'win': w}
+    streak = streak_of
 
     def after_losses(lst):
         out, run = [], 0
@@ -1006,13 +1021,17 @@ if player is not None and hist['matches']:
             if run >= 2: out.append(m)
             run = run + 1 if lost(m) else 0
         return out
-    al, alr = after_losses(ms), after_losses(rk)
+    # 1.4.21: streaks and the tilt check count only Quick Play and Competitive. RivalsVision's match list knows only these two
+    # modes (its filter: 1 = Quick Play, 2 = Competitive, or all); arcade games (Doom Match, Conquest, events...) show up under
+    # other names, so a list of allowed names catches every one of them.
+    sq = [m for m in ms if m.get('mode') in STREAK_MODES]
+    al, alr = after_losses(sq), after_losses(rk)
     ests = [e for e in (est_of(m) for m in alr) if e is not None]
     all_ests = [e for e in (est_of(m) for m in rk) if e is not None]
-    tilt = {'g': len(al), 'wr': wrp(sum(1 for m in al if m.get('win')), len(al)), 'allWr': wrp(sum(1 for m in ms if m.get('win')), len(ms)),
+    tilt = {'g': len(al), 'wr': wrp(sum(1 for m in al if m.get('win')), len(al)), 'allWr': wrp(sum(1 for m in sq if m.get('win')), len(sq)),
             'rg': len(alr), 'rwr': wrp(sum(1 for m in alr if m.get('win')), len(alr)), 'rAllWr': wrp(sum(1 for m in rk if m.get('win')), len(rk)),
             'imp': round(sum(ests) / len(ests), 2) if ests else None, 'allImp': round(sum(all_ests) / len(all_ests), 2) if all_ests else None}
-    cs = streak(ms)
+    cs = streak(sq)
     tilt['warn'] = bool(cs['n'] >= 2 and not cs['win'])
     # 4. win rate per map, per map mode and per queue
     def by(key):
@@ -1034,20 +1053,51 @@ if player is not None and hist['matches']:
     roles = sorted([{'r': r_, 'min': round(v / 60, 1), 'pct': round(100.0 * v / tot_t) if tot_t else 0} for r_, v in rt.items()], key=lambda x: -x['min'])
     mine = {'n': len(ms), 'since': time.strftime('%Y-%m-%d', time.localtime(ms[0].get('t') or 0)), 'src': SRC_M,
             'recap': recap, 'rankGraph': graph, 'rankStart': next((m.get('rsb') for m in rsc if m.get('scope') == cur_rs), None), 'rankScope': hist['names'].get(cur_rs, cur_rs or ''),
-            'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt,
+            'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt, 'streakModes': list(STREAK_MODES), 'streakN': len(sq),
             'maps': by('map'), 'mapModes': by('mm'), 'queues': by('mode'),
             'roles': roles, 'rolesN': len(l20)}
-# ---------- skins from Marvel Rivals' own patch notes (raw/pn_*.html, fetched by update.py) ----------
+def steam_html(t):
+    """A Steam news post (BBCode) in the same shape as a marvelrivals.com patch-notes page: <h2>/<h3> headings, lines split by <br>,
+    times written "09:00:00" (Steam writes "09 : 00 : 00")."""
+    t = re.sub(r'\[(/?)h([1-6])\]', r'<\1h\2>', t)
+    t = re.sub(r'\[/p\]', '<br>', t)
+    t = re.sub(r'\[/?(?:p|b|u|i|url|list|\*|img|previewyoutube)(?:[ =][^\]]*)?\]', '', t)
+    t = t.replace('\n', '<br>')
+    return re.sub(r'(\d{1,2})\s*:\s*(\d{2})\s*:\s*(\d{2})', r'\1:\2:\3', t)
+
+
+# ---------- skins from Marvel Rivals' own patch notes (raw/pn_*.html + raw/steam_news.json, fetched by update.py) ----------
 def pn_skins():
     import html as _h
     from datetime import datetime, timezone
     names = sorted((h['name'] for h in heroes), key=len, reverse=True)
-    if not glob.glob(os.path.join(RAW, 'pn_*.html')):
-        # no patch notes downloaded yet (fresh install, or the site was down): keep the list we had (the installer ships one), minus ended skins
+    nowz = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    # the posts: marvelrivals.com (raw/pn_<date>_<id>.html) and, 1.4.21, the same patch notes on Steam (raw/steam_news.json)
+    posts = []   # (post date yyyymmdd, html, source name, link)
+    for f in sorted(glob.glob(os.path.join(RAW, 'pn_*.html'))):
+        try:
+            d, pid = re.match(r'pn_(\d{8})_(\d+_\d+)\.html', os.path.basename(f)).groups()
+            posts.append((d, open(f, encoding='utf-8').read(), f'Marvel Rivals patch notes, {d[:4]}-{d[4:6]}-{d[6:]}',
+                          f'https://www.marvelrivals.com/gameupdate/{d}/{pid}.html'))
+        except Exception as e:
+            print('patch notes skipped:', os.path.basename(f), e)
+    try:
+        sn = json.load(open(os.path.join(RAW, 'steam_news.json'), encoding='utf-8'))
+        cut = time.time() - 70 * 86400   # 10 weeks back: catches month-long (and longer) bundles
+        for it in (sn.get('appnews') or {}).get('newsitems') or []:
+            if 'patch notes' not in (it.get('title') or '').lower() or (it.get('date') or 0) < cut: continue
+            d = time.strftime('%Y%m%d', time.gmtime(it['date']))
+            posts.append((d, steam_html(it.get('contents') or ''), f'Marvel Rivals patch notes on Steam, {d[:4]}-{d[4:6]}-{d[6:]}',
+                          f"https://store.steampowered.com/news/app/2767030/view/{it.get('gid')}"))
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print('Steam patch notes skipped:', e)
+    if not posts:
+        # no patch notes downloaded yet (fresh install, or both sites were down): keep the list we had (the installer ships one), minus ended skins
         try:
             old = json.load(open(os.path.join(HERE, 'data', 'data.json'), encoding='utf-8')).get('skins') or []
-            ago2 = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 2 * 86400))
-            return [v for v in old if v.get('how') != 'revealed' and (not v.get('until') or v['until'] > ago2)]
+            return [v for v in old if v.get('how') != 'revealed' and (not v.get('until') or v['until'] > nowz)]
         except Exception:
             return []
     def hero_of(x):
@@ -1063,13 +1113,11 @@ def pn_skins():
         return when(parts[0]), (when(parts[1]) if len(parts) > 1 else None)
     out = {}
     skip = re.compile(r'Chroma|Emoji|Accessory|Spray|Nameplate|MVP|Emote|animation|Take a Seat|Lore', re.I)
-    for f in sorted(glob.glob(os.path.join(RAW, 'pn_*.html'))):
+    # oldest post first, so a newer post's dates win; same day: Steam first, so the marvelrivals.com post (the official site) wins
+    posts.sort(key=lambda p_: (p_[0], 'steampowered' not in p_[3]))
+    for d, h, src, url in posts:
         try:
-            d, pid = re.match(r'pn_(\d{8})_(\d+_\d+)\.html', os.path.basename(f)).groups()
-            url = f'https://www.marvelrivals.com/gameupdate/{d}/{pid}.html'
-            src = f'Marvel Rivals patch notes, {d[:4]}-{d[4:6]}-{d[6:]}'
             post = f'{d[:4]}-{d[4:6]}-{d[6:]}T00:00:00Z'
-            h = open(f, encoding='utf-8').read()
             for sec in re.findall(r'<h3>(.*?)</h3>(.*?)(?=<h[23]>|$)', h, re.S):
                 title = _h.unescape(re.sub(r'<[^>]+>', '', sec[0])).strip()
                 body = _h.unescape(re.sub(r'<br\s*/?>', '\n', sec[1]))
@@ -1078,7 +1126,15 @@ def pn_skins():
                     hn = hero_of(hero)
                     if not hn or not name or skip.search(name): return
                     name = re.sub(r'\s+Bundle$', '', name.strip())
-                    out[(hn, name.lower())] = {'hero': hn, 'name': name, 'from': fr or post, 'until': un, 'how': how, 'source': src, 'url': url}
+                    k_ = (hn, name.lower()); was = out.get(k_)
+                    rec = {'hero': hn, 'name': name, 'from': fr or post, 'until': un, 'how': how, 'source': src, 'url': url}
+                    if was:   # 1.4.21: the same bundle in both sources (or a re-listing): merged by name, no date lost
+                        if not rec['until'] and was.get('until') and was.get('from') == rec['from']: rec['until'] = was['until']
+                        rec['seen'] = sorted(set((was.get('seen') or [was['source']]) + [src]))
+                        # the same bundle and dates a day later on Steam: keep pointing at the official site's post
+                        if 'steampowered' in url and 'marvelrivals.com' in was['url'] and was['until'] == rec['until'] and abs(int(was['from'][8:10]) - int(rec['from'][8:10])) <= 2:
+                            rec.update({'from': was['from'], 'source': was['source'], 'url': was['url']})
+                    out[k_] = rec
                 if title.lower() == 'new in store':
                     pend = []
                     for line in text.split('\n'):
@@ -1097,10 +1153,10 @@ def pn_skins():
                         for m in re.finditer(re.escape(n) + r"'s ([A-Z][\w'’\- ]+?) costume", text): add(n, m.group(1), how, fr, un)
                         for m in re.finditer(re.escape(n) + r" - ([A-Z][\w'’\- ]+?)(?: costume|\.|,| along| with| and| to )", text): add(n, m.group(1), how, fr, un)
         except Exception as e:
-            print('patch notes skipped:', os.path.basename(f), e)
-    # ended more than 2 days ago: gone. No end date (permanent store items, rank rewards): shown for 3 weeks from their start.
-    ago2 = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 2 * 86400)); ago21 = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 21 * 86400))
-    keep = [v for v in out.values() if (v['until'] > ago2 if v['until'] else (v['from'] or '') > ago21)]
+            print('patch notes skipped:', src, e)
+    # 1.4.21: past its end date: gone (was: 2 days later). No end date (permanent store items, rank rewards): shown for 3 weeks from their start.
+    ago21 = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 21 * 86400))
+    keep = [v for v in out.values() if (v['until'] > nowz if v['until'] else (v['from'] or '') > ago21)]
     return sorted(keep, key=lambda v: (v['from'] or '', v['hero']))
 
 

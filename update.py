@@ -399,12 +399,15 @@ def fetch_rt_profile(pid, log):
 
 
 def fetch_patchnotes(log):
-    """Marvel Rivals' own weekly patch notes (marvelrivals.com/gameupdate/): their "New In Store", event, rank reward and Twitch drop
-    costumes with dates become the upcoming / in-store skins on HOME and each hero page. One request for the list, then only posts not
-    already saved (raw/pn_<date>_<id>.html); the newest 6 are kept."""
+    """Marvel Rivals' own weekly patch notes: their "New In Store", event, rank reward and Twitch drop costumes with dates become the
+    upcoming / in-store skins on HOME and each hero page. Two sources, both NetEase's own posts:
+      1. marvelrivals.com/gameupdate/: one request for the list, then only posts not already saved (raw/pn_<date>_<id>.html).
+         The newest 8 are read and 10 kept (1.4.21: was 4 / 6), so month-long store bundles from older posts aren't missed.
+      2. 1.4.21: Steam's public news feed for Marvel Rivals (app 2767030, no key, JSON; raw/steam_news.json). NetEase posts the same
+         patch notes there. build.py reads both and merges by bundle name, so the list stays right when one of them is down."""
     try:
         idx = get_retry('https://www.marvelrivals.com/gameupdate/')
-        urls = sorted(set(re.findall(r'https://www\.marvelrivals\.com/gameupdate/(\d{8})/(\d+_\d+)\.html', idx)), reverse=True)[:4]
+        urls = sorted(set(re.findall(r'https://www\.marvelrivals\.com/gameupdate/(\d{8})/(\d+_\d+)\.html', idx)), reverse=True)[:8]
         for d, i in urls:
             name = f'pn_{d}_{i}.html'
             if os.path.exists(os.path.join(RAW, name)):
@@ -413,11 +416,21 @@ def fetch_patchnotes(log):
             open(os.path.join(TMP, name), 'w', encoding='utf-8').write(body)
             log(f'ok patch notes {d}')
             time.sleep(1)
-        old = sorted(f for f in os.listdir(RAW) if f.startswith('pn_'))[:-6]
+        old = sorted(f for f in os.listdir(RAW) if f.startswith('pn_'))[:-10]
         for f in old:
             os.remove(os.path.join(RAW, f))
     except Exception as e:
-        log(f'skip patch notes: {e}')
+        log(f'skip patch notes (marvelrivals.com): {e}')
+    try:
+        body = get_retry('https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=2767030'
+                         '&feeds=steam_community_announcements&count=25&maxlength=0')
+        items = (json.loads(body).get('appnews') or {}).get('newsitems')
+        if not items:
+            raise RuntimeError('no posts in the feed')
+        open(os.path.join(TMP, 'steam_news.json'), 'w', encoding='utf-8').write(body)
+        log(f'ok patch notes (Steam, {len(items)} posts)')
+    except Exception as e:
+        log(f'skip patch notes (Steam): {e}')
 
 
 def fetch_yt_feed(log):

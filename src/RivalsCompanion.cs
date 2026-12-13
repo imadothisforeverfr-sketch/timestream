@@ -3725,7 +3725,7 @@ namespace RivalsCompanion
             bool warn = J.S(tl, "warn") == "True";
             s.Children.Add(U.Section(warn ? "Tilt check" : "Streak", warn ? (Brush)P.G(90, "#FF3D5A", "#C2187A") : null));
             var row = U.Cols(1, 1);
-            row.Children.Add(U.At(U.Col(U.T("ALL GAMES", 11.5, P.Dim, FontWeights.Bold), U.H(StreakText(st), 22, J.S(st, "win") == "True" ? P.Green : P.Red)), 0));
+            row.Children.Add(U.At(U.Col(U.T("QUICK PLAY + RANKED", 11.5, P.Dim, FontWeights.Bold), U.H(StreakText(st), 22, J.S(st, "win") == "True" ? P.Green : P.Red)), 0));
             var rs = J.G(mi, "rankedStreak");
             row.Children.Add(U.At(U.Col(U.T("RANKED", 11.5, P.Dim, FontWeights.Bold), U.H(StreakText(rs), 22, J.S(rs, "win") == "True" ? P.Green : P.Red)), 1));
             s.Children.Add(row);
@@ -5202,7 +5202,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.4.2";                 // release.py bumps this
+        public const string AppVer = "1.4.21";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -6266,6 +6266,43 @@ namespace RivalsCompanion
                         if (cv == null) throw new Exception("no rank graph");
                         if (!cv.Children.OfType<Ellipse>().Any()) throw new Exception("rank graph drew no points (width " + cv.ActualWidth + ")");
                         if (cv.Children.OfType<Ellipse>().Count() != 4) throw new Exception("rank graph shows " + cv.Children.OfType<Ellipse>().Count() + " points, expected 4");
+                    }
+                    finally { if (keep == null) dd.Remove("mine"); else dd["mine"] = keep; }
+                });
+                // 1.4.21: HOME read the streak as "kind"/"w" and showed every win streak as losses
+                step(L + "streak: a win streak shows as wins on HOME and STATS, a loss streak as losses; only Quick Play + Competitive count", () =>
+                {
+                    var dd = D as Dictionary<string, object>; if (dd == null || J.G(D, "player") == null) return;
+                    var keep = dd.ContainsKey("mine") ? dd["mine"] : null;
+                    var real = keep;
+                    if (real != null && J.G(real, "streakModes") != null)
+                    {
+                        var md = J.A(real, "streakModes").Select(x => x.ToString()).OrderBy(x => x).ToArray();
+                        if (string.Join("|", md) != "Competitive|Quick Play") throw new Exception("streaks count modes " + string.Join(", ", md) + ", expected only Quick Play and Competitive");
+                    }
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    try
+                    {
+                        foreach (var w in new[] { true, false })
+                        {
+                            var fake = new Dictionary<string, object> {
+                                { "n", 9 }, { "since", "2026-12-01" }, { "rankGraph", new object[0] }, { "recap", new Dictionary<string, object> { { "hero", "" } } }, { "maps", new object[0] }, { "roles", new object[0] },
+                                { "streak", new Dictionary<string, object> { { "n", 3 }, { "win", w } } }, { "rankedStreak", new Dictionary<string, object> { { "n", 2 }, { "win", w } } },
+                                { "tilt", new Dictionary<string, object> { { "g", 0 }, { "warn", !w } } }, { "streakModes", new object[] { "Quick Play", "Competitive" } } };
+                            dd["mine"] = fake;
+                            Show("home");
+                            string want = "home:streak:" + (w ? "win" : "loss") + ":3";
+                            var tags = all((DependencyObject)Content).OfType<Border>().Select(b => b.Tag as string).Where(t => t != null && t.StartsWith("home:streak")).ToList();
+                            if (!tags.Contains(want)) throw new Exception("HOME streak tile is " + (tags.Count == 0 ? "missing" : string.Join(",", tags)) + ", expected " + want);
+                            var homeTxt = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+                            if (!homeTxt.Contains(w ? "3 wins" : "3 losses")) throw new Exception("HOME streak tile does not say " + (w ? "3 wins" : "3 losses"));
+                            Show("stats");
+                            var txt = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+                            string say = w ? "3 wins in a row" : "3 losses in a row";
+                            if (!txt.Contains(say)) throw new Exception("STATS does not say '" + say + "'");
+                            if (txt.Contains(w ? "3 losses in a row" : "3 wins in a row")) throw new Exception("STATS shows the streak the wrong way round");
+                        }
                     }
                     finally { if (keep == null) dd.Remove("mine"); else dd["mine"] = keep; }
                 });

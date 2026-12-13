@@ -34,6 +34,11 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.4.21", "2026-12-13", "Streak fix and a more reliable skins list",
+                "HOME's STREAK tile: a win streak showed as a losing streak (for example \"2 losses in a row\" right after two wins). It now matches STATS.",
+                "Streaks, the tilt check and the \"you've lost N in a row\" warning now count only Quick Play and Competitive games. Arcade and event games no longer start or break a streak.",
+                "Skins: the store list now also reads Marvel Rivals' patch notes on Steam, as a second source next to marvelrivals.com (and the only one when that site is down). The same bundle from both is merged by name, and older posts are read too, so month-long bundles aren't missed.",
+                "Skins: a bundle leaves the list as soon as its store time ends (before, it stayed 2 more days), and tiles in the store say \"In store until\" and the date."),
             new PatchNote("1.4.2", "2026-12-13", "BACK button, creator combos, a tidier hero page, clearer numbers",
                 "BACK: a \u25C0 BACK button at the start of the tab row (also Alt + Left, Backspace and your mouse's back button) takes you straight back to the page, sub-tab, hero, map and scroll position you were on, for when you misclick.",
                 "Tabs: bigger click targets, a short description when you hover each tab, and they work from the keyboard (Tab or the arrow keys, then Enter) and with screen readers.",
