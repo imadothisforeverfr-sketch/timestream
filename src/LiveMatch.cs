@@ -42,6 +42,7 @@ namespace RivalsCompanion
         bool liveBusy, liveWasInGame; List<LiveMatchRow> liveRows; string liveOpen = ""; string liveNote = ""; Brush liveNoteBrush;
         readonly Dictionary<string, LiveBoard> liveBoards = new Dictionary<string, LiveBoard>();   // this session only, never saved
         readonly HashSet<string> liveFetching = new HashSet<string>();
+        readonly HashSet<string> liveGone = new HashSet<string>();   // match pages RivalsVision still serves but no longer holds data for (old matches): never asked again this run
         Border liveHost; DispatcherTimer liveTimer;
         static readonly object rvLock = new object(); static DateTime rvLast = DateTime.MinValue;
 
@@ -109,8 +110,12 @@ namespace RivalsCompanion
             var pv = J.G(J.G(sum, "presence"), "value");
             status = J.S(pv, "status"); online = J.G(pv, "online") is bool && (bool)J.G(pv, "online");
             double pn = J.N(pv, "party"); party = double.IsNaN(pn) ? 0 : (int)pn;
+            // RivalsVision keeps its own copy of your presence ("fetched_at"); if that copy is old, "in a match" may be long over
+            double fa = J.N(J.G(sum, "presence"), "fetched_at");
+            if (status == "in_game" && !double.IsNaN(fa) && fa > 0 && (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - fa > 360) status = "in_game_old";
             rows = new List<LiveMatchRow>();
             var ms = RvRead(boot, k => k.Contains("/matches"));
+            if (sum == null && ms == null) { status = ""; online = false; party = 0; rows = null; return; }   // page format changed: nothing we know how to read
             foreach (var it in J.A(ms, "items"))
             {
                 string id = J.S(it, "match_uid"); if (!matchIdOk.IsMatch(id)) continue;
@@ -150,7 +155,7 @@ namespace RivalsCompanion
             {
                 string err, status = "", note = null; bool back, online = false; int party = 0; List<LiveMatchRow> rows = null;
                 var html = RvGet("/player/" + uid + "?season=all", out err, out back);
-                try { if (html != null) { var boot = RvBoot(html); if (boot == null) err = "the page didn't load properly"; else ParsePlayerBoot(boot, out status, out online, out party, out rows); } }
+                try { if (html != null) { var boot = RvBoot(html); if (boot == null) err = "the page didn't load properly"; else { ParsePlayerBoot(boot, out status, out online, out party, out rows); if (rows == null) err = "RivalsVision's page has a new layout, so nothing could be read (an update of Timestream may be needed)"; } } }
                 catch (Exception ex) { err = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -172,13 +177,14 @@ namespace RivalsCompanion
         void FetchMissingCodes(int max)
         {
             if (liveRows == null || SelfTest || !RvLiveOn) return;
-            foreach (var r in liveRows.Where(r => r.HasReplay && CodeFor(r.Id) == "" && !liveFetching.Contains(r.Id)).Take(max).ToList()) LoadBoard(r.Id, false);
+            foreach (var r in liveRows.Where(r => r.HasReplay && CodeFor(r.Id) == "" && !liveFetching.Contains(r.Id) && !liveGone.Contains(r.Id)).Take(max).ToList()) LoadBoard(r.Id, false);
         }
 
         // Loads a match page (code + scoreboard). openIt: show the scoreboard when it arrives.
         void LoadBoard(string id, bool openIt)
         {
             if (!matchIdOk.IsMatch(id) || liveFetching.Contains(id) || !RvLiveOn) return;
+            if (liveGone.Contains(id)) { if (openIt) SetLiveNote("RivalsVision no longer keeps the scoreboard of that match (older matches expire there).", P.Dim); return; }
             if (openIt) liveOpen = id;
             LiveBoard have; if (liveBoards.TryGetValue(id, out have)) { RenderLive(); return; }
             if (SelfTest || DateTime.Now < liveBackoff) { if (openIt) SetLiveNote(SelfTest ? "" : "RivalsVision asked us to slow down. Try again after " + liveBackoff.ToString("HH:mm") + ".", P.Orange); return; }
@@ -186,15 +192,21 @@ namespace RivalsCompanion
             string uid = J.S(cfg, "player_id");
             new Thread(() =>
             {
-                string err; bool back; LiveBoard b = null;
+                string err; bool back, gone = false; LiveBoard b = null;
                 var html = RvGet("/match/" + id, out err, out back);
-                try { if (html != null) { var boot = RvBoot(html); b = boot == null ? null : ParseMatchBoot(boot, uid); if (b == null && err == null) err = "the match page didn't load properly"; } }
+                try { if (html != null) { var boot = RvBoot(html); b = boot == null ? null : ParseMatchBoot(boot, uid); if (b == null && err == null) { if (boot != null) { err = "not found"; gone = true; } else err = "the match page didn't load properly"; } } }
                 catch (Exception ex) { err = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    liveFetching.Remove(id);
+                    liveFetching.Remove(id); if (gone) liveGone.Add(id);
                     if (back) liveBackoff = DateTime.Now.AddMinutes(10);
-                    if (b == null) { if (openIt || err != "not found") SetLiveNote("Couldn't open that match: " + err, P.Orange); else RenderLive(); return; }
+                    if (b == null)
+                    {
+                        if (openIt && err == "not found") SetLiveNote("RivalsVision no longer keeps the scoreboard of that match (older matches expire there).", P.Dim);
+                        else if (openIt || (err != "not found" && !gone)) SetLiveNote("Couldn't open that match: " + err, P.Orange);
+                        else RenderLive();
+                        return;
+                    }
                     liveBoards[id] = b;
                     if (b.Code != "" && CodeFor(id) != b.Code)
                     {
@@ -270,7 +282,17 @@ namespace RivalsCompanion
             return AgoText((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - unix);
         }
 
+        // Many things ask for a redraw at once (a check starts, ends, three replay codes load, an error note...). Each one rebuilt the
+        // whole panel (plan chips, 10 rows), which showed as flicker. Now they are merged into one redraw per burst.
+        bool liveRenderQueued;
         void RenderLive()
+        {
+            if (SelfTest) { RenderLiveNow(); return; }
+            if (liveRenderQueued) return;
+            liveRenderQueued = true;
+            Dispatcher.BeginInvoke(new Action(() => { liveRenderQueued = false; RenderLiveNow(); }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+        void RenderLiveNow()
         {
             if (liveHost == null) return;
             var sp = new StackPanel();
@@ -286,7 +308,8 @@ namespace RivalsCompanion
             string uid = J.S(cfg, "player_id");
             if (!uidOk.IsMatch(uid))
             {
-                sp.Children.Add(U.T("Add your Marvel Rivals UID with 👤 PLAYER to see your live status, replay codes and scoreboards here.", 13, P.Dim));
+                var nu = U.T("Add your Marvel Rivals UID with 👤 PLAYER to see your live status, replay codes and scoreboards here.", 13, P.Dim); nu.TextWrapping = TextWrapping.Wrap; nu.Margin = new Thickness(0, 0, 0, 8);
+                sp.Children.Add(nu); PlanSection(sp);
                 liveHost.Child = sp; return;
             }
 
@@ -295,6 +318,7 @@ namespace RivalsCompanion
             if (liveChecked == DateTime.MinValue) label = liveBusy ? "Checking…" : "Not checked yet";
             else if (liveErr != "") { label = "Couldn't check: " + liveErr; dot = P.Orange; }
             else if (st == "in_game") { label = "IN A MATCH" + (liveParty > 1 ? "  ·  party of " + liveParty : ""); dot = P.Green; }
+            else if (st == "in_game_old") { label = "Last seen in a match (RivalsVision's status is a few minutes old)"; dot = P.Dim2; }
             else if (st == "in_team") { label = "In a team" + (liveParty > 1 ? " of " + liveParty : "") + ", not in a match"; dot = P.Blue; }
             else if (st == "in_lobby") { label = "In the lobby"; dot = P.Blue; }
             else if (st == "offline" || !liveOnline) { label = "Offline"; }
@@ -365,7 +389,7 @@ namespace RivalsCompanion
             if (h != null) { var av = U.Avatar(h, 26); av.Margin = new Thickness(0, 0, 8, 0); left.Children.Add(av); }
             var info = U.Col(
                 U.Row(U.T(r.Out == "win" ? "WIN" : r.Out == "loss" ? "LOSS" : r.Out == "" ? "—" : r.Out.ToUpperInvariant(), 12.5, oc, FontWeights.Bold),
-                      U.T("   " + (h != null ? h.Name : "?") + "   " + r.K + "/" + r.D + "/" + r.A, 12.5, P.Text)),
+                      U.T(h == null && r.K + r.D + r.A == 0 ? "   stats still processing" : "   " + (h != null ? h.Name : "?") + "   " + r.K + "/" + r.D + "/" + r.A, 12.5, h == null && r.K + r.D + r.A == 0 ? P.Dim : P.Text)),
                 U.T((r.Map != "" ? r.Map : "Unknown map") + (r.Mode != "" ? "  ·  " + r.Mode : "") + (r.T > 0 ? "  ·  " + LiveAgo(r.T) : ""), 11.5, P.Dim));
             left.Children.Add(info);
             row.Children.Add(left);
@@ -524,7 +548,7 @@ namespace RivalsCompanion
                 {
                     int h; Logic.Score(c, en, out h);
                     var chip = U.Row(U.Avatar(c, 24), U.T("  " + c.Name, 12.5, P.Text, FontWeights.SemiBold), U.T("  " + h + "/" + en.Count + (pool.Contains(c.Id) ? " · pool" : "") + "   ", 11, h * 2 >= en.Count ? P.Green : P.Dim2));
-                    chip.Margin = new Thickness(0, 0, 8, 2); chip.ToolTip = c.Name + " has answers to " + h + " of their " + en.Count + " heroes" + (double.IsNaN(c.Wr) ? "" : ", " + Pct(c.Wr) + " win rate at " + RankLabel(statRank));
+                    chip.Margin = new Thickness(0, 0, 8, 2); chip.ToolTip = c.Name + (en.Any(e => !double.IsNaN(Logic.Rating(c, e))) ? " counters " : " has answers to ") + h + " of their " + en.Count + " heroes" + (double.IsNaN(c.Wr) ? "" : ", " + Pct(c.Wr) + " win rate at " + RankLabel(statRank));
                     w.Children.Add(chip);
                 }
                 res.Children.Add(w);

@@ -34,6 +34,24 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.4.1", "2026-12-13", "A big map viewer, counters backed by matchup data, skins you own",
+                "MAPS: every layout opens in a big viewer you can zoom (double-click, Ctrl + scroll or the + and - buttons) and drag around. Domination maps get a tab per round, and each guide stage has a \"show on map\" link.",
+                "MAPS: the layout pictures are downloaded by each PC on UPDATE (about 7 MB, once; refreshed monthly), from marvelrivals.gg. Turn it off with \"map_pictures\": \"off\" in config.json.",
+                "MAPS: main lanes (a soft band that widens as you zoom) and off lanes (dashed) on the 15 ranked maps that have a layout, drawn by Timestream from each map's floor plan. They have their own switch and sit under the other markers.",
+                "MAPS: tabs for each mode (Domination, Convoy, Convergence) over the ranked maps, and a new EVERY MAP list below: every layout in the game, by mode, including Quick Match, arcade and event maps.",
+                "MAPS: clearer wording all through (\"Who does well here\", \"Stronger here\" and \"Weaker here\", plainer mode descriptions).",
+                "Counters are now backed by matchup data: counterwatch.gg's counter rating (duels and teamfights from community matches, with each hero's general strength taken out) decides who counters whom; win rate only breaks near-ties. Every pick shows its rating, like \"The Punisher +10.2\".",
+                "Counters: The Thing's and Devil Dinosaur's hardest counters are now The Punisher and Phoenix, as the data shows. Ultron is only suggested into melee and brawl heroes, and kit picks the data says lose (like Gorr into The Thing) are left out, with the reason shown.",
+                "HOME: the Season 11.5 roadmap, week by week (new hero, modes, events, costumes), with the week you're in highlighted. Its upcoming costumes are on the Skins card too.",
+                "PLAY RIVALS: if Steam or the Rivals launcher is the slow step launch after launch, the status line says so with a tip.",
+                "Settings: the old \"read_game_settings\" option is gone. It did nothing, and its name made it sound like Timestream reads game files (it never does).",
+                "Live match: old matches that RivalsVision no longer keeps are asked about once and then marked, instead of being retried and showing an error. The panel redraws once instead of flickering, and a redraw of the page you are on no longer fades the screen.",
+                "Live match: if RivalsVision's own copy of your status is a few minutes old, it says \"last seen in a match\" instead of claiming you are in one; if its page layout ever changes you get a clear message instead of an empty list. PLAN THIS MATCH is available even before you add your UID.",
+                "Match reader: the automatic screen read no longer looks at your screen while RivalsVision says you are in a match.",
+                "Tray icon: right-click opens its menu again (also from the hidden-icons flyout), and Quit really quits.",
+                "Skins you own: MY SKINS on HOME's Skins card reads a copy of your RivalsData page (your browser shows it, you copy it, nothing is downloaded) and marks the skins you own; or click the round \u2713 on any skin. Owned skins say OWNED and drop off COMING SOON.",
+                "Skin reminders: a small notice by the clock when a skin for one of your top 5 heroes or your favourites comes out, and 3 days before a store skin leaves. Skins you own are left out; the bell on the Skins card turns it off.",
+                "Skin pictures: reveal videos that are YouTube Shorts now show a sharp picture of the costume instead of a narrow frame with blurred sides."),
             new PatchNote("1.4.0", "2026-12-12", "Map guides and map numbers, a cleaner look, quick tips for every hero",
                 "MAPS: click a ranked map for its route guide, stage by stage (16 of the 17 ranked maps; Celestial Husk's guide isn't written yet): chokes, flank routes, high ground, health packs and map tricks (fog, scans, breakable walls, teleporters). Summarised from the marvelrivals.gg map guides, with a link to each full guide.",
                 "MAPS: hero numbers for every ranked map from counterwatch.gg, refreshed with your updates (at most once a day): who does better or worse there than on their average map, and how your pool does there.",
@@ -321,7 +339,7 @@ namespace RivalsCompanion
         List<string> testSavedNames;   // --shots / self-test only: pretend these names are in the saved games
         MatchRead curRead; List<PlayerRow> curRows; string curResult = ""; string curStamp = "";
         volatile bool matchBusy; string matchMsg = ""; Brush matchMsgBrush = null;
-        DispatcherTimer autoTimer; DateTime lastAuto = DateTime.MinValue; bool balloonHooked;
+        DispatcherTimer autoTimer; DateTime lastAuto = DateTime.MinValue, lastAutoLook = DateTime.MinValue; bool balloonHooked;
 
         string[] Markers()
         {
@@ -460,6 +478,12 @@ namespace RivalsCompanion
         {
             if (!MatchAutoOn || matchBusy || curRows != null || (DateTime.Now - lastAuto).TotalSeconds < 120) return;
             var fg = GetForegroundWindow(); if (!IsGameTitle(WindowTitle(fg))) return;
+            // The screen is NOT grabbed while RivalsVision says you are in a match (no end screen exists then). Every look is a full-screen
+            // grab of the game's monitor, which showed as flicker over the game (user 2026-12-12). When the match ends the status changes
+            // (checked every 2 minutes while the game is open) and the looks resume; with no status at all, look at most every 30 s.
+            if (liveStatus == "in_game") return;
+            if (liveStatus == "" && (DateTime.Now - lastAutoLook).TotalSeconds < 30) return;
+            lastAutoLook = DateTime.Now;
             // Automatic mode always needs the built-in end-of-match words too ("MEDALS" + "FINAL HITS", never on the Tab screen), even if
             // config.json changes match_markers: custom words can only make it stricter, never let it fire during a match (QC 2026-12-12).
             matchBusy = true; var markers = AutoMarkers();

@@ -121,7 +121,7 @@ namespace RivalsCompanion
                 foreach (var m in team) ups.AddRange(TeamUpsOf(m, heroes).Where(u => u.Other.Id == c.Id));
                 var uq = ups.GroupBy(u => u.Name).Select(g => g.First()).ToList();
                 if (uq.Count > 0) { s += 1.2 * uq.Count + (uq.Any(u => u.Rec) ? 0.8 : 0); why.Add("team-up: " + string.Join(", ", uq.Take(2).Select(u => u.Name + " (" + u.For + " + " + u.With + ")"))); }
-                if (en.Count > 0) { int hits; double sc = Logic.Score(c, en, out hits); s += sc * 0.8; if (hits > 0) why.Add("answers " + hits + " of " + en.Count + " enemies"); }
+                if (en.Count > 0) { int hits; double sc = Logic.Score(c, en, out hits); s += sc * 0.8; if (hits > 0) why.Add((en.Any(e => !double.IsNaN(Logic.Rating(c, e))) ? "counters " : "answers ") + hits + " of " + en.Count + " enemies"); }
                 else if (!double.IsNaN(c.Wr)) s += (c.Wr - 50) / 4;
                 if (!double.IsNaN(c.Wr) && why.Count == 0) why.Add(Pct(c.Wr) + " win rate");
                 if (pool.Contains(c.Id)) { s += 0.75; why.Add("your pool"); }

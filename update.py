@@ -255,6 +255,112 @@ def fetch_cw_maps(log, after=0.0):
     log(f'map stats: {got} of {len(names)} maps refreshed (counterwatch.gg)')
 
 
+# counterwatch.gg hero pages: each hero's "counter rating" against every other hero, from one-on-one duels and teamfight
+# outcomes in community matches (not win rate; the site strips each hero's general strength). Public, server-rendered pages,
+# robots.txt allows all. Only the ratings are kept (raw\cwh\<hero>.json), not the 0.5 MB page. Refreshed when older than
+# 48 hours; config "counterwatch": "off" turns it off with the map stats.
+def _cw_ratings(body):
+    i = body.find('"counterScoreData":{')
+    if i < 0:
+        return None
+    j = i + len('"counterScoreData":'); dep = 0
+    for k in range(j, len(body)):
+        if body[k] == '{': dep += 1
+        elif body[k] == '}':
+            dep -= 1
+            if dep == 0:
+                d = json.loads(body[j:k + 1])
+                return [{'n': r.get('heroRawName'), 's': r.get('counterScore'), 'u': r.get('distinctUsers'), 't': r.get('counterType')}
+                        for r in d.get('threats') or [] if r.get('heroRawName') and isinstance(r.get('counterScore'), (int, float))]
+    return None
+
+
+def fetch_cw_heroes(log, after=0.0):
+    if str(CFG.get('counterwatch', '')).lower() == 'off':
+        return
+    d = os.path.join(RAW, 'cwh'); os.makedirs(d, exist_ok=True)
+    fresh = lambda f: os.path.exists(f) and time.time() - os.path.getmtime(f) < 48 * 3600
+    try:
+        if all(fresh(os.path.join(d, f)) for f in os.listdir(d)) and len(os.listdir(d)) >= 40:
+            return
+        idx = get_retry('https://www.counterwatch.gg/stats/marvel-rivals/heroes', tries=2)
+        slugs = sorted(set(re.findall(r'/stats/marvel-rivals/heroes/([a-z0-9-]+)"', idx)) - {'opengraph-image'})
+        slugs = [x for x in slugs if not x.startswith('opengraph')]
+    except Exception as e:
+        log(f'counter ratings skipped: {e}'); return
+    due = [x for x in slugs if not fresh(os.path.join(d, x + '.json'))]
+    if due: P.left(len(due) + after)
+    got = 0
+    for slug in due:
+        P.step()
+        f = os.path.join(d, slug + '.json')
+        try:
+            body = get_retry('https://www.counterwatch.gg/stats/marvel-rivals/heroes/' + slug, tries=2).replace('\\"', '"')
+            th = _cw_ratings(body)
+            m = re.search(r'<title>(.*?) Counters', body)
+            if not th or not m:
+                raise RuntimeError('no counter ratings in page')
+            json.dump({'hero': m.group(1).replace('&amp;', '&'), 'threats': th}, open(f + '.part', 'w', encoding='utf-8'), ensure_ascii=False)
+            os.replace(f + '.part', f)
+            got += 1
+            time.sleep(1)
+        except Exception as e:
+            log(f'counter ratings {slug}: {e}')
+            if '403' in str(e) or '429' in str(e):
+                break
+    log(f'counter ratings: {got} of {len(slugs)} heroes refreshed (counterwatch.gg)')
+
+
+# marvelrivals.gg (DotGG) top-down map layouts, fetched by each PC for its own MAPS page: never shipped in the download
+# (release.py fails if data\maps2d reaches the public folder). static.dotgg.gg's robots.txt restricts nothing; these are the
+# same public picture files the marvelrivals.gg map pages show. Missing pictures are fetched on every update, and on a full
+# update any older than 30 days are fetched again. Config "map_pictures": "off" turns this off.
+MAP_PICS = ['arakko-convoy', 'midtown-convoy', 'spider-islands-convoy', 'thebes-convoy', 'yggdrasill-path-convoy',
+            'central-park-convergence', 'hall-of-djalia-convergence', 'heart-of-heaven-convergence', 'shin-shibuya-convergence',
+            'symbiotic-surface-convergence', 'bifrost-garden-domination', 'birnin-t-challa-domination', 'carousel-domination',
+            'celestial-codex-domination', 'celestial-hand-domination', 'celestial-husk-domination', 'celestial-vault-domination',
+            'confessional-eternity-domination', 'cradle-domination', 'frozen-airfield-domination', 'god-quarry-domination',
+            'halls-of-all-knowing-domination', 'hell-s-heaven-domination', 'house-of-ideas-domination',
+            'imperial-institute-of-science-domination', 'krakoa-domination', 'odin-s-archive-domination', 'royal-palace-domination',
+            'stellar-spaceport-domination', 'super-soldier-factory-domination', 'the-grove-domination', 'throne-room-domination',
+            'warrior-falls-domination', 'eldritch-monument-clone-rumble', 'jungle-of-wakanda-avengers-infinity-war',
+            'ninomaru-conquest', 'sanctum-sanctorum-doom-match', 'shenloong-arena-bounty-annihilation-18-vs-18',
+            'throne-of-knull-resource-rumble']
+
+
+def fetch_map_pics(log, full, after=0.0):
+    if str(CFG.get('map_pictures', '')).lower() == 'off':
+        return
+    d = os.path.join(HERE, 'data', 'maps2d'); os.makedirs(d, exist_ok=True)
+    def due(slug):
+        f = os.path.join(d, slug + '.webp')
+        return not os.path.exists(f) or (full and time.time() - os.path.getmtime(f) > 30 * 86400)
+    todo = [x for x in MAP_PICS if due(x)]
+    if not todo:
+        return
+    P.left(len(todo) + after)
+    got = 0
+    for slug in todo:
+        P.step()
+        f = os.path.join(d, slug + '.webp')
+        try:
+            req = urllib.request.Request('https://static.dotgg.gg/rivals/maps/' + slug + '-layout.webp', headers=UA)
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = r.read(6 * 1024 * 1024 + 1)
+            if len(data) > 6 * 1024 * 1024 or len(data) < 1000 or data[:4] != b'RIFF' or data[8:12] != b'WEBP':
+                raise RuntimeError('not a map picture')
+            open(f + '.part', 'wb').write(data); os.replace(f + '.part', f)
+            got += 1
+            time.sleep(0.5)
+        except urllib.error.HTTPError as e:
+            log(f'map picture {slug}: {e}')
+            if e.code in (403, 429):
+                break   # the site asks us to stop: no more this run
+        except Exception as e:
+            log(f'map picture {slug}: {e}')
+    log(f'map pictures: {got} of {len(todo)} downloaded (marvelrivals.gg)')
+
+
 def build(log):
     import importlib.util
     spec = importlib.util.spec_from_file_location('build', os.path.join(HERE, 'build.py'))
@@ -347,6 +453,10 @@ def run_player(log=print):
 def run(log=print, quick=False):
     """quick: only the ranked meta, tier list and your profile (3 pages, a few seconds).
     full: also every hero page on both sites and any new art (about 2-3 minutes)."""
+    # a PC that has never had a full update (fresh install) has no hero pages saved: a quick update could only build an empty
+    # data set, so it does the full one instead (1.4.1, found in the clean public-copy test)
+    if quick and not (os.path.isdir(RAW) and any(f.startswith('h_') and f.endswith('.html') for f in os.listdir(RAW))):
+        log('no hero pages saved yet: doing a full update instead of a quick one'); quick = False
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(RAW, exist_ok=True)
     pid = str(CFG.get('player_id') or '').strip()
@@ -421,6 +531,8 @@ def run(log=print, quick=False):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
     fetch_cw_maps(log, BUILD_W if quick else 1 + pics_est + BUILD_W)
+    fetch_cw_heroes(log, BUILD_W if quick else 1 + pics_est + BUILD_W)
+    fetch_map_pics(log, not quick, BUILD_W if quick else 1 + pics_est + BUILD_W)
     if not quick:
         P.left(1 + pics_est + BUILD_W)
         fetch_assets(log)

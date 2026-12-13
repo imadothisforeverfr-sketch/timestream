@@ -356,6 +356,36 @@ for e in heroes:
     own = [a['n'] for a in e['abil']] + ([e['ult']['n']] if e['ult'].get('n') else [])
     e['plain'] = {n: PLAIN[_unq(n)] for n in own if _unq(n) in PLAIN}
 
+
+
+# ---------- counter ratings (counterwatch.gg hero pages, update.py fetch_cw_heroes -> raw\cwh\*.json) ----------
+# e['vs'][c] = how strongly hero c counters hero e: counterwatch's counter rating from duels and teamfights (positive = c wins
+# the matchup; general hero strength is taken out). Ratings from fewer than 150 players are left out.
+def _cwkey(n):
+    k = re.sub(r'[^a-z0-9]', '', (n or '').lower())
+    return {'brucebanner': 'hulk', 'deadpoolvanguard': 'deadpool', 'deadpoolduelist': 'deadpool', 'deadpoolstrategist': 'deadpool'}.get(k, k)
+
+
+_bykey = {_cwkey(h['name']): h for h in heroes}
+_cwd = os.path.join(RAW, 'cwh')
+_vs = {}
+for f in (sorted(os.listdir(_cwd)) if os.path.isdir(_cwd) else []):
+    try:
+        x = json.load(open(os.path.join(_cwd, f), encoding='utf-8'))
+    except Exception:
+        continue
+    e = _bykey.get(_cwkey(x.get('hero')))
+    if not e:
+        print('counter ratings: no hero called', x.get('hero')); continue
+    acc = _vs.setdefault(e['id'], {})
+    for r in x.get('threats') or []:
+        c = _bykey.get(_cwkey(r.get('n')))
+        if not c or c['id'] == e['id'] or (r.get('u') or 0) < 150:
+            continue
+        a = acc.setdefault(c['id'], [0.0, 0])   # Deadpool's three role pages: average weighted by players
+        a[0] += r['s'] * r['u']; a[1] += r['u']
+for e in heroes:
+    e['vs'] = {c: [round(a[0] / a[1], 1), a[1]] for c, a in _vs.get(e['id'], {}).items() if a[1] > 0}
 # ---------- official marvelrivals.com stat sheets ----------
 KEYMAP = {'mouse-left': 'LMB', 'mouse-right': 'RMB', 'shift': 'Shift', 'space': 'Space', 'passive': 'Passive'}
 norm = lambda s: re.sub(r'[^A-Z]', '', s.upper())

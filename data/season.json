@@ -1,171 +1,324 @@
 {
-  "_about": "Season dates and heroes for the HOME screen. Built into the exe (like creators.json). Only put a date or hero here with confirmed: true once NetEase/Marvel announced it officially; unconfirmed ones show as 'not announced yet'. Times are UTC. 'video' must be from the official Marvel Rivals YouTube channel; 'art' is that video's picture (downloaded once into data\\art\\season\\, cached for personal use).",
-  "current": {
-    "name": "Season 11.5",
-    "start": "2026-12-11T09:00:00Z",
-    "end": "2027-01-08T09:00:00Z",
-    "end_confirmed": true,
-    "hero": "Dracula",
-    "source": "Marvel Entertainment on X, 2026-12-11 (The Game Awards): Season 12 goes live January 8",
-    "title": "Doomsday"
+ "_about": "Season dates and heroes for the HOME screen. Built into the exe (like creators.json). Only put a date or hero here with confirmed: true once NetEase/Marvel announced it officially; unconfirmed ones show as 'not announced yet'. Times are UTC. 'video' must be from the official Marvel Rivals YouTube channel; 'art' is that video's picture (downloaded once into data\\art\\season\\, cached for personal use).",
+ "current": {
+  "name": "Season 11.5",
+  "start": "2026-12-11T09:00:00Z",
+  "end": "2027-01-08T09:00:00Z",
+  "end_confirmed": true,
+  "hero": "Dracula",
+  "source": "Marvel Entertainment on X, 2026-12-11 (The Game Awards): Season 12 goes live January 8",
+  "title": "Doomsday"
+ },
+ "next": {
+  "name": "Season 12",
+  "title": "The Emperor Returns",
+  "start": "2027-01-08T09:00:00Z",
+  "start_confirmed": true,
+  "hero": "Doctor Doom",
+  "hero_role": "",
+  "hero_confirmed": true,
+  "source": "Marvel Entertainment on X, 2026-12-11: Season 12: The Emperor Returns, Doctor Doom playable January 8",
+  "video": "https://www.youtube.com/watch?v=m9ymll6HJMk",
+  "video_title": "Doctor Doom Joins Marvel Rivals | Season 12 Trailer",
+  "video_channel": "Marvel Rivals",
+  "art": "https://i.ytimg.com/vi/m9ymll6HJMk/maxresdefault.jpg",
+  "art_credit": "Season 12 trailer picture, Marvel Rivals on YouTube"
+ },
+ "seasons": [
+  {
+   "name": "Season 0",
+   "title": "Dooms' Rise",
+   "start": "2024-12-06",
+   "heroes": [
+    "33 launch heroes"
+   ],
+   "half_heroes": []
   },
-  "next": {
-    "name": "Season 12",
-    "title": "The Emperor Returns",
-    "start": "2027-01-08T09:00:00Z",
-    "start_confirmed": true,
-    "hero": "Doctor Doom",
-    "hero_role": "",
-    "hero_confirmed": true,
-    "source": "Marvel Entertainment on X, 2026-12-11: Season 12: The Emperor Returns, Doctor Doom playable January 8",
-    "video": "https://www.youtube.com/watch?v=m9ymll6HJMk",
-    "video_title": "Doctor Doom Joins Marvel Rivals | Season 12 Trailer",
-    "video_channel": "Marvel Rivals",
-    "art": "https://i.ytimg.com/vi/m9ymll6HJMk/maxresdefault.jpg",
-    "art_credit": "Season 12 trailer picture, Marvel Rivals on YouTube"
+  {
+   "name": "Season 1",
+   "title": "Eternal Night Falls",
+   "start": "2025-01-10",
+   "heroes": [
+    "Mister Fantastic",
+    "Invisible Woman"
+   ],
+   "half_heroes": [
+    "Human Torch",
+    "The Thing"
+   ]
   },
-  "seasons": [
-    {
-      "name": "Season 0",
-      "title": "Dooms' Rise",
-      "start": "2024-12-06",
-      "heroes": [
-        "33 launch heroes"
-      ],
-      "half_heroes": []
-    },
-    {
-      "name": "Season 1",
-      "title": "Eternal Night Falls",
-      "start": "2025-01-10",
-      "heroes": [
-        "Mister Fantastic",
-        "Invisible Woman"
-      ],
-      "half_heroes": [
-        "Human Torch",
-        "The Thing"
-      ]
-    },
-    {
-      "name": "Season 2",
-      "title": "Hellfire Gala",
-      "start": "2025-04-11",
-      "heroes": [
-        "Emma Frost"
-      ],
-      "half_heroes": [
-        "Ultron"
-      ]
-    },
-    {
-      "name": "Season 3",
-      "title": "The Abyss Awakens",
-      "start": "2025-07-11",
-      "heroes": [
-        "Phoenix"
-      ],
-      "half_heroes": [
-        "Blade"
-      ]
-    },
-    {
-      "name": "Season 4",
-      "title": "Heart of the Dragon",
-      "start": "2025-09-12",
-      "heroes": [
-        "Angela"
-      ],
-      "half_heroes": [
-        "Daredevil"
-      ]
-    },
-    {
-      "name": "Season 5",
-      "title": "Love is a Battlefield",
-      "start": "2025-11-14",
-      "heroes": [
-        "Gambit"
-      ],
-      "half_heroes": [
-        "Rogue"
-      ]
-    },
-    {
-      "name": "Season 6",
-      "title": "Night at the Museum",
-      "start": "2026-01-16",
-      "heroes": [
-        "Deadpool"
-      ],
-      "half_heroes": [
-        "Elsa Bloodstone"
-      ]
-    },
-    {
-      "name": "Season 7",
-      "title": "The Hunt is On",
-      "start": "2026-03-20",
-      "heroes": [
-        "White Fox"
-      ],
-      "half_heroes": [
-        "Black Cat"
-      ]
-    },
-    {
-      "name": "Season 8",
-      "title": "Sins of Alchemax",
-      "start": "2026-05-15",
-      "heroes": [
-        "Devil Dinosaur"
-      ],
-      "half_heroes": [
-        "Cyclops"
-      ]
-    },
-    {
-      "name": "Season 9",
-      "title": "The Mystery of Thebes",
-      "start": "2026-07-10",
-      "heroes": [
-        "Jubilee"
-      ],
-      "half_heroes": [
-        "The Hood"
-      ]
-    },
-    {
-      "name": "Season 10",
-      "title": "Butcher's Blasphemy",
-      "start": "2026-09-11",
-      "heroes": [
-        "Gorr the God Butcher"
-      ],
-      "half_heroes": []
-    },
-    {
-      "name": "Season 11",
-      "title": "Doomsday",
-      "start": "2026-11-13",
-      "heroes": [
-        "Nightcrawler"
-      ],
-      "half_heroes": [
-        "Dracula"
-      ]
-    },
-    {
-      "name": "Season 12",
-      "title": "The Emperor Returns",
-      "start": "2027-01-08",
-      "heroes": [
-        "Doctor Doom"
-      ],
-      "half_heroes": []
-    }
-  ],
-  "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12. half_heroes = the .5 half-season's new heroes.",
-  "_skins_about": "skins: upcoming costumes, filled by hand once a season (user's decision 2026-12-12). Sources: the marvelrivals.gg season roadmap (e.g. https://marvelrivals.gg/season-11-5-roadmap/; it refuses automated reading, so copy from your browser) and Marvel Rivals' own X account (https://x.com/MarvelRivals) for skins announced later. Each: hero (exact app name), name, date (UTC) with date_confirmed true once dated, source (site + date), video (official Marvel Rivals YouTube link, optional). Shown on HOME and on that hero's page; drops off 2 days after its date.",
-  "skins": []
+  {
+   "name": "Season 2",
+   "title": "Hellfire Gala",
+   "start": "2025-04-11",
+   "heroes": [
+    "Emma Frost"
+   ],
+   "half_heroes": [
+    "Ultron"
+   ]
+  },
+  {
+   "name": "Season 3",
+   "title": "The Abyss Awakens",
+   "start": "2025-07-11",
+   "heroes": [
+    "Phoenix"
+   ],
+   "half_heroes": [
+    "Blade"
+   ]
+  },
+  {
+   "name": "Season 4",
+   "title": "Heart of the Dragon",
+   "start": "2025-09-12",
+   "heroes": [
+    "Angela"
+   ],
+   "half_heroes": [
+    "Daredevil"
+   ]
+  },
+  {
+   "name": "Season 5",
+   "title": "Love is a Battlefield",
+   "start": "2025-11-14",
+   "heroes": [
+    "Gambit"
+   ],
+   "half_heroes": [
+    "Rogue"
+   ]
+  },
+  {
+   "name": "Season 6",
+   "title": "Night at the Museum",
+   "start": "2026-01-16",
+   "heroes": [
+    "Deadpool"
+   ],
+   "half_heroes": [
+    "Elsa Bloodstone"
+   ]
+  },
+  {
+   "name": "Season 7",
+   "title": "The Hunt is On",
+   "start": "2026-03-20",
+   "heroes": [
+    "White Fox"
+   ],
+   "half_heroes": [
+    "Black Cat"
+   ]
+  },
+  {
+   "name": "Season 8",
+   "title": "Sins of Alchemax",
+   "start": "2026-05-15",
+   "heroes": [
+    "Devil Dinosaur"
+   ],
+   "half_heroes": [
+    "Cyclops"
+   ]
+  },
+  {
+   "name": "Season 9",
+   "title": "The Mystery of Thebes",
+   "start": "2026-07-10",
+   "heroes": [
+    "Jubilee"
+   ],
+   "half_heroes": [
+    "The Hood"
+   ]
+  },
+  {
+   "name": "Season 10",
+   "title": "Butcher's Blasphemy",
+   "start": "2026-09-11",
+   "heroes": [
+    "Gorr the God Butcher"
+   ],
+   "half_heroes": []
+  },
+  {
+   "name": "Season 11",
+   "title": "Doomsday",
+   "start": "2026-11-13",
+   "heroes": [
+    "Nightcrawler"
+   ],
+   "half_heroes": [
+    "Dracula"
+   ]
+  },
+  {
+   "name": "Season 12",
+   "title": "The Emperor Returns",
+   "start": "2027-01-08",
+   "heroes": [
+    "Doctor Doom"
+   ],
+   "half_heroes": []
+  }
+ ],
+ "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12. half_heroes = the .5 half-season's new heroes.",
+ "_skins_about": "skins: upcoming costumes, filled by hand once a season (user's decision 2026-12-12). Sources: the marvelrivals.gg season roadmap (e.g. https://marvelrivals.gg/season-11-5-roadmap/; it refuses automated reading, so copy from your browser) and Marvel Rivals' own X account (https://x.com/MarvelRivals) for skins announced later. Each: hero (exact app name), name, date (UTC) with date_confirmed true once dated, source (site + date), video (official Marvel Rivals YouTube link, optional). Shown on HOME and on that hero's page; drops off 2 days after its date. Roadmap skins are named by their collection (e.g. \"Winter Holiday\") until the patch notes give the real name; the app then shows only the patch-notes one (same hero, within 3 days).",
+ "skins": [
+  {
+   "hero": "Captain America",
+   "name": "Avengers: Doomsday",
+   "date": "2026-12-18T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  },
+  {
+   "hero": "Winter Soldier",
+   "name": "Avengers: Doomsday",
+   "date": "2026-12-18T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  },
+  {
+   "hero": "Thor",
+   "name": "Avengers: Doomsday",
+   "date": "2026-12-18T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)",
+   "how": "drops"
+  },
+  {
+   "hero": "Iron Man",
+   "name": "Winter Holiday",
+   "date": "2026-12-25T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  },
+  {
+   "hero": "Emma Frost",
+   "name": "Winter Holiday",
+   "date": "2026-12-25T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  },
+  {
+   "hero": "Invisible Woman",
+   "name": "Winter Holiday",
+   "date": "2026-12-25T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  },
+  {
+   "hero": "Peni Parker",
+   "name": "Winter Holiday 2026",
+   "date": "2027-01-01T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  },
+  {
+   "hero": "Iron Fist",
+   "name": "Winter Holiday 2026",
+   "date": "2027-01-01T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  },
+  {
+   "hero": "Phoenix",
+   "name": "Black Queen",
+   "date": "2027-01-01T09:00:00Z",
+   "date_confirmed": true,
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+  }
+ ],
+ "_roadmap_about": "roadmap: this half-season's official roadmap, week by week, typed in by hand from Marvel Rivals' own roadmap picture (the picture itself is not shipped). k = hero, mode, event, costume, item or season. Shown on HOME; the week we're in is highlighted.",
+ "roadmap": {
+  "season": "Season 11.5",
+  "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)",
+  "weeks": [
+   {
+    "date": "2026-12-11",
+    "items": [
+     {
+      "k": "hero",
+      "t": "Dracula"
+     },
+     {
+      "k": "event",
+      "t": "Merry Winter Night"
+     },
+     {
+      "k": "costume",
+      "t": "Dracula \"Lord of the Damned\"; Black Widow, Rogue and Spider-Man \"Winter Holiday 2026\""
+     },
+     {
+      "k": "item",
+      "t": "Shiklah plush"
+     }
+    ]
+   },
+   {
+    "date": "2026-12-18",
+    "items": [
+     {
+      "k": "mode",
+      "t": "PvE mode (free): Path to Doomsday, Avengers: Doomsday"
+     },
+     {
+      "k": "mode",
+      "t": "PvP mode: Jeff's Winter Splash Festival"
+     },
+     {
+      "k": "event",
+      "t": "Doomsday"
+     },
+     {
+      "k": "costume",
+      "t": "Captain America and Winter Soldier \"Avengers: Doomsday\""
+     },
+     {
+      "k": "item",
+      "t": "Drops: Thor \"Avengers: Doomsday\""
+     }
+    ]
+   },
+   {
+    "date": "2026-12-25",
+    "items": [
+     {
+      "k": "costume",
+      "t": "Iron Man, Emma Frost and Invisible Woman \"Winter Holiday\""
+     },
+     {
+      "k": "event",
+      "t": "Winter Gift"
+     }
+    ]
+   },
+   {
+    "date": "2027-01-01",
+    "items": [
+     {
+      "k": "costume",
+      "t": "Peni Parker and Iron Fist \"Winter Holiday 2026\"; Phoenix \"Black Queen\""
+     },
+     {
+      "k": "event",
+      "t": "Times Square: New Year ball drop countdown"
+     }
+    ]
+   },
+   {
+    "date": "2027-01-08",
+    "items": [
+     {
+      "k": "season",
+      "t": "Season 12.0"
+     }
+    ]
+   }
+  ]
+ }
 }

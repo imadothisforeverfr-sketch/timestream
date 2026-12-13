@@ -88,6 +88,9 @@ namespace RivalsCompanion
         // kit-counters.json via build.py: Plain = ability name -> the words players use; Kit = counter hero id -> why it naturally counters this hero
         public Dictionary<string, string> Plain = new Dictionary<string, string>();
         public Dictionary<string, string> Kit = new Dictionary<string, string>();
+        // counterwatch.gg counter ratings (build.py "vs"): counter hero id -> how strongly it beats this hero in duels and teamfights
+        // (positive = it wins the matchup; general hero strength taken out), and how many players the rating comes from
+        public Dictionary<string, double> Vs = new Dictionary<string, double>(); public Dictionary<string, int> VsN = new Dictionary<string, int>();
         // Sub = our sub-role ("Brawl tank", "Hitscan", "Main healer"); Goal / Play / Strong / Weak = how they play, RivalsVision's overview
         public string Sub = "", Goal = "", Play = "", Strong = "", Weak = "";
         public List<string> Simple = new List<string>();   // kit-counters.json "simple_tips": plain tips for playing this hero
@@ -122,6 +125,8 @@ namespace RivalsCompanion
             var tp = J.O(J.G(r, "tips"));
             if (tp != null) foreach (var kv in tp) if (kv.Value is string) Tips[kv.Key] = (string)kv.Value;
             foreach (var k in J.A(r, "kit")) { string c = J.S(k, "c"), w = J.S(k, "w"); if (c != "" && !Kit.ContainsKey(c)) Kit[c] = w; }
+            var vs = J.O(J.G(r, "vs"));
+            if (vs != null) foreach (var kv in vs) { var a = J.Arr(kv.Value); if (a.Length == 2) { Vs[kv.Key] = Convert.ToDouble(a[0], CultureInfo.InvariantCulture); VsN[kv.Key] = Convert.ToInt32(a[1], CultureInfo.InvariantCulture); } }
         }
         public IEnumerable<object> Abil { get { return J.A(Raw, "abil"); } }
     }
@@ -452,21 +457,40 @@ namespace RivalsCompanion
             return r;
         }
 
+        // How good c is into these enemies. With counterwatch.gg counter ratings (duel and teamfight data, user 2026-12-13:
+        // "it should be backed by research") the matchup decides: rating / 4 per enemy, a hero "counters" an enemy at +3 or more,
+        // and win rate only breaks near-ties. Enemies with no rating fall back
+        // to the old rules (crowd-control answers, kit counters, then win rate).
         public static double Score(Hero c, List<Hero> enemies, out int hits)
         {
-            double s = 0; hits = 0;
+            double s = 0; hits = 0; bool rated = false;
             foreach (var e in enemies)
             {
                 var a = Answers(c, e);
                 int hard = a.Keys.Count(k => !Soft.Contains(k));
                 bool kit = Kit(c, e) != null;
-                if (hard > 0) { s += 1 + 0.25 * (hard - 1) + (kit ? 0.5 : 0); hits++; }
+                double r = Rating(c, e);
+                if (!double.IsNaN(r))
+                {
+                    rated = true; s += r / 4;   // the rating already includes what the kit and crowd control do in real fights
+                    if (r >= 3) hits++;
+                }
+                else if (hard > 0) { s += 1 + 0.25 * (hard - 1) + (kit ? 0.5 : 0); hits++; }
                 else if (kit) { s += 1.25; hits++; }
                 else if (a.Count > 0) s += 0.4;
             }
-            if (!double.IsNaN(c.Wr)) s += (c.Wr - 50) / 4;
+            if (!double.IsNaN(c.Wr)) s += (c.Wr - 50) / (rated ? 400 : 4);   // with ratings, win rate only breaks near-ties
             return s;
         }
+        // counterwatch.gg counter rating of c against e (NaN when there's none): above 0 c wins the matchup
+        public static double Rating(Hero c, Hero e) { double r; return c != null && e != null && e.Vs.TryGetValue(c.Id, out r) ? r : double.NaN; }
+        // the sum of c's ratings over the enemies that have one (NaN when none do)
+        public static double RatingSum(Hero c, IEnumerable<Hero> en)
+        {
+            var rs = en.Select(e => Rating(c, e)).Where(r => !double.IsNaN(r)).ToList();
+            return rs.Count == 0 ? double.NaN : rs.Sum();
+        }
+        public static string Signed1(double v) { return (v >= 0 ? "+" : "−") + Math.Abs(v).ToString("0.0", CultureInfo.InvariantCulture); }
         // Natural (kit-based) counter: why c is good into e no matter the win rates ("The Thing has no shield: hitscan always lands"), else null.
         public static string Kit(Hero c, Hero e) { string w; return c != null && e != null && e.Kit.TryGetValue(c.Id, out w) ? w : null; }
         // The words players use for an ability ("charge" for Yancy Street Charge); an ult keeps its "(ult)" tag. Unknown names stay as they are.
@@ -617,6 +641,7 @@ namespace RivalsCompanion
             cfgPath = System.IO.Path.Combine(root, "config.json");
             statePath = System.IO.Path.Combine(root, "data", "state.json");
             cfg = ReadJson(cfgPath) ?? new Dictionary<string, object>();
+            cfg.Remove("read_game_settings");   // an old option that did nothing; its name sounded like the app reads game files (it never does)
             state = ReadJson(statePath) ?? new Dictionary<string, object>();
             cfgBad = badFiles.Contains(cfgPath); stateBad = badFiles.Contains(statePath);
             if (badFiles.Count > 0) loadNotice = "Couldn't read " + string.Join(" and ", badFiles.Select(System.IO.Path.GetFileName)) + " (a typo or damaged file). It was left as it is and a copy is saved next to it as .bad. This session runs on defaults and will not overwrite it. Fix the typo (or delete the file) and restart.";
@@ -878,6 +903,7 @@ namespace RivalsCompanion
             enemies = enemies.Where(byId.ContainsKey).Take(6).ToList();
             if (!byId.ContainsKey(meId) && heroes.Count > 0) meId = heroes[0].Id;
             ApplyManualProf();
+            ScheduleSkinReminders();   // HomePage.cs: tray notice for your heroes' skins
         }
 
         // ------------------------------------------------------------ manual proficiency levels
@@ -1372,7 +1398,9 @@ namespace RivalsCompanion
             }
             el = WithGroupSwitch(p, el);
             if (keepY > 0) { var nsv = FirstScroll(el); if (nsv != null) { double y = keepY; RoutedEventHandler h = null; h = (s3, e3) => { nsv.Loaded -= h; nsv.ScrollToVerticalOffset(y); }; nsv.Loaded += h; } }
-            if (NoAnim) { content.Children.Clear(); content.Children.Add(el); return; }
+            // a redraw of the page you are already on (data refresh finished, skin picture arrived, window resized, a pick) swaps in place:
+            // the old fade dipped the whole page to 55% over the dark background and back, which showed as a black flicker
+            if (NoAnim || samePage) { content.Children.Clear(); content.Children.Add(el); return; }
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             int ms = samePage ? 120 : 200;
             content.Children.Add(el);
@@ -2288,40 +2316,55 @@ namespace RivalsCompanion
         // ("The Thing has no shield: hitscan always lands" -> Punisher, Hood, Phoenix...), best win rate first, with each hitscan /
         // lock-on hero's damage per second, and your pool marked and summed up. Win rate = each hero's own at your rank: nobody
         // publishes hero-vs-hero win rates, so this says so instead of making one up.
+        // hover text: each enemy's counter rating for this hero, and where it comes from
+        string RatingTip(Hero c, IEnumerable<Hero> en)
+        {
+            var rows = en.Select(e => new { e, r = Logic.Rating(c, e) }).ToList();
+            if (rows.All(x => double.IsNaN(x.r))) return "Open " + c.Name;
+            return c.Name + ", counter rating:\n" + string.Join("\n", rows.Select(x => "  vs " + x.e.Name + ": " + (double.IsNaN(x.r) ? "no rating" : Logic.Signed1(x.r) + " (" + x.e.VsN[c.Id].ToString("N0", CultureInfo.InvariantCulture) + " players)")))
+                + "\nFrom counterwatch.gg: duels and teamfights in community matches, each hero's general strength taken out. Positive = wins the matchup. Not a win rate.";
+        }
         UIElement NaturalCountersCard(List<Hero> en)
         {
             var any = en.Where(e => e.Kit.Count > 0).ToList();
             if (any.Count == 0) return null;
             var c = new StackPanel();
-            var note = U.T("Heroes whose kit beats theirs, whatever the win rates say. Best win rate at your rank first (there's no public hero-vs-hero win rate). DPS = main gun damage per second, body shots.", 12, P.Dim);
+            var note = U.T("Heroes whose kit beats theirs, your pool first, then the strongest counter first. The +/− number is counterwatch.gg's counter rating from duels and teamfights in community matches (positive = wins the matchup; not a win rate). DPS = main gun damage per second, body shots.", 12, P.Dim);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 0, 0, 6); c.Children.Add(note);
             var grid = new UniformGrid { Columns = narrow ? 1 : Math.Min(any.Count, 2) };
             foreach (var e in any)
             {
                 var s = new StackPanel { Margin = new Thickness(0, 6, 16, 8) };
                 s.Children.Add(U.Row(U.Avatar(e, 34), U.H("  " + e.Name.ToUpperInvariant(), 17, P.Text), U.T("   " + e.RoleLabel, 11.5, P.Dim)));
-                var groups = e.Kit.Select(kv => new { h = Get(kv.Key), w = kv.Value }).Where(x => x.h != null)
-                    .GroupBy(x => x.w).OrderByDescending(g => g.Count()).ToList();
+                var all = e.Kit.Select(kv => new { h = Get(kv.Key), w = kv.Value }).Where(x => x.h != null).ToList();
+                var contra = all.Where(x => Logic.Rating(x.h, e) <= -3).ToList();   // the duel data says they lose this matchup
+                var groups = all.Except(contra).GroupBy(x => x.w).OrderByDescending(g => g.Count()).ToList();
                 foreach (var g in groups)
                 {
                     var why = U.T(g.Key, 13, P.Green, FontWeights.SemiBold); why.TextWrapping = TextWrapping.Wrap; why.Margin = new Thickness(2, 8, 0, 4);
                     s.Children.Add(why);
                     var wrap = U.Wrap();
-                    foreach (var x in g.OrderByDescending(x => pool.Contains(x.h.Id) ? 1 : 0).ThenByDescending(x => double.IsNaN(x.h.Wr) ? 0 : x.h.Wr))
+                    foreach (var x in g.OrderByDescending(x => pool.Contains(x.h.Id) ? 1 : 0).ThenByDescending(x => { double r = Logic.Rating(x.h, e); return double.IsNaN(r) ? -99 : r; }).ThenByDescending(x => double.IsNaN(x.h.Wr) ? 0 : x.h.Wr))
                     {
-                        bool mine = pool.Contains(x.h.Id);
+                        bool mine = pool.Contains(x.h.Id); double rt = Logic.Rating(x.h, e);
                         var chip = U.Row(U.Avatar(x.h, 26), U.T("  " + x.h.Name, 13, mine ? P.Yellow : P.Text, FontWeights.SemiBold));
-                        if (!double.IsNaN(x.h.Wr)) chip.Children.Add(U.T("  " + Pct(x.h.Wr), 12, x.h.Wr >= 52 ? P.Green : x.h.Wr < 48 ? P.Red : P.Dim));
+                        if (!double.IsNaN(rt)) chip.Children.Add(U.T("  " + Logic.Signed1(rt), 12, rt >= 3 ? P.Green : rt < 0 ? P.Red : P.Dim, FontWeights.SemiBold));
+                        else if (!double.IsNaN(x.h.Wr)) chip.Children.Add(U.T("  " + Pct(x.h.Wr), 12, x.h.Wr >= 52 ? P.Green : x.h.Wr < 48 ? P.Red : P.Dim));
                         if (x.h.Dps > 0) chip.Children.Add(U.T("  " + x.h.Dps.ToString("0", CultureInfo.InvariantCulture) + " DPS", 12, P.Orange));
                         var cb = new Border { Child = chip, Background = mine ? P.B("#FFC72C", 0.14) : P.Panel2, BorderBrush = mine ? P.B("#FFC72C", 0.6) : P.Line, BorderThickness = new Thickness(1),
                             CornerRadius = new CornerRadius(14), Padding = new Thickness(3, 2, 10, 2), Margin = new Thickness(0, 0, 6, 6) };
                         string id = x.h.Id; U.Click(cb, () => SelectHero(id));
-                        cb.ToolTip = x.h.Name + (mine ? " (your pool)" : "") + "\n" + x.w + (double.IsNaN(x.h.Wr) ? "" : "\nWin rate " + Pct(x.h.Wr)) + (x.h.Dps > 0 ? "\n" + x.h.Dps.ToString("0", CultureInfo.InvariantCulture) + " damage per second with the main gun" : "");
+                        cb.ToolTip = x.h.Name + (mine ? " (your pool)" : "") + "\n" + x.w + "\n" + RatingTip(x.h, new List<Hero> { e }) + (double.IsNaN(x.h.Wr) ? "" : "\nWin rate " + Pct(x.h.Wr)) + (x.h.Dps > 0 ? "\n" + x.h.Dps.ToString("0", CultureInfo.InvariantCulture) + " damage per second with the main gun" : "");
                         wrap.Children.Add(cb);
                     }
                     s.Children.Add(wrap);
                 }
-                var mineAll = e.Kit.Keys.Where(k => pool.Contains(k)).Select(Get).Where(h => h != null).ToList();
+                if (contra.Count > 0)
+                {
+                    var cn = U.T("Left out: " + string.Join(", ", contra.Select(x => x.h.Name + " " + Logic.Signed1(Logic.Rating(x.h, e)))) + ". Their kit looks right, but the duel and teamfight data says they lose to " + e.Name + ".", 11.5, P.Dim2);
+                    cn.TextWrapping = TextWrapping.Wrap; cn.Margin = new Thickness(2, 2, 0, 2); s.Children.Add(cn);
+                }
+                var mineAll = e.Kit.Keys.Where(k => pool.Contains(k) && !contra.Any(x => x.h.Id == k)).Select(Get).Where(h => h != null).ToList();
                 var yp = U.T(mineAll.Count > 0 ? "YOUR POOL: " + string.Join(", ", mineAll.Select(h => h.Name)) : pool.Count > 0 ? "Nobody in your pool counters them by kit: see Best picks below." : "", 12.5, mineAll.Count > 0 ? P.Yellow : P.Dim, FontWeights.SemiBold);
                 yp.TextWrapping = TextWrapping.Wrap; yp.Margin = new Thickness(2, 4, 0, 0);
                 if (yp.Text != "") s.Children.Add(yp);
@@ -2347,10 +2390,11 @@ namespace RivalsCompanion
             var pl = U.T("PLAY", 11.5, P.Dim, FontWeights.Bold); pl.Width = 64; pl.VerticalAlignment = VerticalAlignment.Center; picks.Children.Add(pl);
             foreach (var x in ranked.Take(3))
             {
+                double rs = Logic.RatingSum(x.c, en);
                 var chip = U.Row(U.Avatar(x.c, 28), U.T("  " + x.c.Name, 14, P.Text, FontWeights.SemiBold),
-                    U.T(x.h > 0 ? "  answers " + x.h + "/" + en.Count : (double.IsNaN(x.c.Wr) ? "" : "  " + Pct(x.c.Wr) + " WR"), 12, x.h > 0 ? P.Green : P.Dim));
+                    U.T(!double.IsNaN(rs) ? "  " + Logic.Signed1(rs) + (en.Count > 1 ? " · counters " + x.h + "/" + en.Count : "") : x.h > 0 ? "  answers " + x.h + "/" + en.Count : (double.IsNaN(x.c.Wr) ? "" : "  " + Pct(x.c.Wr) + " WR"), 12, (!double.IsNaN(rs) ? rs > 0 : x.h > 0) ? P.Green : P.Dim));
                 var cb = new Border { Child = chip, Background = P.Panel2, CornerRadius = new CornerRadius(15), Padding = new Thickness(3, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
-                string id = x.c.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = "Open " + x.c.Name; picks.Children.Add(cb);
+                string id = x.c.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = RatingTip(x.c, en); picks.Children.Add(cb);
             }
             var bp = ranked.FirstOrDefault(x => pool.Contains(x.c.Id));
             if (bp != null && !ranked.Take(3).Any(x => x.c.Id == bp.c.Id))
@@ -2363,8 +2407,10 @@ namespace RivalsCompanion
             box.Children.Add(picks);
             // NATURAL: the kit counters at a glance (user, 2026-12-12: "quick look does not have the natural counter on it"),
             // the ones that beat the most enemies first, your pool before others, then win rate
-            var nat = heroes.Select(c => new { c, n = en.Count(e => Logic.Kit(c, e) != null) }).Where(x => x.n > 0)
-                .OrderByDescending(x => x.n).ThenByDescending(x => pool.Contains(x.c.Id)).ThenByDescending(x => double.IsNaN(x.c.Wr) ? 0 : x.c.Wr).Take(4).ToList();
+            // a kit reason the duel data contradicts (rating -3 or worse) is left out; then most enemies beaten, highest rating
+            Func<Hero, Hero, bool> kitOk = (c, e) => Logic.Kit(c, e) != null && !(Logic.Rating(c, e) <= -3);
+            var nat = heroes.Select(c => new { c, n = en.Count(e => kitOk(c, e)), r = Logic.RatingSum(c, en.Where(e => kitOk(c, e))) }).Where(x => x.n > 0)
+                .OrderByDescending(x => x.n).ThenByDescending(x => double.IsNaN(x.r) ? -99 : x.r).ThenByDescending(x => pool.Contains(x.c.Id)).ThenByDescending(x => double.IsNaN(x.c.Wr) ? 0 : x.c.Wr).Take(4).ToList();
             if (nat.Count > 0)
             {
                 var nw = U.Wrap(); nw.Margin = new Thickness(0, 4, 0, 0);
@@ -2372,11 +2418,11 @@ namespace RivalsCompanion
                 foreach (var x in nat)
                 {
                     bool mine = pool.Contains(x.c.Id);
-                    string why = en.Select(e => Logic.Kit(x.c, e)).First(k => k != null);
+                    string why = en.Where(e => kitOk(x.c, e)).Select(e => Logic.Kit(x.c, e)).First();
                     var chip = U.Row(U.Avatar(x.c, 28), U.T("  " + x.c.Name, 14, mine ? P.Yellow : P.Text, FontWeights.SemiBold),
-                        U.T(en.Count > 1 ? "  beats " + x.n + "/" + en.Count : (x.c.Dps > 0 ? "  " + x.c.Dps.ToString("0", CultureInfo.InvariantCulture) + " DPS" : ""), 12, P.Green));
+                        U.T(en.Count > 1 ? "  beats " + x.n + "/" + en.Count : !double.IsNaN(x.r) ? "  " + Logic.Signed1(x.r) : (x.c.Dps > 0 ? "  " + x.c.Dps.ToString("0", CultureInfo.InvariantCulture) + " DPS" : ""), 12, P.Green));
                     var cb = new Border { Child = chip, Background = mine ? P.B("#FFC72C", 0.14) : P.Panel2, CornerRadius = new CornerRadius(15), Padding = new Thickness(3, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
-                    string id = x.c.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = x.c.Name + (mine ? " (your pool)" : "") + ": " + why; nw.Children.Add(cb);
+                    string id = x.c.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = x.c.Name + (mine ? " (your pool)" : "") + ": " + why + "\n" + RatingTip(x.c, en); nw.Children.Add(cb);
                 }
                 box.Children.Add(nw);
             }
@@ -2436,8 +2482,8 @@ namespace RivalsCompanion
                     {
                         var l = U.T(label, 11.5, P.Dim, FontWeights.Bold); l.VerticalAlignment = VerticalAlignment.Center; l.Margin = new Thickness(0, 0, 10, 0); bw.Children.Add(l);
                         var chip = U.Row(U.Avatar(c, 34), U.H("  " + c.Name.ToUpperInvariant(), 18, P.Text),
-                            U.T("   " + (h > 0 ? "answers " + h + " of " + en.Count : "no hard counter, best win rate") + (double.IsNaN(c.Wr) ? "" : " · " + Pct(c.Wr) + " WR"), 12.5, h > 0 && h * 2 >= en.Count ? P.Green : P.Dim, FontWeights.SemiBold));
-                        chip.Margin = new Thickness(0, 0, 28, 0); string cid = c.Id; U.Click(chip, () => SelectHero(cid)); chip.ToolTip = "Open " + c.Name;
+                            U.T("   " + (!double.IsNaN(Logic.RatingSum(c, en)) ? "counter rating " + Logic.Signed1(Logic.RatingSum(c, en)) + " · counters " + h + " of " + en.Count : h > 0 ? "answers " + h + " of " + en.Count : "no hard counter, best win rate") + (double.IsNaN(c.Wr) ? "" : " · " + Pct(c.Wr) + " WR"), 12.5, h > 0 && h * 2 >= en.Count ? P.Green : P.Dim, FontWeights.SemiBold));
+                        chip.Margin = new Thickness(0, 0, 28, 0); string cid = c.Id; U.Click(chip, () => SelectHero(cid)); chip.ToolTip = RatingTip(c, en);
                         bw.Children.Add(chip);
                     };
                     add("BEST SWAP", bestAll.c, bestAll.h);
@@ -4338,8 +4384,15 @@ namespace RivalsCompanion
                 m.Items.Add("Settings", null, (s, e) => { FromTray(); ShowSettings(); });
                 m.Items.Add("Play Rivals", null, (s, e) => LaunchGame());
                 m.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-                m.Items.Add("Quit", null, (s, e) => Close());
-                tray.ContextMenuStrip = m;
+                m.Items.Add("Quit " + AppName(), null, (s, e) => { try { Close(); } finally { Application.Current.Shutdown(); } });
+                // The built-in right-click menu did not open from the hidden-icons flyout (user 2026-12-13). Show it ourselves: take the
+                // foreground first (Windows closes a tray menu at once otherwise), then pop it up at the mouse.
+                tray.MouseUp += (s, e) =>
+                {
+                    if (e.Button != System.Windows.Forms.MouseButtons.Right) return;
+                    try { var h = new WindowInteropHelper(this).Handle; if (h != IntPtr.Zero) SetForegroundWindow(h); } catch { }
+                    m.Show(System.Windows.Forms.Cursor.Position);
+                };
                 tray.MouseClick += (s, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) FromTray(); };
                 tray.Visible = true;
                 StateChanged += (s, e) =>
@@ -4610,7 +4663,18 @@ namespace RivalsCompanion
                     foreach (var kv in new[] { new KeyValuePair<string, double>("Steam starting", steamWasUp ? 0 : steam), new KeyValuePair<string, double>("Steam handing over to the Rivals launcher", launcher), new KeyValuePair<string, double>("the Rivals launcher starting the game", game), new KeyValuePair<string, double>("the game opening its window", win) })
                     { if (kv.Value >= 0) { steps.Add(new KeyValuePair<string, double>(kv.Key, kv.Value - prev)); prev = kv.Value; } }
                     var slow = steps.OrderByDescending(x => x.Value).FirstOrDefault();
-                    SetStatus(win >= 0 ? "Marvel Rivals was up " + Math.Round(win) + " s after PLAY RIVALS" + (slow.Key != null && slow.Value >= 5 ? "; the longest wait was " + slow.Key + " (" + Math.Round(slow.Value) + " s)" : "") + ". Times are in data\\launch.log."
+                    // a plain-words tip when the same step is the slow one again and again (data\launch.log, last 5 launches)
+                    string tip = "";
+                    try
+                    {
+                        var recent = File.ReadAllLines(System.IO.Path.Combine(root, "data", "launch.log")).Reverse().Take(5).ToList();
+                        Func<string, string, double> sec = (l, key) => { var m = System.Text.RegularExpressions.Regex.Match(l, key + @" ([0-9.]+) s"); return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : -1; };
+                        int steamSlow = recent.Count(l => sec(l, "Steam") >= 15), launcherSlow = recent.Count(l => { double a = sec(l, "launcher"), b = sec(l, "Steam"); return a >= 0 && a - Math.Max(0, b) >= 20; });
+                        if (slow.Key == "Steam starting" && steamSlow >= 2) tip = " Tip: Steam starting is your usual slow step. Let it start with Windows (Steam > Settings > Interface > \"Run Steam when my computer starts\") and PLAY RIVALS skips that wait.";
+                        else if (slow.Key == "Steam handing over to the Rivals launcher" && launcherSlow >= 2) tip = " Tip: the Rivals launcher is your usual slow step. It checks for updates there, so after a patch that wait is normal; if it's slow every time, keep Steam open before you press PLAY RIVALS.";
+                    }
+                    catch { }
+                    SetStatus(win >= 0 ? "Marvel Rivals was up " + Math.Round(win) + " s after PLAY RIVALS" + (slow.Key != null && slow.Value >= 5 ? "; the longest wait was " + slow.Key + " (" + Math.Round(slow.Value) + " s)" : "") + "." + tip + " Times are in data\\launch.log."
                         : "Marvel Rivals' window didn't show up within 5 minutes of PLAY RIVALS. What was seen is in data\\launch.log.");
                 }));
             }) { IsBackground = true }.Start();
@@ -4928,7 +4992,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.4.0";                 // release.py bumps this
+        public const string AppVer = "1.4.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5741,6 +5805,27 @@ namespace RivalsCompanion
             shot("sens", () => Show("sens"));
             shot("guide", () => Show("guide"));
             shot("maps", () => Show("maps"));
+            if (Map2D("Yggdrasill Path") != null)
+            {   // the map viewer on a Convoy map (payload route, spawn routes, checkpoints), then zoomed in with its + button
+                string ms0 = mapSel;
+                shot("maps-viewer-convoy", () => { mapSel = "Yggdrasill Path"; Show("maps"); });
+                if (Map2D("Yggdrasill Path") != null)
+                {   // the style of Timestream's own markers and lanes, with made-up test positions held in memory (never saved)
+                    string k0 = System.IO.Path.GetFileNameWithoutExtension(Map2D("Yggdrasill Path")); object keep; bool had = OwnMarks().TryGetValue(k0, out keep);
+                    OwnMarks()[k0] = TestMarks();
+                    shot("maps-viewer-own-lanes", () => { mapSel = "Yggdrasill Path"; Show("maps"); });
+                    if (had) OwnMarks()[k0] = keep; else OwnMarks().Remove(k0);
+                }
+                shot("maps-viewer-zoomed", () =>
+                {
+                    mapSel = "Yggdrasill Path"; Show("maps"); content.UpdateLayout(); UpdateLayout();
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    var plus = all((DependencyObject)Content).OfType<Border>().FirstOrDefault(b => (b.ToolTip as string ?? "").StartsWith("Zoom in"));
+                    for (int i = 0; plus != null && i < 3; i++) plus.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                });
+                mapSel = ms0;
+            }
             shot("guide-open", () => { guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
             shot("match", () => Show("match"));
             shot("match-two-screens", () => { shotsTwoScreens = true; Show("match"); }); shotsTwoScreens = false;
@@ -5798,6 +5883,71 @@ namespace RivalsCompanion
             {
                 narrow = mode; string L = mode ? "[stacked] " : "[wide] ";
                 foreach (var pg in pages) step(L + "page " + pg, () => Show(pg));
+                SkinSelfTests(step, L);   // HomePage.cs: owned skins, RivalsData skins paste, skin reminders, Shorts pictures
+                // HOME shows this half-season's roadmap (season.json, built into the exe) while it's current
+                step(L + "home: season roadmap card, one column per week", () =>
+                {
+                    var wk = J.A(J.G(SeasonInfo(), "roadmap"), "weeks").ToList(); if (wk.Count == 0) return;
+                    var last = SeasonDate(wk.Last(), "date"); if (last == null || DateTime.UtcNow > last.Value.AddDays(7)) return;
+                    Show("home"); content.UpdateLayout(); UpdateLayout();
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    if (!all((DependencyObject)Content).OfType<FrameworkElement>().Any(x => (x.Tag as string) == "roadmap:" + wk.Count)) throw new Exception("no roadmap card on HOME");
+                });
+                // Timestream's own markers (map-markers.json) win over the local DotGG copy, lanes draw, and the editor opens and closes.
+                // The test markers live in memory only: nothing is written to map-markers.json.
+                step(L + "maps: own markers and lanes draw, the marker editor opens and closes (nothing saved)", () =>
+                {
+                    var f0 = Map2D("Yggdrasill Path"); if (f0 == null) return;
+                    string k0 = System.IO.Path.GetFileNameWithoutExtension(f0); object keep; bool had = OwnMarks().TryGetValue(k0, out keep);
+                    var ecfg = J.G(cfg, "marker_editor"); string was = mapSel;
+                    try
+                    {
+                        OwnMarks()[k0] = TestMarks();
+                        cfg["marker_editor"] = true; mapSel = "Yggdrasill Path"; Show("maps"); content.UpdateLayout(); UpdateLayout();
+                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                        var els = all((DependencyObject)Content).OfType<FrameworkElement>().ToList();
+                        if (!els.Any(x => (x.ToolTip as string) == "Main lane")) throw new Exception("main lane not drawn");
+                        if (els.Count(x => (x.ToolTip as string) == "Health pack") != 2) throw new Exception("own health packs not drawn (or the DotGG copy shown instead)");
+                        if (!els.OfType<TextBlock>().Any(t => t.Text.Contains(": Timestream."))) throw new Exception("credit line doesn't say the markers are Timestream's");
+                        var eb = els.OfType<Border>().FirstOrDefault(b => (b.ToolTip as string ?? "").StartsWith("Place Timestream's own markers"));
+                        if (eb == null) throw new Exception("no EDIT MARKERS button with marker_editor on");
+                        eb.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent }); content.UpdateLayout();
+                        if (!all((DependencyObject)Content).OfType<TextBlock>().Any(t => t.Text.StartsWith("MARKER EDITOR"))) throw new Exception("editor did not open");
+                    }
+                    finally { if (had) OwnMarks()[k0] = keep; else OwnMarks().Remove(k0); if (ecfg == null) cfg.Remove("marker_editor"); else cfg["marker_editor"] = ecfg; mapSel = was; }
+                });
+                // MAPS viewer (pictures and markers are local only: on a public install there is nothing to check)
+                step(L + "maps: big map viewer draws Timestream's lanes, the lane switch hides them, Domination rounds get tabs", () =>
+                {
+                    if (Map2D("Hell's Heaven") == null) return;
+                    string was = mapSel; mapSel = "Hell's Heaven";
+                    try
+                    {
+                        Show("maps"); content.UpdateLayout(); UpdateLayout();
+                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                        var viewer = all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string ?? "").StartsWith("mapviewer:"));
+                        if (viewer == null) throw new Exception("no map viewer for Hell's Heaven although its picture is there");
+                        int nPts = int.Parse(((string)viewer.Tag).Split(':')[1]);
+                        Func<string, int> count = tip => all(viewer).OfType<FrameworkElement>().Count(x => (x.ToolTip as string) == tip);
+                        if (MapOverlay(Map2D("Hell's Heaven")) != null && count("Main lane") == 0) throw new Exception("lanes saved but none drawn");
+                        var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        int links = all((DependencyObject)Content).OfType<TextBlock>().SelectMany(t => t.Inlines.OfType<System.Windows.Documents.Hyperlink>()).Count(h => h.Inlines.OfType<System.Windows.Documents.Run>().Any(r => r.Text == "show on map"));
+                        if (Map2D("Super-Soldier Factory") != null && (!texts.Contains("SUPER-SOLDIER FACTORY") || links == 0))
+                            throw new Exception("round tab or 'show on map' link missing (" + links + " links)");
+                        if (count("Main lane") > 0)
+                        {
+                            var chip = all(viewer).OfType<Border>().FirstOrDefault(b => (b.ToolTip as string ?? "").StartsWith("Hide main and off lanes"));
+                            if (chip == null) throw new Exception("no lane switch");
+                            chip.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                            try { if (count("Main lane") != 0) throw new Exception("lanes still drawn after switching them off"); }
+                            finally { mapLayers["lanes"] = true; }
+                        }
+                    }
+                    finally { mapSel = was; }
+                });
                 foreach (var r in RankSlugs) step(L + "rank " + r[0], () => { statRank = r[0]; ApplyRank(); Show("meta"); });
                 foreach (var h in heroes.ToList()) step(L + "stats " + h.Name, () => { statsHero = h.Id; Show("stats"); });
                 step(L + "saved games: recap, tilt, maps and roles on Stats, rank graph on Ranked Plan (real and made-up data)", () =>
