@@ -408,5 +408,14 @@
       "c": "LMB Cyber-Web Cluster on a door or flank → E Arachno-Mine x3-4 in the webs → RMB Cyber-Web Snare",
       "d": "Snare them on top of the stacked mines."
     }
+  ],
+  "Gorr the God Butcher": [
+    {
+      "t": "The Support Isolator",
+      "by": "Vai",
+      "dmg": "",
+      "c": "E Black Berserker x2 → SHIFT Living Abyss onto the support → LMB All-Black x2 → C Ragnarök (Hela team-up) → LMB All-Black → E Black Berserker to safety",
+      "d": "Needs Hela on your team for Ragnarök."
+    }
   ]
 }

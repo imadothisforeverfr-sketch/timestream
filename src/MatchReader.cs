@@ -34,6 +34,8 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.4.22", "2026-12-13", "A new Gorr combo",
+                "Gorr the God Butcher: a new combo on his hero page, \"The Support Isolator\" by Vai: E twice, Living Abyss (Shift) onto the enemy support, two All-Black swings (LMB), the Hela team-up Ragnar\u00f6k (C), one more LMB, then E to get back to safety."),
             new PatchNote("1.4.21", "2026-12-13", "Streak fix and a more reliable skins list",
                 "HOME's STREAK tile: a win streak showed as a losing streak (for example \"2 losses in a row\" right after two wins). It now matches STATS.",
                 "Streaks, the tilt check and the \"you've lost N in a row\" warning now count only Quick Play and Competitive games. Arcade and event games no longer start or break a streak.",

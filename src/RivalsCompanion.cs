@@ -5202,7 +5202,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.4.21";                 // release.py bumps this
+        public const string AppVer = "1.4.22";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5982,7 +5982,7 @@ namespace RivalsCompanion
             shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
             var pp = heroes.FirstOrDefault(x => x.Name == "Peni Parker"); if (pp != null) shot("hero-creators", () => { SelectHero(pp.Id); Show("heroes"); });
-            foreach (var cn in new[] { "Spider-Man", "Wolverine", "Gambit" }) { var ch = heroes.FirstOrDefault(x => x.Name == cn); if (ch != null) shot("hero-creators-" + cn.ToLower(), () => { SelectHero(ch.Id); Show("heroes"); }); }
+            foreach (var cn in new[] { "Spider-Man", "Wolverine", "Gambit", "Gorr the God Butcher" }) { var ch = heroes.FirstOrDefault(x => x.Name == cn); if (ch != null) shot("hero-creators-" + cn.ToLower(), () => { SelectHero(ch.Id); Show("heroes"); }); }
             var favBefore = state.ContainsKey("favorites") ? state["favorites"] : null;
             shot("heroes-favorites", () => { state["favorites"] = new[] { "1036", "1029", "1050" }; roleFilter = "All"; Show("heroes"); });
             shot("heroes-fav-filter", () => { roleFilter = "Fav"; Show("heroes"); });
