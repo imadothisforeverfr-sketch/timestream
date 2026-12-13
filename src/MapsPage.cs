@@ -169,7 +169,36 @@ namespace RivalsCompanion
         {
             object own = null;
             if (file != null) OwnMarks().TryGetValue(System.IO.Path.GetFileNameWithoutExtension(file), out own);
+            if (IsDraft(own)) return null;   // 1.5.0: the 1.4.1 draft lanes are hidden until they're reviewed in the editor
             return own;
+        }
+        static bool IsDraft(object entry) { return entry != null && J.G(entry, "draft") is bool && (bool)J.G(entry, "draft"); }
+        // 1.5.0: players suggest markers in their own file (data\my-markers.json), never over map-markers.json. They show in
+        // their editor only (user: nothing shows before review) and go to us with SEND FOR REVIEW.
+        static Dictionary<string, object> myMarks; internal static string myMarksTest;   // self-test: a temp file
+        static string MyMarksPath { get { return myMarksTest ?? System.IO.Path.Combine(U.Root, "data", "my-markers.json"); } }
+        static Dictionary<string, object> MyMarks()
+        {
+            if (myMarks == null)
+            {
+                try { if (System.IO.File.Exists(MyMarksPath)) myMarks = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(System.IO.File.ReadAllText(MyMarksPath)) as Dictionary<string, object>; }
+                catch { myMarks = null; }
+                if (myMarks == null) myMarks = new Dictionary<string, object>();
+            }
+            return myMarks;
+        }
+        static void SaveMyMarks()
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(MyMarksPath));
+            System.IO.File.WriteAllText(MyMarksPath, new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(MyMarks()));
+        }
+        // 1.5.0 clean view (user picked "bold overlay"): the layout picture dimmed, a soft grid, team colour round each
+        // spawn and Timestream's markers drawn bolder on top. Nothing new is made from the picture itself.
+        static bool mapClean;
+        static string KindName(string k)
+        {
+            var sk = SpotKind(k); if (sk != null) return sk[1];
+            var t = MarkerTools.FirstOrDefault(x => x[0] == k); return t != null ? t[1].Replace(" (line)", "") : k;
         }
         static readonly string[][] MapLayerInfo = {
             new[] { "lanes", "Main and off lanes", "#7FDBFF", "#C9A2FF" },
@@ -224,9 +253,11 @@ namespace RivalsCompanion
             if (bmp == null) return;
             string slug = System.IO.Path.GetFileNameWithoutExtension(file);
             bool own = OwnMarks().ContainsKey(slug);
-            var ov = editing ? (own ? OwnMarks()[slug] : null) : MapOverlay(file);   // editing never starts from the DotGG copy
+            bool mine = editing && !MarkerEditor;   // a player's suggestions: their own file, starting from Timestream's markers
+            var ov = !editing ? MapOverlay(file) : mine ? (MyMarks().ContainsKey(slug) ? MyMarks()[slug] : MapOverlay(file)) : (own ? OwnMarks()[slug] : null);   // editing never starts from the DotGG copy
+            bool draftHere = editing && !mine && own && IsDraft(OwnMarks()[slug]);
             double iw = bmp.PixelWidth, ih = bmp.PixelHeight;
-            var img = new Image { Source = bmp, Width = iw, Height = ih, Stretch = Stretch.Fill };
+            var img = new Image { Source = bmp, Width = iw, Height = ih, Stretch = Stretch.Fill, Opacity = mapClean && !editing ? 0.38 : 1 };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
             var mt = new MatrixTransform();
             var world = new Canvas { Width = iw, Height = ih, RenderTransform = mt, IsHitTestVisible = false };
@@ -260,8 +291,31 @@ namespace RivalsCompanion
             Action redraw = () =>
             {
                 marks.Children.Clear();
-                double k = Math.Max(1, Math.Min(1.5, Math.Sqrt(s / sMin)));
+                bool clean = mapClean && !editing;
+                double k = Math.Max(1, Math.Min(1.5, Math.Sqrt(s / sMin))) * (clean ? 1.25 : 1);
                 Func<double, double, Point> at = (px, py) => new Point(px / 100 * iw * s + ox, py / 100 * ih * s + oy);
+                if (clean)
+                {
+                    // the picture's edge, a soft 5% grid (brighter every 25%), team colour round each spawn
+                    Point a0 = at(0, 0), a1 = at(100, 100);
+                    for (int gi = 5; gi < 100; gi += 5)
+                    {
+                        byte al = (byte)(gi % 25 == 0 ? 0x26 : 0x12);
+                        Point gx = at(gi, 0), gy = at(0, gi);
+                        marks.Children.Add(new System.Windows.Shapes.Line { X1 = gx.X, Y1 = a0.Y, X2 = gx.X, Y2 = a1.Y, Stroke = Hex("#FFFFFF", al), StrokeThickness = 1, IsHitTestVisible = false });
+                        marks.Children.Add(new System.Windows.Shapes.Line { X1 = a0.X, Y1 = gy.Y, X2 = a1.X, Y2 = gy.Y, Stroke = Hex("#FFFFFF", al), StrokeThickness = 1, IsHitTestVisible = false });
+                    }
+                    var edge = new System.Windows.Shapes.Rectangle { Width = Math.Max(1, a1.X - a0.X), Height = Math.Max(1, a1.Y - a0.Y), Stroke = Hex("#FFFFFF", 0x40), StrokeThickness = 1.5, RadiusX = 6, RadiusY = 6, IsHitTestVisible = false };
+                    Canvas.SetLeft(edge, a0.X); Canvas.SetTop(edge, a0.Y); marks.Children.Add(edge);
+                    foreach (var sp0 in pts.Where(q => q.Item1 == "B" || q.Item1 == "R"))
+                    {
+                        var col = (Color)ColorConverter.ConvertFromString(sp0.Item1 == "B" ? "#3E8EF7" : "#E5484D");
+                        double gr = Math.Max(30, iw * s * 0.09); var c0 = at(sp0.Item2, sp0.Item3);
+                        var rg = new RadialGradientBrush(Color.FromArgb(0x70, col.R, col.G, col.B), Color.FromArgb(0, col.R, col.G, col.B));
+                        var glow = new System.Windows.Shapes.Ellipse { Width = 2 * gr, Height = 2 * gr, Fill = rg, IsHitTestVisible = false };
+                        Canvas.SetLeft(glow, c0.X - gr); Canvas.SetTop(glow, c0.Y - gr); marks.Children.Add(glow);
+                    }
+                }
                 // lanes under everything: the main lane is a soft band as wide as a corridor (it grows with the zoom), off lanes a dashed path
                 foreach (var ln in lines.Where(l => l.Item1 == "m" || l.Item1 == "f").OrderBy(l => l.Item1 == "m" ? 0 : 1))
                 {
@@ -270,7 +324,7 @@ namespace RivalsCompanion
                     if (ln.Item1 == "m")
                     {
                         double band = Math.Max(12, Math.Min(90, iw * s * 0.018));
-                        marks.Children.Add(new System.Windows.Shapes.Polyline { Points = pc, Stroke = Hex("#7FDBFF", 0x30), StrokeThickness = band, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false });
+                        marks.Children.Add(new System.Windows.Shapes.Polyline { Points = pc, Stroke = Hex("#7FDBFF", (byte)(clean ? 0x50 : 0x30)), StrokeThickness = band, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false });
                         marks.Children.Add(new System.Windows.Shapes.Polyline { Points = pc, Stroke = Hex("#BFEFFF", 0xD0), StrokeThickness = 2 * k, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false, ToolTip = "Main lane" });
                     }
                     else
@@ -386,7 +440,14 @@ namespace RivalsCompanion
                 var m = new Dictionary<string, object>();
                 foreach (var g in pts.GroupBy(x => x.Item1)) m[g.Key] = g.Select(x => { string n0; return ptNote.TryGetValue(x, out n0) && n0 != "" ? new object[] { Math.Round(x.Item2, 1), Math.Round(x.Item3, 1), n0 } : new object[] { Math.Round(x.Item2, 1), Math.Round(x.Item3, 1) }; }).ToArray();
                 var L = lines.Select(l => (object)new object[] { l.Item1 }.Concat(l.Item2.SelectMany(q => new object[] { Math.Round(q.X, 1), Math.Round(q.Y, 1) })).ToArray()).ToArray();
-                OwnMarks()[slug] = new Dictionary<string, object> { { "a", Math.Round(iw / ih, 4) }, { "m", m }, { "L", L } };
+                var entry = new Dictionary<string, object> { { "a", Math.Round(iw / ih, 4) }, { "m", m }, { "L", L } };
+                if (mine)
+                {
+                    MyMarks()[slug] = entry;
+                    try { SaveMyMarks(); SetStatus("Your markers for " + name + " are saved on this PC. Press SEND FOR REVIEW when they're ready."); } catch (Exception ex) { SetStatus("Couldn't save your markers: " + ex.Message); }
+                    return;
+                }
+                OwnMarks()[slug] = entry;   // saving a draft map makes it real (the "draft" flag is not kept)
                 try { SaveOwnMarks(); SetStatus("Markers saved for " + name); } catch (Exception ex) { SetStatus("Couldn't save the markers: " + ex.Message); }
             };
             Action finishLine = () =>
@@ -434,6 +495,21 @@ namespace RivalsCompanion
                 if (editing && click) placeAt(up);
             };
             host.LostMouseCapture += (o, e) => { drag = null; };
+            // 1.5.0: right-click a spot (or a marker) to say something's off there
+            Func<Point, string> nearName = sp0 =>
+            {
+                Func<double, double, double> dist = (qx, qy) => { var a = new Point(qx / 100 * iw * s + ox, qy / 100 * ih * s + oy); return (a - sp0).Length; };
+                var near = pts.OrderBy(q => dist(q.Item2, q.Item3)).FirstOrDefault();
+                if (near != null && dist(near.Item2, near.Item3) < 16) return KindName(near.Item1);
+                var nl = lines.FirstOrDefault(l => l.Item2.Any(q => dist(q.X, q.Y) < 12)); return nl != null ? KindName(nl.Item1) : "";
+            };
+            host.MouseRightButtonUp += (o, e) =>
+            {
+                if (editing) return;
+                var p = e.GetPosition(host); double px = (p.X - ox) / (iw * s) * 100, py = (p.Y - oy) / (ih * s) * 100;
+                if (px < 0 || py < 0 || px > 100 || py > 100) return;
+                e.Handled = true; ShowMapFeedback(name, Math.Round(px, 1), Math.Round(py, 1), nearName(p));
+            };
 
             // zoom buttons, bottom right like a map app
             var btns = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 10, 10) };
@@ -457,7 +533,8 @@ namespace RivalsCompanion
             if (editing)
             {
                 var tw0 = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-                var tipE = U.T("MARKER EDITOR · " + name + ": pick a marker, click the map to place it. Lines: click each bend, double-click to finish. Saved to map-markers.json as you go (it ships with Timestream). Place them from what you know in game.", 12, P.Orange, FontWeights.SemiBold);
+                var tipE = U.T(mine ? "SUGGEST MARKERS · " + name + ": pick a marker, click the map to place it (lines: click each bend, double-click to finish). Saved on this PC as you go, in your own file. They show only here in your editor until we've checked them and added them to a Timestream update: press SEND FOR REVIEW when they're ready. Only the markers and your note are sent."
+                    : "MARKER EDITOR · " + name + ": pick a marker, click the map to place it. Lines: click each bend, double-click to finish. Saved to map-markers.json as you go (it ships with Timestream). Place them from what you know in game." + (draftHere ? " These are the 1.4.1 DRAFT lanes, hidden from players: erase or redraw them; once you change anything, this map's markers show to everyone." : ""), 12, P.Orange, FontWeights.SemiBold);
                 tipE.TextWrapping = TextWrapping.Wrap; tipE.Margin = new Thickness(0, 0, 0, 6); outer.Children.Add(tipE);
                 var toolBs = new List<Tuple<string, Border>>();
                 Action paintTools = () => { foreach (var t in toolBs) { bool on = t.Item1 == markerTool; t.Item2.Background = on ? P.Yellow : P.Panel2; ((TextBlock)t.Item2.Child).Foreground = on ? P.Black : P.Text; } };
@@ -474,10 +551,15 @@ namespace RivalsCompanion
                 tw0.Children.Add(U.T("  Pull-off spot works for:", 11.5, P.Dim)); tw0.Children.Add(khBox);
                 var doneB = U.Button("DONE", () => { if (curLine != null) finishLine(); MapViewerInto(outer, file, name, height, false); });
                 doneB.Margin = new Thickness(8, 0, 0, 4); tw0.Children.Add(doneB);
+                if (mine)
+                {
+                    var sendB = U.Button("SEND FOR REVIEW", () => { if (curLine != null) finishLine(); object me; MyMarks().TryGetValue(slug, out me); SendMarkersForReview(name, slug, me); }, true);
+                    sendB.Margin = new Thickness(8, 0, 0, 4); sendB.Tag = "markers:send"; tw0.Children.Add(sendB);
+                }
                 outer.Children.Add(tw0);
             }
             // layers: the legend doubles as the switches
-            if (!editing && present.Count > 0)
+            if (!editing)
             {
                 var lw = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
                 foreach (var li in MapLayerInfo.Where(x => present.Contains(x[0])))
@@ -531,18 +613,28 @@ namespace RivalsCompanion
                     cb.MouseLeftButtonUp += (o, e) => { menu.PlacementTarget = cb; menu.IsOpen = true; e.Handled = true; };
                     lw.Children.Add(cb);
                 }
+                // clean view switch (both ways)
+                var ct = U.T(mapClean ? "◐  Clean view: on" : "◐  Clean view: off", 12, P.Text, FontWeights.SemiBold);
+                var cc = new Border { Child = ct, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), BorderBrush = mapClean ? P.Yellow : P.Line, Background = mapClean ? P.Panel2 : Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Switch between the plain layout picture and a clean view (picture dimmed, grid, team colours, markers bolder)", Tag = "maps:clean" };
+                System.Windows.Automation.AutomationProperties.SetName(cc, "Clean map view");
+                cc.MouseLeftButtonUp += (o, e) => { mapClean = !mapClean; ct.Text = mapClean ? "◐  Clean view: on" : "◐  Clean view: off"; cc.BorderBrush = mapClean ? P.Yellow : P.Line; cc.Background = mapClean ? P.Panel2 : Brushes.Transparent; img.Opacity = mapClean ? 0.38 : 1; redraw(); e.Handled = true; };
+                lw.Children.Add(cc);
                 outer.Children.Add(lw);
             }
             outer.Children.Add(frame);
             bool onlyLanes = pts.Count == 0 && lines.All(l => l.Item1 == "m" || l.Item1 == "f");
             string credit = present.Count == 0 ? "Layout: marvelrivals.gg." : onlyLanes ? "Layout: marvelrivals.gg. Lanes: Timestream." : "Layout: marvelrivals.gg. Lanes and markers: Timestream.";
             var capRow = new DockPanel { Margin = new Thickness(2, 6, 0, 0) };
-            if (!editing && MarkerEditor)
+            if (!editing)
             {
-                var eb = U.Button("✎ EDIT MARKERS", () => MapViewerInto(outer, file, name, height, true)); eb.ToolTip = "Place Timestream's own markers on this layout (map-markers.json)";
+                var eb = MarkerEditor ? U.Button("✎ EDIT MARKERS", () => MapViewerInto(outer, file, name, height, true)) : U.Button("✎ SUGGEST MARKERS", () => MapViewerInto(outer, file, name, height, true));
+                eb.ToolTip = MarkerEditor ? "Place Timestream's own markers on this layout (map-markers.json)" : "Place health packs, spawns, chokes and more yourself, then send them to us to check for the next update";
+                eb.Tag = "markers:edit"; eb.Margin = new Thickness(8, 0, 0, 0);
                 DockPanel.SetDock(eb, Dock.Right); capRow.Children.Add(eb);
+                var fb = U.Button("⚑ SOMETHING'S OFF?", () => ShowMapFeedback(name, null, null, "")); fb.ToolTip = "Tell us what's wrong on this map (or right-click the spot on the map)"; fb.Tag = "maps:feedback"; fb.Margin = new Thickness(8, 0, 0, 0);
+                DockPanel.SetDock(fb, Dock.Right); capRow.Children.Add(fb);
             }
-            var cap = U.T(editing ? "Editing: click to place, drag to move the map, Ctrl + scroll to zoom." : credit + " Drag to move, double-click or Ctrl + scroll to zoom" + (present.Count > 0 && !onlyLanes ? ", hover a marker for its name." : "."), 11.5, P.Dim2);
+            var cap = U.T(editing ? "Editing: click to place, drag to move the map, Ctrl + scroll to zoom." : credit + " Drag to move, double-click or Ctrl + scroll to zoom" + (present.Count > 0 && !onlyLanes ? ", hover a marker for its name" : "") + ". Right-click a spot to report it.", 11.5, P.Dim2);
             cap.TextWrapping = TextWrapping.Wrap; cap.VerticalAlignment = VerticalAlignment.Center; capRow.Children.Add(cap);
             outer.Children.Add(capRow);
             outer.Tag = "mapviewer:" + pts.Count + ":" + lines.Count;
@@ -702,6 +794,7 @@ namespace RivalsCompanion
                 if (narrow && !leftEmpty) { cols.RowDefinitions.Add(new RowDefinition()); cols.RowDefinitions.Add(new RowDefinition()); }
                 if (views.Count > 0) body.Children.Add(viewBox);
                 body.Children.Add(cols);
+                var yn = YourNotes("maps-" + NoteSlug(n)); if (yn != null) { yn.Margin = new Thickness(0, 18, 0, 0); body.Children.Add(yn); }
                 detail.Child = U.Card(body);
             };
             if (ordered.Count > 0) sp.Children.Add(detail);

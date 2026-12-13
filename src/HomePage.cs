@@ -845,8 +845,7 @@ namespace RivalsCompanion
             if (double.IsNaN(score) || goal <= 0 || CurLevel() >= TopLevel) return null;
             int level = (int)Math.Floor((score - 3000) / 100) + 1;
             double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
-            double ppw = J.N(cfg, "points_per_win"); if (double.IsNaN(ppw) || ppw <= 0) ppw = 30;
-            double wins = Math.Ceiling(togo / ppw);
+            var road = Road(score, goal); double wins = road.WinsToGo;   // 1.5.0: your own points per win and per loss
             var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 30, 0), MinWidth = 300 };
             s.Children.Add(U.T("ROAD TO " + GoalName().ToUpperInvariant(), 12, P.B("#FFFFFF", 0.75), FontWeights.Bold));
             var c1 = Crest(RankName(level), 70, RankName(level)); var c2 = Crest(GoalName(), 70, GoalName());
@@ -860,8 +859,10 @@ namespace RivalsCompanion
             s.Children.Add(big);
             double frac = Math.Min(1, Math.Max(0, (score - 3000) / Math.Max(1, goalScore - 3000)));
             var bar = U.Bar(frac, P.G(0, "#8E2DE2", "#FF4D5E", "#FFD23F"), 8); bar.Margin = new Thickness(0, 6, 0, 2); s.Children.Add(bar);
-            string perDay = togo > 0 && left.HasValue && left.Value.TotalDays >= 1 ? "  ·  ≈ " + (wins / Math.Ceiling(left.Value.TotalDays)).ToString("0.0", CultureInfo.InvariantCulture) + " net a day" : "";
-            s.Children.Add(U.T(Math.Round(score) + " points  ·  " + Math.Ceiling(togo) + " to go" + perDay, 11.5, P.B("#FFFFFF", 0.7)));
+            var line = U.T(Math.Round(score) + " points  ·  " + Math.Ceiling(togo) + " to go  ·  +" + Math.Round(road.W) + " / −" + Math.Round(road.L), 11.5, P.B("#FFFFFF", 0.7));
+            line.ToolTip = "Points per ranked win and loss: " + RoadPts(road) + ". " + (RoadGames(road, left) != "" ? RoadGames(road, left) + "." : "");
+            s.Children.Add(line);
+            if (RoadGames(road, left) != "") s.Children.Add(U.T(RoadGames(road, left), 11.5, P.B("#FFFFFF", 0.7)));
             s.Cursor = System.Windows.Input.Cursors.Hand; s.ToolTip = "Open your Ranked plan"; U.Click(s, () => Show("plan"));
             return s;
         }
@@ -877,10 +878,8 @@ namespace RivalsCompanion
             {
                 int level = (int)Math.Floor((score - 3000) / 100) + 1;
                 double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
-                double ppw = J.N(cfg, "points_per_win"); if (double.IsNaN(ppw) || ppw <= 0) ppw = 30;
-                double wins = Math.Ceiling(togo / ppw);
-                string perDay = "";
-                if (togo > 0 && left.HasValue && left.Value.TotalDays >= 1) perDay = "≈ " + (wins / Math.Ceiling(left.Value.TotalDays)).ToString("0.0", CultureInfo.InvariantCulture) + " net wins a day until the season ends";
+                var road = Road(score, goal); double wins = road.WinsToGo;
+                string perDay = RoadGames(road, left);
                 tiles.Children.Add(Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null));
                 tiles.Children.Add(Tile("TO " + GoalName().ToUpperInvariant(), togo <= 0 ? "DONE" : "≈ " + wins + " wins", togo <= 0 ? (Brush)P.Green : P.HotV, togo <= 0 ? "goal reached" : (perDay != "" ? perDay : Math.Ceiling(togo) + " points to go"), double.NaN, null));
             }

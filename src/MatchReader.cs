@@ -34,6 +34,17 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.5.0", "2026-12-13", "Send combos and map fixes, favorites in MY POOL, truer rank road",
+                "Hero page: one combo list (creators' combos first, credited, then RivalsVision's playbook, no repeats). New \"+ SUBMIT A COMBO\": click the hero's own keys to build the steps, add a note and credit, and send it for review. Nothing you send shows in the app until it has been checked.",
+                "Gorr the God Butcher's \"Support Isolator\" combo: corrected steps and note (you only need his Hela team-up, not Hela on your team).",
+                "MAPS: \"⚑ SOMETHING'S OFF?\" (or right-click the map) to report a wrong spot, \"◐ Clean view\" for a bolder, cleaner map, and \"✎ SUGGEST MARKERS\" to place your own spots, saved on your PC, and send them for review. The unfinished lanes from 1.4.1 are hidden until they're checked.",
+                "MY POOL: a ♥ FAVORITES tab laid out like the others, and every hero now shows its proficiency level and about how long to Lord (or the next tier), the same estimate as STATS.",
+                "Road to your rank goal (HOME and RANKED PLAN): points per win and per loss now come from your own rank changes, and \"games to go\" uses your win rate, so the numbers match what really happens to your score.",
+                "STATS, ALL SEASONS: TOTAL TIME on each hero, ranked plus quick play, with what each part covers.",
+                "COUNTERS / THREATS: double-click a hero to open their page at the combos. A MOVEMENT section on hero pages is ready for checked, credited tricks.",
+                "UPDATE now opens a small window showing how old each kind of data is, with Quick and Full update buttons.",
+                "Settings asks before throwing away unsaved changes, and the mouse wheel scrolls every pop-up.",
+                "Fixed: on some window sizes (for example a portrait monitor) Windows drew its own grey buttons over the top bar, and the bottom line wrapped onto three lines."),
             new PatchNote("1.4.22", "2026-12-13", "A new Gorr combo",
                 "Gorr the God Butcher: a new combo on his hero page, \"The Support Isolator\" by Vai: E twice, Living Abyss (Shift) onto the enemy support, two All-Black swings (LMB), the Hela team-up Ragnar\u00f6k (C), one more LMB, then E to get back to safety."),
             new PatchNote("1.4.21", "2026-12-13", "Streak fix and a more reliable skins list",

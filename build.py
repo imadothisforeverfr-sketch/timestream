@@ -818,6 +818,18 @@ if player is not None:
     slist.append({'scope': 'all', 'name': 'All seasons', 'acct': tot,
                   'ranked': merge([x['ranked'] for x in slist]), 'qp': merge([x['qp'] for x in slist])})
     player['seasonList'] = slist
+    # ---- total time played per hero (STATS, ALL SEASONS): ranked from every season that has hero time (RivalsVision's season
+    # pages, its top heroes each season), Quick Play only from the games Timestream saved, so that part says "since <date>" ----
+    _qp = [m for m in hist['matches'].values() if m.get('mode') != 'Competitive' and m.get('t')]
+    _withpt = [x['name'] for x in slist[:-1] if any((v.get('pt') or 0) > 0 for v in x['ranked'].values())]
+    _nopt = [x['name'] for x in slist[:-1] if (x['acct'].get('matches') or 0) > 0 and x['name'] not in _withpt]
+    pt_ = {}
+    for hid, e in slist[-1]['ranked'].items():
+        if e.get('pt'): pt_.setdefault(hid, {})['r'] = round(e['pt'])
+    for m in _qp:
+        o = pt_.setdefault(m['hero'][:4], {}); o['q'] = o.get('q', 0) + (m.get('dur') or 0)
+    player['playTime'] = {'heroes': pt_, 'qpSince': time.strftime('%Y-%m-%d', time.localtime(min(m['t'] for m in _qp))) if _qp else '',
+                          'rankedSeasons': _withpt, 'rankedMissing': _nopt}
     # ---- Impact (beta): RivalsVision's per-match impact from replays, kept in history so the last 30 ranked survive refreshes ----
     hist.setdefault('impact', {})
     for m in ((an or {}).get('matches') or []):

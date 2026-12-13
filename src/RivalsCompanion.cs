@@ -248,6 +248,7 @@ namespace RivalsCompanion
                 Background = bmp != null ? (Brush)new ImageBrush(bmp) { Stretch = Stretch.UniformToFill } : P.Panel2
             };
             if (bmp == null) border.Child = new TextBlock { Text = h.Name.Substring(0, 1), Foreground = P.RoleB(h.Role), FontFamily = P.Head, FontWeight = FontWeights.Bold, FontSize = size * 0.45, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            border.Uid = "hero:" + h.Id;   // 1.5.0: lets a double-click on a hero card or chip find its hero
             return border;
         }
 
@@ -608,6 +609,26 @@ namespace RivalsCompanion
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        // QC mouse check (TODO "right-click stops working after a QC run"): held buttons, swapped buttons, confined pointer
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+        [StructLayout(LayoutKind.Sequential)] struct CLIPRECT { public int L, T, R, B; }
+        [DllImport("user32.dll")] static extern bool GetClipCursor(out CLIPRECT r);
+        internal static string MouseState()
+        {
+            var o = new List<string>(); var held = new List<string>();
+            foreach (var b in new[] { Tuple.Create(1, "left"), Tuple.Create(2, "right"), Tuple.Create(4, "middle"), Tuple.Create(5, "back"), Tuple.Create(6, "forward") })
+                if ((GetAsyncKeyState(b.Item1) & 0x8000) != 0) held.Add(b.Item2);
+            if (held.Count > 0) o.Add("held: " + string.Join("+", held));
+            if (GetSystemMetrics(23) != 0) o.Add("buttons swapped");
+            CLIPRECT r;
+            if (GetClipCursor(out r))
+            {
+                int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
+                if (r.L > vx || r.T > vy || r.R < vx + vw || r.B < vy + vh) o.Add("pointer confined to " + r.L + "," + r.T + "-" + r.R + "," + r.B);
+            }
+            return o.Count == 0 ? "ok" : string.Join(", ", o);
+        }
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
         [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)] struct WINDOWPOS { public IntPtr Hwnd, After; public int X, Y, Cx, Cy; public uint Flags; }
@@ -623,7 +644,7 @@ namespace RivalsCompanion
         Border maxBtn; TextBlock maxGlyph; bool maxHover;
         List<IntPtr> avoidCache = new List<IntPtr>(); DateTime avoidAt = DateTime.MinValue;
         const int HOTKEY_ID = 0x5243;
-        bool narrow; string poolSeason = ""; bool poolQp; bool counterOne; bool threatPick; bool pickerOpen = true; string rankGoal = ""; string statRank = "";
+        bool narrow; string poolSeason = ""; bool poolQp, poolFav; bool counterOne; bool threatPick; bool pickerOpen = true; string rankGoal = ""; string statRank = "";
         ScrollViewer autoSv; double autoY; DateTime autoAt; System.Windows.Forms.NotifyIcon tray;
         bool shownByHotkey; string hotkeyText = "F8"; bool hotkeyOk; DispatcherTimer refreshTimer; string lastPage;
 
@@ -838,6 +859,10 @@ namespace RivalsCompanion
                 }
                 catch { }
             }
+            // Over our HTMAXBUTTON, Windows' default handling of these would paint its own grey caption buttons over the top bar
+            // (seen at 1440 x 1680): NC mouse move/hover and the right/middle buttons are swallowed too.
+            else if ((msg == 0x00A0 || msg == 0x02A0 || (msg >= 0x00A4 && msg <= 0x00A9)) && w.ToInt32() == 9) { handled = true; }
+            else if (msg == 0x00AE || msg == 0x00AF) { handled = true; } // WM_NCUAHDRAWCAPTION / WM_NCUAHDRAWFRAME: never draw the classic caption
             else if ((msg == 0x00A1 || msg == 0x00A3) && w.ToInt32() == 9) { handled = true; } // NC button down / dblclick on max
             else if (msg == 0x00A2 && w.ToInt32() == 9) { handled = true; ToggleMax(); } // NC button up on max
             else if (msg == 0x02A2) SetMaxHover(false); // WM_NCMOUSELEAVE
@@ -1229,7 +1254,7 @@ namespace RivalsCompanion
                 tools.Children.Add(b);
                 return b;
             };
-            tool("\uE72C", "UPDATE", "Get the newest data now (hero info, win rates, your profile)", UpdateData);
+            tool("\uE72C", "UPDATE", "What's up to date: the data on every tab and this app's version, with buttons to update them (F5 updates everything at once)", ShowUpdates);
             // one PLAYER menu instead of four buttons: change player, plus the profile links that apply
             Border who = null;
             who = tool("\uE77B", "PLAYER ▾", "Change player (UID) and rank goal, or open your profile on RivalsVision, RivalsData or Tracker.gg", () =>
@@ -1243,6 +1268,7 @@ namespace RivalsCompanion
                 if (J.S(cfg, "tracker_url") != "") { items.Add("My profile on Tracker.gg ↗"); items.Add((Action)(() => Open(J.S(cfg, "tracker_url")))); }
                 ShowMenu(who, items.ToArray());
             });
+            if (TabNotesOn) tool("\uE70F", "NOTE", "Notes for Claude about this tab (only on this PC): what to fix or improve here", ShowTabNotes);
             tool("\uE715", "", "Feedback: report a bug, wrong hero info, or send an idea", ShowFeedback);
             tool("\uE713", "", "Settings: hotkey, text size (also Ctrl + / Ctrl −), refresh, pool rules, updates, Start menu", ShowSettings);
             Border pin = null;
@@ -1264,6 +1290,7 @@ namespace RivalsCompanion
             outer.Children.Add(lineB);
 
             content = new Grid { Margin = new Thickness(12, 8, 12, 4) };
+            content.PreviewMouseLeftButtonDown += OnCountersDoubleClick;
             zoom = new ScaleTransform(scale, scale);
             content.LayoutTransform = zoom;
             Grid.SetRow(content, 1);
@@ -1276,6 +1303,7 @@ namespace RivalsCompanion
             DockPanel.SetDock(progTrack, Dock.Top); status.Children.Add(progTrack);
             statusRight = U.T("", 12, P.Dim); DockPanel.SetDock(statusRight, Dock.Right);
             statusLeft = U.T("", 12, P.Dim);
+            statusLeft.TextWrapping = TextWrapping.NoWrap; statusLeft.TextTrimming = TextTrimming.CharacterEllipsis;   // one line on narrow windows (1440 wide wrapped to 3)
             var ver = U.T("What's new in " + AppVer, 12, P.Yellow, FontWeights.SemiBold); ver.Cursor = Cursors.Hand; ver.Margin = new Thickness(14, 0, 0, 0); ver.ToolTip = "Patch notes";
             ver.MouseLeftButtonUp += (s0, e0) => Show("notes"); ver.MouseEnter += (s0, e0) => ver.Foreground = P.Text; ver.MouseLeave += (s0, e0) => ver.Foreground = P.Yellow;
             DockPanel.SetDock(ver, Dock.Right);
@@ -1408,6 +1436,7 @@ namespace RivalsCompanion
             statusLeft.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = P.Green });
             statusLeft.Inlines.Add(new System.Windows.Documents.Run(J.S(D, "season") + " · data built " + J.S(D, "built") + " (" + age + ")") { Foreground = P.Text });
             statusLeft.Inlines.Add(new System.Windows.Documents.Run("   ·   hero facts: rivalsvision.com + marvelrivals.com · meta: " + J.S(D, "metaMatches") + " ranked PC matches · art © Marvel / NetEase, cached for personal use") { Foreground = P.Dim2 });
+            statusLeft.ToolTip = J.S(D, "season") + " · data built " + J.S(D, "built") + " (" + age + ")\nhero facts: rivalsvision.com + marvelrivals.com · meta: " + J.S(D, "metaMatches") + " ranked PC matches\nart © Marvel / NetEase, cached for personal use";
             statusRight.Text = right != "" ? right : (hotkeyText + " show / hide  ·  Esc back to game  ·  " + NextRefreshText());
         }
 
@@ -1663,6 +1692,39 @@ namespace RivalsCompanion
             return null;
         }
 
+        // 1.5.0: double-click a hero (card, chip or avatar) on COUNTER PICK or WHO COUNTERS ME: their hero page, scrolled to
+        // the combos. The first click still does what a single click does; BACK returns to the counters page.
+        void OnCountersDoubleClick(object s, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount != 2 || (page != "counter" && page != "threats")) return;
+            var id = HeroUnder(e.OriginalSource as DependencyObject); if (id == null || Get(id) == null) return;
+            e.Handled = true; OpenHeroAt(id, "Combos");
+        }
+        internal void OpenHeroAt(string id, string card) { pendingJump = card; SelectHero(id); }
+        // the one hero whose avatar sits in the smallest box around the clicked spot; null when that box holds several heroes
+        internal static string HeroUnder(DependencyObject d)
+        {
+            for (int up = 0; d != null && up < 8; up++)
+            {
+                var ids = new HashSet<string>(); CollectHeroUids(d, ids, 0);
+                if (ids.Count == 1) return ids.First();
+                if (ids.Count > 1) return null;
+                d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            }
+            return null;
+        }
+        static IEnumerable<DependencyObject> AllVisuals(DependencyObject d)
+        {
+            yield return d;
+            if (!(d is Visual)) yield break;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) foreach (var c in AllVisuals(VisualTreeHelper.GetChild(d, i))) yield return c;
+        }
+        static void CollectHeroUids(DependencyObject d, HashSet<string> ids, int depth)
+        {
+            var u = d as UIElement; if (u != null && u.Uid != null && u.Uid.StartsWith("hero:")) ids.Add(u.Uid.Substring(5));
+            if (depth > 7 || ids.Count > 1 || !(d is Visual)) return;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) CollectHeroUids(VisualTreeHelper.GetChild(d, i), ids, depth + 1);
+        }
         void SelectHero(string id)
         {
             if (page == "heroes" && id != sel) PushBack();
@@ -1755,12 +1817,15 @@ namespace RivalsCompanion
 
             var combos = J.A(r, "combos");
             var ccs = CreatorCombosFor(h.Name);
-            if (combos.Length > 0 || ccs.Length > 0)
             {
-                // 1.4.2 (hero page tidy-up): the playbook's combos, then the creators' combos (hand-checked against the kit,
-                // creator credited, their damage figure marked as theirs); 3 of each shown, the rest behind "N more"
+                // 1.5.0: ONE combo list (user). Creators' combos first (named, hand-checked against the kit, credited), then
+                // RivalsVision's playbook; a RivalsVision combo with exactly the same moves in the same order as a creator's is
+                // dropped. 4 shown, the rest behind "N more". SUBMIT A COMBO sends a player's combo for review.
                 var cs = new StackPanel();
-                cs.Children.Add(U.Section("Combos"));
+                var chead = new DockPanel();
+                var sub = U.Button("+ SUBMIT A COMBO", () => ShowSubmitCombo(h)); sub.Tag = "combos:submit"; sub.ToolTip = "Send us a combo for " + h.Name + ": we check it against the kit and add the good ones, credited, in an update";
+                DockPanel.SetDock(sub, Dock.Right); chead.Children.Add(sub); chead.Children.Add(U.Section("Combos"));
+                cs.Children.Add(chead);
                 Func<object, int, bool, Border> comboRow = (c, i, creator) =>
                 {
                     var row = U.Cols(-38, 1);
@@ -1769,34 +1834,52 @@ namespace RivalsCompanion
                     var title = U.Row(U.T(J.S(c, "t"), 14, P.Text, FontWeights.SemiBold));
                     if (creator && J.S(c, "dmg") != "") { var dc = U.Chip(J.S(c, "dmg") + (J.S(c, "dmg").Any(char.IsDigit) && !J.S(c, "dmg").Contains("HP") ? " dmg" : ""), P.Orange, P.B("#FF7A1A", 0.12), null, 11); dc.Margin = new Thickness(8, 0, 0, 0); dc.ToolTip = "The creator's own damage figure, not measured by Timestream."; title.Children.Add(dc); }
                     var txt = U.Col(title);
-                    if (creator) { var by = U.T("by " + J.S(c, "by"), 11.5, P.Dim2); by.Margin = new Thickness(0, 1, 0, 0); txt.Children.Add(by); }
+                    var by = U.T(creator ? "by " + J.S(c, "by") : "RivalsVision's playbook", 11.5, creator ? P.Orange : P.Dim2); by.Margin = new Thickness(0, 1, 0, 0); txt.Children.Add(by);
                     if (J.S(c, "c") != "") txt.Children.Add(creator ? CreatorChain(J.S(c, "c")) : ChainView(J.S(c, "c"), r));
                     if (J.S(c, "d") != "") { var dl = U.T(J.S(c, "d"), 12, P.Dim); dl.TextWrapping = TextWrapping.Wrap; dl.Margin = new Thickness(0, 5, 0, 0); txt.Children.Add(dl); }
                     row.Children.Add(U.At(txt, 1));
                     return new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 3, 0, 3) };
                 };
-                Action<object[], bool> addList = (list, creator) =>
+                var ccMoves = new HashSet<string>(ccs.Select(c => ComboMoves(J.S(c, "c"))));
+                var rvList = combos.Where(c => !ccMoves.Contains(ComboMoves(J.S(c, "c")))).ToArray();
+                var list = ccs.Select(c => Tuple.Create(c, true)).Concat(rvList.Select(c => Tuple.Create(c, false))).ToList();
+                if (list.Count == 0) { var none = U.T("No combos for " + h.Name + " yet. Know a good one? Submit it.", 12.5, P.Dim); none.Margin = new Thickness(0, 2, 0, 4); cs.Children.Add(none); }
+                else
                 {
+                    var cn = U.T(list.Count + " combo" + (list.Count == 1 ? "" : "s") + (ccs.Length > 0 ? ". Orange = from content creators, checked against " + h.Name + "'s current abilities and keys (damage numbers are theirs); yellow = RivalsVision's playbook." : "."), 11.5, P.Dim);
+                    cn.TextWrapping = TextWrapping.Wrap; cn.Margin = new Thickness(0, 0, 0, 4); cs.Children.Add(cn);
                     var more = new StackPanel { Visibility = Visibility.Collapsed };
                     int i = 0;
-                    foreach (var c in list) { i++; (i <= 3 ? cs : more).Children.Add(comboRow(c, i, creator)); }
+                    foreach (var c in list) { i++; (i <= 4 ? cs : more).Children.Add(comboRow(c.Item1, i, c.Item2)); }
                     if (more.Children.Count > 0)
                     {
                         int n = more.Children.Count;
-                        var tog = U.T("▸ " + n + " more", 12.5, P.Orange, FontWeights.Bold); tog.Margin = new Thickness(4, 2, 0, 4);
+                        var tog = U.T("▸ " + n + " more", 12.5, P.Orange, FontWeights.Bold); tog.Margin = new Thickness(4, 2, 0, 4); tog.Tag = "combos:more";
                         U.Click(tog, () => { bool open = more.Visibility != Visibility.Visible; more.Visibility = open ? Visibility.Visible : Visibility.Collapsed; tog.Text = open ? "▾ show fewer" : "▸ " + n + " more"; });
                         cs.Children.Add(more); cs.Children.Add(tog);
                     }
-                };
-                if (combos.Length > 0) addList(combos, false);
-                if (ccs.Length > 0)
-                {
-                    var ch = U.T("FROM CREATORS", 11.5, P.Orange, FontWeights.Bold); ch.Margin = new Thickness(0, combos.Length > 0 ? 12 : 0, 0, 2); cs.Children.Add(ch);
-                    var cn = U.T("Combos content creators use, checked against " + h.Name + "'s current abilities and keys. Damage numbers are theirs.", 11.5, P.Dim); cn.Margin = new Thickness(0, 0, 0, 4); cs.Children.Add(cn);
-                    addList(ccs, true);
                 }
                 var comboCard = U.Card(cs); comboCard.Tag = "jump:Combos";
                 lcol.Children.Add(comboCard);
+            }
+            // 1.5.0: movement tricks (movement-tech.json, hand-checked like creator combos, creator credited)
+            var mts = MovementFor(h.Name);
+            if (mts.Length > 0)
+            {
+                var ms = new StackPanel(); ms.Children.Add(U.Section("Movement"));
+                var mn = U.T("Ways to move faster or harder to hit, from content creators, each step checked against " + h.Name + "'s current abilities and keys.", 11.5, P.Dim); mn.TextWrapping = TextWrapping.Wrap; mn.Margin = new Thickness(0, 0, 0, 4); ms.Children.Add(mn);
+                foreach (var m in mts)
+                {
+                    var box = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
+                    box.Children.Add(U.T(J.S(m, "t"), 14, P.Text, FontWeights.SemiBold));
+                    var by = new TextBlock { FontSize = 11.5, Foreground = P.Orange, Margin = new Thickness(0, 1, 0, 0) }; by.Inlines.Add(new System.Windows.Documents.Run("by " + J.S(m, "by")));
+                    if (J.S(m, "link").StartsWith("https://")) { by.Inlines.Add(new System.Windows.Documents.Run("  ·  ")); var url = J.S(m, "link"); var hl = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("watch ↗")) { Foreground = P.Blue }; hl.Click += (o, e) => Open(url); by.Inlines.Add(hl); }
+                    box.Children.Add(by);
+                    if (J.S(m, "c") != "") box.Children.Add(CreatorChain(J.S(m, "c")));
+                    if (J.S(m, "d") != "") { var d1 = U.T(J.S(m, "d"), 12, P.Dim); d1.TextWrapping = TextWrapping.Wrap; d1.Margin = new Thickness(0, 4, 0, 0); box.Children.Add(d1); }
+                    ms.Children.Add(box);
+                }
+                var mc = U.Card(ms); mc.Tag = "jump:Movement"; lcol.Children.Add(mc);
             }
 
             var ab = new StackPanel();
@@ -1837,6 +1920,7 @@ namespace RivalsCompanion
             // creators and the official stat sheet (folded) at the bottom
             sp.Children.Add(tiles);
             var howCard = HowTheyPlay(h) as FrameworkElement; if (howCard != null) { howCard.Tag = "jump:How they play"; sp.Children.Add(howCard); }
+            var notesBox = YourNotes("heroes-" + NoteSlug(h.Name)); if (notesBox != null) { var nc = U.Card(notesBox); nc.Tag = "jump:Your notes"; sp.Children.Add(nc); }
             sp.Children.Add(R(two));
             if (toolsCard.Parent == null) sp.Children.Add(toolsCard);
             var skinCard = SkinsCard(DateTime.UtcNow, h.Name) as FrameworkElement;
@@ -1976,7 +2060,7 @@ namespace RivalsCompanion
             Action<DependencyObject> scan = null;
             scan = d => { var fe = d as FrameworkElement; if (fe != null && fe.Tag is string && ((string)fe.Tag).StartsWith("jump:")) targets.Add(fe); foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) scan(c); };
             scan(sp);
-            var order = new[] { "How they play", "Combos", "Abilities", "On the enemy team", "Team-ups", "Skins", "Stat sheet" };
+            var order = new[] { "How they play", "Your notes", "Combos", "Movement", "Abilities", "On the enemy team", "Team-ups", "Skins", "Stat sheet" };
             targets = targets.OrderBy(t => Array.IndexOf(order, ((string)t.Tag).Substring(5))).ToList();
             if (targets.Count >= 3)
             {
@@ -1991,10 +2075,43 @@ namespace RivalsCompanion
                 }
                 sp.Children.Insert(Math.Min(1, sp.Children.Count), jr);
             }
+            // 1.5.0: opened by a double-click in COUNTER PICK / WHO COUNTERS ME: scroll to that card once the page is laid out
+            if (pendingJump != null)
+            {
+                var tgt = targets.FirstOrDefault(t => (string)t.Tag == "jump:" + pendingJump); pendingJump = null;
+                if (tgt != null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+                {
+                    try { if (detailScroll == null || !tgt.IsVisible) { tgt.BringIntoView(); return; } var pt = tgt.TransformToAncestor(detailScroll).Transform(new Point(0, 0)); detailScroll.ScrollToVerticalOffset(detailScroll.VerticalOffset + pt.Y - 8); jumpedTo = (string)tgt.Tag; } catch { }
+                }));
+            }
             return sp;
         }
+        string pendingJump; internal string jumpedTo;   // self-test reads jumpedTo
 
         static string Pct(double v) { return double.IsNaN(v) ? "—" : v.ToString("0.0", CultureInfo.InvariantCulture) + "%"; }
+
+        static string HoursText(double sec) { return (int)(sec / 3600) + "h " + (int)(sec % 3600 / 60) + "m"; }
+
+        // STATS, ALL SEASONS: ranked + quick play time on one hero. Ranked comes from the seasons whose hero time Timestream kept
+        // (RivalsVision's public page shows only the current season's), quick play only from saved games, so both say what they cover.
+        // The game's own career screen is the only place with true lifetime totals: no public source has them.
+        Border TotalTimeTile(Dictionary<string, object> pt, string heroId)
+        {
+            var hh = J.G(pt, "heroes") as Dictionary<string, object>; var e = hh != null && hh.ContainsKey(heroId) ? hh[heroId] as Dictionary<string, object> : null;
+            double r = e != null && !double.IsNaN(J.N(e, "r")) ? J.N(e, "r") : 0, q = e != null && !double.IsNaN(J.N(e, "q")) ? J.N(e, "q") : 0;
+            var seas = (J.G(pt, "rankedSeasons") as object[] ?? new object[0]).Select(x => x.ToString().Replace("Season ", "S")).ToList();
+            var miss = (J.G(pt, "rankedMissing") as object[] ?? new object[0]).Select(x => x.ToString()).ToList();
+            string since = J.S(pt, "qpSince"); DateTime sd; string sinceTxt = DateTime.TryParse(since, CultureInfo.InvariantCulture, DateTimeStyles.None, out sd) ? sd.ToString("MMM d", CultureInfo.InvariantCulture) : since;
+            var t = Tile("TOTAL TIME", r + q > 0 ? HoursText(r + q) : "—", r + q > 0 ? P.Text : P.Dim,
+                "ranked " + HoursText(r) + (seas.Count > 0 ? " (" + string.Join(", ", seas.AsEnumerable().Reverse()) + ")" : "") + " · quick play " + HoursText(q) + (sinceTxt != "" ? " since " + sinceTxt : ""),
+                Math.Min(1, (r + q) / 3600 / 50), P.G(0, "#FFD23F", "#FF7A1A"));
+            t.Tag = "stats:totaltime";
+            t.ToolTip = "Ranked: hero time from " + (seas.Count > 0 ? string.Join(", ", seas.AsEnumerable().Reverse()) : "no season yet") + " (the seasons Timestream kept)."
+                + (miss.Count > 0 ? "\nNo hero time for " + string.Join(", ", miss) + ": RivalsVision's public page only shows the current season's, so a season counts here from the time Timestream was running in it." : "")
+                + "\nQuick play: the games Timestream saved" + (sinceTxt != "" ? ", since " + sinceTxt : "") + "."
+                + "\nTrue all-time totals (every mode, every season) are only on the game's own career screen.";
+            return t;
+        }
 
         Border Tile(string label, string value, Brush valueB, string sub, double frac, Brush barB, bool hot = false)
         {
@@ -2013,6 +2130,22 @@ namespace RivalsCompanion
         // A combo as chips. With the hero record, each step that is one of the hero's abilities shows its key (RMB, Shift, Q...).
         // ---- creator combos (creator-combos.json next to the exe, hand-checked, 1.4.2) ----
         static Dictionary<string, object> creatorCombos;
+        // a combo's moves without keys, counts or notes, to spot the same combo written two ways ("RMB Web-Cluster" = "Web-Cluster")
+        static string ComboMoves(string chain)
+        {
+            return string.Join(">", (chain ?? "").Split('→').Select(x => { var t = x.Trim(); var m = StepKey.Match(t); if (m.Success) t = m.Groups[3].Value; return Regex.Replace(Regex.Replace(t, @"\(.*?\)|\bx\d+\b", ""), "[^A-Za-z0-9]", "").ToLowerInvariant(); }).Where(x => x != ""));
+        }
+        // 1.5.0: movement tricks per hero (movement-tech.json next to the exe; shipped like creator-combos.json)
+        Dictionary<string, object> movementTech;
+        object[] MovementFor(string hero)
+        {
+            if (movementTech == null)
+            {
+                movementTech = new Dictionary<string, object>();
+                try { var f = System.IO.Path.Combine(U.Root, "movement-tech.json"); if (File.Exists(f)) movementTech = (js.DeserializeObject(File.ReadAllText(f)) as Dictionary<string, object>) ?? movementTech; } catch { }
+            }
+            object v; return movementTech.TryGetValue(hero ?? "", out v) ? J.Arr(v) : new object[0];
+        }
         object[] CreatorCombosFor(string hero)
         {
             if (creatorCombos == null)
@@ -3179,17 +3312,33 @@ namespace RivalsCompanion
                 U.Click(b, () => { poolSeason = sc; Show("pool"); });
                 pills.Children.Add(b);
             }
-            foreach (var m in new[] { false, true })
+            // sub-tabs: RANKED, QUICK PLAY, and (1.5.0) ♥ FAVORITES: your hearted heroes, laid out the same way
+            foreach (var m in new[] { "ranked", "qp", "fav" })
             {
-                bool on = poolQp == m; bool mm = m;
-                var b = U.Slant(U.H(m ? "QUICK PLAY" : "RANKED", 14, on ? P.Black : P.Dim), on ? (Brush)P.G(0, "#4FA3FF", "#A06BFF") : P.Panel2, new Thickness(12, 8, 12, 8), -12);
-                b.Margin = new Thickness(m ? 4 : 18, 0, 4, 6);
-                U.Click(b, () => { poolQp = mm; Show("pool"); });
+                bool on = m == "fav" ? poolFav : !poolFav && poolQp == (m == "qp"); string mm = m;
+                var b = U.Slant(U.H(m == "qp" ? "QUICK PLAY" : m == "fav" ? "♥ FAVORITES" : "RANKED", 14, on ? P.Black : P.Dim), on ? (Brush)(m == "fav" ? P.G(0, "#FF4D8D", "#FF3D5A") : P.G(0, "#4FA3FF", "#A06BFF")) : P.Panel2, new Thickness(12, 8, 12, 8), -12);
+                b.Margin = new Thickness(m == "ranked" ? 18 : 4, 0, 4, 6); b.Tag = "pool:tab:" + m;
+                U.Click(b, () => { poolFav = mm == "fav"; if (mm != "fav") poolQp = mm == "qp"; Show("pool"); });
                 pills.Children.Add(b);
             }
             sp.Children.Add(pills);
 
             var list = J.A(cur, poolQp ? "qp" : "ranked");
+            if (poolFav)
+            {
+                // each ♥ hero with this season's ranked numbers (else quick play, else "no games")
+                var favs = Favs().Select(Get).Where(x => x != null).ToList();
+                if (favs.Count == 0) { sp.Children.Add(U.Card(U.T("No favorites yet. Press the ♥ on a hero's page (HEROES tab) and they show up here.", 14, P.Dim))); return U.Scroll(sp); }
+                var rk = J.A(cur, "ranked"); var qpl = J.A(cur, "qp");
+                list = favs.Select(fh =>
+                {
+                    var e = rk.FirstOrDefault(x => J.S(x, "id") == fh.Id) ?? qpl.FirstOrDefault(x => J.S(x, "id") == fh.Id);
+                    var d = new Dictionary<string, object> { { "id", fh.Id }, { "role", e != null ? J.S(e, "role") : fh.Role }, { "fav", true } };
+                    if (e != null) foreach (var k in new[] { "wr", "kda", "g", "pool" }) d[k] = J.G(e, k);
+                    d["mode"] = e == null ? "" : rk.Contains(e) ? "ranked" : "quick play";
+                    return (object)d;
+                }).ToArray();
+            }
             if (list.Length == 0) { sp.Children.Add(U.Card(U.T("No " + (poolQp ? "quick play" : "ranked") + " games recorded for " + J.S(cur, "name") + " yet.", 14, P.Dim))); return U.Scroll(sp); }
             var rg = U.Cols(1, 1, 1); int ri = 0;
             foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
@@ -3201,7 +3350,7 @@ namespace RivalsCompanion
                 foreach (var e in rows)
                 {
                     var h = Get(J.S(e, "id")); if (h == null) continue;
-                    bool inPool = J.S(e, "pool") == "True";
+                    bool inPool = J.S(e, "pool") == "True", fav = J.S(e, "fav") == "True";
                     double wr = J.N(e, "wr"), kda = J.N(e, "kda"), games = J.N(e, "g");
                     var row = U.Cols(-52, 1);
                     row.Children.Add(U.At(U.Avatar(h, 42), 0));
@@ -3209,10 +3358,17 @@ namespace RivalsCompanion
                     var nameRow = U.Row(U.H(h.Name, 17, inPool ? P.Text : P.Dim));
                     if (inPool) { var badge = U.Slant(U.H("IN POOL", 11, P.Black), P.Hot, new Thickness(7, 1, 7, 1), -12); badge.Margin = new Thickness(10, 0, 0, 0); nameRow.Children.Add(badge); }
                     info.Children.Add(nameRow);
-                    info.Children.Add(U.Row(U.T(games + (games == 1 ? " game" : " games"), 12.5, P.Dim), U.T("   " + wr + "% WR", 12.5, wr >= 50 ? P.Green : P.Red, FontWeights.SemiBold), U.T("   KDA " + kda.ToString("0.0", CultureInfo.InvariantCulture), 12.5, kda >= 3.5 ? P.Green : P.Dim, FontWeights.SemiBold)));
-                    info.Children.Add(U.Bar(wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                    // 1.5.0: proficiency and the time to Lord (or the next tier after Lord), same estimate as STATS' PROFICIENCY GOAL
+                    string pl = ProfLabel(h);
+                    if (pl != "") { var plt = U.T(pl, 11.5, P.Orange, FontWeights.SemiBold); plt.Tag = "pool:prof"; plt.ToolTip = "Proficiency level and tier, and about how long to the next big tier on " + h.Name + ", from STATS' PROFICIENCY GOAL (your own numbers where Timestream has them). Open the hero in STATS to change the goal or type your points."; info.Children.Add(plt); }
+                    if (fav && double.IsNaN(games)) info.Children.Add(U.T("No games in " + J.S(cur, "name") + " yet", 12.5, P.Dim2));
+                    else
+                    {
+                        info.Children.Add(U.Row(U.T(games + (games == 1 ? " game" : " games") + (fav ? " (" + J.S(e, "mode") + ")" : ""), 12.5, P.Dim), U.T("   " + wr + "% WR", 12.5, wr >= 50 ? P.Green : P.Red, FontWeights.SemiBold), U.T("   KDA " + kda.ToString("0.0", CultureInfo.InvariantCulture), 12.5, kda >= 3.5 ? P.Green : P.Dim, FontWeights.SemiBold)));
+                        info.Children.Add(U.Bar(wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                    }
                     row.Children.Add(U.At(info, 1));
-                    var rb = new Border { Child = row, Background = inPool ? P.B("#FFC72C", 0.07) : Brushes.Transparent, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 2, 0, 2), Opacity = inPool ? 1 : 0.75 };
+                    var rb = new Border { Child = row, Background = inPool ? P.B("#FFC72C", 0.07) : Brushes.Transparent, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 2, 0, 2), Opacity = inPool || fav ? 1 : 0.75 };
                     string id = h.Id;
                     U.Click(rb, () => SelectHero(id));
                     col.Children.Add(rb);
@@ -3551,6 +3707,28 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ STATS (one hero: your numbers, matches, proficiency goal)
         string statsHero, statsMode, statsSeason;
         double lastProfMinutes = double.NaN; // the last proficiency estimate, for --profcheck
+        // 1.5.0 (MY POOL): "LV 20 Lord · ~9 h to Count". The time is worked out by ProfGoal itself (STATS' PROFICIENCY GOAL,
+        // with this hero's AUTO/CUSTOM numbers and typed points), aimed at Lord, or from Lord on at the next tier.
+        internal string ProfLabel(Hero h)
+        {
+            var e = J.A(J.G(D, "player"), "prof").FirstOrDefault(x => J.S(x, "id") == h.Id); if (e == null) return "";
+            double lvD = J.N(e, "lv"); if (double.IsNaN(lvD) || lvD < 1) return "";
+            int lv = (int)lvD; string t = J.S(e, "t");
+            var ranks = J.A(J.G(D, "profCalc"), "ranks").Select(r => J.Arr(r)).Where(a => a.Length >= 3).Select(a => new { N = Convert.ToString(a[0]), Min = Convert.ToInt32(a[1]) }).OrderBy(r => r.Min).ToList();
+            var lord = ranks.FirstOrDefault(r => r.N == "Lord");
+            var next = lord != null && lv < lord.Min ? lord : ranks.FirstOrDefault(r => r.Min > lv);
+            string head = "LV " + lv + (t != "" ? " " + t : "");
+            if (next == null) return head + " · top tier";
+            var keep = J.G(state, "profGoals"); double keepMin = lastProfMinutes;
+            var goals = new Dictionary<string, object>(); var kd = keep as IDictionary<string, object>; if (kd != null) foreach (var kv in kd) goals[kv.Key] = kv.Value;
+            goals[h.Id] = next.Min; state["profGoals"] = goals; lastProfMinutes = double.NaN;
+            double m;
+            try { ProfGoal(h, lv, t, null); m = lastProfMinutes; } catch { m = double.NaN; }
+            finally { if (keep != null) state["profGoals"] = keep; else state.Remove("profGoals"); lastProfMinutes = keepMin; }
+            if (double.IsNaN(m) || m <= 0) return head + " · next: " + next.N + " (LV " + next.Min + ")";
+            double hrs = m / 60;
+            return head + " · ~" + (hrs >= 10 ? Math.Round(hrs).ToString(CultureInfo.InvariantCulture) : hrs.ToString("0.#", CultureInfo.InvariantCulture)) + " h to " + next.N;
+        }
 
         // --profcheck in.json out.json: work out the proficiency time for each case with the given numbers typed into CUSTOM
         // (used to check the calculator against MR Proficiency Calculator's own formula)
@@ -4007,6 +4185,8 @@ namespace RivalsCompanion
                     tiles.Children.Add(Tile("GAMES", gms.ToString(), P.Text, w + " won · " + l + " lost", Math.Min(1, gms / 50), P.G(0, "#4FA3FF", "#A06BFF")));
                     tiles.Children.Add(Tile("WIN RATE", Math.Round(wr) + "%", wr >= 50 ? P.Green : P.Red, (qpMode ? "quick play, " : "ranked, ") + (scopeName != "" ? scopeName : "this season"), wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E")));
                     tiles.Children.Add(Tile("KDA", J.N(stt, "kda").ToString("0.0", CultureInfo.InvariantCulture), P.Yellow, double.IsNaN(J.N(stt, "k")) ? "(kills + assists) ÷ deaths" : J.S(stt, "k") + " kills · " + J.S(stt, "d") + " deaths · " + J.S(stt, "a") + " assists a game", Math.Min(1, J.N(stt, "kda") / 6), P.HotV));
+                    var ptAll = selScope == "all" ? J.G(J.G(D, "player"), "playTime") as Dictionary<string, object> : null;
+                    if (ptAll != null) tiles.Children.Add(TotalTimeTile(ptAll, statsHero)); else
                     if (double.IsNaN(pt)) tiles.Children.Add(Tile("TIME PLAYED", "—", P.Dim, "not saved for this season", 0, P.Dim)); else
                     tiles.Children.Add(Tile("TIME PLAYED", (int)(pt / 3600) + "h " + (int)(pt % 3600 / 60) + "m", P.Text, double.IsNaN(top) ? (selScope == "all" ? "every season saved" : "this season") : "top half of the scoreboard in " + top + "% of games", double.IsNaN(top) ? 0 : top / 100, P.G(0, "#FFD23F", "#FF7A1A")));
                     right.Children.Add(tiles);
@@ -4372,6 +4552,42 @@ namespace RivalsCompanion
             return ResolveGoal(RankLevel(rankGoal) > 0 ? rankGoal : J.S(cfg, "rank_goal"));
         }
 
+        // 1.5.0 (numbers check, user: "make sure it uses the right sums"). Rank score: Bronze III starts at 3000 and each
+        // division is 100 (level L starts at 3000 + (L - 1) × 100; checked: saved games at Platinum III, level 10, sit at 3900-3960).
+        // Points per win / per loss = your average rank change over your last 20 ranked wins / losses this season
+        // (mine.rankGraph, the rank changes RivalsVision lists per match). Settings' "points per win" (default 30), and a loss
+        // costing the same as a win, only stand in until there are 3 of each. Before 1.5.0 HOME and RANKED PLAN used 30 a win
+        // and ignored losses: this PC's games give +28 a win and −20 a loss.
+        //   wins to go  = ceil(to go ÷ points per win)                     (if every game from now is a win)
+        //   games to go = ceil(to go ÷ (wr × win − (1 − wr) × loss))      (at your win rate over the same last 20 games; none if ≤ 0)
+        //   a day       = games to go ÷ whole days left in the season
+        internal class RankRoad { public double Score, Goal, ToGo, W, L, Wr = double.NaN, PerGame = double.NaN; public int NW, NL, NG, WinsToGo, GamesToGo = -1; public bool OwnW, OwnL; }
+        internal RankRoad Road(double score, int goalLevel)
+        {
+            var r = new RankRoad { Score = score, Goal = 3000 + (goalLevel - 1) * 100 };
+            r.ToGo = Math.Max(0, r.Goal - score);
+            double ppw = J.N(cfg, "points_per_win"); if (double.IsNaN(ppw) || ppw <= 0) ppw = 30;
+            var g = J.A(J.G(D, "mine"), "rankGraph").Where(x => !double.IsNaN(J.N(x, "rd")) && J.N(x, "rd") != 0).OrderByDescending(x => J.N(x, "t")).ToList();
+            var ws = g.Where(x => J.S(x, "win") == "True" && J.N(x, "rd") > 0).Take(20).Select(x => J.N(x, "rd")).ToList();
+            var ls = g.Where(x => J.S(x, "win") != "True" && J.N(x, "rd") < 0).Take(20).Select(x => -J.N(x, "rd")).ToList();
+            r.NW = ws.Count; r.NL = ls.Count; r.OwnW = ws.Count >= 3; r.OwnL = ls.Count >= 3;
+            r.W = r.OwnW ? ws.Average() : ppw; r.L = r.OwnL ? ls.Average() : r.W;
+            var last = g.Take(20).ToList(); r.NG = last.Count;
+            if (last.Count >= 5) r.Wr = (double)last.Count(x => J.S(x, "win") == "True") / last.Count;
+            r.WinsToGo = r.ToGo <= 0 ? 0 : (int)Math.Ceiling(r.ToGo / r.W);
+            if (!double.IsNaN(r.Wr)) { r.PerGame = r.Wr * r.W - (1 - r.Wr) * r.L; if (r.PerGame > 0.05) r.GamesToGo = r.ToGo <= 0 ? 0 : (int)Math.Ceiling(r.ToGo / r.PerGame); }
+            return r;
+        }
+        internal static string RoadPts(RankRoad r) { return "+" + Math.Round(r.W) + " a win, −" + Math.Round(r.L) + " a loss" + (r.OwnW && r.OwnL ? "" : " (estimate until you have 3 ranked wins and 3 losses this season)"); }
+        internal static string RoadGames(RankRoad r, TimeSpan? left)
+        {
+            if (r.ToGo <= 0 || double.IsNaN(r.Wr)) return "";
+            string wr = Math.Round(r.Wr * 100) + "%";
+            if (r.GamesToGo < 0) return "at your " + wr + " win rate you're not gaining points yet";
+            string perDay = left.HasValue && left.Value.TotalDays >= 1 ? ", " + ((double)r.GamesToGo / Math.Ceiling(left.Value.TotalDays)).ToString("0.0", CultureInfo.InvariantCulture) + " a day" : "";
+            return "≈ " + r.GamesToGo + " games at your " + wr + " win rate" + perDay;
+        }
+
         UIElement Countdown(object p)
         {
             var c = J.G(p, "comp");
@@ -4405,18 +4621,20 @@ namespace RivalsCompanion
             int level = (int)Math.Floor((score - 3000) / 100) + 1;
             double goalScore = 3000 + (goal - 1) * 100;
             double left = Math.Max(0, goalScore - score);
-            double ppw = J.N(cfg, "points_per_win"); if (double.IsNaN(ppw) || ppw <= 0) ppw = 30;
+            var road = Road(score, goal);
             double nextAt = 3000 + level * 100;
             var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
             tiles.Children.Add(Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null));
             tiles.Children.Add(Tile("POINTS TO GO", left <= 0 ? "DONE" : Math.Ceiling(left).ToString(), left <= 0 ? (Brush)P.Green : P.HotV, (goal - level) + " divisions to " + goalName, double.NaN, null));
-            tiles.Children.Add(Tile("NET WINS NEEDED", left <= 0 ? "0" : "≈ " + Math.Ceiling(left / ppw), P.Yellow, "estimate at ~" + ppw + " points per win", double.NaN, null));
+            tiles.Children.Add(Tile("WINS NEEDED", left <= 0 ? "0" : "≈ " + road.WinsToGo, P.Yellow, left <= 0 ? "goal reached" : RoadGames(road, null) != "" ? RoadGames(road, null) : "if every game is a win", double.NaN, null));
             tiles.Children.Add(Tile("NEXT DIVISION", RankName(level + 1), P.Text, Math.Ceiling(nextAt - score) + " points away", double.NaN, null));
             sp.Children.Add(tiles);
             var bar = U.Bar(Math.Min(1, Math.Max(0, (score - 3000) / (goalScore - 3000))), P.G(0, "#A855F7", "#EC4899", "#FFD23F"), 10);
             bar.Margin = new Thickness(4, 10, 4, 2);
             sp.Children.Add(bar);
             sp.Children.Add(U.T("Bronze III  →  " + goalName, 11.5, P.Dim));
+            var how = U.T("Your rank points: " + RoadPts(road) + ", the average of your last " + Math.Max(road.NW, road.NL) + " ranked wins and losses this season. Wins needed = points to go ÷ points per win; games = points to go ÷ what an average game gives you at your win rate.", 11.5, P.Dim2);
+            how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(4, 6, 4, 0); sp.Children.Add(how);
             return U.Card(sp);
         }
 
@@ -5127,6 +5345,141 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ FEEDBACK -> Google Form (answers land in the owner's Google Sheet)
+        // ------------------------------------------------------------ NOTES FOR CLAUDE (user, 2026-12-13): this PC only
+        // config.json "tab_notes": true shows a NOTE button in the top bar. It opens a pop-up for the tab you are on; each note is
+        // added to notes\tab-notes\<tab>.md with the date, for Claude to read and improve that tab. The public build's config.json
+        // never has this switch (release.py refuses it), and notes\ is never copied to the public folder.
+        bool TabNotesOn { get { return J.G(cfg, "tab_notes") is bool && (bool)J.G(cfg, "tab_notes"); } }
+        static string NoteSlug(string s) { return Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-'); }
+        string TabNoteKey() { var h = Get(sel); return page == "heroes" && h != null ? "heroes-" + NoteSlug(h.Name) : page == "maps" && !string.IsNullOrEmpty(mapSel) ? "maps-" + NoteSlug(mapSel) : NoteSlug(page); }
+        string TabNoteLabel() { var h = Get(sel); return page == "heroes" && h != null ? "HEROES · " + h.Name : page == "maps" && !string.IsNullOrEmpty(mapSel) ? "MAPS · " + mapSel : page.ToUpperInvariant(); }
+        // 1.5.0 (teach Timestream): YOUR NOTES on a hero's or map's page, from the same notes files as the NOTE button
+        // (this PC only: shown only where "tab_notes" is on). Newest first; ✎ ADD A NOTE opens the NOTE pop-up.
+        FrameworkElement YourNotes(string key)
+        {
+            if (!TabNotesOn) return null;
+            var box = new StackPanel();
+            Action fill = null;
+            fill = () =>
+            {
+                box.Children.Clear();
+                var head = new DockPanel();
+                var add = U.Button("✎ ADD A NOTE", () => { ShowTabNotes(); fill(); }); add.Tag = "yournotes:add"; DockPanel.SetDock(add, Dock.Right); head.Children.Add(add);
+                head.Children.Add(U.Section("Your notes"));
+                box.Children.Add(head);
+                string f = System.IO.Path.Combine(TabNotesDir, key + ".md");
+                var parts = File.Exists(f) ? Regex.Split(File.ReadAllText(f), @"(?m)^## ").Skip(1).Reverse().ToList() : new List<string>();
+                var intro = U.T(parts.Count == 0 ? "Nothing yet. Write what you know (tips, spots, matchups, a creator's guide) and it's kept on this PC for Claude to turn into real content at the next update."
+                    : "On this PC only. Yellow = not yet folded into the app, green = done.", 12, P.Dim);
+                intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 4); box.Children.Add(intro);
+                foreach (var p0 in parts.Take(4))
+                {
+                    int nl = p0.IndexOf('\n'); string when = nl > 0 ? p0.Substring(0, nl).Trim() : p0.Trim(), body = nl > 0 ? p0.Substring(nl + 1).Trim() : "";
+                    var hh = U.T(when, 11.5, when.Contains("(done") ? P.Green : P.Yellow); hh.Margin = new Thickness(0, 8, 0, 1); box.Children.Add(hh);
+                    var b = U.T(body.Length > 600 ? body.Substring(0, 600) + "…" : body, 12.5, P.Text); b.TextWrapping = TextWrapping.Wrap; box.Children.Add(b);
+                }
+                if (parts.Count > 4) { var more = U.T("+ " + (parts.Count - 4) + " older (in the NOTE pop-up and notes\\tab-notes\\" + key + ".md)", 11.5, P.Dim2); more.Margin = new Thickness(0, 6, 0, 0); box.Children.Add(more); }
+            };
+            fill();
+            return box;
+        }
+        string tabNotesDirTest;   // self-test only: a temp folder, so the real notes are never touched
+        string TabNotesDir { get { return tabNotesDirTest ?? System.IO.Path.Combine(root, "notes", "tab-notes"); } }
+        void SaveTabNote(string key, string label, string text)
+        {
+            text = (text ?? "").Trim(); if (text == "") return;
+            Directory.CreateDirectory(TabNotesDir);
+            string f = System.IO.Path.Combine(TabNotesDir, key + ".md");
+            string head = File.Exists(f) ? "" : "# Notes on the " + label + " tab (Timestream " + AppVer + ")\n\nNewest last. Claude: read these, improve the tab, then mark each one (done) with the version.\n\n";
+            File.AppendAllText(f, head + "## " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " · " + AppVer + " (open)\n" + text + "\n\n", new System.Text.UTF8Encoding(false));
+        }
+        // the two-button question when a pop-up closes with unsaved changes (user: Save / Discard only)
+        bool AskSaveDiscard(Window owner, string what)
+        {
+            if (SelfTest) return false;
+            StackPanel sp; var w = MakeDialog(owner, "Save first?", null, 420, out sp);
+            var t = U.T(what, 13.5, P.Text); t.TextWrapping = TextWrapping.Wrap; sp.Children.Add(t);
+            bool save = false;
+            var row = U.Wrap(); row.Margin = new Thickness(0, 14, 0, 0); row.HorizontalAlignment = HorizontalAlignment.Right;
+            var bs = U.Button("SAVE", () => { save = true; w.Close(); }, true); bs.Margin = new Thickness(0, 0, 8, 0);
+            var bd = U.Button("DISCARD", () => { save = false; w.Close(); });
+            row.Children.Add(bs); row.Children.Add(bd); sp.Children.Add(row);
+            w.ShowDialog();
+            return save;
+        }
+        void ShowTabNotes()
+        {
+            string key = TabNoteKey(), label = TabNoteLabel();
+            string f = System.IO.Path.Combine(TabNotesDir, key + ".md");
+            StackPanel sp; var w = MakeDialog(this, "Notes for Claude", label + " · saved on this PC only (notes\\tab-notes\\" + key + ".md)", 640, out sp);
+            var intro = U.T("What should change on this tab? Anything you write is added to the notes file for this tab, with the date, for Claude to read next time. Nothing is sent anywhere.", 13, P.Dim);
+            intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 2, 0, 10); sp.Children.Add(intro);
+            var msg = new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(8, 6, 8, 6), FontSize = 14,
+                AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            sp.Children.Add(U.Field(msg));
+            var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0);
+            var row = U.Wrap(); row.Margin = new Thickness(0, 10, 0, 0);
+            var save = U.Button("SAVE NOTE", () =>
+            {
+                if (msg.Text.Trim() == "") { status.Text = "Write something first."; return; }
+                try { SaveTabNote(key, label, msg.Text); msg.Text = ""; status.Text = "Saved. Write another, or close."; status.Foreground = P.Green; ShowEarlier(sp, f, w); }
+                catch (Exception ex) { status.Text = "Couldn't save: " + ex.Message; status.Foreground = P.Red; }
+            }, true);
+            save.Margin = new Thickness(0, 0, 8, 0); save.Tag = "tabnotes:save";
+            var open = U.Button("OPEN NOTES FOLDER", () => { Directory.CreateDirectory(TabNotesDir); Open(TabNotesDir); });
+            row.Children.Add(save); row.Children.Add(open); sp.Children.Add(row); sp.Children.Add(status);
+            // 1.5.0 (teach Timestream): a creator's guide or video timestamps, saved into the same notes with who made it and where
+            var gHead = U.T("▸ PASTE A CREATOR GUIDE OR VIDEO TIMESTAMPS", 12, P.Orange, FontWeights.Bold); gHead.Margin = new Thickness(0, 14, 0, 0);
+            var gBox = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
+            Func<string, TextBox> one = hint => new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(8, 5, 8, 5), FontSize = 13.5, ToolTip = hint };
+            var gWho = one("The creator's name, as they go by"); var gLink = one("A link to the guide or video (timestamps welcome)");
+            var gText = new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(8, 6, 8, 6), FontSize = 13.5, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 130, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            foreach (var pr in new[] { Tuple.Create("CREATOR", gWho), Tuple.Create("LINK", gLink), Tuple.Create("THE GUIDE, TIPS OR TIMESTAMPS", gText) })
+            { var l = U.T(pr.Item1, 11, P.Dim, FontWeights.Bold); l.Margin = new Thickness(0, 6, 0, 2); gBox.Children.Add(l); gBox.Children.Add(U.Field(pr.Item2)); }
+            var gStatus = U.T("", 12.5, P.Dim); gStatus.Margin = new Thickness(0, 6, 0, 0);
+            var gSave = U.Button("SAVE GUIDE", () =>
+            {
+                if (gText.Text.Trim() == "") { gStatus.Text = "Paste the guide or timestamps first."; gStatus.Foreground = P.Yellow; return; }
+                string who = gWho.Text.Trim() == "" ? "a creator (name not given)" : gWho.Text.Trim();
+                try { SaveTabNote(key, label, "Creator guide from " + who + (gLink.Text.Trim() != "" ? " · " + gLink.Text.Trim() : "") + ":\n" + gText.Text.Trim()); gText.Text = ""; gStatus.Text = "Saved with the creator's name. Claude checks it against the kit before anything goes in."; gStatus.Foreground = P.Green; ShowEarlier(sp, f, w); }
+                catch (Exception ex) { gStatus.Text = "Couldn't save: " + ex.Message; gStatus.Foreground = P.Red; }
+            });
+            gSave.Margin = new Thickness(0, 8, 0, 0); gSave.HorizontalAlignment = HorizontalAlignment.Left; gSave.Tag = "tabnotes:guide";
+            gBox.Children.Add(gSave); gBox.Children.Add(gStatus);
+            U.Click(gHead, () => { bool o = gBox.Visibility != Visibility.Visible; gBox.Visibility = o ? Visibility.Visible : Visibility.Collapsed; gHead.Text = (o ? "▾" : "▸") + " PASTE A CREATOR GUIDE OR VIDEO TIMESTAMPS"; });
+            sp.Children.Add(gHead); sp.Children.Add(gBox);
+            ShowEarlier(sp, f, w);
+            bool asked = false;
+            w.Closing += (s0, e0) =>
+            {
+                if (asked || msg.Text.Trim() == "") return;
+                asked = true;
+                if (AskSaveDiscard(w, "You wrote a note on the " + label + " tab and didn't save it.")) { try { SaveTabNote(key, label, msg.Text); } catch { } }
+            };
+            w.Loaded += (s0, e0) => msg.Focus();
+            CloseOnOutsideClick(w);
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+        // the notes already written for this tab, newest first, under the box
+        void ShowEarlier(StackPanel sp, string f, Window w)
+        {
+            var old = sp.Children.OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == "tabnotes:earlier");
+            if (old != null) sp.Children.Remove(old);
+            if (!File.Exists(f)) return;
+            var parts = Regex.Split(File.ReadAllText(f), @"(?m)^## ").Skip(1).Reverse().Take(8).ToList();
+            if (parts.Count == 0) return;
+            var box = new StackPanel { Margin = new Thickness(0, 14, 0, 0), Tag = "tabnotes:earlier" };
+            box.Children.Add(U.T("EARLIER NOTES ON THIS TAB", 11.5, P.Dim, FontWeights.Bold));
+            foreach (var p in parts)
+            {
+                int nl = p.IndexOf('\n'); string when = nl > 0 ? p.Substring(0, nl).Trim() : p.Trim(), body = nl > 0 ? p.Substring(nl + 1).Trim() : "";
+                var h = U.T(when, 11.5, when.Contains("(done") ? P.Green : P.Yellow); h.Margin = new Thickness(0, 8, 0, 1); box.Children.Add(h);
+                var b = U.T(body, 12.5, P.Text); b.TextWrapping = TextWrapping.Wrap; box.Children.Add(b);
+            }
+            sp.Children.Add(box);
+        }
+
         const string FormPost = "https://docs.google.com/forms/d/e/1FAIpQLSdhV_5H0WnBlgSG_WIO5ZNc_As1_woC3WgYHDZyxgUe2AkeWQ/formResponse";
         void ShowFeedback()
         {
@@ -5201,8 +5554,202 @@ namespace RivalsCompanion
             w.ShowDialog();
         }
 
+        // ------------------------------------------------------------ 1.5.0: player submissions (map feedback, markers, combos)
+        // Same anonymous Google Form as Send feedback (type "Other", a [tag] at the start of the message). Only what the player
+        // typed plus the map or hero name is sent; nothing personal. Up to 5 sends a day per PC. A copy stays in data\feedback.
+        const int SendsPerDay = 5;
+        internal string lastSubmission;   // self-test: what would have been sent (nothing is posted during the self-test)
+        List<string> RecentSends()
+        {
+            var now = DateTime.Now;
+            return J.S(state, "sends").Split(';').Where(x => { DateTime t; return DateTime.TryParseExact(x, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out t) && (now - t).TotalHours < 24; }).ToList();
+        }
+        static string FormSend(Dictionary<string, string> fields)
+        {
+            try
+            {
+                System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072; // TLS 1.2
+                var body = string.Join("&", fields.Select(kv => kv.Key + "=" + Uri.EscapeDataString(kv.Value)));
+                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(FormPost);
+                req.Method = "POST"; req.ContentType = "application/x-www-form-urlencoded"; req.UserAgent = "Timestream"; req.Timeout = 15000;
+                var bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                using (var st = req.GetRequestStream()) st.Write(bytes, 0, bytes.Length);
+                using (var resp = (System.Net.HttpWebResponse)req.GetResponse()) if ((int)resp.StatusCode >= 400) return "HTTP " + (int)resp.StatusCode;
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+        // long text (a map's markers) is split into parts, each posted as its own answer; done(null) = everything sent
+        void PostSubmission(string tag, string subject, string text, Action<string> done)
+        {
+            var parts = new List<string>(); const int Max = 1500;
+            for (int i = 0; i < text.Length; i += Max) parts.Add(text.Substring(i, Math.Min(Max, text.Length - i)));
+            if (parts.Count == 0) parts.Add("");
+            if (SelfTest) { lastSubmission = tag + "|" + subject + "|" + parts.Count + "|" + text; done(null); return; }
+            if (RecentSends().Count >= SendsPerDay) { done("You've sent " + SendsPerDay + " in the last 24 hours, the most for one day. Try again tomorrow."); return; }
+            try
+            {
+                var dir = System.IO.Path.Combine(root, "data", "feedback"); Directory.CreateDirectory(dir);
+                File.WriteAllText(System.IO.Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Regex.Replace(tag.ToLowerInvariant(), "[^a-z]+", "-") + ".txt"), "[" + tag + "] " + subject + "\r\n\r\n" + text);
+            }
+            catch { }
+            string ver = AppVer, id = DateTime.UtcNow.ToString("MMddHHmmss");
+            new Thread(() =>
+            {
+                string err = null;
+                for (int i = 0; i < parts.Count && err == null; i++)
+                    err = FormSend(new Dictionary<string, string> { { "entry.1601127632", "Other" }, { "entry.1921027462", subject }, { "entry.555279651", "[" + tag + "]" + (parts.Count > 1 ? " " + id + " part " + (i + 1) + "/" + parts.Count : "") + "\n" + parts[i] }, { "entry.579131332", "" }, { "entry.298746769", "build " + ver } });
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (err == null) { var l = RecentSends(); l.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)); state["sends"] = string.Join(";", l); SaveState(); }
+                    done(err == null ? null : "Couldn't send (" + err + "). A copy is saved in data\\feedback, so nothing is lost. Try again when you're online.");
+                }));
+            }) { IsBackground = true }.Start();
+        }
+        // a small pop-up: a title line, what's being sent, an optional/required text box, SEND
+        void SubmitDialog(string title, string sub, UIElement summary, string boxLabel, bool boxNeeded, string tag, string subject, Func<string, string> build)
+        {
+            StackPanel sp; var w = MakeDialog(this, title, sub, 540, out sp);
+            if (summary != null) sp.Children.Add(summary);
+            var l = U.T(boxLabel, 11.5, P.Dim, FontWeights.Bold); l.Margin = new Thickness(0, 12, 0, 3); sp.Children.Add(l);
+            var msg = new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(8, 6, 8, 6), FontSize = 14, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            sp.Children.Add(U.Field(msg));
+            var priv = U.T("Only what you see here is sent, with no name, player ID or account. Up to " + SendsPerDay + " sends a day. We check every one before anything goes into a Timestream update.", 12, P.Dim2);
+            priv.TextWrapping = TextWrapping.Wrap; priv.Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(priv);
+            var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 10, 0, 0);
+            bool busy = false;
+            var send = U.Button("SEND", () =>
+            {
+                if (busy) return;
+                if (boxNeeded && msg.Text.Trim().Length < 3) { status.Text = "Write a few words first."; status.Foreground = P.Yellow; return; }
+                busy = true; status.Text = "Sending…"; status.Foreground = P.Dim;
+                PostSubmission(tag, subject, build(msg.Text.Trim()), err =>
+                {
+                    busy = false;
+                    if (err == null) { status.Text = "Sent. Thank you!"; status.Foreground = P.Green; msg.Text = ""; if (!SelfTest) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) }; t.Tick += (a, b) => { t.Stop(); w.Close(); }; t.Start(); } }
+                    else { status.Text = err; status.Foreground = P.Red; }
+                });
+            }, true);
+            send.HorizontalAlignment = HorizontalAlignment.Right; send.Margin = new Thickness(0, 12, 0, 0); send.Tag = "submit:send";
+            sp.Children.Add(status); sp.Children.Add(send);
+            w.Loaded += (s0, e0) => msg.Focus();
+            CloseOnOutsideClick(w);
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+        // 1.5.0: SUBMIT A COMBO on each hero's combo list. Steps are picked from the hero's real abilities and keys (so every
+        // step is valid), each with x2 and a short note. Creator combo (creator's name + link) or personal (a name to credit, or
+        // anonymous). Sent like map feedback; nothing shows in the app before we've checked it (user, 2026-12-13).
+        internal List<string[]> comboDraft;   // self-test: the steps picked in the open pop-up (key, ability, x2, note)
+        void ShowSubmitCombo(Hero h)
+        {
+            StackPanel sp; var w = MakeDialog(this, "Submit a combo", h.Name + " · anonymous · we check it before it goes in", 600, out sp);
+            Func<string, TextBlock> lab = t => { var l = U.T(t, 11.5, P.Dim, FontWeights.Bold); l.Margin = new Thickness(0, 10, 0, 3); return l; };
+            Func<bool, double, TextBox> box = (multi, ht) => new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(8, 5, 8, 5), FontSize = 13.5,
+                AcceptsReturn = multi, TextWrapping = multi ? TextWrapping.Wrap : TextWrapping.NoWrap, Height = ht, VerticalScrollBarVisibility = multi ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled };
+            var name = box(false, double.NaN); sp.Children.Add(lab("COMBO NAME")); sp.Children.Add(U.Field(name));
+            // the hero's moves: abilities with their keys, the ultimate, plus melee and jump
+            var moves = new List<string[]>();
+            foreach (var a in J.A(h.Raw, "abil")) if (J.S(a, "n") != "") moves.Add(new[] { J.S(a, "k"), J.S(a, "n") });
+            var ult = J.G(h.Raw, "ult"); if (J.S(ult, "n") != "" && !moves.Any(m => m[1] == J.S(ult, "n"))) moves.Add(new[] { "Q", J.S(ult, "n") });
+            moves.Add(new[] { "V", "Melee" }); moves.Add(new[] { "Space", "Jump" });
+            sp.Children.Add(lab("STEPS: CLICK " + h.Name.ToUpperInvariant() + "'S MOVES IN ORDER"));
+            var pick = U.Wrap(); sp.Children.Add(pick);
+            var steps = new List<string[]>(); comboDraft = steps;
+            var stepsBox = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; sp.Children.Add(stepsBox);
+            Action redraw = null;
+            redraw = () =>
+            {
+                stepsBox.Children.Clear();
+                if (steps.Count == 0) { stepsBox.Children.Add(U.T("No steps yet.", 12, P.Dim2)); return; }
+                for (int i = 0; i < steps.Count; i++)
+                {
+                    int ii = i; var st = steps[i];
+                    var row = U.Cols(-26, -230, -54, 1, -30); row.Margin = new Thickness(0, 2, 0, 2);
+                    row.Children.Add(U.At(U.T((i + 1) + ".", 13, P.Orange, FontWeights.Bold), 0));
+                    var mv = U.Row(); if (st[0] != "" && st[0].Length <= 7) { var kb = U.Key(st[0]); kb.Margin = new Thickness(0, 0, 5, 0); mv.Children.Add(kb); } mv.Children.Add(U.T(st[1], 13, P.Text, FontWeights.SemiBold));
+                    row.Children.Add(U.At(mv, 1));
+                    var x2 = U.Chip(st[2] == "x2" ? "x2 ✓" : "x2", st[2] == "x2" ? P.Black : P.Dim, st[2] == "x2" ? (Brush)P.Orange : P.Panel2, null, 11); x2.Cursor = Cursors.Hand; x2.ToolTip = "Done twice in a row";
+                    U.Click(x2, () => { st[2] = st[2] == "x2" ? "" : "x2"; redraw(); }); row.Children.Add(U.At(x2, 2));
+                    var nb = box(false, double.NaN); nb.Text = st[3]; nb.ToolTip = "A short note for this step (optional), e.g. \"behind the support\""; nb.FontSize = 12.5; nb.Padding = new Thickness(6, 2, 6, 2); nb.TextChanged += (o, e) => st[3] = nb.Text;
+                    row.Children.Add(U.At(nb, 3));
+                    var del = U.T("✕", 13, P.Dim); del.Cursor = Cursors.Hand; del.HorizontalAlignment = HorizontalAlignment.Center; del.ToolTip = "Remove this step"; U.Click(del, () => { steps.RemoveAt(ii); redraw(); }); row.Children.Add(U.At(del, 4));
+                    stepsBox.Children.Add(row);
+                }
+            };
+            foreach (var m in moves)
+            {
+                var mm = m; var row = U.Row(); if (m[0] != "" && m[0].Length <= 7) { var kb = U.Key(m[0]); kb.Margin = new Thickness(0, 0, 5, 0); row.Children.Add(kb); } row.Children.Add(U.T(m[1], 12, P.Text));
+                var b = new Border { Child = row, Padding = new Thickness(7, 3, 9, 3), Margin = new Thickness(0, 0, 5, 5), CornerRadius = new CornerRadius(6), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Tag = "combo:move:" + m[1] };
+                U.Click(b, () => { if (steps.Count < 15) { steps.Add(new[] { mm[0], mm[1], "", "" }); redraw(); } });
+                pick.Children.Add(b);
+            }
+            redraw();
+            var note = box(true, 70); sp.Children.Add(lab("NOTE (OPTIONAL): WHEN TO USE IT, DAMAGE, TEAM-UP NEEDED…")); sp.Children.Add(U.Field(note));
+            // creator or personal
+            sp.Children.Add(lab("WHOSE COMBO IS IT?"));
+            string kind = "creator"; var kinds = new[] { "creator", "personal" }; var kbs = new List<Border>();
+            var credA = new StackPanel(); var credB = new StackPanel { Visibility = Visibility.Collapsed };
+            var kw = U.Wrap(); sp.Children.Add(kw);
+            foreach (var k in kinds)
+            {
+                string kk = k; var b = U.Slant(U.H(k == "creator" ? "A CREATOR'S COMBO" : "MY OWN COMBO", 12.5, k == kind ? P.Black : P.Dim), k == kind ? (Brush)P.Hot : P.Panel2, new Thickness(11, 4, 11, 4), -12);
+                b.Margin = new Thickness(0, 0, 6, 4); b.Tag = "combo:kind:" + k; kbs.Add(b); kw.Children.Add(b);
+                U.Click(b, () => { kind = kk; for (int i = 0; i < kinds.Length; i++) U.SetPill(kbs[i], kinds[i] == kk); credA.Visibility = kk == "creator" ? Visibility.Visible : Visibility.Collapsed; credB.Visibility = kk == "creator" ? Visibility.Collapsed : Visibility.Visible; });
+            }
+            var who = box(false, double.NaN); var link = box(false, double.NaN); var credit = box(false, double.NaN);
+            credA.Children.Add(lab("CREATOR'S NAME")); credA.Children.Add(U.Field(who)); credA.Children.Add(lab("LINK TO WHERE THEY SHOW IT (A VIDEO, WITH THE TIME IF YOU CAN)")); credA.Children.Add(U.Field(link));
+            credB.Children.Add(lab("NAME TO CREDIT (LEAVE EMPTY FOR ANONYMOUS)")); credB.Children.Add(U.Field(credit));
+            sp.Children.Add(credA); sp.Children.Add(credB);
+            var priv = U.T("Only what you typed here is sent, with " + h.Name + "'s name: no player ID or account. Up to " + SendsPerDay + " sends a day. It shows in Timestream only after we've checked it against the kit and added it in an update.", 12, P.Dim2);
+            priv.TextWrapping = TextWrapping.Wrap; priv.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(priv);
+            var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0);
+            bool busy = false;
+            var send = U.Button("SEND", () =>
+            {
+                if (busy) return;
+                string err = name.Text.Trim() == "" ? "Give the combo a name." : steps.Count < 2 ? "Pick at least two steps." : kind == "creator" && who.Text.Trim() == "" ? "Add the creator's name (or pick MY OWN COMBO)." : kind == "creator" && link.Text.Trim() != "" && !link.Text.Trim().StartsWith("http") ? "The link should start with https://" : null;
+                if (err != null) { status.Text = err; status.Foreground = P.Yellow; return; }
+                string chain = string.Join(" → ", steps.Select(x => (x[0] != "" ? x[0] + " " : "") + x[1] + (x[2] == "x2" ? " x2" : "") + (x[3].Trim() != "" ? " " + x[3].Trim() : "")));
+                string text = "Hero: " + h.Name + "\nName: " + name.Text.Trim() + "\nSteps: " + chain + (note.Text.Trim() != "" ? "\nNote: " + note.Text.Trim() : "")
+                    + (kind == "creator" ? "\nCreator combo by: " + who.Text.Trim() + (link.Text.Trim() != "" ? "\nLink: " + link.Text.Trim() : "") : "\nPersonal combo, credit: " + (credit.Text.Trim() == "" ? "anonymous" : credit.Text.Trim()));
+                busy = true; status.Text = "Sending…"; status.Foreground = P.Dim;
+                PostSubmission("Combo", h.Name, text, e2 =>
+                {
+                    busy = false;
+                    if (e2 == null) { status.Text = "Sent. Thank you! We'll check it against " + h.Name + "'s kit."; status.Foreground = P.Green; if (!SelfTest) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.4) }; t.Tick += (a, b) => { t.Stop(); w.Close(); }; t.Start(); } }
+                    else { status.Text = e2; status.Foreground = P.Red; }
+                });
+            }, true);
+            send.HorizontalAlignment = HorizontalAlignment.Right; send.Margin = new Thickness(0, 12, 0, 0); send.Tag = "submit:send";
+            sp.Children.Add(status); sp.Children.Add(send);
+            w.Closed += (s0, e0) => comboDraft = null;
+            CloseOnOutsideClick(w);
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+        // MAPS: "something's off here" (button under the map, or right-click a spot)
+        void ShowMapFeedback(string map, double? x, double? y, string near)
+        {
+            string where = x == null ? "the whole map" : "the spot at " + x.Value.ToString("0.0", CultureInfo.InvariantCulture) + "% across, " + y.Value.ToString("0.0", CultureInfo.InvariantCulture) + "% down" + (near != "" ? " (near: " + near + ")" : "");
+            var sum = U.T("Map: " + map + "\nAbout: " + where, 13, P.Text); sum.TextWrapping = TextWrapping.Wrap;
+            SubmitDialog("Something's off here?", "Map feedback · anonymous", sum, "WHAT'S WRONG, AND WHAT SHOULD IT BE?", true, "Map feedback", map,
+                t => "About: " + where + "\n\n" + t);
+        }
+        // MAPS: a player's own markers for one map, sent for review
+        void SendMarkersForReview(string map, string slug, object entry)
+        {
+            int np = 0, nl = 0;
+            if (entry != null) { var m = J.G(entry, "m") as Dictionary<string, object>; if (m != null) np = m.Values.Sum(v => J.Arr(v).Length); nl = J.A(entry, "L").Count(); }
+            if (np + nl == 0) { SetStatus("Place at least one marker on " + map + " first."); return; }
+            string json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(new Dictionary<string, object> { { slug, entry } });
+            var sum = U.T("Map: " + map + "\nYour markers: " + np + " marker" + (np == 1 ? "" : "s") + ", " + nl + " line" + (nl == 1 ? "" : "s") + ".", 13, P.Text); sum.TextWrapping = TextWrapping.Wrap;
+            SubmitDialog("Send your markers for review", "Map markers · anonymous", sum, "ANYTHING WE SHOULD KNOW? (OPTIONAL)", false, "Map markers", map,
+                t => (t != "" ? "Note: " + t + "\n\n" : "") + json);
+        }
+
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.4.22";                 // release.py bumps this
+        public const string AppVer = "1.5.0";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5231,7 +5778,18 @@ namespace RivalsCompanion
             var line = new Border { Height = 1, Background = P.Line }; DockPanel.SetDock(line, Dock.Top); outer.Children.Add(line);
             body = new StackPanel { Margin = new Thickness(24, 16, 24, 22) };
             // tall dialogs scroll instead of running off small screens
-            outer.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
+            var bodySv = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            outer.Children.Add(bodySv);
+            // 1.5.0 (Settings fix): the wheel scrolls the pop-up wherever the mouse is. Before, a text box or toggle under the
+            // mouse kept the wheel to itself (WPF's text boxes swallow it even when they can't scroll) and a notch moved 48 px.
+            w.PreviewMouseWheel += (s0, e0) =>
+            {
+                DependencyObject d = e0.OriginalSource as DependencyObject; ScrollViewer sv = null;
+                while (d != null && sv == null) { var c = d as ScrollViewer; if (c != null && c.ScrollableHeight > 0 && c != bodySv) sv = c; d = (d is Visual || d is System.Windows.Media.Media3D.Visual3D) ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); }
+                if (sv == null) sv = bodySv;
+                if (sv.ScrollableHeight <= 0) return;
+                sv.ScrollToVerticalOffset(sv.VerticalOffset - e0.Delta * 0.9); e0.Handled = true;
+            };
             w.MaxHeight = SystemParameters.WorkArea.Height - 30;
             w.Content = new Border { BorderBrush = P.Line, BorderThickness = new Thickness(1), Child = outer };
             w.SourceInitialized += (s0, e0) => { try { var h = new WindowInteropHelper(w).Handle; int dark = 1; DwmSetWindowAttribute(h, 20, ref dark, 4); int round = 2; DwmSetWindowAttribute(h, 33, ref round, 4); } catch { } };
@@ -5244,12 +5802,133 @@ namespace RivalsCompanion
             { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
             { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "show_sources", false }, { "match_snap", true } };
 
+        // 1.5.0 (Settings fix): a click on the app behind a pop-up closes the pop-up (Settings, NOTE, update, submissions).
+        // The app window is disabled while a pop-up is open, so Windows reports the click to it as WM_SETCURSOR with hit test
+        // HTERROR and the mouse message. Closing goes through the pop-up's own Closing (Settings / NOTE ask Save or Discard).
+        void CloseOnOutsideClick(Window w)
+        {
+            w.SourceInitialized += (s0, e0) =>
+            {
+                var owner = w.Owner; if (owner == null) return;
+                var src = HwndSource.FromHwnd(new WindowInteropHelper(owner).Handle); if (src == null) return;
+                HwndSourceHook hook = (IntPtr hwnd, int msg, IntPtr wp, IntPtr lp, ref bool handled) =>
+                {
+                    if (msg != 0x20) return IntPtr.Zero;   // WM_SETCURSOR
+                    long l = lp.ToInt64() & 0xFFFFFFFF; short hit = (short)(l & 0xFFFF); long m = (l >> 16) & 0xFFFF;
+                    if (hit == -2 && (m == 0x201 || m == 0x204) && w.IsVisible && w.OwnedWindows.Count == 0)   // HTERROR + left / right button down
+                        w.Dispatcher.BeginInvoke(new Action(() => { if (w.IsVisible && w.OwnedWindows.Count == 0) w.Close(); }));
+                    return IntPtr.Zero;
+                };
+                src.AddHook(hook); w.Closed += (s1, e1) => src.RemoveHook(hook);
+            };
+        }
+
+        // ------------------------------------------------------------ 1.5.0: UPDATE pop-up
+        // (a) every tab's data: when each source was last read and whether that's old, (b) this app against GitHub's newest
+        // release. Opens from the top bar's UPDATE button (F5 still updates everything straight away). Picked over opening by
+        // itself: a new version already gets its own notice, and an unasked pop-up over the game would get in the way.
+        // rows: tab(s), what, when, level (0 fresh, 1 old, 2 missing), and whether a quick refresh fixes it (else a full update)
+        internal List<Tuple<string, string, string, int, bool>> DataAges()
+        {
+            var rows = new List<Tuple<string, string, string, int, bool>>();
+            double nowS = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            Func<string, double> srcMins = k =>
+            {
+                DateTime t; var v = J.G(J.G(D, "sources"), k);
+                if (v == null || !DateTime.TryParseExact(J.S(v, "at"), "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) return 1e9;
+                return (DateTime.Now - t).TotalMinutes;
+            };
+            Func<string, double> dirMins = dir =>
+            {
+                try { var d = new DirectoryInfo(System.IO.Path.Combine(root, "data", "raw", dir)); if (!d.Exists) return 1e9; var f = d.GetFiles().OrderByDescending(x => x.LastWriteTime).FirstOrDefault(); return f == null ? 1e9 : (DateTime.Now - f.LastWriteTime).TotalMinutes; }
+                catch { return 1e9; }
+            };
+            Func<double, string> ago = m => m >= 1e8 ? "never" : AgoText(m * 60);
+            Action<string, string, double, double, bool> add = (tab, what, mins, limitH, quick) => rows.Add(Tuple.Create(tab, what, ago(mins), mins >= 1e8 ? 2 : mins > limitH * 60 ? 1 : 0, quick));
+            double qh = Math.Max(1, J.N(cfg, "quick_refresh_minutes") > 0 ? J.N(cfg, "quick_refresh_minutes") / 60.0 : 1) * 3, fh = Math.Max(12, J.N(cfg, "full_refresh_hours") > 0 ? J.N(cfg, "full_refresh_hours") : 12) * 2;
+            add("TIER & META · COUNTER PICK · HEROES", "Win rates, pick rates and the tier list (RivalsVision)", Math.Max(srcMins("meta"), srcMins("tiers")), qh, true);
+            bool anyStale = (J.G(D, "sources") as IDictionary<string, object> ?? new Dictionary<string, object>()).Values.Any(v => J.S(v, "stale") == "True");
+            if (J.S(cfg, "player_id") != "")
+            {
+                add("HOME · MY POOL · STATS · RANKED PLAN", "Your games and stats, as Timestream last fetched them", Math.Max(srcMins("summary"), srcMins("matches")), qh, true);
+                double pf = J.N(J.G(J.G(D, "player"), "srcAt"), "profile"), pr = J.N(J.G(J.G(D, "player"), "srcAt"), "prof");
+                add("HOME · MY POOL · STATS · RANKED PLAN", "Your profile as RivalsVision last read it (only RivalsVision's site can re-read it)", double.IsNaN(pf) || pf <= 0 ? 1e9 : (nowS - pf) / 60, 3, false);
+                add("PROFICIENCY", "Hero proficiency levels (RivalsVision)", double.IsNaN(pr) || pr <= 0 ? 1e9 : (nowS - pr) / 60, 72, false);
+            }
+            add("HEROES", "Hero guides, abilities, combos and art", Math.Min(srcMins("learn"), MinsSince(System.IO.Path.Combine(root, "data", "last_full.txt"))), fh, false);
+            add("COUNTER PICK · WHO COUNTERS ME", "Counter ratings (counterwatch.gg)", dirMins("cwh"), 96, false);
+            add("MAPS", "Hero numbers per map (counterwatch.gg)", dirMins("cw"), 72, false);
+            var st = LoadJsonFile(System.IO.Path.Combine(root, "data", "maps2d", "status.json"));
+            rows.Add(Tuple.Create("MAPS", "Map layout pictures (downloaded on this PC)", J.S(st, "at") == "" ? "never" : J.S(st, "at"), J.S(st, "state") == "ok" ? 0 : J.S(st, "state") == "" ? 2 : 1, false));
+            add("HOME · HEROES", "Skins and the store (patch notes + Steam news)", MinsSince(System.IO.Path.Combine(root, "data", "raw", "steam_news.json")), fh, false);
+            if (anyStale) rows.Add(Tuple.Create("ALL", "A RivalsVision page was missing or changed at the last update: the last good copy is in use", "", 1, true));
+            return rows;
+        }
+        static object LoadJsonFile(string f) { try { return File.Exists(f) ? new JavaScriptSerializer().DeserializeObject(File.ReadAllText(f)) : null; } catch { return null; } }
+        void ShowUpdates()
+        {
+            StackPanel sp; var w = MakeDialog(this, "Updates", "Your data, tab by tab, and this app's version", 640, out sp);
+            // (b) the app
+            var ah = U.H("THIS APP", 15, P.Yellow); ah.Margin = new Thickness(0, 4, 0, 4); sp.Children.Add(ah);
+            var appLine = U.T("You have " + AppName() + " " + AppVer + ". Checking GitHub for a newer one…", 13, P.Text); appLine.TextWrapping = TextWrapping.Wrap; sp.Children.Add(appLine);
+            var install = U.Button("INSTALL " + (pendingUpdate != null ? pendingUpdate.Ver : "") + " NOW", () => { w.Close(); ShowUpdateToast(); UpdateNow(); }, true);
+            install.Tag = "updates:install"; install.HorizontalAlignment = HorizontalAlignment.Left; install.Margin = new Thickness(0, 8, 0, 0); install.Visibility = Visibility.Collapsed; sp.Children.Add(install);
+            Action<string> appDone = msg =>
+            {
+                appLine.Text = pendingUpdate != null ? "A newer version is out: " + AppName() + " " + pendingUpdate.Ver + " (you have " + AppVer + "). It downloads, installs over this copy and reopens by itself; your player and settings stay." : msg;
+                appLine.Foreground = pendingUpdate != null ? P.Green : P.Text;
+                install.Visibility = pendingUpdate != null ? Visibility.Visible : Visibility.Collapsed;
+                if (pendingUpdate != null) foreach (var tb in LogicalTreeHelper.GetChildren(install).OfType<DependencyObject>().SelectMany(d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())).OfType<TextBlock>()) tb.Text = "INSTALL " + pendingUpdate.Ver + " NOW";
+            };
+            if (!SelfTest) CheckForUpdate(true, appDone); else appDone("You have the newest version (" + AppVer + ").");
+            // (a) the data
+            var dh = U.H("YOUR DATA, TAB BY TAB", 15, P.Yellow); dh.Margin = new Thickness(0, 18, 0, 2); sp.Children.Add(dh);
+            var dn = U.T("When Timestream last read each source. Old = older than it should be for that source; press the button below and it's fetched again.", 12, P.Dim); dn.TextWrapping = TextWrapping.Wrap; dn.Margin = new Thickness(0, 0, 0, 6); sp.Children.Add(dn);
+            var rows = DataAges();
+            foreach (var r in rows)
+            {
+                var g = U.Cols(-74, 1, -110); g.Margin = new Thickness(0, 3, 0, 3);
+                var badge = U.Chip(r.Item4 == 0 ? "UP TO DATE" : r.Item4 == 1 ? "OLD" : "MISSING", P.Black, r.Item4 == 0 ? (Brush)P.Green : r.Item4 == 1 ? P.Orange : P.Red, null, 10.5);
+                badge.HorizontalAlignment = HorizontalAlignment.Left; badge.VerticalAlignment = VerticalAlignment.Top; badge.Margin = new Thickness(0, 2, 0, 0);
+                g.Children.Add(U.At(badge, 0));
+                var mid = U.Col(U.T(r.Item2, 13, P.Text)); var tabT = U.T(r.Item1, 11, P.Dim2, FontWeights.SemiBold); mid.Children.Add(tabT);
+                ((TextBlock)mid.Children[0]).TextWrapping = TextWrapping.Wrap;
+                g.Children.Add(U.At(mid, 1));
+                var when = U.T(r.Item3, 12, r.Item4 == 0 ? P.Dim : P.Orange); when.HorizontalAlignment = HorizontalAlignment.Right; when.VerticalAlignment = VerticalAlignment.Top; g.Children.Add(U.At(when, 2));
+                g.Tag = "updates:row:" + r.Item4;
+                sp.Children.Add(g);
+            }
+            bool needFull = rows.Any(r => r.Item4 > 0 && !r.Item5 && !r.Item2.StartsWith("Your profile as RivalsVision") && !r.Item2.StartsWith("Map layout"));
+            bool needQuick = rows.Any(r => r.Item4 > 0 && r.Item5);
+            bool busy = updater != null && !updater.HasExited;
+            var summary = U.T(busy ? "An update is running now (see the bar at the bottom)." : needFull ? "Some data is old: a full update gets everything (about a minute, longer the first time)." : needQuick ? "Your stats or win rates are old: a quick refresh takes a few seconds." : "Everything is up to date.", 13, busy || needFull || needQuick ? P.Orange : P.Green, FontWeights.SemiBold);
+            summary.TextWrapping = TextWrapping.Wrap; summary.Margin = new Thickness(0, 12, 0, 0); sp.Children.Add(summary);
+            var br = U.Wrap(); br.Margin = new Thickness(0, 10, 0, 0);
+            var full = U.Button("⟳ FULL UPDATE", () => { w.Close(); UpdateData(false); }, needFull); full.Margin = new Thickness(0, 0, 8, 6); full.Tag = "updates:full";
+            var quick = U.Button("QUICK REFRESH", () => { w.Close(); UpdateData(true); }, !needFull && needQuick); quick.Margin = new Thickness(0, 0, 8, 6); quick.Tag = "updates:quick";
+            if (busy) { full.IsEnabled = false; quick.IsEnabled = false; }
+            br.Children.Add(full); br.Children.Add(quick);
+            if (ProfileStale())
+            {
+                var rv = U.Button("REFRESH ON RIVALSVISION ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all"));
+                rv.ToolTip = "Opens your profile on RivalsVision, which makes it read your account again; then press QUICK REFRESH here."; rv.Margin = new Thickness(0, 0, 8, 6); br.Children.Add(rv);
+            }
+            if (rows.Any(r => r.Item2.StartsWith("Map layout") && r.Item4 > 0)) { var mp = U.Button("WHY NO MAP PICTURES?", () => { w.Close(); Show("maps"); }); mp.Margin = new Thickness(0, 0, 8, 6); br.Children.Add(mp); }
+            sp.Children.Add(br);
+            CloseOnOutsideClick(w);
+            if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
+            w.ShowDialog();
+        }
+
+        Func<bool> settingsDirty;   // self-test: are there unsaved changes in the open Settings pop-up?
         void ShowSettings()
         {
             StackPanel sp; var w = MakeDialog(this, "Settings", AppName() + " " + AppVer + " · changes apply when you press Save", 640, out sp);
             var v = new Dictionary<string, object>();
             foreach (var kv in SettingDefaults) v[kv.Key] = cfg.ContainsKey(kv.Key) && cfg[kv.Key] != null ? cfg[kv.Key] : kv.Value;
             bool newTop = topmost; double newScale = scaleWide;
+            var v0 = v.ToDictionary(kv => kv.Key, kv => Convert.ToString(kv.Value, CultureInfo.InvariantCulture));
+            bool saved = false, leave = false;   // leave = closed on purpose without saving (CANCEL, or a button that opens something else)
             Func<string, TextBlock> head = t => { var h = U.H(t, 15, P.Yellow); h.Margin = new Thickness(0, 16, 0, 6); return h; };
             Func<string, TextBlock> note = t => { var x = U.T(t, 12, P.Dim); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(52, 0, 0, 6); return x; };
             Func<string, bool, Action<bool>, CheckBox> tog = (t, on, set) =>
@@ -5341,7 +6020,7 @@ namespace RivalsCompanion
             var upRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
             var upStatus = U.T("You have version " + AppVer + ".", 12.5, P.Dim); upStatus.VerticalAlignment = VerticalAlignment.Center; upStatus.Margin = new Thickness(10, 0, 0, 0); upStatus.TextWrapping = TextWrapping.Wrap; upStatus.MaxWidth = 420;
             Border upNow = null;
-            upNow = U.Button("UPDATE NOW", () => { w.Close(); UpdateNow(); }, true); upNow.Visibility = pendingUpdate != null ? Visibility.Visible : Visibility.Collapsed; upNow.Margin = new Thickness(6, 0, 0, 0);
+            upNow = U.Button("UPDATE NOW", () => { leave = true; w.Close(); UpdateNow(); }, true); upNow.Visibility = pendingUpdate != null ? Visibility.Visible : Visibility.Collapsed; upNow.Margin = new Thickness(6, 0, 0, 0);
             upRow.Children.Add(U.Button("CHECK NOW", () => { upStatus.Text = "Checking…"; CheckForUpdate(true, msg => { upStatus.Text = msg; upNow.Visibility = pendingUpdate != null ? Visibility.Visible : Visibility.Collapsed; }); }));
             upRow.Children.Add(upNow);
             upRow.Children.Add(upStatus);
@@ -5362,13 +6041,13 @@ namespace RivalsCompanion
             adv.Children.Add(pills("at least this many games", new[] { "1", "2", "3", "5", "10" }, new object[] { 1, 2, 3, 5, 10 }, str(v["pool_min_games"]), o => v["pool_min_games"] = o));
             adv.Children.Add(pills("and won at least", new[] { "40%", "45%", "50%", "55%" }, new object[] { 40, 45, 50, 55 }, str(v["pool_min_winrate"]), o => v["pool_min_winrate"] = o));
             adv.Children.Add(pills("or have a KDA of at least", new[] { "2.5", "3", "3.5", "4", "5" }, new object[] { 2.5, 3, 3.5, 4, 5 }, str(v["pool_min_kda"]), o => v["pool_min_kda"] = o));
-            adv.Children.Add(pills("Rank points per win (countdown)", new[] { "25", "30", "35" }, new object[] { 25, 30, 35 }, str(v["points_per_win"]), o => v["points_per_win"] = o));
+            adv.Children.Add(pills("Points per win until your own are known", new[] { "25", "30", "35" }, new object[] { 25, 30, 35 }, str(v["points_per_win"]), o => v["points_per_win"] = o));
 
             // ---- MORE
             section("MORE", "Your player, your files, and starting over.");
             var more = U.Wrap();
             Action<Border> addMore = b => { b.Margin = new Thickness(0, 0, 6, 6); more.Children.Add(b); };
-            addMore(U.Button("👤 PLAYER AND RANK GOAL", () => { w.Close(); ShowSetup(false); }));
+            addMore(U.Button("👤 PLAYER AND RANK GOAL", () => { leave = true; w.Close(); ShowSetup(false); }));
             addMore(U.Button("OPEN DATA FOLDER", () => Open(System.IO.Path.Combine(root, "data"))));
             bool installed = root.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase);
             if (installed) addMore(U.Button("UNINSTALL…", () => Open("ms-settings:appsfeatures")));
@@ -5378,27 +6057,40 @@ namespace RivalsCompanion
                 foreach (var kv in SettingDefaults) cfg[kv.Key] = kv.Value;
                 topmost = false; Topmost = false; scaleWide = 1.0; scaleTall = 1.3; CheckNarrow();
                 try { WriteCfg(); } catch { }
-                ChangeHotkey("F8"); w.Close(); BuildShell(); Show(page); UpdateData(true);
+                ChangeHotkey("F8"); leave = true; w.Close(); BuildShell(); Show(page); UpdateData(true);
             }));
             sec.Children.Add(more);
 
             var status = U.T("", 12.5, P.Dim); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(status);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-            btns.Children.Add(U.Button("CANCEL", () => w.Close()));
-            btns.Children.Add(U.Button("SAVE", () =>
+            btns.Children.Add(U.Button("CANCEL", () => { leave = true; w.Close(); }));
+            bool poolChanged = false;
+            // saves without closing; false = not saved (status says why)
+            Func<bool> apply = () =>
             {
                 string herr = ChangeHotkey(str(v["hotkey"]));
-                if (herr != null) { status.Text = herr; status.Foreground = P.Yellow; return; }
-                bool poolChanged = new[] { "pool_min_games", "pool_min_winrate", "pool_min_kda" }.Any(k => str(J.G(cfg, k)) != str(v[k]));
+                if (herr != null) { status.Text = herr; status.Foreground = P.Yellow; return false; }
+                poolChanged = new[] { "pool_min_games", "pool_min_winrate", "pool_min_kda" }.Any(k => str(J.G(cfg, k)) != str(v[k]));
                 foreach (var kv in v) cfg[kv.Key] = kv.Value;
-                try { WriteCfg(); } catch (Exception ex) { status.Text = "Couldn't save: " + ex.Message; status.Foreground = P.Red; return; }
+                try { WriteCfg(); } catch (Exception ex) { status.Text = "Couldn't save: " + ex.Message; status.Foreground = P.Red; return false; }
                 topmost = newTop; Topmost = topmost;
                 if (Math.Abs(newScale - nearest) > 0.001) { scaleTall = Math.Round(1.3 * newScale, 2); scaleWide = newScale; CheckNarrow(); }
-                SaveState();
-                w.Close(); BuildShell(); Show(page);
-                if (poolChanged) { SetStatus("Rebuilding your pool with the new rules…"); UpdateData(true); }
-            }, true));
+                SaveState(); saved = true;
+                return true;
+            };
+            Action after = () => { BuildShell(); Show(page); if (poolChanged) { SetStatus("Rebuilding your pool with the new rules…"); UpdateData(true); } };
+            btns.Children.Add(U.Button("SAVE", () => { if (apply()) { w.Close(); after(); } }, true));
             sp.Children.Add(btns);
+            // 1.5.0: closed any other way (✕, Esc, a click on the app behind it) with changes not saved: Save or Discard
+            settingsDirty = () => v.Any(kv => v0[kv.Key] != str(kv.Value)) || newTop != topmost || (Math.Abs(newScale - scaleWide) > 0.001 && Math.Abs(newScale - nearest) > 0.001);
+            w.Closing += (s0, e0) =>
+            {
+                if (saved || leave || !settingsDirty()) return;
+                leave = true;
+                if (AskSaveDiscard(w, "You changed some settings and didn't save them.")) { if (apply()) Dispatcher.BeginInvoke(after); else { e0.Cancel = true; leave = false; } }
+            };
+            w.Closed += (s0, e0) => settingsDirty = null;
+            CloseOnOutsideClick(w);
             if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
             w.ShowDialog();
         }
@@ -5978,8 +6670,10 @@ namespace RivalsCompanion
                 shot("hero-skins-sample", () => { var th = heroes.FirstOrDefault(x => x.Name == "Thor"); if (th != null) SelectHero(th.Id); });
                 shot("home-skins-restore", () => { if (sc0 == null) return; if (keepSk != null) sc0["skins"] = keepSk; else sc0.Remove("skins"); Show("home"); });
             }
+            shot("stats-all-total-time", () => { statsHero = "1036"; statsMode = "ranked"; statsSeason = "all"; Show("stats"); });
+            shot("stats-all-restore", () => { statsSeason = ""; Show("stats"); });
             var h0 = heroes.FirstOrDefault(x => x.Name == "Hela") ?? heroes[0];
-            shot("hero", () => { SelectHero(h0.Id); Show("heroes"); });
+            shot("hero",() => { SelectHero(h0.Id); Show("heroes"); });
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
             var pp = heroes.FirstOrDefault(x => x.Name == "Peni Parker"); if (pp != null) shot("hero-creators", () => { SelectHero(pp.Id); Show("heroes"); });
             foreach (var cn in new[] { "Spider-Man", "Wolverine", "Gambit", "Gorr the God Butcher" }) { var ch = heroes.FirstOrDefault(x => x.Name == cn); if (ch != null) shot("hero-creators-" + cn.ToLower(), () => { SelectHero(ch.Id); Show("heroes"); }); }
@@ -6109,7 +6803,20 @@ namespace RivalsCompanion
             dlg("dialog-feedback", () => ShowFeedback());
             dlg("dialog-player", () => ShowSetup(false));
             dlg("dialog-settings", () => ShowSettings());
+            dlg("dialog-updates", () => ShowUpdates());
+            dlg("dialog-map-feedback", () => ShowMapFeedback("Hell's Heaven", 40.5, 50.0, "Health pack"));
+            if (TabNotesOn) dlg("dialog-tab-notes", () => ShowTabNotes());
             dlg("dialog-welcome", () => { var keep = J.G(cfg, "setup_done"); cfg.Remove("setup_done"); var pid = J.S(cfg, "player_id"); cfg["player_id"] = ""; try { ShowSetup(true); } finally { cfg["player_id"] = pid; if (keep != null) cfg["setup_done"] = keep; } });
+            // Portrait-monitor size (1440 x 1680, where the top bar and footer went wrong in 1.4.x), then "maximized" (the portrait
+            // monitor's work area, restore glyph) and back. Stays off-screen: a real maximize would flash on the user's monitor.
+            // chrome.txt gets the footer's height so QC can fail on a wrapped footer.
+            double w0 = Width, h0w = Height; var chromeLog = new System.Text.StringBuilder();
+            Action<string> footer = tag => { UpdateLayout(); chromeLog.AppendLine(tag + " footer=" + Math.Round(statusLeft.ActualHeight) + " w=" + Math.Round(ActualWidth) + " h=" + Math.Round(ActualHeight)); };
+            shot("chrome-1440x1680", () => { Width = 1440; Height = 1680; Show("home"); UpdateLayout(); CheckNarrow(); footer("1440x1680"); });
+            shot("chrome-maximized", () => { Width = 1440; Height = 2512; if (maxGlyph != null) maxGlyph.Text = ""; UpdateLayout(); CheckNarrow(); footer("maximized"); });
+            shot("chrome-restored", () => { Width = 1440; Height = 1680; if (maxGlyph != null) maxGlyph.Text = ""; UpdateLayout(); CheckNarrow(); footer("restored"); });
+            Width = w0; Height = h0w;
+            try { File.WriteAllText(System.IO.Path.Combine(dir, "chrome.txt"), chromeLog.ToString()); } catch { }
         }
 
         public int RunSelfTest()
@@ -6117,9 +6824,10 @@ namespace RivalsCompanion
             var log = new System.Text.StringBuilder(); int fails = 0, steps = 0; var sw = Stopwatch.StartNew();
             Action<string, Action> step = (name, a) =>
             {
-                steps++;
+                steps++; string m0 = MouseState();
                 try { a(); content.UpdateLayout(); UpdateLayout(); }
                 catch (Exception ex) { fails++; log.AppendLine("FAIL " + name + ": " + ex.GetType().Name + " " + ex.Message + " @ " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault()); }
+                string m1 = MouseState(); if (m1 != m0) log.AppendLine("MOUSE " + name + ": " + m0 + " -> " + m1);   // read by tools\qc.ps1
             };
             var pages = new[] { "home", "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide", "maps", "match", "notes" };
             foreach (var mode in new[] { false, true })
@@ -6156,7 +6864,7 @@ namespace RivalsCompanion
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                     var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
-                    if (!texts.Contains("Sekkombo / Sakambo") || !texts.Contains("FROM CREATORS")) throw new Exception("Spider-Man's page has no creator combos");
+                    if (!texts.Contains("Sekkombo / Sakambo") || !texts.Contains("by Sakun")) throw new Exception("Spider-Man's page has no creator combos");
                     if (!all((DependencyObject)Content).OfType<FrameworkElement>().Any(x => (x.Tag as string) == "jump:Combos")) throw new Exception("no JUMP TO target for combos");
                 });
                 step(L + "maps: picture note says nothing when the pictures are fine", () => { var dir = System.IO.Path.Combine(U.Root, "data", "maps2d"); if (System.IO.Directory.Exists(dir) && System.IO.Directory.GetFiles(dir, "*.webp").Length > 0 && U.Bmp("maps2d/" + System.IO.Path.GetFileName(System.IO.Directory.GetFiles(dir, "*.webp")[0]), 64) != null && MapPicsNote(0) != null) throw new Exception("a 'missing pictures' note with pictures present"); });
@@ -6305,6 +7013,104 @@ namespace RivalsCompanion
                         }
                     }
                     finally { if (keep == null) dd.Remove("mine"); else dd["mine"] = keep; }
+                });
+                // NOTE button (this PC only): notes are added per tab with the date and shown again in the pop-up
+                // 1.5.0: draft lanes hidden; clean view both ways; SUGGEST MARKERS writes the player's own file only (never
+                // map-markers.json); SEND FOR REVIEW and SOMETHING'S OFF send only the map, the spot/markers and the player's words
+                step(L + "maps: draft lanes hidden, clean view both ways, player markers in their own file, feedback and review sends", () =>
+                {
+                    foreach (var kv in OwnMarks().Where(x => !x.Key.StartsWith("_") && IsDraft(x.Value)))
+                        if (MapOverlay(kv.Key + ".webp") != null) throw new Exception("draft lanes shown for " + kv.Key);
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    Action<FrameworkElement> click = b =>
+                    {
+                        b.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+                        b.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                    };
+                    Func<DependencyObject, string, FrameworkElement> byTag = (d, t) => all(d).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == t);
+                    // the dialogs work with or without a picture
+                    lastSubmission = null; ShowMapFeedback("Hell's Heaven", 40.5, 50.0, "Health pack");
+                    try
+                    {
+                        all(lastDialog).OfType<TextBox>().First().Text = "pack is further left";
+                        click(byTag(lastDialog, "submit:send"));
+                        if (lastSubmission == null || !lastSubmission.StartsWith("Map feedback|Hell's Heaven|1|") || !lastSubmission.Contains("40.5% across, 50.0% down (near: Health pack)") || !lastSubmission.Contains("pack is further left")) throw new Exception("map feedback sent: " + lastSubmission);
+                    }
+                    finally { lastDialog.Close(); }
+                    lastSubmission = null; SendMarkersForReview("Test Map", "test-map", new Dictionary<string, object> { { "m", new Dictionary<string, object> { { "H", Enumerable.Range(0, 400).Select(i => (object)new object[] { i + 0.5, 20.0 }).ToArray() } } }, { "L", new object[0] } });
+                    try
+                    {
+                        click(byTag(lastDialog, "submit:send"));
+                        var sp0 = (lastSubmission ?? "").Split('|');
+                        if (sp0.Length < 4 || sp0[0] != "Map markers" || sp0[1] != "Test Map" || int.Parse(sp0[2]) < 2 || !lastSubmission.Contains("\"test-map\"")) throw new Exception("markers sent: " + (lastSubmission ?? "nothing").Substring(0, Math.Min(120, (lastSubmission ?? "nothing").Length)));
+                    }
+                    finally { lastDialog.Close(); }
+                    if (Map2D("Hell's Heaven") == null) return;
+                    string was = mapSel, tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-mymarks-" + Guid.NewGuid().ToString("N") + ".json");
+                    var keepEd = J.G(cfg, "marker_editor"); string ownBefore = File.Exists(OwnMarksPath) ? File.ReadAllText(OwnMarksPath) : null;
+                    try
+                    {
+                        mapSel = "Hell's Heaven"; cfg.Remove("marker_editor"); myMarksTest = tmp; myMarks = null; mapClean = false;
+                        Show("maps"); content.UpdateLayout(); UpdateLayout();
+                        var viewer = all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string ?? "").StartsWith("mapviewer:"));
+                        if (viewer == null) throw new Exception("no map viewer");
+                        if (byTag(viewer, "maps:feedback") == null) throw new Exception("no SOMETHING'S OFF button under the map");
+                        var cc = byTag(viewer, "maps:clean"); if (cc == null) throw new Exception("no clean view switch");
+                        click(cc); var im = all(viewer).OfType<Image>().FirstOrDefault();
+                        if (!mapClean || im == null || im.Opacity > 0.5) throw new Exception("clean view didn't dim the picture");
+                        click(cc); if (mapClean || im.Opacity < 1) throw new Exception("clean view didn't switch back");
+                        var eb = byTag(viewer, "markers:edit"); if (eb == null) throw new Exception("players get no SUGGEST MARKERS button");
+                        click(eb); content.UpdateLayout();
+                        if (byTag(viewer, "markers:send") == null) throw new Exception("player editor has no SEND FOR REVIEW");
+                        string slug = System.IO.Path.GetFileNameWithoutExtension(Map2D("Hell's Heaven"));
+                        MyMarks()[slug] = new Dictionary<string, object> { { "m", new Dictionary<string, object> { { "H", new object[] { new object[] { 10.0, 10.0 } } } } }, { "L", new object[0] } };
+                        SaveMyMarks();
+                        if (!File.Exists(tmp) || !File.ReadAllText(tmp).Contains(slug)) throw new Exception("player markers not in their own file");
+                        if ((File.Exists(OwnMarksPath) ? File.ReadAllText(OwnMarksPath) : null) != ownBefore) throw new Exception("map-markers.json changed by a player's edit");
+                    }
+                    finally
+                    {
+                        if (keepEd != null) cfg["marker_editor"] = keepEd; myMarksTest = null; myMarks = null; mapClean = false; mapSel = was;
+                        try { File.Delete(tmp); } catch { }
+                    }
+                });
+                step(L + "tab notes: NOTE button only with \"tab_notes\" on; a note is saved to its tab's file and shown in the pop-up", () =>
+                {
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    bool hasBtn = all(this).OfType<Border>().Any(b => (b.ToolTip as string ?? "").StartsWith("Notes for Claude"));
+                    if (hasBtn != TabNotesOn) throw new Exception("NOTE button " + (hasBtn ? "shown" : "missing") + " with tab_notes " + (TabNotesOn ? "on" : "off"));
+                    string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-tabnotes-" + Guid.NewGuid().ToString("N"));
+                    string wasPage = page;
+                    try
+                    {
+                        tabNotesDirTest = tmp; Show("stats");
+                        SaveTabNote(TabNoteKey(), TabNoteLabel(), "first test note");
+                        SaveTabNote(TabNoteKey(), TabNoteLabel(), "  second test note  ");
+                        string f = System.IO.Path.Combine(tmp, "stats.md");
+                        if (!File.Exists(f)) throw new Exception("no notes\\tab-notes\\stats.md written");
+                        string t = File.ReadAllText(f);
+                        if (Regex.Matches(t, @"(?m)^## .*\(open\)").Count != 2 || !t.Contains("first test note") || !t.Contains("\nsecond test note\n")) throw new Exception("notes file: " + t);
+                        SaveTabNote(TabNoteKey(), TabNoteLabel(), "   ");
+                        if (File.ReadAllText(f) != t) throw new Exception("an empty note was saved");
+                        ShowTabNotes();
+                        var tx = all(lastDialog).OfType<TextBlock>().Select(x => x.Text ?? "").ToList();
+                        // 1.5.0: a creator's guide pasted in the pop-up is saved with the creator's name and link
+                        var tbs = all(lastDialog).OfType<TextBox>().ToList();
+                        tbs[tbs.Count - 3].Text = "TestCreator"; tbs[tbs.Count - 2].Text = "https://example.com/v?t=42"; tbs[tbs.Count - 1].Text = "test guide text";
+                        var gs = all(lastDialog).OfType<FrameworkElement>().First(x => (x.Tag as string) == "tabnotes:guide");
+                        gs.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+                        gs.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                        lastDialog.Close();
+                        if (!tx.Contains("EARLIER NOTES ON THIS TAB") || !tx.Contains("second test note")) throw new Exception("the pop-up doesn't show the earlier notes");
+                        if (!File.ReadAllText(f).Contains("Creator guide from TestCreator · https://example.com/v?t=42:\ntest guide text")) throw new Exception("pasted creator guide not saved with its creator: " + File.ReadAllText(f));
+                        // YOUR NOTES (hero / map pages) reads the same files, newest first; nothing without "tab_notes"
+                        var yn = YourNotes("stats");
+                        if ((yn != null) != TabNotesOn) throw new Exception("YOUR NOTES " + (yn != null ? "shown" : "missing") + " with tab_notes " + (TabNotesOn ? "on" : "off"));
+                        if (yn != null && !all(yn).OfType<TextBlock>().Any(x => (x.Text ?? "").StartsWith("test guide text") || (x.Text ?? "").Contains("test guide text"))) throw new Exception("YOUR NOTES doesn't show the newest note");
+                    }
+                    finally { tabNotesDirTest = null; try { Directory.Delete(tmp, true); } catch { } Show(wasPage); }
                 });
                 step(L + "favorites: heart a hero, it shows in MY FAVORITES and the ♥ filter, then un-heart", () =>
                 {
@@ -6745,6 +7551,18 @@ namespace RivalsCompanion
                     }
             });
             foreach (var h in heroes) step("callouts " + h.Name, () => { var c = Logic.Callouts(h); if (c.Any(x => x[0].Contains("  ") || x[1].Contains("the  ") || x[1].Contains("during the until"))) throw new Exception("odd wording: " + string.Join(" | ", c.Select(x => x[0] + " - " + x[1]))); });
+            step("top bar: NC mouse messages over the max button never reach Windows' caption painting", () =>
+            {
+                var hw = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                foreach (int m in new[] { 0x00A0, 0x02A0, 0x00A1, 0x00A3, 0x00A4, 0x00A5, 0x00A6, 0x00AE, 0x00AF })
+                {
+                    bool hd = false; ChromeHook(hw, m, new IntPtr(9), IntPtr.Zero, ref hd);
+                    if (!hd) throw new Exception("message 0x" + m.ToString("X") + " with HTMAXBUTTON was passed on");
+                }
+                bool h2 = false; ChromeHook(hw, 0x00A0, new IntPtr(2), IntPtr.Zero, ref h2);   // over the caption (not the button): left to WPF / Windows (drag works)
+                if (h2) throw new Exception("NC mouse move over the caption was swallowed");
+                UpdateLayout(); var fh = statusLeft.ActualHeight; if (fh > 24) throw new Exception("footer is " + fh + " px tall (wrapped)");
+            });
             step("feedback window: click every type pill", () => { ShowFeedback(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
             step("player window: click every rank goal pill", () => { ShowSetup(false); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
             step("setup window, upgrade version (new feature section at the top)", () => { ShowSetup(false, true); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
@@ -6776,9 +7594,181 @@ namespace RivalsCompanion
                 finally { curRows = null; curRead = null; }
             });
             step("settings window: click every pill", () => { ShowSettings(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
+            // 1.5.0: one combo list (creators first, RivalsVision after, exact duplicates dropped), SUBMIT A COMBO picks only
+            // real moves and sends name + steps + credit; movement card only from movement-tech.json
+            step("hero page: one combo list, duplicates dropped, SUBMIT A COMBO sends real steps and the credit", () =>
+            {
+                if (ComboMoves("RMB Web-Cluster → tap SHIFT Web-Swing x2 → E Get Over Here!") != ComboMoves("Web-Cluster → Web-Swing → Get Over Here!")) throw new Exception("same moves written two ways don't match: " + ComboMoves("RMB Web-Cluster → tap SHIFT Web-Swing x2 → E Get Over Here!"));
+                Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                Action<FrameworkElement> click = b =>
+                {
+                    b.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+                    b.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                };
+                var h = heroes.FirstOrDefault(x => CreatorCombosFor(x.Name).Length > 0 && J.A(x.Raw, "combos").Length > 0) ?? heroes[0];
+                SelectHero(h.Id); Show("heroes"); content.UpdateLayout();
+                var texts = all(detailScroll).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+                if (texts.Contains("FROM CREATORS")) throw new Exception("still two combo lists (FROM CREATORS heading)");
+                int expect = CreatorCombosFor(h.Name).Length + J.A(h.Raw, "combos").Count(c => !CreatorCombosFor(h.Name).Any(cc => ComboMoves(J.S(cc, "c")) == ComboMoves(J.S(c, "c"))));
+                if (!texts.Any(t => t.StartsWith(expect + " combo"))) throw new Exception("combo count line missing or wrong (expected " + expect + ")");
+                var sb = all(detailScroll).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == "combos:submit");
+                if (sb == null) throw new Exception("no SUBMIT A COMBO button");
+                lastSubmission = null; click(sb);
+                try
+                {
+                    var moves = all(lastDialog).OfType<FrameworkElement>().Where(x => (x.Tag as string ?? "").StartsWith("combo:move:")).ToList();
+                    var names = J.A(h.Raw, "abil").Select(a => J.S(a, "n")).ToList();
+                    if (moves.Count < 2 || moves.Any(m => { var n = ((string)m.Tag).Substring(11); return n != "Melee" && n != "Jump" && n != J.S(J.G(h.Raw, "ult"), "n") && !names.Contains(n); })) throw new Exception("a step button that isn't one of " + h.Name + "'s moves");
+                    var send = all(lastDialog).OfType<FrameworkElement>().First(x => (x.Tag as string) == "submit:send");
+                    click(send); if (lastSubmission != null) throw new Exception("sent without a name and steps");
+                    all(lastDialog).OfType<TextBox>().First().Text = "Test combo";
+                    click(moves[0]); click(moves[1]); click(moves[0]);
+                    if (comboDraft == null || comboDraft.Count != 3) throw new Exception("picked steps not listed");
+                    click(all(lastDialog).OfType<FrameworkElement>().First(x => (x.Tag as string) == "combo:kind:personal"));
+                    click(send);
+                    if (lastSubmission == null || !lastSubmission.StartsWith("Combo|" + h.Name + "|") || !lastSubmission.Contains("Name: Test combo") || !lastSubmission.Contains("credit: anonymous") || !lastSubmission.Contains(" → ")) throw new Exception("combo sent: " + lastSubmission);
+                }
+                finally { lastDialog.Close(); }
+                if (MovementFor(h.Name).Length == 0 && all(detailScroll).OfType<FrameworkElement>().Any(x => (x.Tag as string) == "jump:Movement")) throw new Exception("a Movement card with nothing in movement-tech.json");
+            });
+            // 1.5.0: a double-click on a hero in WHO COUNTERS ME finds that hero, opens their page at the combos, BACK returns
+            step("counters: a hero's card or chip leads to their hero page at the combos, BACK returns", () =>
+            {
+                var keepE = enemies.ToList();
+                try
+                {
+                    Show("threats"); content.UpdateLayout();
+                    var av = AllVisuals(content).OfType<UIElement>().FirstOrDefault(x => (x.Uid ?? "").StartsWith("hero:"));
+                    if (av == null) throw new Exception("no hero avatars on WHO COUNTERS ME");
+                    string id = HeroUnder(av); if (id == null || id != av.Uid.Substring(5)) throw new Exception("the avatar's hero wasn't found");
+                    jumpedTo = null; OpenHeroAt(id, "Combos");
+                    Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.ContextIdle);
+                    if (page != "heroes" || sel != id) throw new Exception("went to " + page + "/" + sel);
+                    if (J.A(Get(id).Raw, "combos").Length + CreatorCombosFor(Get(id).Name).Length > 0 && jumpedTo != "jump:Combos") throw new Exception("not scrolled to the combos (" + (jumpedTo ?? "nothing") + ")");
+                    GoBack(); if (page != "threats") throw new Exception("BACK went to " + page);
+                }
+                finally { enemies.Clear(); enemies.AddRange(keepE); }
+            });
+            // 1.5.0: MY POOL ♥ FAVORITES lists the hearted heroes; the proficiency label's time is STATS' PROFICIENCY GOAL time
+            step("my pool: FAVORITES sub-tab lists your hearted heroes; the proficiency label uses STATS' estimate", () =>
+            {
+                var favBefore = state.ContainsKey("favorites") ? state["favorites"] : null; bool fb = poolFav, qb = poolQp;
+                var pe = J.A(J.G(D, "player"), "prof").FirstOrDefault(x => Get(J.S(x, "id")) != null && J.N(x, "lv") >= 1 && J.N(x, "lv") < 20);
+                var h = pe != null ? Get(J.S(pe, "id")) : heroes[2];
+                try
+                {
+                    state["favorites"] = new[] { h.Id }; poolFav = true; Show("pool"); content.UpdateLayout();
+                    var avs = AllVisuals(content).OfType<UIElement>().Where(x => (x.Uid ?? "").StartsWith("hero:")).Select(x => x.Uid.Substring(5)).ToList();
+                    if (J.A(J.G(D, "pool"), "seasons").Length > 0 && !avs.Contains(h.Id)) throw new Exception("the hearted hero isn't on the FAVORITES sub-tab");
+                    if (pe != null)
+                    {
+                        string lab = ProfLabel(h);
+                        if (!lab.StartsWith("LV " + (int)J.N(pe, "lv"))) throw new Exception("label: " + lab);
+                        // the same number STATS shows for the goal Lord
+                        var keep = J.G(state, "profGoals"); state["profGoals"] = new Dictionary<string, object> { { h.Id, 20 } }; lastProfMinutes = double.NaN;
+                        try { ProfGoal(h, (int)J.N(pe, "lv"), J.S(pe, "t"), null); } finally { if (keep != null) state["profGoals"] = keep; else state.Remove("profGoals"); }
+                        if (!double.IsNaN(lastProfMinutes) && lastProfMinutes > 0)
+                        {
+                            double hr = lastProfMinutes / 60; string want = "~" + (hr >= 10 ? Math.Round(hr).ToString(CultureInfo.InvariantCulture) : hr.ToString("0.#", CultureInfo.InvariantCulture)) + " h to Lord";
+                            if (!lab.EndsWith(want)) throw new Exception("label '" + lab + "' doesn't match STATS (" + want + ")");
+                        }
+                    }
+                }
+                finally { if (favBefore != null) state["favorites"] = favBefore; else state.Remove("favorites"); poolFav = fb; poolQp = qb; }
+            });
+            // 1.5.0: STATS, ALL SEASONS: TOTAL TIME = ranked (kept seasons) + quick play (saved games, "since <date>")
+            step("stats: total time per hero on ALL SEASONS (ranked + quick play since)", () =>
+            {
+                string sh = statsHero, ss = statsSeason, sm = statsMode; var pl = J.G(D, "player") as IDictionary<string, object>; object keepPt = null;
+                if (pl == null) return;
+                pl.TryGetValue("playTime", out keepPt);
+                try
+                {
+                    pl["playTime"] = new Dictionary<string, object> { { "heroes", new Dictionary<string, object> { { "1036", new Dictionary<string, object> { { "r", 3600.0 * 2 + 60 * 30 }, { "q", 3600.0 } } } } },
+                        { "qpSince", "2026-12-09" }, { "rankedSeasons", new object[] { "Season 11.5", "Season 11" } }, { "rankedMissing", new object[] { "Season 10" } } };
+                    statsHero = "1036"; statsSeason = "all"; statsMode = "ranked"; Show("stats"); UpdateLayout();
+                    var tile = AllVisuals(content).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == "stats:totaltime");
+                    var hs0 = J.G(J.G(D, "player"), "seasonList");
+                    if (tile == null) { if (heroes.Any(x => x.Id == "1036") && hs0 != null) throw new Exception("no TOTAL TIME tile on STATS, ALL SEASONS"); return; }
+                    var txt = string.Join(" ", AllVisuals(tile).OfType<TextBlock>().Select(x => x.Text));
+                    if (!txt.Contains("3h 30m") || !txt.Contains("ranked 2h 30m (S11, S11.5)") || !txt.Contains("quick play 1h 0m since Dec 9")) throw new Exception("tile reads: " + txt);
+                    if (!(tile.ToolTip as string ?? "").Contains("Season 10")) throw new Exception("tooltip doesn't name the season with no hero time");
+                }
+                finally { if (keepPt != null) pl["playTime"] = keepPt; else pl.Remove("playTime"); statsHero = sh; statsSeason = ss; statsMode = sm; }
+            });
+            // 1.5.0 (numbers check): the road to the goal uses your own points per win and per loss
+            step("rank road: points per win / loss from your rank changes, wins and games to go, per day", () =>
+            {
+                var keepMine = J.G(D, "mine"); var dd = D as IDictionary<string, object>;
+                Func<double, bool, double, object> m = (t, w, rd) => new Dictionary<string, object> { { "t", t }, { "win", w }, { "rd", rd } };
+                try
+                {
+                    // 6 wins of +28 and 4 losses of −20 (60%): win 28, loss 20, per game 0.6 × 28 − 0.4 × 20 = 8.8
+                    var gr = new List<object>(); double t0 = 1000;
+                    foreach (var w in new[] { true, false, true, true, false, true, false, true, false, true }) gr.Add(m(t0++, w, w ? 28.0 : -20.0));
+                    var mm = new Dictionary<string, object>(keepMine as IDictionary<string, object> ?? new Dictionary<string, object>()); mm["rankGraph"] = gr.ToArray(); dd["mine"] = mm;
+                    var r = Road(3932, 11);   // Platinum II starts at 4000: 68 to go
+                    if (r.ToGo != 68 || Math.Abs(r.W - 28) > 1e-9 || Math.Abs(r.L - 20) > 1e-9) throw new Exception("to go " + r.ToGo + ", win " + r.W + ", loss " + r.L);
+                    if (r.WinsToGo != 3) throw new Exception("wins to go " + r.WinsToGo + " (68 ÷ 28 → 3)");
+                    if (Math.Abs(r.PerGame - 8.8) > 1e-9 || r.GamesToGo != 8) throw new Exception("per game " + r.PerGame + ", games " + r.GamesToGo + " (68 ÷ 8.8 → 8)");
+                    if (!RoadGames(r, TimeSpan.FromDays(3.5)).Contains("8 games at your 60% win rate, 2.0 a day")) throw new Exception(RoadGames(r, TimeSpan.FromDays(3.5)));
+                    // losing more than winning: no games estimate; too few games: Settings' number stands in
+                    gr.Clear(); foreach (var w in new[] { false, false, true, false, false }) gr.Add(m(t0++, w, w ? 25.0 : -25.0)); mm["rankGraph"] = gr.ToArray();
+                    r = Road(3932, 11); if (r.GamesToGo != -1 || !RoadGames(r, null).Contains("not gaining")) throw new Exception("losing record still gave a games estimate");
+                    double ppw = J.N(cfg, "points_per_win"); if (double.IsNaN(ppw) || ppw <= 0) ppw = 30;
+                    if (r.OwnW || Math.Abs(r.W - ppw) > 1e-9) throw new Exception("1 win should use Settings' " + ppw + ", got " + r.W);
+                }
+                finally { if (keepMine != null) dd["mine"] = keepMine; else dd.Remove("mine"); }
+            });
+            // 1.5.0: UPDATE pop-up: a row per source with a state, the app's version line, and the right button lit
+            step("update pop-up: every source has a row and a state, the app line and buttons are there", () =>
+            {
+                var rows = DataAges();
+                if (rows.Count < 5) throw new Exception("only " + rows.Count + " data rows");
+                if (rows.Any(r => r.Item1 == "" || r.Item2 == "" || r.Item4 < 0 || r.Item4 > 2)) throw new Exception("a row without a tab, a name or a state");
+                ShowUpdates();
+                try
+                {
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    var els = all(lastDialog).OfType<FrameworkElement>().ToList();
+                    if (els.Count(x => (x.Tag as string ?? "").StartsWith("updates:row:")) != rows.Count) throw new Exception("rows shown don't match the sources");
+                    if (!els.Any(x => (x.Tag as string) == "updates:full") || !els.Any(x => (x.Tag as string) == "updates:quick")) throw new Exception("no update buttons");
+                    if (!all(lastDialog).OfType<TextBlock>().Any(t => (t.Text ?? "").Contains(AppVer))) throw new Exception("the app's version isn't shown");
+                }
+                finally { lastDialog.Close(); }
+            });
+            // 1.5.0: Settings knows when something changed; closing without saving leaves config.json alone; the wheel scrolls the
+            // pop-up even over a text box
+            step("settings window: unsaved changes are noticed, closing without SAVE keeps the config, the wheel scrolls over a text box", () =>
+            {
+                string before = new JavaScriptSerializer().Serialize(cfg);
+                ShowSettings();
+                try
+                {
+                    if (settingsDirty == null || settingsDirty()) throw new Exception("a freshly opened Settings says it has changes");
+                    ClickAllPills(lastDialog);
+                    if (!settingsDirty()) throw new Exception("clicking the pills didn't count as a change");
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    var sv = all(lastDialog).OfType<ScrollViewer>().FirstOrDefault(); var tb = all(lastDialog).OfType<TextBox>().FirstOrDefault();
+                    if (sv != null && tb != null && sv.ScrollableHeight > 0)
+                    {
+                        double y0 = sv.VerticalOffset;
+                        tb.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent });
+                        lastDialog.UpdateLayout();   // ScrollToVerticalOffset lands on the next layout pass
+                        if (sv.VerticalOffset <= y0) throw new Exception("the wheel over a text box didn't scroll Settings");
+                    }
+                }
+                finally { lastDialog.Close(); }
+                if (new JavaScriptSerializer().Serialize(cfg) != before) throw new Exception("closing Settings without SAVE changed the settings");
+                if (settingsDirty != null) throw new Exception("Settings' change check outlived the pop-up");
+            });
             step("pill toggle (setup + feedback pills)", () => { var b = U.Slant(U.H("X", 12, P.Dim), P.Panel2, new Thickness(4), -12); U.SetPill(b, true); U.SetPill(b, false); });
             step("rapid switching x200", () => { for (int i = 0; i < 200; i++) Show(pages[i % pages.Length]); });
             log.Insert(0, "Timestream self-test " + DateTime.Now + ": " + steps + " steps, " + fails + " failed, " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s\r\n");
+            log.AppendLine("MOUSE-END " + MouseState());   // read by tools\qc.ps1: a state still wrong at the end is a FAIL
             File.WriteAllText(System.IO.Path.Combine(root, "data", "selftest.log"), log.ToString());
             return fails;
         }
