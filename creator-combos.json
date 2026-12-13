@@ -1,0 +1,412 @@
+{
+  "_about": "Creator combos (user's list, notes\\creator-combos.md, 2026-12-13). Hand-checked against each hero's kit in data.json (official ability names and keys, 1.4.2). Steps are 'KEY Ability' joined by ' → '. 'dmg' is the creator's own figure, not measured by Timestream. Left out: ultimate-only combos, exploits, every strategist combo, and ones whose moves aren't in the hero's kit (list at the bottom of the notes file). Shipped next to the exe; read by the app at start.",
+  "Spider-Man": [
+    {
+      "t": "Sekkombo / Sakambo",
+      "by": "Sakun",
+      "dmg": "275-300+",
+      "c": "RMB Web-Cluster → E Get Over Here! → LMB Spider-Power → RMB Web-Cluster → F Amazing Combo → tap SHIFT Web-Swing → RMB Web-Cluster",
+      "d": "Tapping Web-Swing cancels the uppercut's recovery. Add an air LMB down-slam at the end for 300+. Settings: Automatic Swing off, Hold to Swing off."
+    },
+    {
+      "t": "Hydro simple swing cancel",
+      "by": "Hydro (@itshydro_7)",
+      "dmg": "275-300+",
+      "c": "RMB Web-Cluster → E Get Over Here! → tap SHIFT Web-Swing → LMB Spider-Power (air down-slam) → RMB Web-Cluster → F Amazing Combo",
+      "d": "The Web-Swing tap cancels Get Over Here!'s approach so the down-slam comes out at once."
+    },
+    {
+      "t": "Necros 3/4-button ambush",
+      "by": "Necros",
+      "dmg": "250-275",
+      "c": "RMB Web-Cluster → LMB Spider-Power → RMB Web-Cluster → F Amazing Combo",
+      "d": "250 without the second Web-Cluster. You can also cancel the end of Amazing Combo with RMB. Saves Get Over Here! for the escape."
+    },
+    {
+      "t": "FFAme Stack",
+      "by": "FFAme (Spider Combo Lab)",
+      "dmg": "275+",
+      "c": "Space → tap SHIFT Web-Swing at a wall or ceiling → hold LMB Spider-Power (air down-slam) → RMB Web-Cluster → F Amazing Combo → RMB Web-Cluster",
+      "d": "Jump, look up at a wall or ceiling and tap the swing: holding LMB gives an instant down-slam."
+    },
+    {
+      "t": "Reverse FFAme",
+      "by": "FFAme",
+      "dmg": "275+",
+      "c": "RMB Web-Cluster → F Amazing Combo → tap SHIFT Web-Swing at a wall or ceiling → LMB Spider-Power (air down-slam) → RMB Web-Cluster",
+      "d": ""
+    },
+    {
+      "t": "McNugget",
+      "by": "Wahj (Spider Combo Lab)",
+      "dmg": "250-275",
+      "c": "RMB Web-Cluster → E Get Over Here! → LMB Spider-Power → RMB Web-Cluster → F Amazing Combo → RMB Web-Cluster",
+      "d": "Fire the last Web-Cluster fast at the top of the uppercut. Uses no swing charge."
+    },
+    {
+      "t": "Short plink overhead uppercut",
+      "by": "Evil Duck / Wahj",
+      "dmg": "250-275",
+      "c": "Space → tap SHIFT Web-Swing at the ground or a wall → LMB Spider-Power (air down-slam) → RMB Web-Cluster → F Amazing Combo",
+      "d": "Aim the swing so it lets go at once: the down-slam comes out instantly."
+    },
+    {
+      "t": "Sky plink double-melee overhead",
+      "by": "Wahj",
+      "dmg": "275+",
+      "c": "Space → tap SHIFT Web-Swing into empty sky → LMB Spider-Power → LMB Spider-Power → LMB (air down-slam) → RMB Web-Cluster → F Amazing Combo",
+      "d": ""
+    },
+    {
+      "t": "Yo-Yo aerial juggle",
+      "by": "Evil Duck",
+      "dmg": "250-275",
+      "c": "Space Thwip And Flip above the target → RMB Web-Cluster → LMB Spider-Power (air down-slam) → RMB Web-Cluster → F Amazing Combo",
+      "d": "Double jump over them first, then do it all in the air."
+    },
+    {
+      "t": "BnB kick-cancel and MCU",
+      "by": "Evil Duck / Wahj",
+      "dmg": "",
+      "c": "RMB Web-Cluster → E Get Over Here! → hold F Amazing Combo → RMB Web-Cluster",
+      "d": "Holding Amazing Combo cuts the kick short. MCU variant: swing into melee range by hand instead of using Get Over Here!, saving it."
+    },
+    {
+      "t": "Closer Cancel",
+      "by": "Wahj",
+      "dmg": "253-308",
+      "c": "RMB Web-Cluster → E Get Over Here! → tap SHIFT Web-Swing into the sky → LMB Spider-Power → RMB Web-Cluster → F Amazing Combo",
+      "d": "308 version. The 253 version swaps the second Web-Cluster for another LMB and ends on Amazing Combo."
+    },
+    {
+      "t": "Symbiote Bond",
+      "by": "Necros (team-up with Venom)",
+      "dmg": "250",
+      "c": "RMB Web-Cluster → E Get Over Here! → F Amazing Combo → C Symbiote Bond",
+      "d": "Needs Venom on your team for the team-up."
+    },
+    {
+      "t": "335-damage splits kick cancel",
+      "by": "universal tech guides",
+      "dmg": "335",
+      "c": "RMB Web-Cluster → F Amazing Combo (close in first) → tap SHIFT Web-Swing → RMB Web-Cluster (cancels the swing) → LMB Spider-Power (splits kick on the way down)",
+      "d": ""
+    },
+    {
+      "t": "Corn on the Cob / CJombo",
+      "by": "@imissmyclusters",
+      "dmg": "",
+      "c": "RMB Web-Cluster → SHIFT Web-Swing (carry the momentum by hand) → E Get Over Here! → F Amazing Combo → RMB Web-Cluster",
+      "d": "Keep full sideways speed through the whole combo."
+    },
+    {
+      "t": "Long Pull edge delete",
+      "by": "Necros / Evil Duck",
+      "dmg": "any HP",
+      "c": "RMB Web-Cluster → SHIFT Web-Swing past a ledge → Space to let go → E Get Over Here!",
+      "d": "Swing out past the edge, let go, turn back and pull the target off the map. Works on any health."
+    },
+    {
+      "t": "Discombobulate crossup",
+      "by": "r/SpiderManMains",
+      "dmg": "",
+      "c": "RMB Web-Cluster → E Get Over Here! → tap SHIFT Web-Swing behind the target → LMB Spider-Power (air down-slam) → RMB Web-Cluster → F Amazing Combo",
+      "d": "Ends up behind them, so their team loses sight of you."
+    },
+    {
+      "t": "Batman drop-in",
+      "by": "r/SpiderManMains",
+      "dmg": "",
+      "c": "LMB Spider-Power (drop on them: air down-slam) → RMB Web-Cluster → LMB Spider-Power → F Amazing Combo",
+      "d": "Perch above the target and drop without swinging: you keep every swing charge for the escape."
+    },
+    {
+      "t": "Flash Step / Matchombo",
+      "by": "r/SpiderManMains",
+      "dmg": "",
+      "c": "RMB Web-Cluster → tap SHIFT Web-Swing along the ground past the target → Space to let go → RMB Web-Cluster → F Amazing Combo",
+      "d": ""
+    },
+    {
+      "t": "Bash Cycle tank melter",
+      "by": "r/SpiderManMains",
+      "dmg": "",
+      "c": "RMB Web-Cluster → LMB Spider-Power (air down-slam; repeat while you have tracers) → F Amazing Combo",
+      "d": ""
+    },
+    {
+      "t": "B-Hop web cancel",
+      "by": "Necros / marvelrivals.gg guides",
+      "dmg": "",
+      "c": "SHIFT Web-Swing at the ground ahead → Space the moment it connects → RMB Web-Cluster → E Get Over Here! → F Amazing Combo",
+      "d": ""
+    },
+    {
+      "t": "Binding Ties",
+      "by": "community guides (team-up with Black Cat)",
+      "dmg": "",
+      "c": "RMB Web-Cluster → E Get Over Here! → C Binding Ties → F Amazing Combo → RMB Web-Cluster",
+      "d": "Needs Black Cat on your team for the team-up."
+    }
+  ],
+  "Magik": [
+    {
+      "t": "Portal Whirl / Ghost Dash cancel",
+      "by": "Magik mains",
+      "dmg": "250-275",
+      "c": "SHIFT Stepping Discs → LMB Eldritch Whirl → E Umbral Incursion → LMB Soulsword → V Demonic Cleave → RMB Magik Slash",
+      "d": "Umbral Incursion cancels the spin. Aim it with her body, not the crosshair."
+    },
+    {
+      "t": "Portal-saving backline delete",
+      "by": "r/marvelrivals",
+      "dmg": "276",
+      "c": "RMB Magik Slash (charged) → E Umbral Incursion → LMB Soulsword → V Demonic Cleave",
+      "d": "Keeps Stepping Discs for the way out."
+    },
+    {
+      "t": "Console melee weave",
+      "by": "@xangelzero",
+      "dmg": "",
+      "c": "LMB Soulsword → V Demonic Cleave → RMB Magik Slash → LMB Soulsword",
+      "d": "No portals needed. The last Soulsword cuts the slash's recovery."
+    }
+  ],
+  "Black Panther": [
+    {
+      "t": "Ghost Dash loop",
+      "by": "Chazm (@chazm_ball)",
+      "dmg": "250-275",
+      "c": "RMB Spear Toss → SHIFT Spirit Rend → RMB Spear Toss → SHIFT Spirit Rend → E Spinning Kick → SHIFT Spirit Rend",
+      "d": "Each Spirit Rend through a speared target comes back, so the dashes keep resetting."
+    }
+  ],
+  "Psylocke": [
+    {
+      "t": "Shuriken Shred",
+      "by": "Clarkey789 / ThePicknRoll",
+      "dmg": "250-275",
+      "c": "E Psychic Stealth (come out behind them) → LMB Psionic Crossbow → RMB Wing Shurikens → RMB recall → LMB Psionic Crossbow → SHIFT Psi-Blade Dash",
+      "d": "The shurikens hit again on the way back."
+    }
+  ],
+  "Iron Fist": [
+    {
+      "t": "K'un-Lun Knee pre-stack",
+      "by": "Iron Fist community",
+      "dmg": "250-275",
+      "c": "LMB Jeet Kune Do x3 behind cover → LMB 4th hit, the knee (peek out for it) → SHIFT K'un-Lun Kick → LMB Jeet Kune Do",
+      "d": "Throw the first three punches out of sight so the strong hits land first."
+    }
+  ],
+  "Blade": [
+    {
+      "t": "Form Shift shrapnel meltdown",
+      "by": "@dotriv",
+      "dmg": "250-275",
+      "c": "LMB Hunter's Shotgun (8-15 m) → 1 / 2 Switch Weapon → SHIFT Daywalker Dash, sword form → LMB Ancestral Sword → SHIFT Daywalker Dash → LMB Ancestral Sword",
+      "d": "Shoot from the 8-15 m sweet spot, then the sword dash lands the anti-heal before the slashes."
+    }
+  ],
+  "Hawkeye": [
+    {
+      "t": "Arrge charged flick",
+      "by": "Arrge (@arrge)",
+      "dmg": "250-275",
+      "c": "Passive Archer's Focus (build it on a nearby target or shield) → LMB Piercing Arrow (full charge, head)",
+      "d": "Up close: a quick shot cancelled into SHIFT Crescent Slash instead."
+    }
+  ],
+  "Winter Soldier": [
+    {
+      "t": "Hook-Uppercut-Headshot",
+      "by": "@AFRICOPTER",
+      "dmg": "250-275",
+      "c": "RMB Bionic Hook → LMB Roterstern (head) → SHIFT Trooper's Fist → LMB Roterstern (head, during the uppercut)",
+      "d": ""
+    }
+  ],
+  "Rogue": [
+    {
+      "t": "Kick-cancel projectile burst",
+      "by": "YouTube creators",
+      "dmg": "",
+      "c": "E Chrono Kick Combo → LMB Chrono Kick Combo: Ranged Attack (repeat)",
+      "d": "Cancel the kick's recovery into the ranged follow-up."
+    },
+    {
+      "t": "Fatal Attraction bread and butter",
+      "by": "Rogue mains",
+      "dmg": "",
+      "c": "SHIFT Fatal Attraction → E Chrono Kick Combo → LMB Power Surge Punch",
+      "d": "Pull them in, then chain the rest with melee cancels."
+    }
+  ],
+  "Daredevil": [
+    {
+      "t": "Widow-Whip route",
+      "by": "LostGodz (team-up with Black Widow)",
+      "dmg": "350+",
+      "c": "C Devilish Affair → F Sonic Pursuit → LMB Justice Jab → E Infernal Fury → LMB Righteous Cross → SHIFT Devil's Latch → LMB Righteous Cross",
+      "d": "Needs Black Widow on your team. Righteous Cross comes up after certain abilities: use both."
+    }
+  ],
+  "Wolverine": [
+    {
+      "t": "Air-Drag Fastball",
+      "by": "Wolverine community",
+      "dmg": "",
+      "c": "LMB Savage Claw x4 → RMB Vicious Rampage → SHIFT Feral Leap → hold LMB in the air to drag down → LMB Berserk Claw x4",
+      "d": ""
+    },
+    {
+      "t": "Fastball Special",
+      "by": "launch community (team-up with Hulk)",
+      "dmg": "",
+      "c": "C Gamma Fastball (Hulk throws you) → SHIFT Feral Leap on a squishy → LMB Berserk Claw",
+      "d": "Needs Hulk on your team."
+    }
+  ],
+  "Moon Knight": [
+    {
+      "t": "Ankh-Pull Crescents",
+      "by": "guides",
+      "dmg": "250-275",
+      "c": "E Ancient Ankh just behind a squishy → LMB Crescent Dart + RMB Moon Blade",
+      "d": "The bounces off the Ankh hit them and whoever is near."
+    }
+  ],
+  "Star-Lord": [
+    {
+      "t": "Flip-Reload Mag Dump",
+      "by": "hitscan community",
+      "dmg": "250-275",
+      "c": "LMB Element Guns (empty the mag at the head) → RMB Stellar Shift (reloads) → LMB Element Guns",
+      "d": "Keep the second Stellar Shift charge to get out."
+    }
+  ],
+  "Hela": [
+    {
+      "t": "Stun-Two-Tap",
+      "by": "hitscan community",
+      "dmg": "250-275",
+      "c": "E Soul Drainer → LMB Nightsword Thorn (head) → RMB Piercing Night → LMB Nightsword Thorn (head)",
+      "d": ""
+    }
+  ],
+  "Namor": [
+    {
+      "t": "Double-Monstro",
+      "by": "guides",
+      "dmg": "250-275",
+      "c": "E Aquatic Dominion x2 → LMB Trident Of Neptune (head) or RMB Wrath Of The Seven Seas",
+      "d": "A headshot or Wrath sets both squids on that one target."
+    }
+  ],
+  "The Punisher": [
+    {
+      "t": "Zipline shotgun",
+      "by": "hitscan community",
+      "dmg": "250-275",
+      "c": "SHIFT Vantage Connection → F Connection Glide → Swap Weapon swap to the shotgun → LMB Deliverance (point blank)",
+      "d": "Swap to the shotgun while gliding and land right on them."
+    }
+  ],
+  "Squirrel Girl": [
+    {
+      "t": "Double-Blockade nut loop",
+      "by": "tech specialists",
+      "dmg": "250-275",
+      "c": "RMB Squirrel Blockade → LMB Burst Acorn → E Mammal Bond → RMB Squirrel Blockade → LMB Burst Acorn",
+      "d": "Mammal Bond reloads her and gives a free extra Blockade (and 5 s of faster, straight shots)."
+    }
+  ],
+  "Scarlet Witch": [
+    {
+      "t": "Chthonian Burst Cancel",
+      "by": "guides",
+      "dmg": "250",
+      "c": "LMB Chaos Control → RMB Chthonian Burst between ticks → E Dark Seal → RMB Chthonian Burst",
+      "d": ""
+    }
+  ],
+  "Emma Frost": [
+    {
+      "t": "Soul Cracker wall slam",
+      "by": "community",
+      "dmg": "250-300",
+      "c": "E Psychic Spear → SHIFT Diamond Form → E Carbon Crush → LMB Faceted Fury x2 → RMB Crystal Kick into a wall",
+      "d": "Faceted Fury hits the target and the soul the spear pulled out."
+    }
+  ],
+  "Doctor Strange": [
+    {
+      "t": "Whip-Cancel and Maelstrom",
+      "by": "vanguard community",
+      "dmg": "240 (250+ boosted)",
+      "c": "LMB Daggers Of Denak → V Whip → tap RMB Shield Of The Seraphim → E Maelstrom Of Madness",
+      "d": "Build up to full Dark Magic (Price Of Magic) before the Maelstrom."
+    }
+  ],
+  "Venom": [
+    {
+      "t": "Cellular Dive",
+      "by": "vanguard community",
+      "dmg": "250",
+      "c": "F Frenzied Arrival → RMB Cellular Corrosion → LMB Dark Predation → V Melee",
+      "d": "Melee as Corrosion goes off."
+    }
+  ],
+  "Magneto": [
+    {
+      "t": "Bubble-Reset",
+      "by": "vanguard community",
+      "dmg": "250-275",
+      "c": "LMB Iron Volley → RMB Mag-Cannon (charged) → E Metal Bulwark → LMB Iron Volley → RMB Mag-Cannon",
+      "d": "A bubble that soaks damage builds rings for another Mag-Cannon."
+    },
+    {
+      "t": "Metallic Chaos greatsword",
+      "by": "community (team-up with Scarlet Witch)",
+      "dmg": "",
+      "c": "C Metallic Chaos → LMB → RMB",
+      "d": "Needs Scarlet Witch on your team: weave the empowered slashes with Mag-Cannon."
+    }
+  ],
+  "Thor": [
+    {
+      "t": "Hammer-throw cancel",
+      "by": "Thor community",
+      "dmg": "250-275",
+      "c": "LMB Mjölnir Bash → RMB Hammer Throw (point blank) → SHIFT Storm Surge → F Awakening Rune",
+      "d": ""
+    }
+  ],
+  "Hulk": [
+    {
+      "t": "Clap-Cancel",
+      "by": "vanguard community",
+      "dmg": "250",
+      "c": "Space Incredible Leap → LMB Heavy Blow → RMB Gamma Burst → E Radioactive Lockdown → LMB Heavy Blow",
+      "d": "Walk behind them while they're locked down."
+    }
+  ],
+  "Groot": [
+    {
+      "t": "Thornlash Wall-Trap",
+      "by": "vanguard community",
+      "dmg": "250-275",
+      "c": "SHIFT Thornlash Wall right behind a squishy → LMB Vine Strike → RMB Spore Bomb",
+      "d": "Every hit near the wall sets it off."
+    }
+  ],
+  "Peni Parker": [
+    {
+      "t": "Mine stack",
+      "by": "Peni guides",
+      "dmg": "250-300+",
+      "c": "LMB Cyber-Web Cluster on a door or flank → E Arachno-Mine x3-4 in the webs → RMB Cyber-Web Snare",
+      "d": "Snare them on top of the stacked mines."
+    }
+  ]
+}

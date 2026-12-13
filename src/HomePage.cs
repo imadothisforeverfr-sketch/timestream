@@ -912,19 +912,21 @@ namespace RivalsCompanion
             }
             if (pw.Children.Count > 1) c.Children.Add(pw);
 
-            // the one thing to work on, from your replays
+            // the one thing to work on, from your replays (1.4.2: says which way is better; the tooltip says what it measures)
             var worst = J.A(p, "worst").FirstOrDefault();
             if (worst != null)
             {
                 var wl = U.Row(U.T("WORK ON  ", 11.5, P.Dim, FontWeights.Bold), U.T(Cap(J.S(worst, "ph")), 14, P.Orange, FontWeights.SemiBold),
-                    U.T("   you " + J.S(worst, "you") + " · typical " + J.S(worst, "typ") + " for " + J.S(p, "vs"), 12.5, P.Dim));
+                    U.T("   you " + J.S(worst, "you") + ", a typical " + J.S(p, "vs") + " " + J.S(worst, "typ") + BetterWay(worst), 12.5, P.Dim));
+                wl.ToolTip = PlainNums(worst, J.S(p, "vs"));
                 wl.Margin = new Thickness(0, 10, 0, 0); ((TextBlock)wl.Children[0]).Width = 150; c.Children.Add(wl);
             }
             var best = J.A(p, "best").FirstOrDefault();
             if (best != null)
             {
                 var bl = U.Row(U.T("YOU'RE GOOD AT  ", 11.5, P.Dim, FontWeights.Bold), U.T(Cap(J.S(best, "ph")), 14, P.Green, FontWeights.SemiBold),
-                    U.T("   you " + J.S(best, "you") + " · typical " + J.S(best, "typ"), 12.5, P.Dim));
+                    U.T("   you " + J.S(best, "you") + ", typical " + J.S(best, "typ") + BetterWay(best), 12.5, P.Dim));
+                bl.ToolTip = PlainNums(best, J.S(p, "vs"));
                 bl.Margin = new Thickness(0, 4, 0, 0); ((TextBlock)bl.Children[0]).Width = 150; c.Children.Add(bl);
             }
             var more = U.Wrap(); more.Margin = new Thickness(0, 12, 0, 0);

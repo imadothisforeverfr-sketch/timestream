@@ -328,18 +328,29 @@ MAP_PICS = ['arakko-convoy', 'midtown-convoy', 'spider-islands-convoy', 'thebes-
             'throne-of-knull-resource-rumble']
 
 
+def map_pics_status(d, **kw):
+    # 1.4.2: data\maps2d\status.json tells the MAPS page why pictures are missing (setting off, download refused or failed)
+    try:
+        kw['at'] = time.strftime('%Y-%m-%d %H:%M')
+        json.dump(kw, open(os.path.join(d, 'status.json'), 'w', encoding='utf-8'))
+    except Exception:
+        pass
+
+
 def fetch_map_pics(log, full, after=0.0):
-    if str(CFG.get('map_pictures', '')).lower() == 'off':
-        return
     d = os.path.join(HERE, 'data', 'maps2d'); os.makedirs(d, exist_ok=True)
+    if str(CFG.get('map_pictures', '')).lower() == 'off':
+        map_pics_status(d, state='off')
+        return
     def due(slug):
         f = os.path.join(d, slug + '.webp')
         return not os.path.exists(f) or (full and time.time() - os.path.getmtime(f) > 30 * 86400)
     todo = [x for x in MAP_PICS if due(x)]
     if not todo:
+        map_pics_status(d, state='ok', got=0, todo=0, have=len(MAP_PICS))
         return
     P.left(len(todo) + after)
-    got = 0
+    got, err, stopped = 0, '', False
     for slug in todo:
         P.step()
         f = os.path.join(d, slug + '.webp')
@@ -354,11 +365,16 @@ def fetch_map_pics(log, full, after=0.0):
             time.sleep(0.5)
         except urllib.error.HTTPError as e:
             log(f'map picture {slug}: {e}')
+            err = str(e)
             if e.code in (403, 429):
+                stopped = True
                 break   # the site asks us to stop: no more this run
         except Exception as e:
             log(f'map picture {slug}: {e}')
+            err = str(e)
     log(f'map pictures: {got} of {len(todo)} downloaded (marvelrivals.gg)')
+    have = sum(1 for x in MAP_PICS if os.path.exists(os.path.join(d, x + '.webp')))
+    map_pics_status(d, state='stopped' if stopped else ('ok' if not err else 'failed'), got=got, todo=len(todo), have=have, error=err[:200])
 
 
 def build(log):

@@ -370,7 +370,12 @@ namespace RivalsCompanion
             el.Cursor = Cursors.Hand;
             el.MouseEnter += (s, e) => el.Opacity = 0.82;
             el.MouseLeave += (s, e) => el.Opacity = 1;
-            el.MouseLeftButtonUp += (s, e) => { a(); e.Handled = true; };
+            // 1.4.2: only a press AND release on this element counts (a scroll or drag between them used to click whatever
+            // ended up under the mouse). Synthetic clicks from the self-test have Timestamp 0 and still go through.
+            bool down = false;
+            el.AddHandler(UIElement.MouseLeftButtonDownEvent, new MouseButtonEventHandler((s, e) => down = true), true);
+            el.MouseLeave += (s, e) => down = false;
+            el.MouseLeftButtonUp += (s, e) => { if (!down && e.Timestamp != 0) return; down = false; a(); e.Handled = true; };
         }
 
         public static Border Button(string text, Action a, bool primary = false)
@@ -700,6 +705,7 @@ namespace RivalsCompanion
             };
             Closing += (s, e) => { SaveState(); StopMatchAuto(); try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HOTKEY_ID); } catch { } };
             PreviewKeyDown += OnKey;
+            PreviewMouseUp += (s, e) => { if (e.ChangedButton == MouseButton.XButton1) { GoBack(); e.Handled = true; } };
             SetupAutoScroll(); SetupTray();
             if (launchGame) LaunchGame();
             Loaded += (s, e) =>
@@ -1299,9 +1305,28 @@ namespace RivalsCompanion
             pop.IsOpen = true;
         }
 
+        static readonly Dictionary<string, string> TabHelp = new Dictionary<string, string> {
+            { "home", "Your season, skins and shortcuts" }, { "heroes", "Every hero: combos, abilities, how to play and how to beat them" },
+            { "counters", "Who counters you, and who to pick into the enemy team" }, { "meta", "Tier list, win, pick and ban rates at your rank" },
+            { "pool", "The heroes you play, and which to learn next" }, { "mystats", "Your stats and hero proficiency" },
+            { "plan", "Your path to the next rank, with a checklist" }, { "sens", "Your sensitivity per hero" },
+            { "match", "Live match and saved scoreboards" }, { "help", "Guide, maps and patch notes" } };
+
         void BuildNav()
         {
             nav.Children.Clear();
+            // 1.4.2: BACK first in the tab row (Alt+Left / mouse back button); greyed when there is nowhere to go back to
+            {
+                bool can = backStack.Count > 0;
+                var bt = U.H("◀ BACK", 14, can ? P.Text : P.Dim2);
+                var bb = U.Slant(bt, P.Panel2, compactBar ? new Thickness(10, 8, 10, 8) : new Thickness(12, 9, 12, 9), -14);
+                bb.Margin = new Thickness(1, 2, 8, 2); bb.MinHeight = 36; bb.BorderBrush = P.Line; bb.BorderThickness = new Thickness(1);
+                bb.ToolTip = can ? "Back to " + PageName(backStack[backStack.Count - 1].Page) + "  (Alt+Left or the mouse's back button)" : "Nothing to go back to yet  (Alt+Left)";
+                System.Windows.Automation.AutomationProperties.SetName(bb, "Back");
+                MakeKeyButton(bb, GoBack);
+                U.Click(bb, GoBack);
+                nav.Children.Add(bb);
+            }
             // COUNTERS = Who Counters Me + Counter Pick, STATS = Stats + Proficiency (one tab each, a switch on the page; 2026-12-12)
             var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "counters", "COUNTERS" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "mystats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "help", "GUIDE" } };
             foreach (var t in tabs)
@@ -1310,14 +1335,39 @@ namespace RivalsCompanion
                 bool on = t[0] == page || TabGroupOf(page) == t[0];
                 var idle = P.B("#C9CDE0");   // idle tabs readable (was the dim grey), the active one filled and glowing
                 var tb = U.H(t[1], 15, on ? P.Black : idle);
-                var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, compactBar ? new Thickness(10, 6, 10, 6) : new Thickness(14, 7, 14, 7), -14);
-                b.Margin = new Thickness(1, 2, 1, 2);
+                // 1.4.2: bigger targets (36 px tall at least), keyboard (Tab / arrows, Enter or Space) and screen-reader names
+                var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, compactBar ? new Thickness(11, 8, 11, 8) : new Thickness(15, 9, 15, 9), -14);
+                b.Margin = new Thickness(1, 2, 1, 2); b.MinHeight = 36;
+                string help; if (TabHelp.TryGetValue(t[0], out help)) b.ToolTip = help;
+                System.Windows.Automation.AutomationProperties.SetName(b, t[1] + (on ? " (current page)" : ""));
+                System.Windows.Automation.AutomationProperties.SetHelpText(b, help ?? "");
                 if (on) b.Effect = new DropShadowEffect { Color = P.C("#FF7A1A"), BlurRadius = 14, ShadowDepth = 0, Opacity = 0.5 };
                 string key = t[0];
                 U.Click(b, () => Show(TabGroups.ContainsKey(key) ? LastInGroup(key) : key));
+                MakeKeyButton(b, () => Show(TabGroups.ContainsKey(key) ? LastInGroup(key) : key));
                 if (!on) { b.MouseEnter += (s, e) => { tb.Foreground = P.Text; b.Background = P.B("#FFFFFF", 0.07); }; b.MouseLeave += (s, e) => { tb.Foreground = idle; b.Background = Brushes.Transparent; }; }
                 nav.Children.Add(b);
             }
+        }
+
+        // a Border that works from the keyboard: focusable, a ring when focused, Enter/Space presses it, Left/Right move along the row
+        static void MakeKeyButton(Border b, Action a)
+        {
+            b.Focusable = true; b.FocusVisualStyle = null; KeyboardNavigation.SetIsTabStop(b, true);
+            Brush ring = P.Yellow; Brush was = null; Thickness wasT = new Thickness(0);
+            b.GotKeyboardFocus += (s, e) => { was = b.BorderBrush; wasT = b.BorderThickness; b.BorderBrush = ring; b.BorderThickness = new Thickness(2); };
+            b.LostKeyboardFocus += (s, e) => { b.BorderBrush = was; b.BorderThickness = wasT; };
+            b.KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter || e.Key == Key.Space) { a(); e.Handled = true; }
+                else if (e.Key == Key.Right || e.Key == Key.Left) { b.MoveFocus(new TraversalRequest(e.Key == Key.Right ? FocusNavigationDirection.Next : FocusNavigationDirection.Previous)); e.Handled = true; }
+            };
+        }
+        string PageName(string p)
+        {
+            foreach (var g in TabGroups) foreach (var x in g.Value) if (x[0] == p) return x[1];
+            switch (p) { case "home": return "HOME"; case "heroes": return "HEROES" + (Get(sel) != null ? " (" + Get(sel).Name + ")" : ""); case "meta": return "TIER & META"; case "pool": return "MY POOL"; case "plan": return "RANKED PLAN"; case "sens": return "SENS"; case "match": return "MATCH"; }
+            return p.ToUpperInvariant();
         }
 
         static readonly Dictionary<string, string[][]> TabGroups = new Dictionary<string, string[][]> {
@@ -1369,9 +1419,50 @@ namespace RivalsCompanion
             return null;
         }
 
+        // ---- BACK (1.4.2): where you were before each page change or hero pick, so a misclick is one key away ----
+        class Spot { public string Page, Hero, Map, Role; public double Y = -1, Y2 = -1; }
+        readonly List<Spot> backStack = new List<Spot>();
+        bool goingBack;
+        Spot Here()
+        {
+            var cur = content != null && content.Children.Count > 0 ? content.Children[content.Children.Count - 1] : null;
+            var sv = FirstScroll(cur);
+            return new Spot { Page = page, Hero = sel, Map = mapSel, Role = roleFilter, Y = sv != null ? sv.VerticalOffset : -1, Y2 = page == "heroes" && detailScroll != null ? detailScroll.VerticalOffset : -1 };
+        }
+        void PushBack()
+        {
+            if (goingBack || content == null || content.Children.Count == 0) return;
+            var h = Here();
+            var last = backStack.Count > 0 ? backStack[backStack.Count - 1] : null;
+            if (last != null && last.Page == h.Page && last.Hero == h.Hero && last.Map == h.Map) backStack.RemoveAt(backStack.Count - 1);
+            backStack.Add(h);
+            if (backStack.Count > 50) backStack.RemoveAt(0);
+        }
+        public void GoBack()
+        {
+            if (backStack.Count == 0) { SetStatus("Nothing to go back to yet."); return; }
+            var b = backStack[backStack.Count - 1]; backStack.RemoveAt(backStack.Count - 1);
+            goingBack = true;
+            try
+            {
+                sel = b.Hero ?? sel; mapSel = b.Map; roleFilter = b.Role ?? roleFilter;
+                Show(b.Page);
+                var cur = content.Children.Count > 0 ? content.Children[content.Children.Count - 1] as FrameworkElement : null;
+                Action restore = () =>
+                {
+                    var sv = FirstScroll(cur); if (sv != null && b.Y >= 0) sv.ScrollToVerticalOffset(b.Y);
+                    if (b.Page == "heroes" && detailScroll != null && b.Y2 >= 0) detailScroll.ScrollToVerticalOffset(b.Y2);
+                };
+                if (cur != null && !cur.IsLoaded) { RoutedEventHandler h = null; h = (s0, e0) => { cur.Loaded -= h; Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, restore); }; cur.Loaded += h; }
+                else Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, restore);
+            }
+            finally { goingBack = false; }
+        }
+
         void Show(string p)
         {
             bool samePage = page == p && content.Children.Count > 0;
+            if (!samePage) PushBack();
             page = p; BuildNav();
             // keep only the current page; it fades out underneath the new one (no black gap)
             while (content.Children.Count > 1) content.Children.RemoveAt(0);
@@ -1548,13 +1639,33 @@ namespace RivalsCompanion
                 b.MouseLeave += (s, e) => { if (id != sel) b.Background = Brushes.Transparent; };
                 b.Cursor = Cursors.Hand;
                 if (narrow) b.Width = 235;
-                b.MouseLeftButtonUp += (s, e) => SelectHero(id);
+                b.Tag = id;
+                // 1.4.2: select the row that is really under the pointer (hit test at the click point), and only when the
+                // button went down and up on that same row, so a scroll between press and release can't pick another hero
+                b.MouseLeftButtonDown += (s, e) => heroPress = RowUnder(e);
+                b.MouseLeftButtonUp += (s, e) => { if (e.Timestamp == 0) { SelectHero(id); return; } var at = RowUnder(e); bool ok = at != null && at == heroPress; heroPress = null; if (ok) SelectHero(at); };
                 heroList.Children.Add(b);
             }
         }
 
+        string heroPress;
+        // the hero row (Tag = hero id) at the mouse position in the hero list, or null
+        string RowUnder(MouseEventArgs e)
+        {
+            if (heroList == null) return null;
+            var hit = heroList.InputHitTest(e.GetPosition(heroList)) as DependencyObject;
+            while (hit != null && hit != heroList)
+            {
+                var fe = hit as FrameworkElement;
+                if (fe != null && fe.Parent == heroList && fe.Tag is string) return (string)fe.Tag;
+                hit = VisualTreeHelper.GetParent(hit) ?? LogicalTreeHelper.GetParent(hit);
+            }
+            return null;
+        }
+
         void SelectHero(string id)
         {
+            if (page == "heroes" && id != sel) PushBack();
             sel = id;
             if (page != "heroes") { Show("heroes"); return; }
             FillHeroList();
@@ -1643,25 +1754,49 @@ namespace RivalsCompanion
             var toolsCard = U.Card(tools);
 
             var combos = J.A(r, "combos");
-            if (combos.Length > 0)
+            var ccs = CreatorCombosFor(h.Name);
+            if (combos.Length > 0 || ccs.Length > 0)
             {
+                // 1.4.2 (hero page tidy-up): the playbook's combos, then the creators' combos (hand-checked against the kit,
+                // creator credited, their damage figure marked as theirs); 3 of each shown, the rest behind "N more"
                 var cs = new StackPanel();
                 cs.Children.Add(U.Section("Combos"));
-                int i = 0;
-                foreach (var c in combos)
+                Func<object, int, bool, Border> comboRow = (c, i, creator) =>
                 {
-                    i++;
                     var row = U.Cols(-38, 1);
-                    var num = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), BorderBrush = P.Yellow, BorderThickness = new Thickness(1.5), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), Child = new TextBlock { Text = i.ToString(), Foreground = P.Yellow, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 } };
+                    var num = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), BorderBrush = creator ? P.Orange : P.Yellow, BorderThickness = new Thickness(1.5), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), Child = new TextBlock { Text = i.ToString(), Foreground = creator ? P.Orange : P.Yellow, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 } };
                     row.Children.Add(U.At(num, 0));
-                    var txt = U.Col(U.T(J.S(c, "t"), 14, P.Text, FontWeights.SemiBold));
-                    if (J.S(c, "c") != "") txt.Children.Add(ChainView(J.S(c, "c"), r));
+                    var title = U.Row(U.T(J.S(c, "t"), 14, P.Text, FontWeights.SemiBold));
+                    if (creator && J.S(c, "dmg") != "") { var dc = U.Chip(J.S(c, "dmg") + (J.S(c, "dmg").Any(char.IsDigit) && !J.S(c, "dmg").Contains("HP") ? " dmg" : ""), P.Orange, P.B("#FF7A1A", 0.12), null, 11); dc.Margin = new Thickness(8, 0, 0, 0); dc.ToolTip = "The creator's own damage figure, not measured by Timestream."; title.Children.Add(dc); }
+                    var txt = U.Col(title);
+                    if (creator) { var by = U.T("by " + J.S(c, "by"), 11.5, P.Dim2); by.Margin = new Thickness(0, 1, 0, 0); txt.Children.Add(by); }
+                    if (J.S(c, "c") != "") txt.Children.Add(creator ? CreatorChain(J.S(c, "c")) : ChainView(J.S(c, "c"), r));
                     if (J.S(c, "d") != "") { var dl = U.T(J.S(c, "d"), 12, P.Dim); dl.TextWrapping = TextWrapping.Wrap; dl.Margin = new Thickness(0, 5, 0, 0); txt.Children.Add(dl); }
                     row.Children.Add(U.At(txt, 1));
-                    var rb = new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 3, 0, 3) };
-                    cs.Children.Add(rb);
+                    return new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 3, 0, 3) };
+                };
+                Action<object[], bool> addList = (list, creator) =>
+                {
+                    var more = new StackPanel { Visibility = Visibility.Collapsed };
+                    int i = 0;
+                    foreach (var c in list) { i++; (i <= 3 ? cs : more).Children.Add(comboRow(c, i, creator)); }
+                    if (more.Children.Count > 0)
+                    {
+                        int n = more.Children.Count;
+                        var tog = U.T("▸ " + n + " more", 12.5, P.Orange, FontWeights.Bold); tog.Margin = new Thickness(4, 2, 0, 4);
+                        U.Click(tog, () => { bool open = more.Visibility != Visibility.Visible; more.Visibility = open ? Visibility.Visible : Visibility.Collapsed; tog.Text = open ? "▾ show fewer" : "▸ " + n + " more"; });
+                        cs.Children.Add(more); cs.Children.Add(tog);
+                    }
+                };
+                if (combos.Length > 0) addList(combos, false);
+                if (ccs.Length > 0)
+                {
+                    var ch = U.T("FROM CREATORS", 11.5, P.Orange, FontWeights.Bold); ch.Margin = new Thickness(0, combos.Length > 0 ? 12 : 0, 0, 2); cs.Children.Add(ch);
+                    var cn = U.T("Combos content creators use, checked against " + h.Name + "'s current abilities and keys. Damage numbers are theirs.", 11.5, P.Dim); cn.Margin = new Thickness(0, 0, 0, 4); cs.Children.Add(cn);
+                    addList(ccs, true);
                 }
-                lcol.Children.Add(U.Card(cs));
+                var comboCard = U.Card(cs); comboCard.Tag = "jump:Combos";
+                lcol.Children.Add(comboCard);
             }
 
             var ab = new StackPanel();
@@ -1683,7 +1818,7 @@ namespace RivalsCompanion
                 row.Margin = new Thickness(0, 5, 0, 5);
                 ab.Children.Add(row);
             }
-            rcol.Children.Add(U.Card(ab));
+            var abCard = U.Card(ab); abCard.Tag = "jump:Abilities"; rcol.Children.Add(abCard);
 
             var ult = J.G(r, "ult");
             if (J.S(ult, "n") != "")
@@ -1698,12 +1833,14 @@ namespace RivalsCompanion
                 (lcol.Children.Count > 0 ? lcol : rcol).Children.Add(uc);
             }
             if (lcol.Children.Count > 0 && J.A(r, "abil").Length >= 6) lcol.Children.Add(toolsCard);
+            // 1.4.2 order (hero page tidy-up): numbers, how they play, combos + abilities, enemy team, team-ups, then skins,
+            // creators and the official stat sheet (folded) at the bottom
+            sp.Children.Add(tiles);
+            var howCard = HowTheyPlay(h) as FrameworkElement; if (howCard != null) { howCard.Tag = "jump:How they play"; sp.Children.Add(howCard); }
             sp.Children.Add(R(two));
             if (toolsCard.Parent == null) sp.Children.Add(toolsCard);
-            sp.Children.Add(tiles);
-            var howCard = HowTheyPlay(h); if (howCard != null) sp.Children.Add(howCard);
-            var skinCard = SkinsCard(DateTime.UtcNow, h.Name); if (skinCard != null) sp.Children.Add(skinCard);
-            sp.Children.Add(LearnCard(h));
+            var skinCard = SkinsCard(DateTime.UtcNow, h.Name) as FrameworkElement;
+            var learnCard = LearnCard(h);
 
             // ---- enemy section
             var es = new StackPanel();
@@ -1739,7 +1876,7 @@ namespace RivalsCompanion
                 e2.Children.Add(cw);
             }
             es.Children.Add(R(eg));
-            var ec = U.Card(es); ec.Background = P.G(90, "#1E1220", "#121320");
+            var ec = U.Card(es); ec.Background = P.G(90, "#1E1220", "#121320"); ec.Tag = "jump:On the enemy team";
             sp.Children.Add(ec);
 
             // ---- team-ups + techniques
@@ -1793,8 +1930,10 @@ namespace RivalsCompanion
                     foreach (var t in tech) t2.Children.Add(Bullet(t));
                 }
                 tg.Children.Add(U.At(t1, 0)); tg.Children.Add(U.At(t2, 1));
-                sp.Children.Add(U.Card(R(tg)));
+                var tc = U.Card(R(tg)); tc.Tag = "jump:Team-ups"; sp.Children.Add(tc);
             }
+            if (skinCard != null) { skinCard.Tag = "jump:Skins"; sp.Children.Add(skinCard); }
+            if (learnCard != null) sp.Children.Add(learnCard);
 
             // ---- official stat sheet
             var skills = J.A(off, "skills");
@@ -1802,7 +1941,10 @@ namespace RivalsCompanion
             {
                 var ss = new StackPanel();
                 ss.Children.Add(U.Section("Official stat sheet  ·  marvelrivals.com"));
-                var wp = U.Wrap();
+                var wp = U.Wrap(); wp.Visibility = Visibility.Collapsed;   // 1.4.2: long, so folded until asked for
+                var stog = U.T("▸ show every number (" + skills.Length + " abilities)", 12.5, P.Orange, FontWeights.Bold); stog.Margin = new Thickness(0, 0, 0, 4);
+                U.Click(stog, () => { bool open = wp.Visibility != Visibility.Visible; wp.Visibility = open ? Visibility.Visible : Visibility.Collapsed; stog.Text = open ? "▾ hide the numbers" : "▸ show every number (" + skills.Length + " abilities)"; });
+                ss.Children.Add(stog);
                 foreach (var s in skills)
                 {
                     var mc = new StackPanel { Width = 330 };
@@ -1821,13 +1963,33 @@ namespace RivalsCompanion
                     wp.Children.Add(new Border { Child = mc, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 0, 10, 10) });
                 }
                 ss.Children.Add(wp);
-                sp.Children.Add(U.Card(ss));
+                var ssc = U.Card(ss); ssc.Tag = "jump:Stat sheet"; sp.Children.Add(ssc);
             }
             if (h.Mu.Count > 0)
             {
                 var mu = U.T("Matchup write-ups online for: " + string.Join(", ", h.Mu.Select(i => Get(i) == null ? i : Get(i).Name)), 12, P.Dim);
                 mu.Margin = new Thickness(12, 4, 12, 16);
                 sp.Children.Add(mu);
+            }
+            // 1.4.2: a row of "jump to" links under the banner, one per tagged card (anywhere on the page)
+            var targets = new List<FrameworkElement>();
+            Action<DependencyObject> scan = null;
+            scan = d => { var fe = d as FrameworkElement; if (fe != null && fe.Tag is string && ((string)fe.Tag).StartsWith("jump:")) targets.Add(fe); foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) scan(c); };
+            scan(sp);
+            var order = new[] { "How they play", "Combos", "Abilities", "On the enemy team", "Team-ups", "Skins", "Stat sheet" };
+            targets = targets.OrderBy(t => Array.IndexOf(order, ((string)t.Tag).Substring(5))).ToList();
+            if (targets.Count >= 3)
+            {
+                var jr = U.Wrap(); jr.Margin = new Thickness(10, 0, 10, 4);
+                jr.Children.Add(new TextBlock { Text = "JUMP TO", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = P.Dim2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                foreach (var t in targets)
+                {
+                    var tt0 = t; var chip = U.Chip(((string)t.Tag).Substring(5), P.Text, P.Panel2, P.Line, 12);
+                    chip.Margin = new Thickness(0, 2, 6, 2); System.Windows.Automation.AutomationProperties.SetName(chip, "Jump to " + ((string)t.Tag).Substring(5));
+                    U.Click(chip, () => { if (detailScroll == null) { tt0.BringIntoView(); return; } var pt = tt0.TransformToAncestor(detailScroll).Transform(new Point(0, 0)); detailScroll.ScrollToVerticalOffset(detailScroll.VerticalOffset + pt.Y - 8); });
+                    jr.Children.Add(chip);
+                }
+                sp.Children.Insert(Math.Min(1, sp.Children.Count), jr);
             }
             return sp;
         }
@@ -1849,6 +2011,40 @@ namespace RivalsCompanion
         }
 
         // A combo as chips. With the hero record, each step that is one of the hero's abilities shows its key (RMB, Shift, Q...).
+        // ---- creator combos (creator-combos.json next to the exe, hand-checked, 1.4.2) ----
+        static Dictionary<string, object> creatorCombos;
+        object[] CreatorCombosFor(string hero)
+        {
+            if (creatorCombos == null)
+            {
+                creatorCombos = new Dictionary<string, object>();
+                try { var f = System.IO.Path.Combine(U.Root, "creator-combos.json"); if (File.Exists(f)) creatorCombos = (js.DeserializeObject(File.ReadAllText(f)) as Dictionary<string, object>) ?? creatorCombos; } catch { }
+            }
+            object v; return creatorCombos.TryGetValue(hero ?? "", out v) ? J.Arr(v) : new object[0];
+        }
+        // "RMB Web-Cluster → tap SHIFT Web-Swing → ..." as key + move chips (the key is written in each step)
+        static readonly Regex StepKey = new Regex(@"^(tap |hold )?(LMB|RMB|SHIFT|Space|Passive|Swap|1 / 2|[EFQVC])\b\s*(.*)$");
+        UIElement CreatorChain(string chain)
+        {
+            var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0);
+            var parts = chain.Split('→').Select(x => x.Trim()).Where(x => x != "").ToArray();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var step = U.Row(); step.Margin = new Thickness(0, 2, 0, 2);
+                if (i > 0) { var ar = U.T(" ➜ ", 12, P.Orange, FontWeights.Bold); ar.VerticalAlignment = VerticalAlignment.Center; step.Children.Add(ar); }
+                var m = StepKey.Match(parts[i]); string text = parts[i];
+                if (m.Success)
+                {
+                    var kb = U.Key(m.Groups[2].Value == "SHIFT" ? "Shift" : m.Groups[2].Value); kb.VerticalAlignment = VerticalAlignment.Center; kb.Margin = new Thickness(0, 0, 4, 0); step.Children.Add(kb);
+                    text = (m.Groups[1].Value + m.Groups[3].Value).Trim();
+                    if (text == "") text = m.Groups[2].Value;
+                }
+                step.Children.Add(U.Chip(text, P.Yellow, P.B("#FFC72C", 0.1), null, 12));
+                w.Children.Add(step);
+            }
+            return w;
+        }
+
         UIElement ChainView(string chain, object hero = null)
         {
             var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0);
@@ -2482,7 +2678,7 @@ namespace RivalsCompanion
                     {
                         var l = U.T(label, 11.5, P.Dim, FontWeights.Bold); l.VerticalAlignment = VerticalAlignment.Center; l.Margin = new Thickness(0, 0, 10, 0); bw.Children.Add(l);
                         var chip = U.Row(U.Avatar(c, 34), U.H("  " + c.Name.ToUpperInvariant(), 18, P.Text),
-                            U.T("   " + (!double.IsNaN(Logic.RatingSum(c, en)) ? "counter rating " + Logic.Signed1(Logic.RatingSum(c, en)) + " · counters " + h + " of " + en.Count : h > 0 ? "answers " + h + " of " + en.Count : "no hard counter, best win rate") + (double.IsNaN(c.Wr) ? "" : " · " + Pct(c.Wr) + " WR"), 12.5, h > 0 && h * 2 >= en.Count ? P.Green : P.Dim, FontWeights.SemiBold));
+                            U.T("   " + (!double.IsNaN(Logic.RatingSum(c, en)) ? "counter rating " + Logic.Signed1(Logic.RatingSum(c, en)) + " (above 0 = wins the matchup) · beats " + h + " of " + en.Count + (en.Count == 1 ? " enemy" : " enemies") : h > 0 ? "answers " + h + " of " + en.Count + (en.Count == 1 ? " enemy" : " enemies") : "no hard counter, best win rate") + (double.IsNaN(c.Wr) ? "" : " · wins " + Pct(c.Wr) + " at your rank"), 12.5, h > 0 && h * 2 >= en.Count ? P.Green : P.Dim, FontWeights.SemiBold));
                         chip.Margin = new Thickness(0, 0, 28, 0); string cid = c.Id; U.Click(chip, () => SelectHero(cid)); chip.ToolTip = RatingTip(c, en);
                         bw.Children.Add(chip);
                     };
@@ -2877,7 +3073,7 @@ namespace RivalsCompanion
                 var nm = U.Col(U.T(hn, 13.5, P.Text, FontWeights.SemiBold), U.Bar(wr / 100, wr >= 52 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
                 nm.Margin = new Thickness(8, 0, 10, 0);
                 row.Children.Add(U.At(nm, 1));
-                row.Children.Add(U.At(U.T(gms + " games  " + Math.Round(wr) + "%", 12.5, wr >= 52 ? P.Green : wr < 48 ? P.Red : P.Dim, FontWeights.SemiBold), 2));
+                row.Children.Add(U.At(U.T(gms + (gms == 1 ? " game  " : " games  ") + Math.Round(wr) + "% won", 12.5, wr >= 52 ? P.Green : wr < 48 ? P.Red : P.Dim, FontWeights.SemiBold), 2));
                 row.Margin = new Thickness(0, 3, 0, 3);
                 dc.Children.Add(row);
             }
@@ -2910,7 +3106,9 @@ namespace RivalsCompanion
             foreach (var b in items)
             {
                 s.Children.Add(U.T(J.S(b, "l"), 13.5, P.Text, FontWeights.SemiBold));
-                s.Children.Add(U.Row(U.H(J.S(b, "you"), 18, good ? P.Green : P.Red), U.T("   typical " + J.S(b, "typ"), 12.5, P.Dim)));
+                string[] pl; StatPlain.TryGetValue(J.S(b, "stat"), out pl);
+                if (pl != null) { var pt = U.T(char.ToUpper(pl[0][0]) + pl[0].Substring(1) + (pl[1] == "low" ? " · lower is better" : " · higher is better"), 11.5, P.Dim); pt.TextWrapping = TextWrapping.Wrap; s.Children.Add(pt); }
+                s.Children.Add(U.Row(U.H(J.S(b, "you"), 18, good ? P.Green : P.Red), U.T("   you  ·  typical at your rank " + J.S(b, "typ"), 12.5, P.Dim)));
                 double you = ParseNum(J.S(b, "you")), typ = ParseNum(J.S(b, "typ"));
                 if (!double.IsNaN(you) && !double.IsNaN(typ) && J.S(b, "you").Contains("%"))
                 {
@@ -2939,7 +3137,8 @@ namespace RivalsCompanion
             var prf = RefreshButton("your pool"); prf.HorizontalAlignment = HorizontalAlignment.Right; prf.VerticalAlignment = VerticalAlignment.Top; poolTop.Children.Add(U.At(prf, 1));
             head.Children.Add(poolTop);
             head.Children.Add(SourceAge(false));
-            var rule = U.T("Joins at " + J.S(pd, "rule") + " · from " + J.S(pd, "from") + " ranked", 13.5, P.Dim);
+            var rule = U.T("A hero joins your pool once you have " + J.S(pd, "rule").Replace(" or ", ", or ") + " in " + J.S(pd, "from") + " ranked. Play these when you can; learn others when the pool runs out (bans, counters).", 13.5, P.Dim);
+            rule.TextWrapping = TextWrapping.Wrap;
             rule.ToolTip = "Built from your own results and updated with every stats refresh. A hero joins when you have " + J.S(pd, "rule") + ". Your current pool comes from " + J.S(pd, "from") + " ranked, plus anything you pin in config.json (\"my_pool\", shown with a pin). Change the rule in Settings > YOUR POOL.";
             rule.Cursor = Cursors.Help; head.Children.Add(rule);
             var pinned = J.SL(pd, "pinned");
@@ -3330,7 +3529,7 @@ namespace RivalsCompanion
                     var lvBox = U.Col(lvLine, U.T(tier.ToUpperInvariant(), 10, ProfColor(tier), FontWeights.Bold));
                     if (isMan)
                     {
-                        var rs = U.T("↺ RESET · RV says LV " + (int)J.N(x, "srcLv"), 10, P.Orange, FontWeights.Bold);
+                        var rs = U.T("↺ RESET · RivalsVision says LV " + (int)J.N(x, "srcLv"), 10.5, P.Orange, FontWeights.Bold);
                         rs.ToolTip = "Go back to RivalsVision's level. A manual level also drops by itself once RivalsVision reaches it.";
                         U.Click(rs, () => { ClearManualProf(hid0); Show(page); });
                         lvBox.Children.Add(rs);
@@ -3531,9 +3730,11 @@ namespace RivalsCompanion
             row.Children.Add(U.At(U.Col(U.T("RANKED", 11.5, P.Dim, FontWeights.Bold), U.H(StreakText(rs), 22, J.S(rs, "win") == "True" ? P.Green : P.Red)), 1));
             s.Children.Add(row);
             double g = J.N(tl, "g"), rg = J.N(tl, "rg");
-            string t = g > 0 ? "After 2+ losses in a row you won " + J.S(tl, "wr") + "% of the next " + g + " games (" + J.S(tl, "allWr") + "% overall)." : "No games yet after 2+ losses in a row.";
-            if (rg > 0) t += " Ranked: " + J.S(tl, "rwr") + "% of " + rg + " (" + J.S(tl, "rAllWr") + "% overall)" +
-                (J.S(tl, "imp") != "" ? ", Impact (beta) " + Signed(J.N(tl, "imp")) + " vs " + Signed(J.N(tl, "allImp")) + " usual" : "") + ".";
+            // 1.4.2: plain words: what is compared, and what it means for you
+            string t = g > 0 ? "Tilt check: in the " + g + " games right after losing 2 or more in a row, you won " + J.S(tl, "wr") + "%. Your usual win rate is " + J.S(tl, "allWr") + "%." : "Tilt check: no games yet right after losing 2 or more in a row.";
+            if (rg > 0) t += " Ranked only: " + J.S(tl, "rwr") + "% of " + rg + (rg == 1 ? " game" : " games") + " (usually " + J.S(tl, "rAllWr") + "%)" +
+                (J.S(tl, "imp") != "" ? "; your Impact (Timestream's kills-minus-deaths score, 0 = break-even) was " + Signed(J.N(tl, "imp")) + " against your usual " + Signed(J.N(tl, "allImp")) : "") + ".";
+            if (g >= 5) { double a = J.N(tl, "wr"), b = J.N(tl, "allWr"); if (!double.IsNaN(a) && !double.IsNaN(b)) t += a < b - 5 ? " You do worse after a losing run: take a short break when it happens." : " Losing runs don't seem to throw you off."; }
             if (warn) t = "You've lost " + J.S(st, "n") + " in a row. " + t + " A short break often helps.";
             var tb = U.T(t, 13, warn ? P.Text : P.Dim); tb.Margin = new Thickness(0, 8, 0, 0); s.Children.Add(tb);
             s.Children.Add(SrcLine("Timestream, " + J.S(mi, "n") + " saved matches since " + J.S(mi, "since") + "; Impact (beta) is Timestream's estimate"));
@@ -3603,11 +3804,11 @@ namespace RivalsCompanion
                 kda.Children.Add(U.At(U.Col(U.T(ls[i], 11.5, P.Dim, FontWeights.Bold), U.H(F1(v), 26, P.Text), U.T(double.IsNaN(u0) ? "" : "usual " + F1(u0), 12, better ? P.Green : P.Red)), i));
             }
             var extra = new List<string>();
-            if (J.S(r, "pl") != "") extra.Add("scoreboard #" + F1(J.N(r, "pl")));
+            if (J.S(r, "pl") != "") extra.Add(F1(J.N(r, "pl")) + OrdinalSuffix(J.N(r, "pl")) + " on the scoreboard");
             if (J.S(r, "aw") != "") extra.Add(J.S(r, "aw"));
-            if (J.S(r, "sw") == "True") extra.Add("switched hero");
-            if (J.S(r, "rd") != "") extra.Add("rank " + Signed(J.N(r, "rd")) + " → " + F1(J.N(r, "rs")));
-            if (J.S(r, "est") != "") extra.Add("Impact (beta) " + Signed(J.N(r, "est")));
+            if (J.S(r, "sw") == "True") extra.Add("you switched heroes");
+            if (J.S(r, "rd") != "") extra.Add("rank points " + Signed(J.N(r, "rd")) + " (now " + F1(J.N(r, "rs")) + ")");
+            if (J.S(r, "est") != "") extra.Add("Impact " + Signed(J.N(r, "est")) + " (0 = break-even)");
             if (extra.Count > 0) kda.Children.Add(U.At(U.Col(U.T("GAME", 11.5, P.Dim, FontWeights.Bold), U.T(string.Join(" · ", extra), 13, P.Text)), 3));   // nothing extra known: no empty column
             bool empty = hero == null && J.N(r, "k") == 0 && J.N(r, "d") == 0 && J.N(r, "a") == 0;   // no hero and 0/0/0: the site has no stats for this game
             if (empty) { var nt = U.T("RivalsVision has no hero or kills for this game (it may have ended early).", 13, P.Dim); nt.Margin = new Thickness(0, 10, 0, 0); s.Children.Add(nt); }
@@ -3615,7 +3816,10 @@ namespace RivalsCompanion
             var an = J.G(r, "an");
             if (an != null)
             {
-                s.Children.Add(U.T("RivalsVision review: overall " + F1(J.N(an, "ov")) + (J.S(an, "vs") != "" ? " (your rank's typical " + F1(J.N(an, "vs")) + ")" : "") + " · " + J.S(an, "mis") + " mistakes · " + J.S(an, "job"), 13, P.Text));
+                // 1.4.2: say what the score is and what to make of it
+                double ov = J.N(an, "ov"), vsT = J.N(an, "vs"); int mis = (int)J.N(an, "mis");
+                var rv = U.T("RivalsVision's replay score for you as " + J.S(an, "job") + ": " + F1(ov) + (J.S(an, "vs") != "" ? ", where a typical player at your rank scores " + F1(vsT) + (ov >= vsT ? " (above typical)" : " (below typical)") : "") + ". " + (mis == 0 ? "No deaths marked as mistakes." : mis + (mis == 1 ? " death" : " deaths") + " marked as a mistake (avoidable)."), 13, P.Text);
+                rv.TextWrapping = TextWrapping.Wrap; s.Children.Add(rv);
                 foreach (var nt in J.A(an, "notes").Take(4)) s.Children.Add(U.T((J.S(nt, "k") == "good" ? "✓ " : "• ") + J.S(nt, "t"), 12.5, J.S(nt, "k") == "good" ? P.Green : P.Orange));
             }
             s.Children.Add(SrcLine(J.S(r, "src") + (J.S(r, "usualN") != "0" ? "; usual = your average over " + J.S(r, "usualN") + " saved " + J.S(r, "mode") + " games on this hero" : "")));
@@ -4328,6 +4532,9 @@ namespace RivalsCompanion
                 if (sv == null) return;
                 sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta * 0.9);
                 e.Handled = true;
+                // 1.4.2: the list moved under a still mouse; WPF keeps the old "mouse is over" row (hover colour, click
+                // target) until the mouse moves, so a click right after scrolling could land on the wrong hero. Re-check it after layout.
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() => Mouse.Synchronize()));
             };
         }
 
@@ -4455,6 +4662,9 @@ namespace RivalsCompanion
         void OnKey(object s, KeyEventArgs e)
         {
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            // 1.4.2: Alt+Left = BACK (also the mouse's back button, and Backspace when no text box has the keyboard)
+            if ((e.Key == Key.System && e.SystemKey == Key.Left && (Keyboard.Modifiers & ModifierKeys.Alt) != 0) || (e.Key == Key.BrowserBack)
+                || (e.Key == Key.Back && !(Keyboard.FocusedElement is TextBox))) { GoBack(); e.Handled = true; return; }
             // typing in a page's own box (a proficiency level, the paste box, points): digits, letters and Esc belong to that box
             if (Keyboard.FocusedElement is TextBox && !search.IsKeyboardFocused && !(ctrl && e.Key == Key.F) && e.Key != Key.F5 && !(ctrl && (e.Key == Key.OemPlus || e.Key == Key.Add || e.Key == Key.OemMinus || e.Key == Key.Subtract))) return;
             if (ctrl && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
@@ -4992,7 +5202,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.4.1";                 // release.py bumps this
+        public const string AppVer = "1.4.2";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5397,6 +5607,39 @@ namespace RivalsCompanion
             return n;
         }
 
+        // 1.4.2 (clearer subtext): each RivalsVision stat in plain words: what it measures, and whether lower or higher is better
+        static readonly Dictionary<string, string[]> StatPlain = new Dictionary<string, string[]> {
+            { "unsupported", new[] { "share of fights where you stood where no healer could see or reach you", "low" } },
+            { "uncovered", new[] { "time spent cut off from where the fight is (RivalsVision's \"dead lane\"; it doesn't define it exactly)", "low" } },
+            { "focus", new[] { "how much of your damage goes on the enemy your team is already hitting", "high" } },
+            { "bestTarget", new[] { "how often you shot the enemy who was already low, instead of a healthy one", "high" } },
+            { "finishing", new[] { "share of your damage that ended up finishing a kill", "high" } },
+            { "timeToDamage", new[] { "seconds from a fight starting to your first damage", "low" } },
+            { "ultValue", new[] { "share of your ults that got a kill or turned the fight", "high" } },
+            { "ultKills", new[] { "kills you get during each ult", "high" } },
+            { "ultSwing", new[] { "how many more players your team had after your ult than before", "high" } },
+            { "ultDeaths", new[] { "share of your deaths where your ult was ready and unused", "low" } },
+            { "crossfire", new[] { "share of fights where you were shot from two sides at once", "low" } },
+            { "punished", new[] { "deaths right after you used your escape or a big ability", "low" } },
+            { "tracking", new[] { "share of your shots that stayed on the target while you held fire", "high" } },
+            { "accuracy", new[] { "share of your shots that hit", "high" } },
+            { "crosshair", new[] { "how far your crosshair was from enemies before they appeared (smaller is better)", "low" } },
+            { "swings", new[] { "fights where you changed which team was winning", "high" } },
+            { "damage", new[] { "damage you deal every 10 minutes", "high" } },
+            { "deaths", new[] { "how often you die, every 10 minutes", "low" } },
+            { "mistakes", new[] { "deaths RivalsVision's replay review marks as a mistake, every 10 minutes", "low" } },
+            { "keyKill", new[] { "share of your big abilities that led to a kill", "high" } } };
+        // "What it is ... You X, a typical <group> Y (lower is better)."
+        static string PlainNums(object w, string vs)
+        {
+            string[] pl; StatPlain.TryGetValue(J.S(w, "stat"), out pl);
+            string head = pl != null ? char.ToUpper(pl[0][0]) + pl[0].Substring(1) + "." : J.S(w, "l") + ".";
+            return head + "\nYou: " + J.S(w, "you") + "   ·   a typical " + vs + ": " + J.S(w, "typ") + (pl != null ? (pl[1] == "low" ? "  (lower is better)" : "  (higher is better)") : "") + ".";
+        }
+
+        static string OrdinalSuffix(double n) { int i = (int)Math.Round(n); if (i % 100 >= 11 && i % 100 <= 13) return "th"; switch (i % 10) { case 1: return "st"; case 2: return "nd"; case 3: return "rd"; default: return "th"; } }
+        static string BetterWay(object w) { string[] pl; return StatPlain.TryGetValue(J.S(w, "stat"), out pl) ? (pl[1] == "low" ? " (lower is better)" : " (higher is better)") : ""; }
+
         // Personal checklist: every point comes from this player's own RivalsVision numbers, worst first.
         // Each item: { title, text, "good" for the closing keep-doing point }.
         List<string[]> PersonalChecklist(object p)
@@ -5415,20 +5658,20 @@ namespace RivalsCompanion
             {
                 double rt = J.N(w, "rt"); if (double.IsNaN(rt) || rt > -0.3) continue;
                 string st = J.S(w, "stat"), you = J.S(w, "you"), typ = J.S(w, "typ"), l = J.S(w, "l"), ph = Regex.Replace(J.S(w, "ph"), @"\btheir\b", "your");
-                string nums = l + ": you " + you + ", typical " + vs + " " + typ + ".";
+                string nums = PlainNums(w, vs) + "\nDo this:";
                 double sc = -rt;
-                if (st == "unsupported") add(sc, "sight", "Stay in healer sight", nums + " " + (kind == "support" ? "Play where your other support can cover you." : "Before you go in, check that a support can see where you'll land."));
-                else if (st == "uncovered") add(sc, "lane", "Stay out of dead lanes", nums + " RivalsVision counts how often you are in a \"dead lane\" during fights. It does not spell out the exact meaning on its page; read it as being cut off from where the fight is, so stay close to your team. It is a small number for most players, so treat this as a light nudge.");
+                if (st == "unsupported") add(sc, "sight", "Stay in healer sight", nums + (kind == "support" ? " Play where your other support can cover you." : " Before you go in, check that a support can see where you'll land."));
+                else if (st == "uncovered") add(sc, "lane", "Stay out of dead lanes", nums + " Stay close to your team so you're never the one cut off. It's a small number for most players, so treat this as a light nudge.");
                 else if (st == "focus") add(sc, "focus", "Hit what your team hits", nums + " Shoot the enemy your team is already on; two on one wins fights.");
                 else if (st == "bestTarget" || st == "finishing") add(sc, "target", "Finish the weak target", nums + " Switch to the enemy that's already low.");
                 else if (st == "timeToDamage") add(sc, "speed", "Get on target faster", nums + " Pre-aim where enemies will come from.");
-                else if (st == "ultValue" || st == "ultKills" || st == "ultSwing") add(sc, "ult", "Ult with a target", nums + (used > 0 ? " " + nothing + " of your " + used + " ults got nothing." : "") + " Wait until enemies are grouped or a key cooldown is used.");
+                else if (st == "ultValue" || st == "ultKills" || st == "ultSwing") add(sc, "ult", "Ult with a target", nums + " Wait until enemies are grouped or a key cooldown is used." + (used > 0 ? " (In your replays " + nothing + " of " + used + " ults got nothing.)" : ""));
                 else if (st == "ultDeaths") add(sc, "ultdeath", "Use your ult before you die", nums + " If you're about to die, use it.");
                 else if (st == "crossfire") add(sc, "crossfire", "Don't stand between two enemies", nums + " Fight from one angle at a time.");
                 else if (st == "punished") add(sc, "punished", "Play safe after cooldowns", nums + " After using your escape, back off until it's ready.");
-                else if (st == "swings") add(sc, "swings", "Turn more fights", nums);
+                else if (st == "swings") add(sc, "swings", "Turn more fights", nums + " Save your cooldowns for the moment a fight is close.");
                 else if (st == "accuracy" || st == "tracking" || st == "crosshair") add(sc, "aim", "Aim: " + (ph != "" ? ph : l.ToLowerInvariant()), nums + " Warm up a few minutes before ranked.");
-                else add(sc, st, ph != "" ? char.ToUpper(ph[0]) + ph.Substring(1) : l, nums);
+                else add(sc, st, ph != "" ? char.ToUpper(ph[0]) + ph.Substring(1) : l, nums.Substring(0, nums.Length - "\nDo this:".Length));
             }
             // 2. their own causes of avoidable deaths
             double mistakes = J.N(J.G(p, "deaths"), "mistake");
@@ -5456,7 +5699,7 @@ namespace RivalsCompanion
             // last: their biggest strength, so they keep it
             var best = J.A(p, "best").OrderByDescending(b => J.N(b, "rt")).FirstOrDefault();
             if (best != null && J.N(best, "rt") > 0.3)
-                list.Add(new[] { "Keep doing: " + (J.S(best, "ph") != "" ? Regex.Replace(J.S(best, "ph"), @"\btheir\b", "your") : J.S(best, "l").ToLowerInvariant()), J.S(best, "l") + ": you " + J.S(best, "you") + ", typical " + vs + " " + J.S(best, "typ") + ". Your best area.", "good" });
+                list.Add(new[] { "Keep doing: " + (J.S(best, "ph") != "" ? Regex.Replace(J.S(best, "ph"), @"\btheir\b", "your") : J.S(best, "l").ToLowerInvariant()), PlainNums(best, vs) + "\nYour best area: keep it up.", "good" });
             return list;
         }
 
@@ -5884,6 +6127,39 @@ namespace RivalsCompanion
                 narrow = mode; string L = mode ? "[stacked] " : "[wide] ";
                 foreach (var pg in pages) step(L + "page " + pg, () => Show(pg));
                 SkinSelfTests(step, L);   // HomePage.cs: owned skins, RivalsData skins paste, skin reminders, Shorts pictures
+                // 1.4.2: BACK returns to the page and hero you came from; a hero pick is a step of its own
+                step(L + "back: page, then hero, then nothing left", () =>
+                {
+                    backStack.Clear(); var a = heroes[0].Id; var b = heroes[1].Id;
+                    sel = a; Show("heroes"); Show("meta"); GoBack();
+                    if (page != "heroes" || sel != a) throw new Exception("BACK from meta went to " + page + "/" + sel);
+                    SelectHero(b); GoBack();
+                    if (page != "heroes" || sel != a) throw new Exception("BACK after a hero pick went to " + page + "/" + sel);
+                    backStack.Clear(); GoBack(); if (page != "heroes") throw new Exception("BACK with nothing to go back to changed the page");
+                });
+                // 1.4.2: creator combos: every hero name is real, every step starts with a key, the hero page shows them
+                step(L + "creator combos: real heroes, keyed steps, on the hero page", () =>
+                {
+                    CreatorCombosFor(""); int n = 0;
+                    foreach (var kv in creatorCombos.Where(x => !x.Key.StartsWith("_")))
+                    {
+                        if (!heroes.Any(x => x.Name == kv.Key)) throw new Exception("not a hero: " + kv.Key);
+                        foreach (var c in J.Arr(kv.Value))
+                        {
+                            n++;
+                            if (J.S(c, "t") == "" || J.S(c, "by") == "") throw new Exception(kv.Key + ": a combo with no name or creator");
+                            foreach (var st in J.S(c, "c").Split('→').Select(x => x.Trim())) if (!StepKey.IsMatch(st)) throw new Exception(kv.Key + " / " + J.S(c, "t") + ": step without a key: " + st);
+                        }
+                    }
+                    if (n < 40) throw new Exception("only " + n + " creator combos");
+                    var sm = heroes.First(x => x.Name == "Spider-Man"); SelectHero(sm.Id); Show("heroes"); content.UpdateLayout(); UpdateLayout();
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    if (!texts.Contains("Sekkombo / Sakambo") || !texts.Contains("FROM CREATORS")) throw new Exception("Spider-Man's page has no creator combos");
+                    if (!all((DependencyObject)Content).OfType<FrameworkElement>().Any(x => (x.Tag as string) == "jump:Combos")) throw new Exception("no JUMP TO target for combos");
+                });
+                step(L + "maps: picture note says nothing when the pictures are fine", () => { var dir = System.IO.Path.Combine(U.Root, "data", "maps2d"); if (System.IO.Directory.Exists(dir) && System.IO.Directory.GetFiles(dir, "*.webp").Length > 0 && U.Bmp("maps2d/" + System.IO.Path.GetFileName(System.IO.Directory.GetFiles(dir, "*.webp")[0]), 64) != null && MapPicsNote(0) != null) throw new Exception("a 'missing pictures' note with pictures present"); });
                 // HOME shows this half-season's roadmap (season.json, built into the exe) while it's current
                 step(L + "home: season roadmap card, one column per week", () =>
                 {
