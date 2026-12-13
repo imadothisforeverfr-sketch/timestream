@@ -275,9 +275,13 @@ for h in learn['heroes']:
         'keys': [{'n': k['name'], 'k': k.get('inputLabel', ''), 'cd': tx(k.get('availability'))} for k in cp.get('keyAbilities', [])],
         'team': [{'n': t['name'], 'p': t.get('partnerName', ''), 'rec': bool(t.get('recommendedInSnapshot'))} for t in d.get('teamups', [])],
         'mu': sorted({str(m['playingHeroId']) for m in d.get('matchups', [])} - {hid}),
+        'tips': {str(m['playingHeroId']): first_sentence(tx((m.get('advice') or [{}])[0]), 220) for m in d.get('matchups', [])
+                 if str(m.get('playingHeroId')) != hid and m.get('advice')},
         'provides': provides, 'stopped': stopped, 'unreliable': unreliable, 'immune': immune,
         '_imm': [tx(x) for x in cp.get('immunities', [])],
         'sens': SENS.get(hid[:4]),
+        # how they play, in RivalsVision's words (overview): shown on the hero page and the Counter Pick enemy cards
+        'ov': {k: tx((d.get('overview') or {}).get(s)) for k, s in (('goal', 'goal'), ('play', 'playstyle'), ('strong', 'strengths'), ('weak', 'weaknesses'))},
     })
 
 # ---------- hand-checked "can it be CC'd" table (data/cc_checked.json) ----------
@@ -298,6 +302,58 @@ for h in heroes:
         h['immune'] = [{'a': e[0], 'd': e[2], 'w': [{'U': 'unstoppable', 'I': 'untouchable', 'D': 'damage', 'P': 'partial'}.get(e[1], '')]}
                        for e in row['x'] if e[1] in ('U', 'I')]
 save_json(FPF, cc_fp, ensure_ascii=False, indent=1)
+
+# ---------- natural (kit-based) counters + plain ability words (kit-counters.json next to build.py, hand-written) ----------
+# Win rates can't see that The Thing has no shield, so hitscan heroes are good into him: these rules say it outright (2026-12-12).
+KIT = load_json(os.path.join(HERE, 'kit-counters.json'), {})
+_unq = lambda s: (s or '').replace('’', "'").replace('�', "'")
+PLAIN = {_unq(k): v for k, v in (KIT.get('plain') or {}).items() if not k.startswith('_')}
+_byname = {h['name']: h for h in heroes}
+_trait = {t: set(v.get('heroes', [])) for t, v in (KIT.get('traits') or {}).items()}
+for n in sorted(set(k for k in (KIT.get('subroles') or {}) if not k.startswith('_')) - set(_byname)):
+    print('kit-counters.json: no hero called', n, '(subroles)')
+for p in KIT.get('pairs') or []:
+    if p['by'] not in _byname: print('kit-counters.json: no hero called', p['by'], '(pairs)')
+for t, names in _trait.items():
+    for n in sorted(names - set(_byname)):
+        print('kit-counters.json: no hero called', n, '(trait %s)' % t)
+
+
+def _short(n):
+    # 'Gorr the God Butcher' -> 'Gorr', 'Jeff the Land Shark' -> 'Jeff'; 'The Thing' stays
+    return n.split(' the ')[0]
+
+
+def _has(h, into):
+    if into.startswith('role:'):
+        return h['role'] == into[5:] or into[5:] in (h.get('roles') or [])
+    return h['name'] in _trait.get(into, set())
+
+
+for e in heroes:
+    kit = []
+    for r in KIT.get('rules') or []:
+        if not _has(e, r['into']):
+            continue
+        for c in heroes:
+            if c['id'] != e['id'] and c['name'] in _trait.get(r['by'], set()) and not any(k['c'] == c['id'] for k in kit):
+                kit.append({'c': c['id'], 'w': r['why'].replace('{e}', _short(e['name'])).replace('{c}', _short(c['name']))})
+    for p in KIT.get('pairs') or []:
+        c = _byname.get(p['by'])
+        into = p['into']
+        hit = _has(e, into) if isinstance(into, str) else e['name'] in into
+        if c and c['id'] != e['id'] and hit and not any(k['c'] == c['id'] for k in kit):
+            kit.append({'c': c['id'], 'w': p['why'].replace('{e}', _short(e['name'])).replace('{c}', _short(c['name']))})
+    e['kit'] = kit
+    e['sub'] = (KIT.get('subroles') or {}).get(e['name'], '')
+    e['dps'] = (KIT.get('dps') or {}).get(e['name'], 0)
+    for c in (KIT.get('weak_to') or {}).get(e['name'], []):
+        if c not in e['stopped']:
+            e['stopped'].append(c)
+        if c in e['unreliable']:
+            e['unreliable'].remove(c)
+    own = [a['n'] for a in e['abil']] + ([e['ult']['n']] if e['ult'].get('n') else [])
+    e['plain'] = {n: PLAIN[_unq(n)] for n in own if _unq(n) in PLAIN}
 
 # ---------- official marvelrivals.com stat sheets ----------
 KEYMAP = {'mouse-left': 'LMB', 'mouse-right': 'RMB', 'shift': 'Shift', 'space': 'Space', 'passive': 'Passive'}
@@ -1078,12 +1134,27 @@ def add_reveals(skins):
     return skins
 
 
+def ranked_maps():
+    """The ranked map pool (name, mode) from RivalsVision's public meta page (raw/meta.html). No lane data: none is published."""
+    try:
+        x = open(os.path.join(RAW, 'meta.html'), encoding='utf-8').read().replace('\\"', '"')
+        i = x.index('"maps":[') + 7; depth = 0
+        for k in range(i, len(x)):
+            if x[k] == '[': depth += 1
+            elif x[k] == ']':
+                depth -= 1
+                if depth == 0: break
+        return [{'id': m.get('id'), 'n': m.get('name'), 'mode': m.get('mode')} for m in json.loads(x[i:k + 1]) if m.get('competitive')]
+    except Exception as ex:
+        print('maps skipped:', ex); return []
+
+
 save_json(LGF, lastgood)
 data = {'sources': sources, 'skins': add_reveals(pn_skins()), 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'metaMin': (mh or {}).get('minimum_samples') or 30,
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
-        'player': player, 'built': time.strftime('%Y-%m-%d %H:%M')}
+        'player': player, 'built': time.strftime('%Y-%m-%d %H:%M'), 'maps': ranked_maps()}
 save_hist()  # again: season totals added above
 save_json(OUT, data, ensure_ascii=False)
 print('built', len(heroes), 'heroes ->', OUT)

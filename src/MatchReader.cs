@@ -34,6 +34,19 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.11", "2026-12-12", "Natural counters, maps, how every hero plays, a new HOME",
+                "Counters: natural counters that come from the heroes' kits now count, whatever the win rates say. Hitscan into tanks with no shield (The Thing, Venom, Thor, Peni), hitscan, lock-on beams and anti-air abilities into flyers, long-range poke into short-range heroes, divers into supports who can't escape, splash damage into summoners (Gorr, Loki, Namor, Peni), shields into Black Widow and Psylocke, anti-heal into lifesteal, Wolverine and Gorr into every tank. Each one says why, like \"The Thing has no shield: hitscan always lands\".",
+                "Counters: abilities are called what players call them, like \"charge\" and \"ground slam\" instead of \"Yancy Street Charge\" and \"Clobberin' Time\". Launches are now called knock-ups.",
+                "Counters: RivalsVision's matchup notes were shown as \"KNOWN COUNTER\", but they are tips for playing one hero into another, not verdicts. Who Counters Me now shows them as their plan against you and no longer ranks heroes by them.",
+                "Every hero has a sub-role (Brawl tank, Dive tank, Shield tank, Hitscan, Flyer, Main healer...) and a HOW THEY PLAY card on their page: goal, how to play, strengths, weaknesses, and who naturally beats them and who they beat. Counter Pick's enemy cards show each enemy's weakness.",
+                "Fixed: The Thing, Magneto, Hulk, Rogue and Emma Frost were missing CC that stops them (stuns, freezes and roots on The Thing; hooks and grabs on Magneto).",
+                "Counter Pick: a new NATURAL COUNTERS card for each enemy, grouped by why (\"The Thing has no shield: hitscan always lands\" -> Punisher, Hood, Phoenix...), best win rate first, with each hitscan hero's damage per second and your pool marked at the top.",
+                "New MAPS tab (under GUIDE): main lane, off lanes, off angles, high ground, chokes and health packs; where each role stands; how Domination, Convoy and Convergence play, with your record in each; which heroes open or tight maps favour; and the ranked map pool with your record on every map.",
+                "HOME: the banner shows the road to your goal (your rank badge, your goal badge, wins to go). Click it for the Ranked plan.",
+                "Skins: the 5 skins with no reveal video (Polar Panther, Snowy Sparkler, Crimson Count, Immortal Scourge, Will of Galacta) now show the costume, cut from Marvel Rivals' official Season 11.5 images. Click one to open the official post.",
+                "HOME has a new order: big shortcut buttons under the banner, then your season, skins, this season's heroes, and the season roadmap at the bottom.",
+                "New T logo for Timestream.",
+                "Settings: new switch to show Timestream in the Start menu with your other apps (Windows lists them A to Z)."),
             new PatchNote("1.3.10", "2026-12-12", "Skins show up right away",
                 "Skins on HOME and the hero pages now show from the first start: the installer brings the current list, and every quick refresh checks Marvel Rivals' patch notes for new ones (before, they only came with the next full refresh, hours later).",
                 "Fixed: on installed copies, updates downloaded everything and then failed at the last step (\"Update failed\"), so data and skins never refreshed. Updates finish again.",

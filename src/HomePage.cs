@@ -92,6 +92,64 @@ namespace RivalsCompanion
             return null;
         }
 
+        // Pictures for skins with no reveal video (skin-pictures.json next to the exe): an official Marvel Rivals image, downloaded once
+        // into data\art\src\, the costume cut out of it and kept as data\art\skins\<hero>-<costume>.png. Null until it's there.
+        Dictionary<string, object> skinPics;
+        static readonly object skinPicLock = new object();
+        Dictionary<string, object> SkinPics()
+        {
+            if (skinPics != null) return skinPics;
+            try { skinPics = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(System.IO.Path.Combine(root, "skin-pictures.json"))) as Dictionary<string, object>; } catch { }
+            return skinPics ?? (skinPics = new Dictionary<string, object>());
+        }
+        System.Windows.Media.Imaging.BitmapSource SkinPic(string hero, string name)
+        {
+            var e = J.G(SkinPics(), hero + "|" + name);
+            string url = J.S(e, "img");
+            if (!url.StartsWith("https://yt3.ggpht.com/", StringComparison.OrdinalIgnoreCase)) return null;   // only official Marvel Rivals posts
+            var cr = J.A(e, "crop").Select(x => Convert.ToDouble(x, CultureInfo.InvariantCulture)).ToArray();
+            if (cr.Length != 4) return null;
+            string rel = "art/skins/" + System.Text.RegularExpressions.Regex.Replace((hero + "-" + name).ToLowerInvariant(), "[^a-z0-9]+", "-") + ".png";
+            var b = U.Bmp(rel, 0);
+            if (b != null || SelfTest || artTrying.Contains(rel)) return b;
+            artTrying.Add(rel);
+            string id = System.Text.RegularExpressions.Regex.Replace(url.Substring(22), "[^A-Za-z0-9_-]", "_");
+            string src = System.IO.Path.Combine(root, "data", "art", "src", id.Substring(0, Math.Min(48, id.Length)) + ".jpg");
+            string path = System.IO.Path.Combine(root, "data", rel.Replace('/', '\\'));
+            new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    lock (skinPicLock)   // several skins share one image: download it once
+                    {
+                        if (!File.Exists(src))
+                        {
+                            System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072;
+                            var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url); req.UserAgent = "Timestream"; req.Timeout = 30000;
+                            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(src));
+                            using (var resp = req.GetResponse()) using (var st = resp.GetResponseStream()) using (var f = File.Create(src + ".part")) st.CopyTo(f);
+                            if (new FileInfo(src + ".part").Length < 20000) { File.Delete(src + ".part"); return; }
+                            File.Move(src + ".part", src);
+                        }
+                        var fr = System.Windows.Media.Imaging.BitmapDecoder.Create(new Uri(src), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
+                        int x = (int)(cr[0] * fr.PixelWidth), y = (int)(cr[1] * fr.PixelHeight);
+                        int w = Math.Min((int)(cr[2] * fr.PixelWidth), fr.PixelWidth - x), h = Math.Min((int)(cr[3] * fr.PixelHeight), fr.PixelHeight - y);
+                        if (x < 0 || y < 0 || w < 20 || h < 20) return;
+                        System.Windows.Media.Imaging.BitmapSource cut = new System.Windows.Media.Imaging.CroppedBitmap(fr, new Int32Rect(x, y, w, h));
+                        if (w > 720) cut = new System.Windows.Media.Imaging.TransformedBitmap(cut, new ScaleTransform(720.0 / w, 720.0 / w));
+                        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(cut));
+                        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                        using (var f = File.Create(path + ".part")) enc.Save(f);
+                        if (File.Exists(path)) File.Delete(path);
+                        File.Move(path + ".part", path);
+                    }
+                    Dispatcher.BeginInvoke(new Action(() => { if (page == "home" || page == "heroes") Show(page); }));
+                }
+                catch { try { File.Delete(path + ".part"); } catch { } }
+            }) { IsBackground = true }.Start();
+            return null;
+        }
+
         static DateTime? SeasonDate(object o, string k)
         {
             DateTime d;
@@ -164,7 +222,15 @@ namespace RivalsCompanion
             }
             var st = U.T(sub, 15.5, P.B("#FFFFFF", 0.9)); st.TextWrapping = TextWrapping.Wrap; st.VerticalAlignment = VerticalAlignment.Center;
             if (crest != null) { crest.Margin = new Thickness(-6, 0, 8, -14); var dp = new DockPanel(); DockPanel.SetDock(crest, Dock.Left); dp.Children.Add(crest); dp.Children.Add(st); bl.Children.Add(dp); }   // DockPanel so the line wraps instead of running off else bl.Children.Add(st);
-            bg.Children.Add(bl);
+            // the middle of the banner (user, 2026-12-12: "fix the top"): the road to your goal, rank badge -> goal badge, wins to go
+            var road = !narrow && p != null ? RoadToGoal(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null) : null;
+            if (road != null)
+            {
+                var mid = new DockPanel { LastChildFill = true };
+                DockPanel.SetDock(road, Dock.Right); mid.Children.Add(road); mid.Children.Add(bl);
+                bg.Children.Add(mid);
+            }
+            else bg.Children.Add(bl);
 
             // the clock
             var clock = new StackPanel { Margin = new Thickness(20, 0, heroArt != null ? 6 : 34, 0), VerticalAlignment = VerticalAlignment.Center, Width = narrow ? 220 : 250 };
@@ -191,15 +257,10 @@ namespace RivalsCompanion
             bg.Children.Add(clock);
             sp.Children.Add(bb);
 
-            // ---- heroes: this season's new hero, and the next one once announced
-            var hg = U.Cols(1, 1);
-            hg.Children.Add(U.At(SeasonHeroCard("NEW THIS SEASON", cur, true, nowUtc), 0));
-            hg.Children.Add(U.At(SeasonHeroCard("COMING NEXT", next, false, nowUtc), 1));
-            sp.Children.Add(R(hg));
-
-            // ---- skins: official patch notes + reveal videos (data.json) and season.json
-            var sk = SkinsCard(nowUtc, null);
-            if (sk != null) sp.Children.Add(sk);
+            // HOME order (user, 2026-12-12: "remap the home list how you think it should be laid out", roadmap at the bottom):
+            // what you do now first (jump-in strip, your season), then what's new (skins, this season's heroes), the season roadmap last.
+            // ---- jump in: one row of big buttons straight under the banner
+            sp.Children.Add(JumpStrip());
 
             // ---- your season (needs the UID)
             if (p != null) sp.Children.Add(YourSeasonCard(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null));
@@ -212,18 +273,19 @@ namespace RivalsCompanion
                 sp.Children.Add(U.Card(c));
             }
 
-            // ---- every season so far, newest first
+            // ---- skins: official patch notes + reveal videos (data.json) and season.json
+            var sk = SkinsCard(nowUtc, null);
+            if (sk != null) sp.Children.Add(sk);
+
+            // ---- heroes: this season's new hero, and the next one once announced
+            var hg = U.Cols(1, 1);
+            hg.Children.Add(U.At(SeasonHeroCard("NEW THIS SEASON", cur, true, nowUtc), 0));
+            hg.Children.Add(U.At(SeasonHeroCard("COMING NEXT", next, false, nowUtc), 1));
+            sp.Children.Add(R(hg));
+
+            // ---- the season roadmap (every season so far, newest first) at the bottom
             var all = SeasonsCard(cur, next);
             if (all != null) sp.Children.Add(all);
-
-            // ---- jump in
-            var go = new StackPanel();
-            go.Children.Add(U.Section("Jump in"));
-            var gw = U.Wrap();
-            Action<string, string> jump = (label, pg) => { var b = U.Button(label, () => Show(pg)); b.Margin = new Thickness(0, 0, 8, 8); gw.Children.Add(b); };
-            jump("WHO COUNTERS ME", "threats"); jump("COUNTER PICK", "counter"); jump("TIER & META", "meta"); jump("MATCH", "match"); jump("ALL HEROES", "heroes");
-            go.Children.Add(gw);
-            sp.Children.Add(U.Card(go));
             return U.Scroll(sp);
         }
 
@@ -290,11 +352,25 @@ namespace RivalsCompanion
             Func<DateTime, string> day = t => t.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture).ToUpperInvariant();
             double ih = Math.Round(w * 9 / 16);
             var pic = new Grid { Height = ih, ClipToBounds = true };
-            System.Windows.Media.Imaging.BitmapImage img = r.Video != "" ? SeasonArt(new Dictionary<string, object> { { "art", "https://i.ytimg.com/vi/" + r.Video + "/mqdefault.jpg" } }) : null;
+            System.Windows.Media.Imaging.BitmapSource img = r.Video != "" ? SeasonArt(new Dictionary<string, object> { { "art", "https://i.ytimg.com/vi/" + r.Video + "/mqdefault.jpg" } }) : null;
+            string post = J.S(J.G(SkinPics(), r.Hero + "|" + r.Name), "post");
+            bool cutOut = false;
+            if (img == null && r.Name != "") { img = SkinPic(r.Hero, r.Name); cutOut = img != null; }   // no video: the costume cut from an official Marvel Rivals image
             bool art = img == null && h != null;
             if (img == null && h != null) img = U.Bmp(h.Card, 600) ?? U.Bmp(h.Avatar, 300);
-            pic.Children.Add(new Border { Background = img != null ? (Brush)new ImageBrush(img) { Stretch = Stretch.UniformToFill, AlignmentY = art ? AlignmentY.Top : AlignmentY.Center } : P.Panel2 });
-            if (art) pic.Children.Add(new Border { Background = P.G(90, "#33000000", "#B3000000") });   // card art stands in for a missing picture: dimmed, so the real pictures stand out
+            if (art)
+            {
+                // no official picture of this costume yet (checked 2026-12-12: patch notes, Dev Vision, Steam posts and the official YouTube
+                // channel have none for some): the hero's own official art, full colour, on a role-coloured backdrop, with a small tag saying so
+                string rc = P.RoleHex(h.Role);
+                pic.Children.Add(new Border { Background = P.G(0, "#141627", rc) });
+                pic.Children.Add(new Border { Background = P.Halftone(0.08) });
+                if (img != null) pic.Children.Add(new Image { Source = img, Stretch = Stretch.UniformToFill, Width = Math.Round(ih * 0.9), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 18, 0) });
+                var tagNo = new Border { Background = P.B("#000000", 0.55), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 8),
+                    Child = U.T("no official picture yet", 10.5, P.B("#FFFFFF", 0.85)) };
+                pic.Children.Add(tagNo);
+            }
+            else pic.Children.Add(new Border { Background = img != null ? (Brush)new ImageBrush(img) { Stretch = Stretch.UniformToFill, AlignmentY = cutOut ? AlignmentY.Top : AlignmentY.Center } : P.Panel2 });
             // status badge
             string badge; Brush bb;
             if (r.From == null) { badge = r.How == "revealed" ? "REVEALED" : "COMING"; bb = P.Hot; }
@@ -305,7 +381,7 @@ namespace RivalsCompanion
             pic.Children.Add(bdg);
             {
                 var play = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = P.B("#000000", 0.6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 8),
-                    Child = new TextBlock { Text = r.Video != "" ? "▶" : "🔍", FontSize = r.Video != "" ? 14 : 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 1) } };
+                    Child = new TextBlock { Text = r.Video != "" ? "▶" : post != "" ? "↗" : "🔍", FontSize = r.Video != "" ? 14 : 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 1) } };
                 pic.Children.Add(play);
             }
             // text
@@ -321,9 +397,11 @@ namespace RivalsCompanion
             // click: the official reveal video; no video known yet: a search for this costume on Marvel Rivals' own YouTube channel.
             // Right-click: the patch notes it came from.
             string q = Uri.EscapeDataString((r.Hero + " " + (r.Name != "" ? r.Name : "") + " costume").Replace("  ", " "));
-            string link = r.Video != "" ? "https://www.youtube.com/watch?v=" + r.Video : "https://www.youtube.com/@MarvelRivals/search?query=" + q;
+            bool postOk = post.StartsWith("https://www.youtube.com/post/", StringComparison.OrdinalIgnoreCase);
+            string link = r.Video != "" ? "https://www.youtube.com/watch?v=" + r.Video : postOk ? post : "https://www.youtube.com/@MarvelRivals/search?query=" + q;
             string notes = r.Link.StartsWith("https://www.marvelrivals.com/", StringComparison.OrdinalIgnoreCase) ? r.Link : "";
             tile.ToolTip = (r.Video != "" ? (r.VideoTitle != "" ? r.VideoTitle : "Official reveal video") + "\nClick to watch it on Marvel Rivals' YouTube channel."
+                                          : postOk ? "Picture from Marvel Rivals' official post (no reveal video for this one).\nClick to open the post."
                                           : "Click to look for its showcase on Marvel Rivals' YouTube channel.")
                 + (notes != "" ? "\nRight-click for the patch notes." : "") + "\nSource: " + r.Source;
             tile.Cursor = Cursors.Hand;
@@ -417,6 +495,35 @@ namespace RivalsCompanion
 
         // Your season at a glance: rank -> goal (and what that needs per day before the season ends), last game, streak,
         // your best heroes, and the one thing your replays say to work on.
+        // Rank badge -> goal badge, the wins still needed and how far along the climb you are (Bronze III -> goal). Null when there's no goal.
+        FrameworkElement RoadToGoal(object p, TimeSpan? left)
+        {
+            var cp = J.G(p, "comp"); double score = J.N(cp, "score");
+            int goal = RankLevel(GoalName());
+            if (double.IsNaN(score) || goal <= 0 || CurLevel() >= TopLevel) return null;
+            int level = (int)Math.Floor((score - 3000) / 100) + 1;
+            double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
+            double ppw = J.N(cfg, "points_per_win"); if (double.IsNaN(ppw) || ppw <= 0) ppw = 30;
+            double wins = Math.Ceiling(togo / ppw);
+            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 30, 0), MinWidth = 300 };
+            s.Children.Add(U.T("ROAD TO " + GoalName().ToUpperInvariant(), 12, P.B("#FFFFFF", 0.75), FontWeights.Bold));
+            var c1 = Crest(RankName(level), 70, RankName(level)); var c2 = Crest(GoalName(), 70, GoalName());
+            if (c1 != null && c2 != null)
+            {
+                var arrow = U.H("  →  ", 30, P.B("#FFFFFF", 0.6)); arrow.VerticalAlignment = VerticalAlignment.Center;
+                var badges = U.Row(c1, arrow, c2); badges.Margin = new Thickness(0, 6, 0, 4);
+                s.Children.Add(badges);
+            }
+            var big = U.H(togo <= 0 ? "GOAL REACHED" : "≈ " + wins + " WINS TO GO", 30, togo <= 0 ? (Brush)P.Green : P.Yellow); big.Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 0, Opacity = 0.5 };
+            s.Children.Add(big);
+            double frac = Math.Min(1, Math.Max(0, (score - 3000) / Math.Max(1, goalScore - 3000)));
+            var bar = U.Bar(frac, P.G(0, "#8E2DE2", "#FF4D5E", "#FFD23F"), 8); bar.Margin = new Thickness(0, 6, 0, 2); s.Children.Add(bar);
+            string perDay = togo > 0 && left.HasValue && left.Value.TotalDays >= 1 ? "  ·  ≈ " + (wins / Math.Ceiling(left.Value.TotalDays)).ToString("0.0", CultureInfo.InvariantCulture) + " net a day" : "";
+            s.Children.Add(U.T(Math.Round(score) + " points  ·  " + Math.Ceiling(togo) + " to go" + perDay, 11.5, P.B("#FFFFFF", 0.7)));
+            s.Cursor = System.Windows.Input.Cursors.Hand; s.ToolTip = "Open your Ranked plan"; U.Click(s, () => Show("plan"));
+            return s;
+        }
+
         UIElement YourSeasonCard(object p, TimeSpan? left)
         {
             var c = new StackPanel();
@@ -494,7 +601,7 @@ namespace RivalsCompanion
             string curBase = System.Text.RegularExpressions.Regex.Replace(J.S(cur, "name"), @"\.5$", "");
             string nextName = next != null && J.S(next, "start_confirmed") == "True" ? J.S(next, "name") : "";
             var c = new StackPanel();
-            c.Children.Add(U.Section("All seasons"));
+            c.Children.Add(U.Section("Season roadmap"));
             var w = U.Wrap();
             foreach (var e in Enumerable.Reverse(list))
             {
@@ -537,6 +644,32 @@ namespace RivalsCompanion
             c.Children.Add(w);
             c.Children.Add(InfoLine("Source: " + J.S(SeasonInfo(), "seasons_source"), "ⓘ where these come from", new Thickness(0, 2, 0, 0)));
             return U.Card(c);
+        }
+
+        // Quick actions under the banner: icon, name and one line on what it's for; the whole tile is the button.
+        UIElement JumpStrip()
+        {
+            var items = new[] {
+                new[] { "⚔", "COUNTER PICK", "What to swap to", "counter", "#FF4D5E" },
+                new[] { "🛡", "WHO COUNTERS ME", "What beats your hero", "threats", "#FF7A1A" },
+                new[] { "📈", "TIER & META", "Best picks right now", "meta", "#FFD23F" },
+                new[] { "🎯", "MATCH", "Read your last game", "match", "#3DDC97" },
+                new[] { "🦸", "ALL HEROES", "Kits, combos, tips", "heroes", "#A855F7" } };
+            var g = new UniformGrid { Columns = narrow ? 3 : items.Length, Margin = new Thickness(7, 0, 7, 0) };
+            foreach (var it in items)
+            {
+                string pg = it[3];
+                var ic = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = P.B(it[4], 0.16), Margin = new Thickness(0, 0, 12, 0),
+                    Child = new TextBlock { Text = it[0], FontSize = 19, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = P.B(it[4]) } };
+                var tx = U.Col(U.H(it[1], 15.5, P.Text), U.T(it[2], 11.5, P.Dim)); tx.VerticalAlignment = VerticalAlignment.Center;
+                var row = U.Row(ic, tx);
+                var b = new Border { Child = row, Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new CornerRadius(12),
+                    Background = P.G(0, "#191C30", "#141627"), BorderBrush = P.B("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = "Open " + it[1].ToLowerInvariant() };
+                b.MouseEnter += (s, e) => b.BorderBrush = P.B(it[4], 0.8); b.MouseLeave += (s, e) => b.BorderBrush = P.B("#FFFFFF", 0.07);
+                b.MouseLeftButtonUp += (s, e) => { Show(pg); e.Handled = true; };
+                g.Children.Add(b);
+            }
+            return g;
         }
 
         static string Cap(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }

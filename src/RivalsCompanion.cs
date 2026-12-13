@@ -79,12 +79,20 @@ namespace RivalsCompanion
         // Deadpool: players pick his role each match, so he belongs under every role he can play
         public bool Multi { get { return Roles != null && Roles.Distinct().Count() > 1; } }
         public bool Is(string role) { return Role == role || (Roles != null && Roles.Contains(role)); }
-        public string RoleLabel { get { return Multi ? "Multi-role (" + string.Join(" / ", Roles.Distinct()) + ")" : Role; } }
+        public string RoleLabel { get { return (Multi ? "Multi-role (" + string.Join(" / ", Roles.Distinct()) + ")" : Role) + (Sub != "" && !Multi ? " · " + Sub : ""); } }
         public double Sens = double.NaN, Wr = double.NaN, Pr = double.NaN, Br = double.NaN; public int G;
         public double Wr0 = double.NaN, Pr0 = double.NaN, Br0 = double.NaN; public int G0; public string DpVer = "";
         public Dictionary<string, List<string>> Provides = new Dictionary<string, List<string>>();
         public string Avatar, Portrait, Card;
         public HashSet<string> Tags = new HashSet<string>();
+        // kit-counters.json via build.py: Plain = ability name -> the words players use; Kit = counter hero id -> why it naturally counters this hero
+        public Dictionary<string, string> Plain = new Dictionary<string, string>();
+        public Dictionary<string, string> Kit = new Dictionary<string, string>();
+        // Sub = our sub-role ("Brawl tank", "Hitscan", "Main healer"); Goal / Play / Strong / Weak = how they play, RivalsVision's overview
+        public string Sub = "", Goal = "", Play = "", Strong = "", Weak = "";
+        public double Dps;   // primary fire damage per second (kit-counters.json "dps"), 0 = not worked out
+        // Tips = playing hero id -> RivalsVision's advice for playing that hero into this one (a tip, not a claim of a counter)
+        public Dictionary<string, string> Tips = new Dictionary<string, string>();
 
         public Hero(object r)
         {
@@ -106,6 +114,13 @@ namespace RivalsCompanion
             var img = J.G(r, "img");
             Avatar = J.S(img, "avatar"); Portrait = J.S(img, "portrait"); Card = J.S(img, "card");
             foreach (var a in J.A(r, "abil")) foreach (var g in J.SL(a, "g")) Tags.Add(g);
+            var pl = J.O(J.G(r, "plain"));
+            if (pl != null) foreach (var kv in pl) if (kv.Value is string) Plain[kv.Key] = (string)kv.Value;
+            Sub = J.S(r, "sub"); double.TryParse(J.S(r, "dps"), NumberStyles.Float, CultureInfo.InvariantCulture, out Dps); var ov = J.G(r, "ov");
+            Goal = J.S(ov, "goal"); Play = J.S(ov, "play"); Strong = J.S(ov, "strong"); Weak = J.S(ov, "weak");
+            var tp = J.O(J.G(r, "tips"));
+            if (tp != null) foreach (var kv in tp) if (kv.Value is string) Tips[kv.Key] = (string)kv.Value;
+            foreach (var k in J.A(r, "kit")) { string c = J.S(k, "c"), w = J.S(k, "w"); if (c != "" && !Kit.ContainsKey(c)) Kit[c] = w; }
         }
         public IEnumerable<object> Abil { get { return J.A(Raw, "abil"); } }
     }
@@ -395,7 +410,7 @@ namespace RivalsCompanion
     {
         public static readonly Dictionary<string, string> Word = new Dictionary<string, string> {
             {"stun","Stuns"},{"sleep","Sleep"},{"freeze","Freezes"},{"hook","Hooks"},{"pull","Pulls"},{"grab","Grabs"},{"root","Roots"},
-            {"launch","Launches"},{"knockback","Knockbacks"},{"slow","Slows"},{"anti-heal","Anti-heal"},{"barrier","Barriers"},{"shield","Shields"}};
+            {"launch","Knock-ups"},{"knockback","Knockbacks"},{"slow","Slows"},{"anti-heal","Anti-heal"},{"barrier","Barriers"},{"shield","Shields"}};
         public static string W(string c) { string w; return Word.TryGetValue(c, out w) ? w : c; }
         public static readonly Dictionary<string, string> TipOf = new Dictionary<string, string> {
             {"stun", "Stun: they can't move, shoot or use abilities for a moment. Cancels most abilities."},
@@ -440,14 +455,27 @@ namespace RivalsCompanion
             {
                 var a = Answers(c, e);
                 int hard = a.Keys.Count(k => !Soft.Contains(k));
-                if (hard > 0) { s += 1 + 0.25 * (hard - 1); hits++; }
+                bool kit = Kit(c, e) != null;
+                if (hard > 0) { s += 1 + 0.25 * (hard - 1) + (kit ? 0.5 : 0); hits++; }
+                else if (kit) { s += 1.25; hits++; }
                 else if (a.Count > 0) s += 0.4;
             }
             if (!double.IsNaN(c.Wr)) s += (c.Wr - 50) / 4;
             return s;
         }
-        // "Liberty Rush (stuns, hooks) · Shield Bash (knockbacks)"
-        public static string AbilityText(Dictionary<string, List<string>> a, int max)
+        // Natural (kit-based) counter: why c is good into e no matter the win rates ("The Thing has no shield: hitscan always lands"), else null.
+        public static string Kit(Hero c, Hero e) { string w; return c != null && e != null && e.Kit.TryGetValue(c.Id, out w) ? w : null; }
+        // The words players use for an ability ("charge" for Yancy Street Charge); an ult keeps its "(ult)" tag. Unknown names stay as they are.
+        public static string Plain(Hero h, string ability)
+        {
+            if (h == null || ability == null) return ability;
+            bool ult = ability.Contains("(ult)"); string n = ability.Replace("(ult)", "").Trim(), p;
+            if (!h.Plain.TryGetValue(n, out p)) foreach (var kv in h.Plain) if (Norm(kv.Key) == Norm(n)) { p = kv.Value; break; }
+            return p == null ? ability : ult ? "ult " + p : p;
+        }
+        static string Norm(string s) { return new string((s ?? "").Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant(); }
+        // "charge (knock-ups) · ult ground slam (stuns, knock-ups)"; who = the hero whose abilities these are (for the plain words)
+        public static string AbilityText(Dictionary<string, List<string>> a, int max, Hero who = null)
         {
             var by = new Dictionary<string, List<string>>(); var label = new Dictionary<string, string>();
             Func<string, string> norm = n => n.Replace("(ult)", "").Trim().ToLowerInvariant();
@@ -462,7 +490,7 @@ namespace RivalsCompanion
                     string w = W(kv.Key).ToLowerInvariant(); if (!by[k].Contains(w)) by[k].Add(w);
                 }
             }
-            return string.Join("  ·  ", by.Take(max).Select(kv => label[kv.Key] + " (" + string.Join(", ", kv.Value) + ")"));
+            return string.Join("  ·  ", by.Take(max).Select(kv => Plain(who, label[kv.Key]) + " (" + string.Join(", ", kv.Value) + ")"));
         }
 
         // Short things to say on comms during the match
@@ -512,13 +540,13 @@ namespace RivalsCompanion
                 string a = J.S(im, "a").Split(',')[0].Trim(); if (a == "" || (un != "" && a.Contains(un)) || used.Contains(a)) continue;
                 used.Add(a); string d = J.S(im, "d");
                 bool unst = J.SL(im, "w").Contains("unstoppable");
-                c.Add(new[] { n + " used " + a, (unst ? "unstoppable" : "can't be hit") + (d != "" ? " (" + d + ")" : "") + (unst ? " · shoot them, save CC" : " · wait, then punish") });
+                c.Add(new[] { n + " used " + Plain(e, a), (unst ? "unstoppable" : "can't be hit") + (d != "" ? " (" + d + ")" : "") + (unst ? " · shoot them, save CC" : " · wait, then punish") });
             }
             var esc = new List<string>();
             foreach (var k in new[] { "dash", "flight" }) if (e.Provides.ContainsKey(k)) esc.AddRange(e.Provides[k]);
             var escs = esc.Where(a => a != un && !a.Contains("(ult)") && !used.Contains(a)).Distinct().ToList();
             var escName = escs.FirstOrDefault(a => System.Text.RegularExpressions.Regex.IsMatch(a, "Dash|Leap|Jump|Teleport|Step|Glide|Flight|Soar|Swing|Blink|Rush|Shift|Kick", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) ?? escs.FirstOrDefault();
-            if (escName != null && e.Role == "Duelist") c.Add(new[] { n + " no " + escName, "escape is down · collapse on them" });
+            if (escName != null && e.Role == "Duelist") c.Add(new[] { n + " no " + Plain(e, escName), "escape is down · collapse on them" });
             if (t.Contains("invisible")) c.Add(new[] { n + " invis, last seen <spot>", "goes invisible · listen for footsteps" });
             if ((t.Contains("dash") || t.Contains("flight")) && e.Role == "Duelist") c.Add(new[] { n + " flanking left / right / high", "the moment they leave the front" });
             if (e.Role == "Strategist") c.Add(new[] { "Focus " + n + " · " + n + " low", "healer is exposed or under half" });
@@ -1122,7 +1150,7 @@ namespace RivalsCompanion
             };
             var name = AppName().ToUpperInvariant(); string sub = J.S(cfg, "app_tagline"); if (sub == "") sub = "RIVALS INTEL";
             var logo = U.Row(
-                U.Slant(U.H("R", 24, Brushes.White), P.G(45, "#A855F7", "#EC4899"), new Thickness(12, 0, 12, 0), -14),
+                U.Slant(U.H(name.Length > 0 && char.IsLetter(name[0]) ? name.Substring(0, 1) : "T", 24, Brushes.White), P.G(45, "#A855F7", "#EC4899"), new Thickness(12, 0, 12, 0), -14),
                 U.Col(U.H(name, 22, P.Text), U.H(sub, 11, P.B("#C084FC"))));
             ((FrameworkElement)logo.Children[1]).Margin = new Thickness(10, 0, 26, 0);
             DockPanel.SetDock(logo, Dock.Left);
@@ -1246,7 +1274,7 @@ namespace RivalsCompanion
         static readonly Dictionary<string, string[][]> TabGroups = new Dictionary<string, string[][]> {
             { "counters", new[] { new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" } } },
             { "mystats", new[] { new[] { "stats", "STATS" }, new[] { "prof", "PROFICIENCY" } } },
-            { "help", new[] { new[] { "guide", "GUIDE" }, new[] { "notes", "PATCH NOTES" } } } };
+            { "help", new[] { new[] { "guide", "GUIDE" }, new[] { "maps", "MAPS" }, new[] { "notes", "PATCH NOTES" } } } };
         readonly Dictionary<string, string> lastInGroup = new Dictionary<string, string>();
         static string TabGroupOf(string p) { foreach (var g in TabGroups) if (g.Value.Any(x => x[0] == p)) return g.Key; return null; }
         string LastInGroup(string g) { string v; return lastInGroup.TryGetValue(g, out v) ? v : TabGroups[g][0][0]; }
@@ -1309,6 +1337,7 @@ namespace RivalsCompanion
                 case "plan": el = PlanPage(); break;
                 case "guide": el = GuidePage(); break;
                 case "match": el = MatchPage(); break;
+                case "maps": el = MapsPage(); break;
                 case "notes": el = NotesPage(); break;
                 case "sens": el = SensPage(); break;
                 case "pool": el = PoolPage(); break;
@@ -1517,6 +1546,7 @@ namespace RivalsCompanion
             bleft.Children.Add(U.Row(
                 U.Slant(U.H(h.Role.ToUpperInvariant(), 13, P.Black), P.RoleB(h.Role), new Thickness(10, 2, 10, 2), -14),
                 h.Roles.Count > 1 ? (UIElement)U.T("   also " + string.Join(", ", h.Roles.Where(x => x != h.Role)), 12.5, P.B("#FFFFFF", 0.7)) : null,
+                h.Sub != "" ? U.T("   " + h.Sub.ToUpperInvariant(), 13, P.B("#FFFFFF", 0.85), FontWeights.Bold) : null,
                 pool.Contains(h.Id) ? U.T("   ★ YOUR POOL", 12.5, P.Yellow, FontWeights.Bold) : null));
             var nameT = U.H(h.Name.ToUpperInvariant(), 58, Brushes.White);
             nameT.TextWrapping = TextWrapping.NoWrap; nameT.Margin = new Thickness(0, 4, 0, 6);
@@ -1620,6 +1650,7 @@ namespace RivalsCompanion
             sp.Children.Add(R(two));
             if (toolsCard.Parent == null) sp.Children.Add(toolsCard);
             sp.Children.Add(tiles);
+            var howCard = HowTheyPlay(h); if (howCard != null) sp.Children.Add(howCard);
             var skinCard = SkinsCard(DateTime.UtcNow, h.Name); if (skinCard != null) sp.Children.Add(skinCard);
             sp.Children.Add(LearnCard(h));
 
@@ -1646,7 +1677,7 @@ namespace RivalsCompanion
                     e2.Children.Add(kr);
                 }
             }
-            var counters = heroes.Where(c => c.Id != h.Id && Logic.Answers(c, h).Keys.Any(k => k != "shield" && k != "barrier"))
+            var counters = heroes.Where(c => c.Id != h.Id && (Logic.Answers(c, h).Keys.Any(k => k != "shield" && k != "barrier") || Logic.Kit(c, h) != null))
                 .Select(c => { int x; return new { c, s = Logic.Score(c, new List<Hero> { h }, out x) }; }).OrderByDescending(x => x.s).Take(10).ToList();
             if (counters.Count > 0)
             {
@@ -1871,10 +1902,13 @@ namespace RivalsCompanion
             {
                 var a = Logic.Answers(t, me);
                 int hard = a.Keys.Count(k => k != "shield" && k != "barrier");
-                bool known = me.Mu.Contains(t.Id);
-                double s = hard + (known ? 1.5 : 0) + (double.IsNaN(t.Wr) || t.G < MinWrGames ? 0 : (t.Wr - 50) / 4);
-                return new { t, a, hard, known, s };
-            }).Where(x => x.hard > 0 || x.known).ToList();
+                // RivalsVision's matchup notes are tips for playing t into me, not a verdict that t counters me (checked 2026-12-12:
+                // Winter Soldier's note for The Thing is "Bionic Hook can't yank him"), so they no longer add to the score or make a row
+                bool known = false;
+                string kit = Logic.Kit(t, me);
+                double s = hard + (known ? 1.5 : 0) + (kit != null ? 1.25 : 0) + (double.IsNaN(t.Wr) || t.G < MinWrGames ? 0 : (t.Wr - 50) / 4);
+                return new { t, a, hard, known, kit, s };
+            }).Where(x => x.hard > 0 || x.known || x.kit != null).ToList();
             // BIGGEST THREATS: the four to watch for, at a glance
             var top = scored.OrderByDescending(x => x.known).ThenByDescending(x => x.s).Take(4).ToList();
             if (top.Count > 0)
@@ -1883,7 +1917,7 @@ namespace RivalsCompanion
                 var tl = U.T("BIGGEST THREATS  ", 11.5, P.Dim, FontWeights.Bold); tl.VerticalAlignment = VerticalAlignment.Center; tl.Width = 150; tw.Children.Add(tl);
                 foreach (var x in top)
                 {
-                    string why = Logic.AbilityText(x.a, 1); if (why == "" && x.known) why = "known counter";
+                    string why = Logic.AbilityText(x.a, 1, x.t); if (why == "" && x.kit != null) why = x.kit; if (why == "" && x.known) why = "known counter";
                     var chip = U.Row(U.Avatar(x.t, 26), U.T("  " + x.t.Name, 13, P.Text, FontWeights.SemiBold), U.T(why == "" ? "" : "  " + why, 11.5, P.Orange));
                     var cb = new Border { Child = chip, Background = P.B("#FF4D5E", 0.10), CornerRadius = new CornerRadius(14), Padding = new Thickness(4, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
                     string tid0 = x.t.Id; U.Click(cb, () => SelectHero(tid0)); cb.ToolTip = "Open " + x.t.Name;
@@ -1916,9 +1950,11 @@ namespace RivalsCompanion
                         nameRow.Children.Add(wt);
                     }
                     info.Children.Add(nameRow);
-                    var hitTxt = Logic.AbilityText(x.a, 3);
+                    var hitTxt = Logic.AbilityText(x.a, 3, x.t);
                     if (hitTxt != "") info.Children.Add(U.T("Stops you with: " + hitTxt, 13, P.Orange));
-                    else if (x.known)
+                    if (x.kit != null) { var kt = U.T((hitTxt != "" ? "Also: " : "") + Char.ToUpperInvariant(x.kit[0]) + x.kit.Substring(1), 13, hitTxt != "" ? P.Dim : P.Orange); kt.TextWrapping = TextWrapping.Wrap; info.Children.Add(kt); }
+                    string tipT; if (me.Tips.TryGetValue(x.t.Id, out tipT)) { var tt2 = U.T("Their plan (RivalsVision): " + tipT, 12, P.Dim); tt2.TextWrapping = TextWrapping.Wrap; info.Children.Add(tt2); }
+                    else if (hitTxt == "" && x.known)
                         info.Children.Add(U.T("Known counter to " + me.Name + " (RivalsVision matchup notes)", 13, P.Orange));
                     var tip = Logic.Notes(x.t).FirstOrDefault();
                     if (tip != null && !shared.Contains(tip)) info.Children.Add(U.T(tip, 12.5, P.Dim));
@@ -2069,6 +2105,36 @@ namespace RivalsCompanion
             Show("counter");
         }
 
+        // HOW THEY PLAY on the hero page: goal, how to play, strong, weak (RivalsVision's guide, in their words), then the natural
+        // (kit) counters both ways from kit-counters.json.
+        UIElement HowTheyPlay(Hero h)
+        {
+            if (h.Goal == "" && h.Play == "" && h.Weak == "" && h.Kit.Count == 0) return null;
+            var c = new StackPanel();
+            c.Children.Add(U.Section("How " + h.Name + " plays" + (h.Sub != "" ? "  ·  " + h.Sub : "")));
+            Action<string, string, Brush> line = (label, text, col) =>
+            {
+                if (text == "") return;
+                var row = U.Cols(-110, 1);
+                var l = U.T(label, 11.5, col, FontWeights.Bold); l.Margin = new Thickness(0, 2, 0, 0); row.Children.Add(U.At(l, 0));
+                var v = U.T(text, 13.5, P.Text); v.TextWrapping = TextWrapping.Wrap; row.Children.Add(U.At(v, 1));
+                row.Margin = new Thickness(0, 3, 0, 3); c.Children.Add(row);
+            };
+            line("GOAL", h.Goal, P.Yellow); line("HOW TO PLAY", h.Play, P.Text); line("STRONG", h.Strong, P.Green); line("WEAK", h.Weak, P.Orange);
+            Action<string, IEnumerable<Hero>, Func<Hero, string>> pills = (label, list, why) =>
+            {
+                var l2 = list.Where(x => x != null).ToList(); if (l2.Count == 0) return;
+                var lt = U.T(label, 11.5, P.Dim, FontWeights.Bold); lt.Margin = new Thickness(0, 10, 0, 4); c.Children.Add(lt);
+                var w = U.Wrap();
+                foreach (var x in l2) { var pl = HeroPill(x); pl.ToolTip = why(x); w.Children.Add(pl); }
+                c.Children.Add(w);
+            };
+            pills("NATURALLY BEATEN BY (their kit, whatever the win rates)", h.Kit.Keys.Select(Get), x => Logic.Kit(x, h));
+            pills("NATURALLY GOOD INTO", heroes.Where(e => e.Id != h.Id && Logic.Kit(h, e) != null), e => Logic.Kit(h, e));
+            var src = U.T("Goal, how to play, strong and weak: RivalsVision's guide. Natural counters: Timestream's kit rules (kit-counters.json).", 11, P.Dim2); src.TextWrapping = TextWrapping.Wrap; src.Margin = new Thickness(0, 8, 0, 0); c.Children.Add(src);
+            return U.Card(c);
+        }
+
         // Heroes in three role columns (stacked when narrow), big enough to hit fast.
         UIElement RolePicker(Func<Hero, bool> isOn, Action<string> pick)
         {
@@ -2116,11 +2182,22 @@ namespace RivalsCompanion
             if (inPool) { var bd = U.Slant(U.H("YOUR POOL", 10.5, P.Black), P.Hot, new Thickness(7, 1, 7, 1), -12); bd.Margin = new Thickness(10, 0, 0, 0); nm.Children.Add(bd); }
             mid.Children.Add(nm);
             var ans1 = en.Count == 1 ? Logic.Answers(c, en[0]) : new Dictionary<string, List<string>>();
-            string why = en.Count == 1 ? Logic.AbilityText(ans1, 2) : "";
+            string kit1 = en.Count == 1 ? Logic.Kit(c, en[0]) : null;
+            string why = en.Count == 1 ? Logic.AbilityText(ans1, 2, c) : "";
+            if (why == "" && kit1 != null) why = Char.ToUpperInvariant(kit1[0]) + kit1.Substring(1);
             if (why == "" && ans1.Count > 0) why = "Shields / barriers soak their damage";
             if (why == "" && en.Count == 1) why = double.IsNaN(c.Wr) ? "Solid pick this season" : "No hard answer · " + Pct(c.Wr) + " win rate at " + RankLabel(statRank);
             if (en.Count > 1) why = double.IsNaN(c.Wr) ? "" : Pct(c.Wr) + " win rate at " + RankLabel(statRank);
             var wt = U.T(why, 12.5, en.Count == 1 ? P.Orange : P.Dim); wt.TextTrimming = TextTrimming.CharacterEllipsis;
+            // every reason in full on hover: CC answers and natural (kit) counters, per enemy
+            var tips = new List<string>();
+            foreach (var e in en)
+            {
+                string cc = Logic.AbilityText(Logic.Answers(c, e), 3, c), k = Logic.Kit(c, e);
+                var parts = new[] { cc, k }.Where(s => !string.IsNullOrEmpty(s)).ToList();
+                if (parts.Count > 0) tips.Add((en.Count > 1 ? "vs " + e.Name + ": " : "") + string.Join(" · ", parts));
+            }
+            if (tips.Count > 0) wt.ToolTip = string.Join("\n", tips);
             mid.Children.Add(wt);
             row.Children.Add(U.At(mid, 1));
             bool good = hits * 2 >= en.Count && hits > 0; bool some = en.Count == 1 && hits == 0 && ans1.Count > 0;
@@ -2128,8 +2205,8 @@ namespace RivalsCompanion
             {
                 CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 3, 6, 3), VerticalAlignment = VerticalAlignment.Center,
                 Background = good ? P.B("#3DDC97", 0.14) : some ? P.B("#FFC72C", 0.12) : P.B("#FF4D5E", 0.12),
-                Child = U.Col(U.H(en.Count == 1 ? (hits > 0 ? "YES" : some ? "SOME" : "—") : hits + " / " + en.Count, 17, good ? P.Green : some ? P.Yellow : P.Red), U.T(en.Count == 1 ? "hard counter" : "answered", 10, P.Dim)),
-                ToolTip = en.Count == 1 ? "YES = has CC or tools that stop them · SOME = only soaks their damage · — = no direct answer, ranked by win rate" : "How many of the enemy heroes this pick has a direct answer to"
+                Child = U.Col(U.H(en.Count == 1 ? (hits > 0 ? "YES" : some ? "SOME" : "—") : hits + " / " + en.Count, 17, good ? P.Green : some ? P.Yellow : P.Red), U.T(en.Count == 1 ? (Logic.AbilityText(ans1, 1, c) == "" && kit1 != null ? "natural counter" : "hard counter") : "answered", 10, P.Dim)),
+                ToolTip = en.Count == 1 ? "YES = has CC that stops them, or a kit that naturally beats theirs (hitscan into a tank with no shield, flyers into melee...) · SOME = only soaks their damage · — = no direct answer, ranked by win rate" : "How many of the enemy heroes this pick has a direct answer to (CC that stops them, or a kit that naturally beats theirs)"
             };
             ((FrameworkElement)((StackPanel)score.Child).Children[0]).HorizontalAlignment = HorizontalAlignment.Center;
             ((FrameworkElement)((StackPanel)score.Child).Children[1]).HorizontalAlignment = HorizontalAlignment.Center;
@@ -2138,6 +2215,54 @@ namespace RivalsCompanion
             string id = c.Id;
             U.Click(b, () => SelectHero(id));
             return b;
+        }
+
+        // NATURAL COUNTERS (user, 2026-12-12): per enemy, the heroes whose kit beats theirs (kit-counters.json), grouped by the reason
+        // ("The Thing has no shield: hitscan always lands" -> Punisher, Hood, Phoenix...), best win rate first, with each hitscan /
+        // lock-on hero's damage per second, and your pool marked and summed up. Win rate = each hero's own at your rank: nobody
+        // publishes hero-vs-hero win rates, so this says so instead of making one up.
+        UIElement NaturalCountersCard(List<Hero> en)
+        {
+            var any = en.Where(e => e.Kit.Count > 0).ToList();
+            if (any.Count == 0) return null;
+            var c = new StackPanel();
+            c.Children.Add(U.Section("Natural counters", P.G(90, "#3DDC97", "#2BB3FF")));
+            var note = U.T("Heroes whose kit beats theirs, whatever the win rates say. Best win rate at your rank first (there's no public hero-vs-hero win rate). DPS = main gun damage per second, body shots.", 12, P.Dim);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 0, 0, 6); c.Children.Add(note);
+            var grid = new UniformGrid { Columns = narrow ? 1 : Math.Min(any.Count, 2) };
+            foreach (var e in any)
+            {
+                var s = new StackPanel { Margin = new Thickness(0, 6, 16, 8) };
+                s.Children.Add(U.Row(U.Avatar(e, 34), U.H("  " + e.Name.ToUpperInvariant(), 17, P.Text), U.T("   " + e.RoleLabel, 11.5, P.Dim)));
+                var groups = e.Kit.Select(kv => new { h = Get(kv.Key), w = kv.Value }).Where(x => x.h != null)
+                    .GroupBy(x => x.w).OrderByDescending(g => g.Count()).ToList();
+                foreach (var g in groups)
+                {
+                    var why = U.T(g.Key, 13, P.Green, FontWeights.SemiBold); why.TextWrapping = TextWrapping.Wrap; why.Margin = new Thickness(2, 8, 0, 4);
+                    s.Children.Add(why);
+                    var wrap = U.Wrap();
+                    foreach (var x in g.OrderByDescending(x => pool.Contains(x.h.Id) ? 1 : 0).ThenByDescending(x => double.IsNaN(x.h.Wr) ? 0 : x.h.Wr))
+                    {
+                        bool mine = pool.Contains(x.h.Id);
+                        var chip = U.Row(U.Avatar(x.h, 26), U.T("  " + x.h.Name, 13, mine ? P.Yellow : P.Text, FontWeights.SemiBold));
+                        if (!double.IsNaN(x.h.Wr)) chip.Children.Add(U.T("  " + Pct(x.h.Wr), 12, x.h.Wr >= 52 ? P.Green : x.h.Wr < 48 ? P.Red : P.Dim));
+                        if (x.h.Dps > 0) chip.Children.Add(U.T("  " + x.h.Dps.ToString("0", CultureInfo.InvariantCulture) + " DPS", 12, P.Orange));
+                        var cb = new Border { Child = chip, Background = mine ? P.B("#FFC72C", 0.14) : P.Panel2, BorderBrush = mine ? P.B("#FFC72C", 0.6) : P.Line, BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(14), Padding = new Thickness(3, 2, 10, 2), Margin = new Thickness(0, 0, 6, 6) };
+                        string id = x.h.Id; U.Click(cb, () => SelectHero(id));
+                        cb.ToolTip = x.h.Name + (mine ? " (your pool)" : "") + "\n" + x.w + (double.IsNaN(x.h.Wr) ? "" : "\nWin rate " + Pct(x.h.Wr)) + (x.h.Dps > 0 ? "\n" + x.h.Dps.ToString("0", CultureInfo.InvariantCulture) + " damage per second with the main gun" : "");
+                        wrap.Children.Add(cb);
+                    }
+                    s.Children.Add(wrap);
+                }
+                var mineAll = e.Kit.Keys.Where(k => pool.Contains(k)).Select(Get).Where(h => h != null).ToList();
+                var yp = U.T(mineAll.Count > 0 ? "YOUR POOL: " + string.Join(", ", mineAll.Select(h => h.Name)) : pool.Count > 0 ? "Nobody in your pool counters them by kit: see Best picks below." : "", 12.5, mineAll.Count > 0 ? P.Yellow : P.Dim, FontWeights.SemiBold);
+                yp.TextWrapping = TextWrapping.Wrap; yp.Margin = new Thickness(2, 4, 0, 0);
+                if (yp.Text != "") s.Children.Add(yp);
+                grid.Children.Add(s);
+            }
+            c.Children.Add(grid);
+            return U.Card(c);
         }
 
         // QUICK LOOK under the enemy slots: the answer at a glance (top picks, your best pool hero, the one thing to watch),
@@ -2231,6 +2356,7 @@ namespace RivalsCompanion
                     var bc = U.Card(bw, 14); counterResults.Children.Add(bc);
                 }
             }
+            { var nc = NaturalCountersCard(en); if (nc != null) counterResults.Children.Add(nc); }
             var top = U.Cols(2, 1);
             // best answers
             var best = new StackPanel();
@@ -2241,7 +2367,7 @@ namespace RivalsCompanion
             {
                 var rs = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
                 rs.Children.Add(U.H(role.ToUpperInvariant(), 14, P.RoleB(role)));
-                var list = heroes.Where(c => c.Is(role)).Select(c => { int hits; double s = Logic.Score(c, en, out hits); if (pool.Contains(c.Id)) s += 0.75; return new { c, s, hits }; }).OrderByDescending(x => x.s).Take(5).ToList();
+                var list = heroes.Where(c => c.Is(role)).Select(c => { int hits; double s = Logic.Score(c, en, out hits); if (pool.Contains(c.Id)) s += 0.75; return new { c, s, hits }; }).OrderByDescending(x => en.Count == 1 && x.hits > 0).ThenByDescending(x => x.s).Take(5).ToList();
                 foreach (var x in list) rs.Children.Add(PickRow(x.c, x.hits, en));
                 rg.Children.Add(U.At(rs, col++));
             }
@@ -2297,13 +2423,14 @@ namespace RivalsCompanion
                 ((FrameworkElement)head.Children[1]).Margin = new Thickness(12, 0, 0, 0);
                 head.Margin = new Thickness(0, 0, 0, 10);
                 s.Children.Add(head);
-                var answers = pool.Select(Get).Where(ph => ph != null).Select(ph => new { c = ph, a = Logic.Answers(ph, e) }).Where(x => x.a.Count > 0).ToList();
+                var answers = pool.Select(Get).Where(ph => ph != null).Select(ph => new { c = ph, a = Logic.Answers(ph, e), k = Logic.Kit(ph, e) }).Where(x => x.a.Count > 0 || x.k != null).ToList();
                 Border verdict;
                 if (answers.Count > 0)
-                    verdict = new Border { Background = P.B("#3DDC97", 0.12), BorderBrush = P.B("#3DDC97", 0.5), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = U.Col(U.T("YOUR POOL ANSWERS WITH", 10.5, P.Green, FontWeights.Bold), U.Col(answers.Select(x => (UIElement)U.T(x.c.Name + ": " + string.Join("; ", x.a.Select(kv => string.Join(", ", kv.Value.Take(2)) + " (" + Logic.W(kv.Key).ToLowerInvariant() + ")")), 13, P.Text)).ToArray())) };
+                    verdict = new Border { Background = P.B("#3DDC97", 0.12), BorderBrush = P.B("#3DDC97", 0.5), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = U.Col(U.T("YOUR POOL ANSWERS WITH", 10.5, P.Green, FontWeights.Bold), U.Col(answers.Select(x => { var tb = U.T(x.c.Name + ": " + string.Join("; ", x.a.Select(kv => string.Join(", ", kv.Value.Take(2).Select(n => Logic.Plain(x.c, n))) + " (" + Logic.W(kv.Key).ToLowerInvariant() + ")").Concat(x.k != null ? new[] { x.k } : new string[0])), 13, P.Text); tb.TextWrapping = TextWrapping.Wrap; return (UIElement)tb; }).ToArray())) };
                 else
                     verdict = new Border { Background = P.B("#FF4D5E", 0.12), BorderBrush = P.B("#FF4D5E", 0.5), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8), Child = U.T("Nobody in your pool hard-answers them. Check Swap to above, or leave them to your team.", 13, P.Text) };
                 s.Children.Add(verdict);
+                if (e.Weak != "") { var wk = U.T("WEAK  " + e.Weak, 12.5, P.Text); wk.TextWrapping = TextWrapping.Wrap; wk.Margin = new Thickness(0, 0, 0, 8); wk.ToolTip = "From RivalsVision's guide to " + e.Name; s.Children.Add(wk); }
                 if (e.Stopped.Count > 0) s.Children.Add(LabeledChips("WHAT STOPS THEM", e.Stopped, true));
                 if (e.Unreliable.Count > 0) s.Children.Add(LabeledChips("ONLY SOMETIMES", e.Unreliable, false));
                 s.Children.Add(CcBlock(e, true));
@@ -4706,7 +4833,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.10";                 // release.py bumps this
+        public const string AppVer = "1.3.11";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -4819,6 +4946,9 @@ namespace RivalsCompanion
             sec.Children.Add(tog("Keep " + AppName() + " on top of other windows", newTop, b => newTop = b));
             sec.Children.Add(tog("After the hotkey brings it up, hide it again when I click back into the game", str(v["hide_when_game_focused"]) != "False", b => v["hide_when_game_focused"] = b));
             sec.Children.Add(tog("Minimize to the tray (the ^ by the clock) instead of the taskbar", str(v["minimize_to_tray"]) != "False", b => v["minimize_to_tray"] = b));
+            // Start menu shortcut (user, 2026-12-12): goes in your Start menu's Programs folder, where Windows lists apps A to Z
+            sec.Children.Add(tog("Show " + AppName() + " in the Start menu (with your other apps, A to Z)", File.Exists(ShortcutPath(Environment.SpecialFolder.Programs)),
+                b => { string err = b ? StartMenuAdd(System.Reflection.Assembly.GetExecutingAssembly().Location, root) : StartMenuRemove(); if (err != null) Notice("Start menu", err); }));
 
             // ---- LOOK
             var sizes = new[] { 0.9, 1.0, 1.1, 1.25, 1.4 };
@@ -5364,6 +5494,30 @@ namespace RivalsCompanion
             catch (Exception ex) { return ex.Message; }
         }
 
+        // Start menu only: %APPDATA%\Microsoft\Windows\Start Menu\Programs\Timestream.lnk (Windows sorts that list A to Z itself). null = done, else why not.
+        static string StartMenuAdd(string exe, string workDir)
+        {
+            try
+            {
+                var t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t);
+                object lnk = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { ShortcutPath(Environment.SpecialFolder.Programs) });
+                var lt = lnk.GetType();
+                lt.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { exe });
+                lt.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { workDir });
+                lt.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { exe + ",0" });
+                lt.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { "Marvel Rivals hero guides, counters and ranked tips" });
+                lt.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, lnk, null);
+                return null;
+            }
+            catch (Exception ex) { return "Couldn't add the Start menu shortcut: " + ex.Message; }
+        }
+        public static string StartMenuAddPublic(string root) { return StartMenuAdd(System.IO.Path.Combine(root, "Timestream.exe"), root); }
+        static string StartMenuRemove()
+        {
+            try { var p = ShortcutPath(Environment.SpecialFolder.Programs); if (File.Exists(p)) File.Delete(p); return null; }
+            catch (Exception ex) { return "Couldn't remove the Start menu shortcut: " + ex.Message; }
+        }
+
         void MakeShortcuts(string exe, string workDir)
         {
             foreach (var f in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
@@ -5433,6 +5587,15 @@ namespace RivalsCompanion
             shot("heroes-fav-empty", () => { state["favorites"] = new string[0]; Show("heroes"); });
             shot("threats", () => { if (favBefore == null) state.Remove("favorites"); else state["favorites"] = favBefore; roleFilter = "All"; meId = "1036"; threatPick = false; Show("threats"); });
             shot("counter-one", () => { counterOne = true; enemies = new List<string> { h0.Id }; pickerOpen = false; Show("counter"); });
+            // natural (kit) counters: The Thing has no shield and no CC weakness, so every pick there comes from kit-counters.json
+            var thingS = heroes.FirstOrDefault(x => x.Name == "The Thing");
+            if (thingS != null)
+            {
+                shot("counter-thing", () => { counterOne = true; enemies = new List<string> { thingS.Id }; pickerOpen = false; Show("counter"); });
+                string meKeep = meId;
+                shot("threats-thing", () => { meId = thingS.Id; threatPick = false; Show("threats"); });
+                meId = meKeep;
+            }
             shot("counter-team", () => { counterOne = false; enemies = heroes.Take(6).Select(x => x.Id).ToList(); pickerOpen = false; Show("counter"); });
             shot("counter-two-open", () => { counterOne = false; enemies = heroes.Take(2).Select(x => x.Id).ToList(); pickAllies = false; pickerOpen = true; Show("counter"); });
             shot("counter-three-strip", () => { counterOne = false; enemies = heroes.Take(3).Select(x => x.Id).ToList(); pickAllies = false; pickerOpen = false; Show("counter"); });
@@ -5482,6 +5645,7 @@ namespace RivalsCompanion
             }
             shot("sens", () => Show("sens"));
             shot("guide", () => Show("guide"));
+            shot("maps", () => Show("maps"));
             shot("guide-open", () => { guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
             shot("match", () => Show("match"));
             shot("match-two-screens", () => { shotsTwoScreens = true; Show("match"); }); shotsTwoScreens = false;
@@ -5534,7 +5698,7 @@ namespace RivalsCompanion
                 try { a(); content.UpdateLayout(); UpdateLayout(); }
                 catch (Exception ex) { fails++; log.AppendLine("FAIL " + name + ": " + ex.GetType().Name + " " + ex.Message + " @ " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault()); }
             };
-            var pages = new[] { "home", "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide", "match", "notes" };
+            var pages = new[] { "home", "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide", "maps", "match", "notes" };
             foreach (var mode in new[] { false, true })
             {
                 narrow = mode; string L = mode ? "[stacked] " : "[wide] ";
@@ -5929,6 +6093,22 @@ namespace RivalsCompanion
                     }
                     finally { roleFilter = rf; pickerOpen = false; }
                 });
+                step(L + "natural counters: hitscan is a counter to The Thing (no shield) whatever the win rates, and reasons use plain words", () =>
+                {
+                    var thing = heroes.FirstOrDefault(x => x.Name == "The Thing"); var hela = heroes.FirstOrDefault(x => x.Name == "Hela");
+                    if (thing == null || hela == null) return;   // hero list without them (old data): nothing to check
+                    if (heroes.Sum(x => x.Kit.Count) == 0) throw new Exception("no kit counters in data.json (kit-counters.json missing next to build.py?)");
+                    string w = Logic.Kit(hela, thing);
+                    if (w == null || !w.Contains("hitscan")) throw new Exception("Hela into The Thing has no hitscan reason: " + (w ?? "none"));
+                    double wr = hela.Wr; int hits;
+                    try { hela.Wr = 30; Logic.Score(hela, new List<Hero> { thing }, out hits); } finally { hela.Wr = wr; }
+                    if (hits != 1) throw new Exception("a 30% win rate Hela doesn't count as answering The Thing");
+                    foreach (var c in heroes) foreach (var e in heroes)
+                    {
+                        string t = Logic.AbilityText(Logic.Answers(c, e), 3, c);
+                        if (t.Contains("Yancy Street") || t.Contains("Clobberin")) throw new Exception(c.Name + " vs " + e.Name + " still names the ability: " + t);
+                    }
+                });
                 foreach (var h in heroes.ToList()) step(L + "hero " + h.Name, () => { page = "heroes"; SelectHero(h.Id); if (page != "heroes") Show("heroes"); });
                 foreach (var h in heroes.ToList()) step(L + "threats " + h.Name, () => { meId = h.Id; threatPick = false; Show("threats"); });
                 step(L + "threats picker", () => { threatPick = true; Show("threats"); threatPick = false; });
@@ -6157,6 +6337,7 @@ namespace RivalsCompanion
                 e.Handled = true;
             };
             if (args.Contains("--uninstall")) { Uninstall(root); return; }
+            if (args.Contains("--start-menu")) { var err = MainWindow.StartMenuAddPublic(root); if (err != null) MainWindow.Notice("Start menu", err); return; }
             int wri = Array.IndexOf(args, "--with-rivals");   // Steam launch option: "Timestream.exe" --with-rivals %command%  (same as with-rivals.cmd, but no black console window)
             if (wri >= 0) { WithRivals(root); return; }
             int rsi = Array.IndexOf(args, "--readshot");   // developer check: Timestream.exe --readshot picture.png  ->  picture.png.read.txt

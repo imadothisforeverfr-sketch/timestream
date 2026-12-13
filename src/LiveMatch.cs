@@ -506,7 +506,7 @@ namespace RivalsCompanion
                     U.T("you have answers to " + hits + " of " + en.Count, 13, hits * 2 >= en.Count ? P.Green : P.Orange, FontWeights.SemiBold)));
                 if (threats.Count > 0)
                 {
-                    var wt = U.T("Watch out: " + string.Join("  ·  ", threats.Take(4).Select(x => { var at = Logic.AbilityText(x.a, 1); if (at.Trim() == "" || at.Contains("()")) at = string.Join(", ", x.a.Keys.Take(2).Select(Logic.W)); return x.e.Name + (at == "" ? "" : " (" + at + ")"); })), 12, P.Orange);
+                    var wt = U.T("Watch out: " + string.Join("  ·  ", threats.Take(4).Select(x => { var at = Logic.AbilityText(x.a, 1, x.e); if (at.Trim() == "" || at.Contains("()")) at = string.Join(", ", x.a.Keys.Take(2).Select(Logic.W)); return x.e.Name + (at == "" ? "" : " (" + at + ")"); })), 12, P.Orange);
                     wt.TextWrapping = TextWrapping.Wrap; res.Children.Add(wt);
                 }
             }
