@@ -278,7 +278,7 @@ namespace RivalsCompanion
             };
             section("COMING SOON", coming, 99);
             section("AVAILABLE NOW", now, heroName != null || skinsAll ? 99 : 8);
-            var note = U.T("From Marvel Rivals' weekly patch notes and official costume reveal videos. Click a skin to watch its reveal (or read its patch notes).", 11, P.Dim2);
+            var note = U.T("From Marvel Rivals' weekly patch notes and official costume reveal videos. Click a skin to watch its showcase on their YouTube channel; right-click for the patch notes.", 11, P.Dim2);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(2, 8, 0, 0); c.Children.Add(note);
             return U.Card(c);
         }
@@ -303,10 +303,9 @@ namespace RivalsCompanion
             var bdg = U.Slant(U.H(badge, 11.5, P.Black), bb, new Thickness(8, 2, 8, 2), -12);
             bdg.HorizontalAlignment = HorizontalAlignment.Left; bdg.VerticalAlignment = VerticalAlignment.Top; bdg.Margin = new Thickness(8, 8, 0, 0);
             pic.Children.Add(bdg);
-            if (r.Video != "")
             {
                 var play = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = P.B("#000000", 0.6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 8),
-                    Child = new TextBlock { Text = "▶", FontSize = 14, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 1) } };
+                    Child = new TextBlock { Text = r.Video != "" ? "▶" : "🔍", FontSize = r.Video != "" ? 14 : 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 1) } };
                 pic.Children.Add(play);
             }
             // text
@@ -319,14 +318,18 @@ namespace RivalsCompanion
             var sub = U.T((how != "" ? how + "  ·  " : "") + when, 12, P.Dim); sub.TextTrimming = TextTrimming.CharacterEllipsis; txt.Children.Add(sub);
             var tile = new Border { Width = w, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), ClipToBounds = true };
             tile.Child = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = U.Col(pic, txt) };
-            string link = r.Video != "" ? "https://www.youtube.com/watch?v=" + r.Video : r.Link;
-            tile.ToolTip = (r.Video != "" ? (r.VideoTitle != "" ? r.VideoTitle : "Reveal video") + "\nClick to watch it on Marvel Rivals' YouTube.\n" : "Click to read the patch notes.\n") + "Source: " + r.Source;
-            if (link.StartsWith("https://www.youtube.com/", StringComparison.OrdinalIgnoreCase) || link.StartsWith("https://www.marvelrivals.com/", StringComparison.OrdinalIgnoreCase))
-            {
-                tile.Cursor = Cursors.Hand;
-                tile.MouseEnter += (s, e) => tile.BorderBrush = P.Hot; tile.MouseLeave += (s, e) => tile.BorderBrush = P.Line;
-                tile.MouseLeftButtonUp += (s, e) => { Open(link); e.Handled = true; };
-            }
+            // click: the official reveal video; no video known yet: a search for this costume on Marvel Rivals' own YouTube channel.
+            // Right-click: the patch notes it came from.
+            string q = Uri.EscapeDataString((r.Hero + " " + (r.Name != "" ? r.Name : "") + " costume").Replace("  ", " "));
+            string link = r.Video != "" ? "https://www.youtube.com/watch?v=" + r.Video : "https://www.youtube.com/@MarvelRivals/search?query=" + q;
+            string notes = r.Link.StartsWith("https://www.marvelrivals.com/", StringComparison.OrdinalIgnoreCase) ? r.Link : "";
+            tile.ToolTip = (r.Video != "" ? (r.VideoTitle != "" ? r.VideoTitle : "Official reveal video") + "\nClick to watch it on Marvel Rivals' YouTube channel."
+                                          : "Click to look for its showcase on Marvel Rivals' YouTube channel.")
+                + (notes != "" ? "\nRight-click for the patch notes." : "") + "\nSource: " + r.Source;
+            tile.Cursor = Cursors.Hand;
+            tile.MouseEnter += (s, e) => tile.BorderBrush = P.Hot; tile.MouseLeave += (s, e) => tile.BorderBrush = P.Line;
+            tile.MouseLeftButtonUp += (s, e) => { Open(link); e.Handled = true; };
+            if (notes != "") tile.MouseRightButtonUp += (s, e) => { Open(notes); e.Handled = true; };
             return tile;
         }
 

@@ -1,0 +1,33 @@
+{
+ "_about": "Official Marvel Rivals costume reveal videos (youtube.com/@MarvelRivals), found by hand for skins whose video is older than the channel's feed. build.py adds these to the reveals it reads from the feed itself. Video id -> hero, title, date (UTC). Only official channel videos.",
+ "dBfxLQplBYo": {
+  "hero": "Human Torch",
+  "title": "Burn with power to save two worlds | New Human Torch Costume Reveal",
+  "t": "2026-12-01T00:00:00Z"
+ },
+ "u_m2PuJVJBI": {
+  "hero": "Star-Lord",
+  "title": "The Game is On Across the Galaxy! | New Star-Lord Costume Reveal",
+  "t": "2026-12-01T00:00:00Z"
+ },
+ "EkEp8uJWwgw": {
+  "hero": "Scarlet Witch",
+  "title": "Rewrite the rules of every fight! | New Scarlet Witch Costume Reveal",
+  "t": "2026-11-24T00:00:00Z"
+ },
+ "YFgxf3_GSFo": {
+  "hero": "Magik",
+  "title": "Cut through the shadows standing against you! | New Magik Costume Reveal",
+  "t": "2026-12-01T00:00:00Z"
+ },
+ "SzBo8XW66Sc": {
+  "hero": "Storm",
+  "title": "Soar above all who threaten the light! | New Storm Costume Reveal",
+  "t": "2026-12-01T00:00:00Z"
+ },
+ "1QqZ9MlgaeE": {
+  "hero": "Moon Knight",
+  "title": "Break every record in the lobby! | New Moon Knight Costume Reveal",
+  "t": "2026-11-24T00:00:00Z"
+ }
+}

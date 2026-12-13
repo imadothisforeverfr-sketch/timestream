@@ -955,6 +955,14 @@ def pn_skins():
     import html as _h
     from datetime import datetime, timezone
     names = sorted((h['name'] for h in heroes), key=len, reverse=True)
+    if not glob.glob(os.path.join(RAW, 'pn_*.html')):
+        # no patch notes downloaded yet (fresh install, or the site was down): keep the list we had (the installer ships one), minus ended skins
+        try:
+            old = json.load(open(os.path.join(HERE, 'data', 'data.json'), encoding='utf-8')).get('skins') or []
+            ago2 = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 2 * 86400))
+            return [v for v in old if v.get('how') != 'revealed' and (not v.get('until') or v['until'] > ago2)]
+        except Exception:
+            return []
     def hero_of(x):
         x = x.strip()
         return next((n for n in names if x.lower() == n.lower()), None)
@@ -1016,38 +1024,55 @@ def add_reveals(skins):
     from datetime import datetime, timezone, timedelta
     import html as _h
     hist.setdefault('reveals', {})
-    try:
-        x = open(os.path.join(RAW, 'yt_feed.xml'), encoding='utf-8').read()
-        names = sorted((h['name'] for h in heroes), key=len, reverse=True)
-        first = {}
-        for n in names:
-            f0 = re.split(r'[ -]', n)[0]
-            if len(f0) > 3: first.setdefault(f0, []).append(n)
-        alias = [(n, n) for n in names] + [(a, l[0]) for a, l in first.items() if len(l) == 1 and a not in names]
-        for e in re.findall(r'<entry>(.*?)</entry>', x, re.S):
-            vid = re.search(r'<yt:videoId>([\w-]{11})</yt:videoId>', e); tt = re.search(r'<title>(.*?)</title>', e); pub = re.search(r'<published>(.*?)</published>', e)
-            if not (vid and tt and pub): continue
-            title = _h.unescape(tt.group(1))
-            if 'costume' not in title.lower(): continue
-            hero = next((n for a, n in alias if re.search(re.escape(a) + r"['’]s\b", title)), None)
-            if hero: hist['reveals'][vid.group(1)] = {'hero': hero, 'title': title, 't': pub.group(1)[:19] + 'Z'}
-    except FileNotFoundError:
-        pass
-    except Exception as ex:
-        print('official videos skipped:', ex)
+    names = sorted((h['name'] for h in heroes), key=len, reverse=True)
+    first = {}
+    for n in names:
+        f0 = re.split(r'[ -]', n)[0]
+        if len(f0) > 3: first.setdefault(f0, []).append(n)
+    alias = [(n, n) for n in names] + [(a, l[0]) for a, l in first.items() if len(l) == 1 and a not in names]
+    def hero_in(title):
+        # the part that says "costume" names the hero: "Rogue's New Costume Reveal", "New Human Torch Costume Reveal", "Moon Knight - Eternity Knight costume"
+        parts = [p for p in title.split('|') if 'costume' in p.lower()] or [title]
+        for part in parts + [title]:
+            for a, n in alias:
+                if re.search(r'(?<![\w])' + re.escape(a) + r"(?:['’]s)?(?![\w])", part, re.I): return n
+        return None
+    for fn in ('yt_feed.xml', 'yt_shorts.xml'):   # the channel's uploads and its Shorts (costume reveals are usually Shorts)
+        try:
+            x = open(os.path.join(RAW, fn), encoding='utf-8').read()
+        except FileNotFoundError:
+            continue
+        try:
+            for e in re.findall(r'<entry>(.*?)</entry>', x, re.S):
+                vid = re.search(r'<yt:videoId>([\w-]{11})</yt:videoId>', e); tt = re.search(r'<title>(.*?)</title>', e); pub = re.search(r'<published>(.*?)</published>', e)
+                if not (vid and tt and pub): continue
+                title = _h.unescape(tt.group(1))
+                if 'costume' not in title.lower(): continue
+                hero = hero_in(title)
+                if hero: hist['reveals'][vid.group(1)] = {'hero': hero, 'title': title, 't': pub.group(1)[:19] + 'Z'}
+        except Exception as ex:
+            print('official videos skipped:', ex)
     old = (datetime.now(timezone.utc) - timedelta(days=45)).strftime('%Y-%m-%dT%H:%M:%SZ')
     for k in [k for k, v in hist['reveals'].items() if v['t'] < old]: del hist['reveals'][k]
+    # plus the ones found by hand (skin-videos.json next to build.py, updated with each release)
+    seedv = {}
+    try:
+        seedv = {k: v for k, v in json.load(open(os.path.join(HERE, 'skin-videos.json'), encoding='utf-8')).items() if not k.startswith('_')}
+    except Exception:
+        pass
+    allrev = dict(seedv); allrev.update(hist['reveals'])
     used = set()
     prio = {'store': 0, 'event': 1, 'Pop & Win': 2, 'Twitch drops': 3, 'rank reward': 4}
     for s0 in sorted(skins, key=lambda v: prio.get(v.get('how'), 5)):   # one video per skin; a bundle gets it before a rank reward
         if not s0.get('from'): continue
         f0 = datetime.strptime(s0['from'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
-        for vid, r in sorted(hist['reveals'].items(), key=lambda kv: kv[1]['t'], reverse=True):
+        for vid, r in sorted(allrev.items(), key=lambda kv: kv[1]['t'], reverse=True):
             t = datetime.strptime(r['t'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
             if vid not in used and r['hero'] == s0['hero'] and f0 - timedelta(days=14) <= t <= f0 + timedelta(days=3):
                 s0['video'] = vid; s0['videoTitle'] = r['title']; used.add(vid); break
+    new10 = (datetime.now(timezone.utc) - timedelta(days=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
     for vid, r in hist['reveals'].items():
-        if vid in used: continue
+        if vid in used or r['t'] < new10: continue   # a reveal with no patch-notes skin yet = coming soon; older ones are just unmatched
         skins.append({'hero': r['hero'], 'name': '', 'from': None, 'until': None, 'how': 'revealed', 'video': vid, 'videoTitle': r['title'],
                       'source': 'Marvel Rivals on YouTube, ' + r['t'][:10], 'url': f'https://www.youtube.com/watch?v={vid}'})
     return skins

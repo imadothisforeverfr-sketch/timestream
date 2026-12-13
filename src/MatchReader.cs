@@ -34,6 +34,10 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.3.10", "2026-12-12", "Skins show up right away",
+                "Skins on HOME and the hero pages now show from the first start: the installer brings the current list, and every quick refresh checks Marvel Rivals' patch notes for new ones (before, they only came with the next full refresh, hours later).",
+                "Fixed: on installed copies, updates downloaded everything and then failed at the last step (\"Update failed\"), so data and skins never refreshed. Updates finish again.",
+                "Skins: 11 of the 16 now open their official showcase video from Marvel Rivals' YouTube channel; the rest open a search for that costume on the channel. Right-click a skin for its patch notes."),
             new PatchNote("1.3.9", "2026-12-12", "Smarter match reader, clearer Proficiency paste",
                 "Match reader: hero guesses never put the same hero twice on one team, and every checked game you save teaches it what the in-game portraits look like, so guesses get better as you play.",
                 "Match reader: the name and hero boxes suggest as you type. Heroes come from the full hero list; names come from the games you saved, your own name and the other reading of the screen. Up/Down and Enter pick one.",

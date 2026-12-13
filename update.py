@@ -273,6 +273,13 @@ def fetch_yt_feed(log):
         log('ok official videos')
     except Exception as e:
         log(f'skip official videos: {e}')
+    try:   # the channel's Shorts list: costume reveals are Shorts, and the main list fills up with other videos
+        body = get_retry('https://www.youtube.com/feeds/videos.xml?playlist_id=UUSHWzmOSSiSPbVnVu3ZAyDx2w')
+        if '<yt:videoId>' in body:
+            open(os.path.join(TMP, 'yt_shorts.xml'), 'w', encoding='utf-8').write(body)
+            log('ok official shorts')
+    except Exception as e:
+        log(f'skip official shorts: {e}')
 
 
 def run_player(log=print):
@@ -322,6 +329,7 @@ def run(log=print, quick=False):
     fetch_mrcalc(log, quick)
     if quick:
         fetch_yt_feed(log)
+        fetch_patchnotes(log)   # one small list page; posts are only downloaded when new
         for p, n in pages:
             try:
                 fetch(p, n, log)
