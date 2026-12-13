@@ -219,6 +219,42 @@ def fetch_mrcalc(log, quick):
         log(f'proficiency missions skipped: {e}')
 
 
+# counterwatch.gg: hero win rates on each ranked map (robots.txt allows all, AI agents included; public pages, server-rendered).
+# Only the public page: it always carries all modes and all ranks. Its Competitive / rank filters load from a private feed we
+# never call. The site updates once a day, so a page newer than 20 hours is kept as it is.
+def cw_slug(name):
+    return re.sub(r'[^a-z0-9]+', '-', name.lower().replace("'", '').replace('\u2019', '')).strip('-')
+
+
+def fetch_cw_maps(log, after=0.0):
+    if str(CFG.get('counterwatch', '')).lower() == 'off':
+        return
+    try:
+        x = open(os.path.join(RAW, 'meta.html'), encoding='utf-8').read().replace('\\"', '"')
+        names = sorted(set(re.findall(r'"name":"([^"]+)","image":"[^"]*","mode":"[^"]+","competitive":true', x)))
+    except Exception as e:
+        log(f'map stats skipped: {e}'); return
+    d = os.path.join(RAW, 'cw'); os.makedirs(d, exist_ok=True)
+    got = 0
+    due = [n for n in names if not (os.path.exists(os.path.join(d, cw_slug(n) + '.html')) and time.time() - os.path.getmtime(os.path.join(d, cw_slug(n) + '.html')) < 20 * 3600)]
+    if due: P.left(len(due) + after)
+    for n in due:
+        f = os.path.join(d, cw_slug(n) + '.html')
+        P.step()
+        try:
+            body = get_retry('https://www.counterwatch.gg/stats/marvel-rivals/maps/' + cw_slug(n), tries=2)
+            if 'Map composition rating' not in body:
+                raise RuntimeError('no map data in page')
+            open(f + '.part', 'w', encoding='utf-8').write(body); os.replace(f + '.part', f)
+            got += 1
+            time.sleep(1)
+        except Exception as e:
+            log(f'map stats {n}: {e}')
+            if '403' in str(e) or '429' in str(e):
+                break   # the site asks us to stop: no more this run
+    log(f'map stats: {got} of {len(names)} maps refreshed (counterwatch.gg)')
+
+
 def build(log):
     import importlib.util
     spec = importlib.util.spec_from_file_location('build', os.path.join(HERE, 'build.py'))
@@ -384,6 +420,7 @@ def run(log=print, quick=False):
     for f in os.listdir(TMP):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
+    fetch_cw_maps(log, BUILD_W if quick else 1 + pics_est + BUILD_W)
     if not quick:
         P.left(1 + pics_est + BUILD_W)
         fetch_assets(log)

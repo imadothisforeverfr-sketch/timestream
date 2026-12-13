@@ -90,6 +90,7 @@ namespace RivalsCompanion
         public Dictionary<string, string> Kit = new Dictionary<string, string>();
         // Sub = our sub-role ("Brawl tank", "Hitscan", "Main healer"); Goal / Play / Strong / Weak = how they play, RivalsVision's overview
         public string Sub = "", Goal = "", Play = "", Strong = "", Weak = "";
+        public List<string> Simple = new List<string>();   // kit-counters.json "simple_tips": plain tips for playing this hero
         public double Dps;   // primary fire damage per second (kit-counters.json "dps"), 0 = not worked out
         // Tips = playing hero id -> RivalsVision's advice for playing that hero into this one (a tip, not a claim of a counter)
         public Dictionary<string, string> Tips = new Dictionary<string, string>();
@@ -116,7 +117,7 @@ namespace RivalsCompanion
             foreach (var a in J.A(r, "abil")) foreach (var g in J.SL(a, "g")) Tags.Add(g);
             var pl = J.O(J.G(r, "plain"));
             if (pl != null) foreach (var kv in pl) if (kv.Value is string) Plain[kv.Key] = (string)kv.Value;
-            Sub = J.S(r, "sub"); double.TryParse(J.S(r, "dps"), NumberStyles.Float, CultureInfo.InvariantCulture, out Dps); var ov = J.G(r, "ov");
+            Simple = J.SL(r, "simple"); Sub = J.S(r, "sub"); double.TryParse(J.S(r, "dps"), NumberStyles.Float, CultureInfo.InvariantCulture, out Dps); var ov = J.G(r, "ov");
             Goal = J.S(ov, "goal"); Play = J.S(ov, "play"); Strong = J.S(ov, "strong"); Weak = J.S(ov, "weak");
             var tp = J.O(J.G(r, "tips"));
             if (tp != null) foreach (var kv in tp) if (kv.Value is string) Tips[kv.Key] = (string)kv.Value;
@@ -145,7 +146,8 @@ namespace RivalsCompanion
         }
 
         public static readonly SolidColorBrush Bg = B("#0A0B12"), Panel = B("#131522"), Panel2 = B("#1A1D2E"), Line = B("#262A40"),
-            Text = B("#F1F2F7"), Dim = B("#8C92AC"), Dim2 = B("#5D6380"), Yellow = B("#FFC72C"), Orange = B("#FF7A1A"),
+            Text = B("#F1F2F7"), Dim = B("#A3A9C2"), Dim2 = B("#7A809C"),   // 1.3.12: both greys a step lighter, easier to read on the dark cards
+            Yellow = B("#FFC72C"), Orange = B("#FF7A1A"),
             Red = B("#FF4D5E"), Green = B("#3DDC97"), Blue = B("#4FA3FF"), Purple = B("#A06BFF"), Black = B("#0A0B12");
         public static readonly LinearGradientBrush Hot = G(0, "#FFD23F", "#FF8A1F", "#FF3D5A");
         public static readonly LinearGradientBrush HotV = G(90, "#FFD23F", "#FF7A1A");
@@ -198,7 +200,7 @@ namespace RivalsCompanion
         {
             return new TextBlock
             {
-                Text = s ?? "", FontSize = size, Foreground = fg, FontWeight = w, TextWrapping = TextWrapping.Wrap,
+                Text = s ?? "", FontSize = head ? size : Math.Max(11, size), Foreground = fg, FontWeight = w, TextWrapping = TextWrapping.Wrap,   // 1.3.12: no body text under 11
                 FontFamily = head ? P.Head : P.Body, VerticalAlignment = VerticalAlignment.Center
             };
         }
@@ -254,18 +256,20 @@ namespace RivalsCompanion
 
         public static Border Card(UIElement child, double pad = 18)
         {
+            // 1.3.12: every card the same: 14 corners, at least 16 padding, a lighter top edge so cards read as raised panels
             return new Border
             {
-                Child = child, CornerRadius = new CornerRadius(14), Padding = new Thickness(pad), Margin = new Thickness(7),
-                Background = P.G(90, "#171A29", "#111320"), BorderBrush = P.Line, BorderThickness = new Thickness(1)
+                Child = child, CornerRadius = new CornerRadius(14), Padding = new Thickness(Math.Max(16, pad)), Margin = new Thickness(7),
+                Background = P.G(90, "#181B2B", "#111320"), BorderBrush = CardEdge, BorderThickness = new Thickness(1)
             };
         }
 
+        static readonly Brush CardEdge = P.G(90, "#3A3F5C", "#22263A", "#1C1F30");
         public static FrameworkElement Section(string title, Brush accent = null)
         {
-            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-            sp.Children.Add(new Border { Width = 5, Height = 18, Background = accent ?? P.Hot, Margin = new Thickness(0, 0, 10, 0), RenderTransform = new SkewTransform(-15, 0) });
-            sp.Children.Add(H(title.ToUpperInvariant(), 17, P.Text));
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+            sp.Children.Add(new Border { Width = 5, Height = 20, Background = accent ?? P.Hot, Margin = new Thickness(0, 0, 11, 0), RenderTransform = new SkewTransform(-15, 0), VerticalAlignment = VerticalAlignment.Center });
+            var tt = H(title.ToUpperInvariant(), 18, P.Text); tt.VerticalAlignment = VerticalAlignment.Center; sp.Children.Add(tt);
             return sp;
         }
 
@@ -1112,6 +1116,7 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ shell
+        bool compactBar;
         void BuildShell()
         {
             var outer = new Grid();
@@ -1125,18 +1130,20 @@ namespace RivalsCompanion
             glow.Children.Add(new Ellipse { Width = 900, Height = 700, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(-300, 0, 0, -350), Fill = new RadialGradientBrush(P.C("#262F6BFF"), P.C("#002F6BFF")) });
             outer.Children.Add(glow);
 
-            // top bar
+            // top bar (1.3.12 UI pass, user 2026-12-12 "spruce up the UI"): four fixed columns instead of one wrap panel, so the bar
+            // never falls apart into a messy second row: logo | tabs (they wrap inside their own column on a narrow window) |
+            // search + one tool group (icons, labels in the tooltips) + PLAY RIVALS | window buttons.
             var bar = new Grid { Background = Brushes.Transparent };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             bar.ColumnDefinitions.Add(new ColumnDefinition());
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var top = new WrapPanel { Margin = new Thickness(18, 10, 12, 6), Orientation = Orientation.Horizontal };
-            bar.Children.Add(top);
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var winBtns = U.Row(WinButton("\uE921", false, () => SystemCommands.MinimizeWindow(this)),
                                 WinButton("\uE922", false, ToggleMax),
                                 WinButton("\uE8BB", true, () => Close()));
             maxBtn = (Border)winBtns.Children[1]; maxGlyph = (TextBlock)maxBtn.Child;
             winBtns.VerticalAlignment = VerticalAlignment.Top;
-            Grid.SetColumn(winBtns, 1); bar.Children.Add(winBtns);
+            Grid.SetColumn(winBtns, 3); bar.Children.Add(winBtns);
             // drag the window from any empty part of the bar; double-click maximizes
             bar.MouseLeftButtonDown += (s, e) =>
             {
@@ -1151,17 +1158,49 @@ namespace RivalsCompanion
             var name = AppName().ToUpperInvariant(); string sub = J.S(cfg, "app_tagline"); if (sub == "") sub = "RIVALS INTEL";
             var logo = U.Row(
                 U.Slant(U.H(name.Length > 0 && char.IsLetter(name[0]) ? name.Substring(0, 1) : "T", 24, Brushes.White), P.G(45, "#A855F7", "#EC4899"), new Thickness(12, 0, 12, 0), -14),
-                U.Col(U.H(name, 22, P.Text), U.H(sub, 11, P.B("#C084FC"))));
-            ((FrameworkElement)logo.Children[1]).Margin = new Thickness(10, 0, 26, 0);
-            DockPanel.SetDock(logo, Dock.Left);
-            top.Children.Add(logo);
+                narrow ? null : U.Col(U.H(name, 22, P.Text), U.H(sub, 11, P.B("#C084FC"))));
+            if (logo.Children.Count > 1) ((FrameworkElement)logo.Children[1]).Margin = new Thickness(10, 0, 0, 0);
+            logo.Margin = new Thickness(18, 10, 18, 8); logo.VerticalAlignment = VerticalAlignment.Top;
+            logo.Cursor = Cursors.Hand; logo.ToolTip = "HOME"; logo.MouseLeftButtonUp += (s, e) => { Show("home"); e.Handled = true; };
+            bar.Children.Add(logo);
 
-            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(right, Dock.Right);
-            right.Children.Add(U.Button("⟳  UPDATE", UpdateData));
+            nav = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 8, 6) };
+            Grid.SetColumn(nav, 1); bar.Children.Add(nav);
+
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 6, 6) };
+            Grid.SetColumn(right, 2); bar.Children.Add(right);
+            var sbox = new Grid { Width = compactBar ? 160 : 230, Height = 36, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            sbox.Children.Add(new Border { CornerRadius = new CornerRadius(18), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1) });
+            var sIcon = new TextBlock { Text = "\uE721", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Foreground = P.Dim2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), IsHitTestVisible = false };
+            var hint = U.T(compactBar ? "Search   Ctrl+F" : "Search hero or ability   Ctrl+F", 12.5, P.Dim2);
+            hint.Margin = new Thickness(36, 0, 0, 0); hint.IsHitTestVisible = false; hint.VerticalAlignment = VerticalAlignment.Center;
+            search = new TextBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = P.Text, CaretBrush = P.Yellow, FontSize = 13.5, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(33, 0, 12, 0) };
+            search.TextChanged += (s, e) => { hint.Visibility = search.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible; OnSearch(); };
+            search.PreviewKeyDown += OnSearchKey;
+            search.GotKeyboardFocus += (s, e) => ((Border)sbox.Children[0]).BorderBrush = P.Yellow;
+            search.LostKeyboardFocus += (s, e) => ((Border)sbox.Children[0]).BorderBrush = P.Line;
+            sbox.Children.Add(sIcon); sbox.Children.Add(hint); sbox.Children.Add(search);
+            right.Children.Add(sbox);
+
+            // the tools: one rounded group, icon + short label (labels drop on a narrow window, the tooltips stay)
+            var tools = new StackPanel { Orientation = Orientation.Horizontal };
+            var toolsBox = new Border { Child = tools, Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(3), VerticalAlignment = VerticalAlignment.Center };
+            right.Children.Add(toolsBox);
+            Func<string, string, string, Action, Border> tool = (glyph, label, tip, act) =>
+            {
+                var ic = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = P.Text, VerticalAlignment = VerticalAlignment.Center };
+                var row = U.Row(ic);
+                if (!compactBar && label != "") { var lt = U.H(label, 13, P.Text); lt.Margin = new Thickness(7, 0, 0, 0); lt.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(lt); }
+                var b = new Border { Child = row, Padding = new Thickness(11, 6, 12, 6), CornerRadius = new CornerRadius(15), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = tip };
+                b.MouseEnter += (s, e) => b.Background = P.B("#FFFFFF", 0.08); b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+                U.Click(b, act);
+                tools.Children.Add(b);
+                return b;
+            };
+            tool("\uE72C", "UPDATE", "Get the newest data now (hero info, win rates, your profile)", UpdateData);
             // one PLAYER menu instead of four buttons: change player, plus the profile links that apply
             Border who = null;
-            who = U.Button("👤 PLAYER ▾", () =>
+            who = tool("\uE77B", "PLAYER ▾", "Change player (UID) and rank goal, or open your profile on RivalsVision, RivalsData or Tracker.gg", () =>
             {
                 var items = new List<object> { "Change player, rank goal and permissions…", (Action)(() => ShowSetup(false)) };
                 if (J.S(cfg, "player_id") != "")
@@ -1172,38 +1211,20 @@ namespace RivalsCompanion
                 if (J.S(cfg, "tracker_url") != "") { items.Add("My profile on Tracker.gg ↗"); items.Add((Action)(() => Open(J.S(cfg, "tracker_url")))); }
                 ShowMenu(who, items.ToArray());
             });
-            who.ToolTip = "Change player (UID) and rank goal, or open your profile on RivalsVision, RivalsData or Tracker.gg";
-            right.Children.Add(who);
-            var fb = U.Button("✉ FEEDBACK", ShowFeedback); fb.ToolTip = "Report a bug, wrong hero info, or send an idea";
-            right.Children.Add(fb);
-            var gear = U.Button("⚙ SETTINGS", ShowSettings); gear.ToolTip = "Hotkey, text size (also Ctrl + / Ctrl −), refresh, pool rules, updates";
-            right.Children.Add(gear);
+            tool("\uE715", "", "Feedback: report a bug, wrong hero info, or send an idea", ShowFeedback);
+            tool("\uE713", "", "Settings: hotkey, text size (also Ctrl + / Ctrl −), refresh, pool rules, updates, Start menu", ShowSettings);
             Border pin = null;
-            pin = U.Button(topmost ? "📌 PINNED" : "📌 PIN", () =>
+            pin = tool(topmost ? "\uE841" : "\uE718", "", topmost ? "Pinned on top of other windows: click to unpin" : "Pin Timestream on top of other windows", () =>
             {
                 topmost = !topmost; Topmost = topmost;
-                ((TextBlock)((Border)pin.Child).Child).Text = topmost ? "📌 PINNED" : "📌 PIN";
+                var ic = (TextBlock)((StackPanel)pin.Child).Children[0];
+                ic.Text = topmost ? "\uE841" : "\uE718"; ic.Foreground = topmost ? (Brush)P.Yellow : P.Text;
+                pin.ToolTip = topmost ? "Pinned on top of other windows: click to unpin" : "Pin Timestream on top of other windows";
             });
-            right.Children.Add(pin);
-            var play = U.Button("▶  PLAY RIVALS", LaunchGame, true);
-            play.Margin = new Thickness(14, 0, 4, 0);
+            if (topmost) ((TextBlock)((StackPanel)pin.Child).Children[0]).Foreground = P.Yellow;
+            var play = U.Button(compactBar ? "▶ PLAY" : "▶  PLAY RIVALS", LaunchGame, true);
+            play.Margin = new Thickness(12, 0, 2, 0); play.ToolTip = "Start Marvel Rivals through Steam";
             right.Children.Add(play);
-            right.Margin = new Thickness(0, 4, 0, 4);
-
-            nav = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };   // wraps instead of losing GUIDE off the right edge at ~860 px
-            DockPanel.SetDock(nav, Dock.Left);
-            top.Children.Add(nav);
-
-            var sbox = new Grid { Width = 250, Height = 36, Margin = new Thickness(16, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-            sbox.Children.Add(new Border { CornerRadius = new CornerRadius(17), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1) });
-            var hint = U.T("Search hero or ability   Ctrl+F", 12.5, P.Dim2);
-            hint.Margin = new Thickness(16, 0, 0, 0); hint.IsHitTestVisible = false;
-            search = new TextBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = P.Text, CaretBrush = P.Yellow, FontSize = 13.5, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(13, 0, 12, 0) };
-            search.TextChanged += (s, e) => { hint.Visibility = search.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible; OnSearch(); };
-            search.PreviewKeyDown += OnSearchKey;
-            sbox.Children.Add(hint); sbox.Children.Add(search);
-            top.Children.Add(sbox);
-            top.Children.Add(right);
             outer.Children.Add(bar);
 
             // accent line
@@ -1261,12 +1282,14 @@ namespace RivalsCompanion
             {
                 if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
                 bool on = t[0] == page || TabGroupOf(page) == t[0];
-                var tb = U.H(t[1], 15, on ? P.Black : P.Dim);
-                var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, narrow ? new Thickness(11, 6, 11, 6) : new Thickness(16, 7, 16, 7), -14);
-                b.Margin = new Thickness(2, 0, 2, 0);
+                var idle = P.B("#C9CDE0");   // idle tabs readable (was the dim grey), the active one filled and glowing
+                var tb = U.H(t[1], 15, on ? P.Black : idle);
+                var b = U.Slant(tb, on ? (Brush)P.Hot : Brushes.Transparent, compactBar ? new Thickness(10, 6, 10, 6) : new Thickness(14, 7, 14, 7), -14);
+                b.Margin = new Thickness(1, 2, 1, 2);
+                if (on) b.Effect = new DropShadowEffect { Color = P.C("#FF7A1A"), BlurRadius = 14, ShadowDepth = 0, Opacity = 0.5 };
                 string key = t[0];
                 U.Click(b, () => Show(TabGroups.ContainsKey(key) ? LastInGroup(key) : key));
-                if (!on) { b.MouseEnter += (s, e) => tb.Foreground = P.Text; b.MouseLeave += (s, e) => tb.Foreground = P.Dim; }
+                if (!on) { b.MouseEnter += (s, e) => { tb.Foreground = P.Text; b.Background = P.B("#FFFFFF", 0.07); }; b.MouseLeave += (s, e) => { tb.Foreground = idle; b.Background = Brushes.Transparent; }; }
                 nav.Children.Add(b);
             }
         }
@@ -1469,7 +1492,7 @@ namespace RivalsCompanion
                 row.Children.Add(U.At(U.Avatar(h, 38), 0));
                 var name = U.H(h.Name, 16, on ? P.Text : P.B("#D6D9E6"));
                 name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
-                var sub = U.T((pool.Contains(h.Id) ? "★ " : "") + (h.Multi ? "Multi-role" : h.Role) + (double.IsNaN(h.Sens) ? "" : "  ·  sens " + h.Sens.ToString("0.00", CultureInfo.InvariantCulture)), 11.5, pool.Contains(h.Id) ? P.Yellow : P.Dim);
+                var sub = U.T((pool.Contains(h.Id) ? "★ " : "") + (h.Multi ? "Multi-role" : h.Role + (h.Sub != "" && !narrow ? " · " + h.Sub.Split(' ')[0] : "")) + (double.IsNaN(h.Sens) ? "" : "  ·  sens " + h.Sens.ToString("0.00", CultureInfo.InvariantCulture)), 11.5, pool.Contains(h.Id) ? P.Yellow : P.Dim);
                 sub.TextWrapping = TextWrapping.NoWrap; sub.TextTrimming = TextTrimming.CharacterEllipsis;
                 var nm = U.Col(name, sub); nm.Margin = new Thickness(8, 0, 2, 0); nm.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(U.At(nm, 1));
@@ -1793,6 +1816,7 @@ namespace RivalsCompanion
             if (!string.IsNullOrEmpty(sub)) s.Children.Add(U.T(sub, 12, P.Dim));
             var c = U.Card(s, 16);
             if (hot) { c.BorderBrush = P.G(0, "#FFD23F", "#FF3D5A"); c.BorderThickness = new Thickness(1.5); c.Background = P.G(90, "#2A2116", "#151320"); }
+            else { var edge = c.BorderBrush; c.MouseEnter += (s0, e0) => c.BorderBrush = P.B("#FFFFFF", 0.22); c.MouseLeave += (s0, e0) => c.BorderBrush = edge; }   // 1.3.12: tiles light up under the mouse
             return c;
         }
 
@@ -1926,6 +1950,24 @@ namespace RivalsCompanion
                 head.Children.Add(tw);
             }
             sp.Children.Add(U.Card(head));
+
+            // PLAYING <ME> (user, 2026-12-12: "add simple things to tips, like avoid small rooms on Spider-Man"): the quick tips, how to
+            // play and what you're weak to, so the page says what to do and not only who to fear
+            if (me.Simple.Count > 0 || me.Weak != "")
+            {
+                var tc = new StackPanel();
+                var tg = U.Cols(1, 1);
+                var left = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
+                left.Children.Add(U.T("QUICK TIPS", 11.5, P.Yellow, FontWeights.Bold));
+                foreach (var s in me.Simple) left.Children.Add(Bullet(s));
+                tg.Children.Add(U.At(left, 0));
+                var right = new StackPanel();
+                if (me.Play != "") { right.Children.Add(U.T("HOW TO PLAY", 11.5, P.Dim, FontWeights.Bold)); var pt = U.T(me.Play, 13, P.Text); pt.TextWrapping = TextWrapping.Wrap; pt.Margin = new Thickness(0, 2, 0, 8); right.Children.Add(pt); }
+                if (me.Weak != "") { right.Children.Add(U.T("YOUR WEAK SPOTS", 11.5, P.Orange, FontWeights.Bold)); var wt0 = U.T(me.Weak, 13, P.Text); wt0.TextWrapping = TextWrapping.Wrap; wt0.Margin = new Thickness(0, 2, 0, 0); right.Children.Add(wt0); }
+                tg.Children.Add(U.At(right, 1));
+                tc.Children.Add(R(tg));
+                sp.Children.Add(FoldCard("threat-tips", "Playing " + me.Name, P.G(90, "#FFD23F", "#3DDC97"), tc));
+            }
 
             var rg = U.Cols(1, 1, 1); int ri = 0;
             foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
@@ -2121,6 +2163,7 @@ namespace RivalsCompanion
                 row.Margin = new Thickness(0, 3, 0, 3); c.Children.Add(row);
             };
             line("GOAL", h.Goal, P.Yellow); line("HOW TO PLAY", h.Play, P.Text); line("STRONG", h.Strong, P.Green); line("WEAK", h.Weak, P.Orange);
+            if (h.Simple.Count > 0) { var tl = U.T("QUICK TIPS", 11.5, P.Yellow, FontWeights.Bold); tl.Margin = new Thickness(0, 10, 0, 2); c.Children.Add(tl); foreach (var s in h.Simple) c.Children.Add(Bullet(s)); }
             Action<string, IEnumerable<Hero>, Func<Hero, string>> pills = (label, list, why) =>
             {
                 var l2 = list.Where(x => x != null).ToList(); if (l2.Count == 0) return;
@@ -2131,7 +2174,7 @@ namespace RivalsCompanion
             };
             pills("NATURALLY BEATEN BY (their kit, whatever the win rates)", h.Kit.Keys.Select(Get), x => Logic.Kit(x, h));
             pills("NATURALLY GOOD INTO", heroes.Where(e => e.Id != h.Id && Logic.Kit(h, e) != null), e => Logic.Kit(h, e));
-            var src = U.T("Goal, how to play, strong and weak: RivalsVision's guide. Natural counters: Timestream's kit rules (kit-counters.json).", 11, P.Dim2); src.TextWrapping = TextWrapping.Wrap; src.Margin = new Thickness(0, 8, 0, 0); c.Children.Add(src);
+            var src = U.T("Goal, how to play, strong and weak: RivalsVision's guide. Quick tips and natural counters: Timestream (kit-counters.json).", 11, P.Dim2); src.TextWrapping = TextWrapping.Wrap; src.Margin = new Thickness(0, 8, 0, 0); c.Children.Add(src);
             return U.Card(c);
         }
 
@@ -2217,6 +2260,30 @@ namespace RivalsCompanion
             return b;
         }
 
+        // Counter Pick sections that fold (1.3.12): click the title row to hide or show the body; remembered while the app is open.
+        readonly HashSet<string> cpFolded = new HashSet<string>();
+        FrameworkElement cpNatural, cpBest, cpEnemies;
+        Border FoldCard(string key, string title, Brush accent, UIElement body)
+        {
+            var c = new StackPanel();
+            var head = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            var arrow = U.H(cpFolded.Contains(key) ? "SHOW ▼" : "HIDE ▲", 12.5, P.Dim); DockPanel.SetDock(arrow, Dock.Right); arrow.VerticalAlignment = VerticalAlignment.Top; arrow.Margin = new Thickness(10, 2, 0, 0);
+            head.Children.Add(arrow); head.Children.Add(U.Section(title, accent));
+            c.Children.Add(head);
+            var wrap = new Border { Child = body, Visibility = cpFolded.Contains(key) ? Visibility.Collapsed : Visibility.Visible };
+            c.Children.Add(wrap);
+            head.ToolTip = "Click to hide or show this section";
+            head.MouseLeftButtonUp += (s, e) =>
+            {
+                bool hide = wrap.Visibility == Visibility.Visible;
+                wrap.Visibility = hide ? Visibility.Collapsed : Visibility.Visible; arrow.Text = hide ? "SHOW ▼" : "HIDE ▲";
+                if (hide) cpFolded.Add(key); else cpFolded.Remove(key);
+                e.Handled = true;
+            };
+            head.MouseEnter += (s, e) => arrow.Foreground = P.Text; head.MouseLeave += (s, e) => arrow.Foreground = P.Dim;
+            return U.Card(c);
+        }
+
         // NATURAL COUNTERS (user, 2026-12-12): per enemy, the heroes whose kit beats theirs (kit-counters.json), grouped by the reason
         // ("The Thing has no shield: hitscan always lands" -> Punisher, Hood, Phoenix...), best win rate first, with each hitscan /
         // lock-on hero's damage per second, and your pool marked and summed up. Win rate = each hero's own at your rank: nobody
@@ -2226,7 +2293,6 @@ namespace RivalsCompanion
             var any = en.Where(e => e.Kit.Count > 0).ToList();
             if (any.Count == 0) return null;
             var c = new StackPanel();
-            c.Children.Add(U.Section("Natural counters", P.G(90, "#3DDC97", "#2BB3FF")));
             var note = U.T("Heroes whose kit beats theirs, whatever the win rates say. Best win rate at your rank first (there's no public hero-vs-hero win rate). DPS = main gun damage per second, body shots.", 12, P.Dim);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 0, 0, 6); c.Children.Add(note);
             var grid = new UniformGrid { Columns = narrow ? 1 : Math.Min(any.Count, 2) };
@@ -2262,7 +2328,9 @@ namespace RivalsCompanion
                 grid.Children.Add(s);
             }
             c.Children.Add(grid);
-            return U.Card(c);
+            var card = FoldCard("natural", "Natural counters", P.G(90, "#3DDC97", "#2BB3FF"), c);
+            cpNatural = card;
+            return card;
         }
 
         // QUICK LOOK under the enemy slots: the answer at a glance (top picks, your best pool hero, the one thing to watch),
@@ -2293,6 +2361,25 @@ namespace RivalsCompanion
                 string id = bp.c.Id; U.Click(cb, () => SelectHero(id)); picks.Children.Add(cb);
             }
             box.Children.Add(picks);
+            // NATURAL: the kit counters at a glance (user, 2026-12-12: "quick look does not have the natural counter on it"),
+            // the ones that beat the most enemies first, your pool before others, then win rate
+            var nat = heroes.Select(c => new { c, n = en.Count(e => Logic.Kit(c, e) != null) }).Where(x => x.n > 0)
+                .OrderByDescending(x => x.n).ThenByDescending(x => pool.Contains(x.c.Id)).ThenByDescending(x => double.IsNaN(x.c.Wr) ? 0 : x.c.Wr).Take(4).ToList();
+            if (nat.Count > 0)
+            {
+                var nw = U.Wrap(); nw.Margin = new Thickness(0, 4, 0, 0);
+                var nl = U.T("NATURAL", 11.5, P.Dim, FontWeights.Bold); nl.Width = 64; nl.VerticalAlignment = VerticalAlignment.Center; nw.Children.Add(nl);
+                foreach (var x in nat)
+                {
+                    bool mine = pool.Contains(x.c.Id);
+                    string why = en.Select(e => Logic.Kit(x.c, e)).First(k => k != null);
+                    var chip = U.Row(U.Avatar(x.c, 28), U.T("  " + x.c.Name, 14, mine ? P.Yellow : P.Text, FontWeights.SemiBold),
+                        U.T(en.Count > 1 ? "  beats " + x.n + "/" + en.Count : (x.c.Dps > 0 ? "  " + x.c.Dps.ToString("0", CultureInfo.InvariantCulture) + " DPS" : ""), 12, P.Green));
+                    var cb = new Border { Child = chip, Background = mine ? P.B("#FFC72C", 0.14) : P.Panel2, CornerRadius = new CornerRadius(15), Padding = new Thickness(3, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
+                    string id = x.c.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = x.c.Name + (mine ? " (your pool)" : "") + ": " + why; nw.Children.Add(cb);
+                }
+                box.Children.Add(nw);
+            }
             // the one thing to watch: dive, anti-heal, or an ult you can interrupt
             string watch = null;
             int dive = en.Count(e => (e.Tags.Contains("dash") || e.Tags.Contains("flight")) && e.Role != "Strategist");
@@ -2311,8 +2398,10 @@ namespace RivalsCompanion
                 var b = U.Button(label, () => { var t = target(); if (t != null) t.BringIntoView(new Rect(0, 0, 1, Math.Max(1, t.ActualHeight))); });
                 b.Margin = new Thickness(0, 0, 8, 0); jumps.Children.Add(b);
             };
-            jump("FULL BREAKDOWN ↓", () => counterResults);
+            jump("NATURAL COUNTERS ↓", () => cpNatural);
+            jump("BEST PICKS ↓", () => cpBest);
             jump("CALL OUTS ↓", () => cpCalls);
+            jump("ENEMY CARDS ↓", () => cpEnemies);
             box.Children.Add(jumps);
             return new Border { Child = box, Margin = new Thickness(0, 12, 0, 4), Padding = new Thickness(14, 10, 14, 12), CornerRadius = new CornerRadius(10),
                 Background = P.B("#FFD23F", 0.06), BorderBrush = P.B("#FFD23F", 0.35), BorderThickness = new Thickness(1) };
@@ -2321,6 +2410,7 @@ namespace RivalsCompanion
         void FillCounterResults()
         {
             counterResults.Children.Clear();
+            cpNatural = cpBest = cpCalls = cpEnemies = null;   // jump targets of this render only
             var en = enemies.Select(Get).Where(x => x != null).ToList();
             AddMyTeamCard(counterResults, en);
             if (en.Count == 0 && allies.Count > 0)
@@ -2372,7 +2462,8 @@ namespace RivalsCompanion
                 rg.Children.Add(U.At(rs, col++));
             }
             best.Children.Add(R(rg));
-            top.Children.Add(U.At(U.Card(best), 0));
+            var bestCard = U.Card(best); cpBest = bestCard;
+            top.Children.Add(U.At(bestCard, 0));
             // pool + shape
             var side = new StackPanel();
             side.Children.Add(U.Section("How your pool does"));
@@ -2395,7 +2486,6 @@ namespace RivalsCompanion
             top.Children.Add(U.At(U.Card(side), 1));
             counterResults.Children.Add(R(top));
             var calls = new StackPanel();
-            calls.Children.Add(U.Section("Call outs", P.G(90, "#FFD23F", "#FF7A1A")));
             calls.Children.Add(U.T("Say it short, hero name first, the moment it happens. Ping the target as you call it.", 12.5, P.Dim));
             var cg = new UniformGrid { Columns = narrow ? 1 : Math.Min(3, en.Count) };
             foreach (var e in en)
@@ -2411,8 +2501,9 @@ namespace RivalsCompanion
                 cg.Children.Add(cs);
             }
             calls.Children.Add(cg);
-            cpCalls = calls;
-            counterResults.Children.Add(U.Card(calls));
+            var callCard = FoldCard("calls", "Call outs", P.G(90, "#FFD23F", "#FF7A1A"), calls);
+            cpCalls = callCard;
+            counterResults.Children.Add(callCard);
 
             // enemy cards
             var grid = new UniformGrid { Columns = Math.Min(en.Count, narrow ? 2 : 3) };
@@ -2455,7 +2546,10 @@ namespace RivalsCompanion
                 c.BorderBrush = P.RoleB(e.Role); c.BorderThickness = new Thickness(0, 3, 0, 0);
                 grid.Children.Add(c);
             }
-            counterResults.Children.Add(grid);
+            var enemyCard = FoldCard("enemies", "Enemy cards", P.G(90, "#FF4D5E", "#A06BFF"), grid);
+            enemyCard.Background = Brushes.Transparent; enemyCard.BorderThickness = new Thickness(0); enemyCard.Padding = new Thickness(0, 8, 0, 0);
+            cpEnemies = enemyCard;
+            counterResults.Children.Add(enemyCard);
         }
 
         // ------------------------------------------------------------ META
@@ -4440,7 +4534,8 @@ namespace RivalsCompanion
             if (zoom != null && Math.Abs(zoom.ScaleX - scale) > 0.001) zoom.ScaleX = zoom.ScaleY = scale;
             double w = ActualWidth - 40;
             bool n = tall || w / scale < 1250;
-            if (n != narrow) { narrow = n; Show(page); }
+            bool cb = n || w / scale < 1850;   // compact top bar: icon-only tools, short search box (keeps all tabs on one row at ~1600 px)
+            if (n != narrow || cb != compactBar) { bool redraw = n != narrow; narrow = n; compactBar = cb; if (shell != null) BuildShell(); if (redraw || shell != null) Show(page); }
         }
 
         Panel R(Grid g)
@@ -4833,7 +4928,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.3.11";                 // release.py bumps this
+        public const string AppVer = "1.4.0";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5961,7 +6056,8 @@ namespace RivalsCompanion
                         // OPEN MY RIVALSDATA (no browser in the self-test): the card says it's watching, and stops after the time is up
                         OpenRivalsDataAndWatch("https://rivalsdata.com/player/123456789"); Show("prof");
                         texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        if (!RdWatching || !texts.Any(t => t.StartsWith("● Watching for your copy")) || !texts.Any(t => t == "OPEN MY RIVALSDATA AGAIN ↗")) throw new Exception("watching state not shown");
+                        // the AGAIN button only exists when settings hold a player id (same rule as the OPEN MY RIVALSDATA check above)
+                        if (!RdWatching || !texts.Any(t => t.StartsWith("● Watching for your copy")) || (uidOk.IsMatch(J.S(cfg, "player_id")) && !texts.Any(t => t == "OPEN MY RIVALSDATA AGAIN ↗"))) throw new Exception("watching state not shown");
                     }
                     finally { rdWatchUntil = DateTime.MinValue; rdOpenedUrl = ""; profPasteOpen = false; profPasteText = ""; if (keepM == null) state.Remove("profManual"); else state["profManual"] = keepM; LoadData(); }
                 });

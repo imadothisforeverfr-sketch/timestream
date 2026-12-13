@@ -347,6 +347,7 @@ for e in heroes:
     e['kit'] = kit
     e['sub'] = (KIT.get('subroles') or {}).get(e['name'], '')
     e['dps'] = (KIT.get('dps') or {}).get(e['name'], 0)
+    e['simple'] = (KIT.get('simple_tips') or {}).get(e['name'], [])
     for c in (KIT.get('weak_to') or {}).get(e['name'], []):
         if c not in e['stopped']:
             e['stopped'].append(c)
@@ -1149,12 +1150,53 @@ def ranked_maps():
         print('maps skipped:', ex); return []
 
 
+def map_stats():
+    """Hero win rates on each ranked map from counterwatch.gg (raw/cw/<map>.html, fetched by update.py). All modes, all ranks:
+    the public page carries no other cut. Per map: the composition verdict (poke / rush / dive win rates) and every hero's
+    win rate, kills / deaths / assists per 10 minutes and the site's own confidence in that number."""
+    out = {}
+    d = os.path.join(RAW, 'cw')
+    if not os.path.isdir(d): return out
+    ranked = set(re.sub(r'[^a-z0-9]+', '-', (m.get('n') or '').lower().replace("'", '').replace('\u2019', '')).strip('-') for m in ranked_maps())
+    import html as H
+    roles = ('Vanguard', 'Duelist', 'Strategist')
+    for f in sorted(os.listdir(d)):
+        if not f.endswith('.html'): continue
+        if ranked and f[:-5] not in ranked: continue   # a map that left the ranked pool: its old page is ignored
+        try:
+            s = open(os.path.join(d, f), encoding='utf-8').read()
+            t = re.sub(r'<script.*?</script>', '', s, flags=re.S); t = H.unescape(re.sub(r'<[^>]+>', '\n', t))
+            L = [x.strip() for x in t.split('\n') if x.strip()]
+            i = next(k for k, x in enumerate(L) if x.lower() == 'map composition rating')
+            name, verdict, why = L[i + 1], L[i + 3], L[i + 4]
+            comp = {}
+            for k in range(i, i + 20):
+                if L[k] in ('Poke', 'Rush', 'Dive') and L[k + 2] == '%': comp[L[k].lower()] = float(L[k + 1])
+            upd = re.search(r'updated ([A-Z][a-z]{2} \d{1,2}, \d{4})', ' '.join(L[:i]))
+            heroes, seen = [], set()
+            for k in range(i, len(L) - 7):
+                if L[k + 1] in roles and L[k + 3] == '%' and L[k] not in seen:
+                    try:
+                        heroes.append({'n': L[k], 'role': L[k + 1], 'wr': float(L[k + 2]), 'k': float(L[k + 4]), 'd': float(L[k + 5]), 'a': float(L[k + 6]), 'conf': L[k + 7]})
+                        seen.add(L[k])
+                    except ValueError: pass
+            if len(heroes) >= 10 and len(comp) == 3:
+                out[f[:-5]] = {'n': name, 'verdict': verdict, 'why': why, 'comp': comp, 'heroes': heroes, 'updated': upd.group(1) if upd else '',
+                             'fetched': time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(os.path.join(d, f))))}
+        except Exception as ex:
+            print('map stats skipped', f, ex)
+    return out
+
+
+# never replace good data with an empty build (e.g. the hero pages failed to download)
+if len(heroes) < 10 and os.path.exists(OUT):
+    raise RuntimeError('only %d heroes built: kept the old data.json' % len(heroes))
 save_json(LGF, lastgood)
 data = {'sources': sources, 'skins': add_reveals(pn_skins()), 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'metaMin': (mh or {}).get('minimum_samples') or 30,
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',
-        'player': player, 'built': time.strftime('%Y-%m-%d %H:%M'), 'maps': ranked_maps()}
+        'player': player, 'built': time.strftime('%Y-%m-%d %H:%M'), 'maps': ranked_maps(), 'mapStats': map_stats()}
 save_hist()  # again: season totals added above
 save_json(OUT, data, ensure_ascii=False)
 print('built', len(heroes), 'heroes ->', OUT)

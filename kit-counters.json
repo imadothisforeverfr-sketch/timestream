@@ -1,552 +1,849 @@
 {
  "dps_about": "Primary fire damage per second, body shots, no falloff, worked out by hand from each hero's official ability numbers (RivalsVision 'off' stats, 2026-12-12). Shown next to hitscan and lock-on counters so you can see who kills fastest.",
- "dps": {"Star-Lord": 260, "The Punisher": 200, "Black Widow": 180, "Hela": 160, "Phoenix": 149, "Luna Snow": 144, "The Hood": 130, "Adam Warlock": 120, "Cyclops": 115, "Ultron": 93, "Deadpool": 90, "Cloak & Dagger": 85, "Scarlet Witch": 75},
-  "_about": "Hand-written, kit-based counters (user, 2026-12-12: 'there are natural counters that should work regardless of win rate'). build.py reads this into data.json: each hero gets 'kit' (who naturally counters them, with a reason) and 'plain' (ability name -> the words players use). Edit by hand when a kit changes; names must match the hero and ability names on RivalsVision. {e} = the hero being countered, {c} = the counter.",
-  "plain": {
-    "Gamma Grenade": "grenade",
-    "Heavy Blow": "punches",
-    "Radioactive Lockdown": "lockdown bubble",
-    "World Breaker": "smash grab",
-    "Hulk Smash! / World Breaker": "Monster Hulk smash",
-    "Incredible Leap": "leap",
-    "Goddess Boost": "boost",
-    "Flaming Meteor": "meteor slam",
-    "Eye Of Agamotto": "eye stun",
-    "Eye of Agamotto": "eye stun",
-    "Spore Slumber": "sleep spore",
-    "Piercing Arrow": "arrows",
-    "Hypersonic Arrow": "slow arrow",
-    "Crescent Slash": "sword spin",
-    "Freedom Charge": "speed boost",
-    "Flying Ace": "glide",
-    "Soul Drainer": "stun orb",
-    "Hel's Descent": "glide",
-    "Spinning Kick": "spin kick",
-    "Furious Flora": "melee",
-    "Strangling Prison": "vine trap",
-    "Algorithm Correction": "flight",
-    "Umbral Incursion": "dash",
-    "Ancient Ankh": "ankh pull",
-    "Night Glider": "glide",
-    "Triple Eclipse": "melee",
-    "Absolute Zero": "freeze snowball",
-    "Squirrel Blockade": "acorn trap",
-    "Electro-Plasma Blast": "plasma shot",
-    "Edge Dancer": "kick",
-    "Edge Dancer, second press": "zip kick",
-    "Repulsor Blast (Overdrive)": "overdrive shots",
-    "Invincible Pulse Cannon": "pulse cannon",
-    "Frenzied Arrival": "dive slam",
-    "Feast of the Abyss": "burrow",
-    "Cellular Corrosion": "tether slow",
-    "Amazing Combo": "uppercut",
-    "Get Over Here (zip)": "zip kick",
-    "Get Over Here!": "web pull",
-    "Spectacular Spin": "web spin",
-    "Thwip And Flip": "double jump",
-    "Mag-Cannon": "ring shot",
-    "Magnetic Descent": "glide",
-    "Dark Seal": "freeze orb",
-    "Telekinesis": "glide",
-    "Storm Surge": "dash",
-    "Lightning Realm": "lightning dome",
-    "God of Thunder": "thunder slam",
-    "Distended Grip": "arm grab",
-    "Pull": "arm yank",
-    "Flexible Elongation": "stretch dash",
-    "Bionic Hook": "hook",
-    "Trooper's Fist": "uppercut dash",
-    "Tainted Voltage": "slow bolt",
-    "Burst Spike": "spike line",
-    "Cyber-Web Snare": "web snare",
-    "Bionic Spider-Nest": "spider nest",
-    "Spider-Sweeper": "spider mode",
-    "Daywalker Dash, gun form": "dash",
-    "Daywalker Dash, sword form": "sword dash",
-    "Bloodline Awakening": "sword mode",
-    "Thousand-Fold Slash": "slash dash",
-    "Tide Fall": "glide",
-    "Horn Of Proteus": "whale",
-    "Aqua Burst": "water bomb",
-    "It's Jeff!": "swallow",
-    "Feral Leap": "leap grab",
-    "Last Stand": "toss and slam",
-    "Agile Strike": "melee",
-    "Guardian Shield": "ally shield",
-    "Psionic Vortex": "pull vortex",
-    "Invisible Boundary": "invisible dome",
-    "Force Physics": "push / pull",
-    "Yancy Street Charge": "charge",
-    "Clobberin' Time": "ground slam",
-    "Clobberin’ Time": "ground slam",
-    "Jeet Kune Do": "punch combo",
-    "K'un-Lun Kick": "dash kick",
-    "Yat Jee Chung Kuen": "flurry",
-    "Diamond Form": "diamond form",
-    "Carbon Crush": "grab slam",
-    "Crystal Kick": "kick",
-    "Psionic Seduction": "charm",
-    "Psionic Detonation": "fire line",
-    "Devil's Latch": "grapple",
-    "Devil's Throw": "club throw",
-    "Spear of Ichors": "spear stab",
-    "Assassin's Charge": "spear charge",
-    "Heven's Retribution": "spear slow zone",
-    "Explosive Trick": "anti-heal card",
-    "Bidding Barrage": "card burst",
-    "Ruthless Pursuit": "dash",
-    "Follow Up": "point-blank blast",
-    "Smoky Snare": "floor trap",
-    "Apex Predator": "beast",
-    "Spectral Surge": "spirit fox",
-    "Tail Sweep": "tail sweep",
-    "Predatory Pounce": "pounce",
-    "Hypno-Fish": "fish field",
-    "Impact Beam": "beam",
-    "Savage Predation": "bite leap",
-    "Devil-Beast Rampage": "stomp rampage",
-    "Kinetic Hover": "hover",
-    "Propulsion Burst": "blast jump",
-    "Optic Ascent": "jump blast",
-    "Sparking Sprint": "sprint",
-    "Firework Finale": "fireworks",
-    "Southern Brawl": "block dash",
-    "Chrono Kick Combo": "flip kick",
-    "Fatal Attraction": "dash",
-    "Ability Absorption": "grab",
-    "Necro-Power": "beam",
-    "Smoke Shift": "smoke dash",
-    "Gather Enemies": "teleport pull",
-    "Phasing Finale": "smoke dome",
-    "Scarlet Sacrament": "blade ring",
-    "Crimson Surge": "blood pull",
-    "Liberty Rush": "charge",
-    "Astral Flock": "crow flight",
-    "Dragon's Defense": "block",
-    "Stepping Discs": "portal drop",
-    "Phantom Cloud": "bat form",
-    "Scarlet Shroud": "block",
-    "Living Abyss": "shadow flight",
-    "Stellar Shift": "dodge roll",
-    "Blood Shield": "blood shield",
-    "Indestructible Guard": "bubble",
-    "Culling Turret": "turret",
-    "Dark Teleportation": "fade",
-    "Phantom Pursuit": "pounce",
-    "Plasma Body": "dash",
-    "Cloak Of Levitation": "flight",
-    "Jetpack Dash": "jetpack dash",
-    "Soaring Surge": "flight",
-    "Fleet Foot": "sprint",
-    "Leading Dash": "sprint",
-    "Spirit Rend": "dash",
-    "Psi-Blade Dash": "dash",
-    "Cat's Cradle": "dash",
-    "Helix Advance": "dash",
-    "Cajun Charge": "dash",
-    "Hazardous Hijinks": "dash",
-    "Stone Haymaker": "haymaker",
-    "Unibeam": "unibeam"
+ "dps": {
+  "Star-Lord": 260,
+  "The Punisher": 200,
+  "Black Widow": 180,
+  "Hela": 160,
+  "Phoenix": 149,
+  "Luna Snow": 144,
+  "The Hood": 130,
+  "Adam Warlock": 120,
+  "Cyclops": 115,
+  "Ultron": 93,
+  "Deadpool": 90,
+  "Cloak & Dagger": 85,
+  "Scarlet Witch": 75
+ },
+ "_about": "Hand-written, kit-based counters (user, 2026-12-12: 'there are natural counters that should work regardless of win rate'). build.py reads this into data.json: each hero gets 'kit' (who naturally counters them, with a reason) and 'plain' (ability name -> the words players use). Edit by hand when a kit changes; names must match the hero and ability names on RivalsVision. {e} = the hero being countered, {c} = the counter.",
+ "plain": {
+  "Gamma Grenade": "grenade",
+  "Heavy Blow": "punches",
+  "Radioactive Lockdown": "lockdown bubble",
+  "World Breaker": "smash grab",
+  "Hulk Smash! / World Breaker": "Monster Hulk smash",
+  "Incredible Leap": "leap",
+  "Goddess Boost": "boost",
+  "Flaming Meteor": "meteor slam",
+  "Eye Of Agamotto": "eye stun",
+  "Eye of Agamotto": "eye stun",
+  "Spore Slumber": "sleep spore",
+  "Piercing Arrow": "arrows",
+  "Hypersonic Arrow": "slow arrow",
+  "Crescent Slash": "sword spin",
+  "Freedom Charge": "speed boost",
+  "Flying Ace": "glide",
+  "Soul Drainer": "stun orb",
+  "Hel's Descent": "glide",
+  "Spinning Kick": "spin kick",
+  "Furious Flora": "melee",
+  "Strangling Prison": "vine trap",
+  "Algorithm Correction": "flight",
+  "Umbral Incursion": "dash",
+  "Ancient Ankh": "ankh pull",
+  "Night Glider": "glide",
+  "Triple Eclipse": "melee",
+  "Absolute Zero": "freeze snowball",
+  "Squirrel Blockade": "acorn trap",
+  "Electro-Plasma Blast": "plasma shot",
+  "Edge Dancer": "kick",
+  "Edge Dancer, second press": "zip kick",
+  "Repulsor Blast (Overdrive)": "overdrive shots",
+  "Invincible Pulse Cannon": "pulse cannon",
+  "Frenzied Arrival": "dive slam",
+  "Feast of the Abyss": "burrow",
+  "Cellular Corrosion": "tether slow",
+  "Amazing Combo": "uppercut",
+  "Get Over Here (zip)": "zip kick",
+  "Get Over Here!": "web pull",
+  "Spectacular Spin": "web spin",
+  "Thwip And Flip": "double jump",
+  "Mag-Cannon": "ring shot",
+  "Magnetic Descent": "glide",
+  "Dark Seal": "freeze orb",
+  "Telekinesis": "glide",
+  "Storm Surge": "dash",
+  "Lightning Realm": "lightning dome",
+  "God of Thunder": "thunder slam",
+  "Distended Grip": "arm grab",
+  "Pull": "arm yank",
+  "Flexible Elongation": "stretch dash",
+  "Bionic Hook": "hook",
+  "Trooper's Fist": "uppercut dash",
+  "Tainted Voltage": "slow bolt",
+  "Burst Spike": "spike line",
+  "Cyber-Web Snare": "web snare",
+  "Bionic Spider-Nest": "spider nest",
+  "Spider-Sweeper": "spider mode",
+  "Daywalker Dash, gun form": "dash",
+  "Daywalker Dash, sword form": "sword dash",
+  "Bloodline Awakening": "sword mode",
+  "Thousand-Fold Slash": "slash dash",
+  "Tide Fall": "glide",
+  "Horn Of Proteus": "whale",
+  "Aqua Burst": "water bomb",
+  "It's Jeff!": "swallow",
+  "Feral Leap": "leap grab",
+  "Last Stand": "toss and slam",
+  "Agile Strike": "melee",
+  "Guardian Shield": "ally shield",
+  "Psionic Vortex": "pull vortex",
+  "Invisible Boundary": "invisible dome",
+  "Force Physics": "push / pull",
+  "Yancy Street Charge": "charge",
+  "Clobberin' Time": "ground slam",
+  "Clobberin’ Time": "ground slam",
+  "Jeet Kune Do": "punch combo",
+  "K'un-Lun Kick": "dash kick",
+  "Yat Jee Chung Kuen": "flurry",
+  "Diamond Form": "diamond form",
+  "Carbon Crush": "grab slam",
+  "Crystal Kick": "kick",
+  "Psionic Seduction": "charm",
+  "Psionic Detonation": "fire line",
+  "Devil's Latch": "grapple",
+  "Devil's Throw": "club throw",
+  "Spear of Ichors": "spear stab",
+  "Assassin's Charge": "spear charge",
+  "Heven's Retribution": "spear slow zone",
+  "Explosive Trick": "anti-heal card",
+  "Bidding Barrage": "card burst",
+  "Ruthless Pursuit": "dash",
+  "Follow Up": "point-blank blast",
+  "Smoky Snare": "floor trap",
+  "Apex Predator": "beast",
+  "Spectral Surge": "spirit fox",
+  "Tail Sweep": "tail sweep",
+  "Predatory Pounce": "pounce",
+  "Hypno-Fish": "fish field",
+  "Impact Beam": "beam",
+  "Savage Predation": "bite leap",
+  "Devil-Beast Rampage": "stomp rampage",
+  "Kinetic Hover": "hover",
+  "Propulsion Burst": "blast jump",
+  "Optic Ascent": "jump blast",
+  "Sparking Sprint": "sprint",
+  "Firework Finale": "fireworks",
+  "Southern Brawl": "block dash",
+  "Chrono Kick Combo": "flip kick",
+  "Fatal Attraction": "dash",
+  "Ability Absorption": "grab",
+  "Necro-Power": "beam",
+  "Smoke Shift": "smoke dash",
+  "Gather Enemies": "teleport pull",
+  "Phasing Finale": "smoke dome",
+  "Scarlet Sacrament": "blade ring",
+  "Crimson Surge": "blood pull",
+  "Liberty Rush": "charge",
+  "Astral Flock": "crow flight",
+  "Dragon's Defense": "block",
+  "Stepping Discs": "portal drop",
+  "Phantom Cloud": "bat form",
+  "Scarlet Shroud": "block",
+  "Living Abyss": "shadow flight",
+  "Stellar Shift": "dodge roll",
+  "Blood Shield": "blood shield",
+  "Indestructible Guard": "bubble",
+  "Culling Turret": "turret",
+  "Dark Teleportation": "fade",
+  "Phantom Pursuit": "pounce",
+  "Plasma Body": "dash",
+  "Cloak Of Levitation": "flight",
+  "Jetpack Dash": "jetpack dash",
+  "Soaring Surge": "flight",
+  "Fleet Foot": "sprint",
+  "Leading Dash": "sprint",
+  "Spirit Rend": "dash",
+  "Psi-Blade Dash": "dash",
+  "Cat's Cradle": "dash",
+  "Helix Advance": "dash",
+  "Cajun Charge": "dash",
+  "Hazardous Hijinks": "dash",
+  "Stone Haymaker": "haymaker",
+  "Unibeam": "unibeam"
+ },
+ "traits": {
+  "hitscan": {
+   "about": "main weapon hits instantly (RivalsVision hero pages, 2026-12-12)",
+   "heroes": [
+    "Adam Warlock",
+    "Black Widow",
+    "Cyclops",
+    "Hela",
+    "Luna Snow",
+    "Phoenix",
+    "Psylocke",
+    "Star-Lord",
+    "The Punisher",
+    "The Hood",
+    "Ultron",
+    "Deadpool"
+   ]
   },
-  "traits": {
-    "hitscan": {
-      "about": "main weapon hits instantly (RivalsVision hero pages, 2026-12-12)",
-      "heroes": [
-        "Adam Warlock",
-        "Black Widow",
-        "Cyclops",
-        "Hela",
-        "Luna Snow",
-        "Phoenix",
-        "Psylocke",
-        "Star-Lord",
-        "The Punisher",
-        "The Hood",
-        "Ultron",
-        "Deadpool"
-      ]
-    },
-    "lock-on": {
-      "about": "beam that locks on",
-      "heroes": [
-        "Scarlet Witch",
-        "Cloak & Dagger"
-      ]
-    },
-    "flyer": {
-      "about": "flies most of the fight",
-      "heroes": [
-        "Storm",
-        "Iron Man",
-        "Human Torch",
-        "Ultron",
-        "Angela"
-      ]
-    },
-    "no-block": {
-      "about": "tank with no shield, wall or block to stop damage",
-      "heroes": [
-        "The Thing",
-        "Venom",
-        "Thor",
-        "Peni Parker"
-      ]
-    },
-    "ground-melee": {
-      "about": "melee hero with no way to hit the air (checked 2026-12-12: The Thing's Stone Haymaker and Wolverine's leap DO reach flyers)",
-      "heroes": [
-        "Devil Dinosaur",
-        "Magik"
-      ]
-    },
-    "dive": {
-      "about": "jumps onto the backline",
-      "heroes": [
-        "Spider-Man",
-        "Black Panther",
-        "Magik",
-        "Psylocke",
-        "Venom",
-        "Captain America",
-        "Wolverine",
-        "Iron Fist",
-        "Daredevil",
-        "Black Cat",
-        "Hulk",
-        "Angela",
-        "Elsa Bloodstone"
-      ]
-    },
-    "stuck": {
-      "about": "backliner who struggles against dive once a cooldown or two are spent (RivalsVision weaknesses, 2026-12-12)",
-      "heroes": [
-        "Luna Snow",
-        "Mantis",
-        "The Punisher",
-        "Squirrel Girl",
-        "Namor",
-        "Moon Knight",
-        "Hawkeye",
-        "Cloak & Dagger",
-        "Invisible Woman",
-        "Nightcrawler",
-        "Hela",
-        "Jubilee",
-        "Scarlet Witch"
-      ]
-    },
-    "agile": {
-      "about": "hard to aim at: jumps and dashes around",
-      "heroes": [
-        "Spider-Man",
-        "Black Panther",
-        "Psylocke",
-        "Black Cat",
-        "Iron Fist",
-        "Daredevil",
-        "Magik"
-      ]
-    },
-    "anti-heal": {
-      "about": "cuts healing",
-      "heroes": [
-        "Blade",
-        "Gambit",
-        "Venom"
-      ]
-    },
-    "sustain": {
-      "about": "lives on lifesteal or self-healing",
-      "heroes": [
-        "Dracula",
-        "Blade",
-        "Deadpool"
-      ]
-    },
-    "shredder": {
-      "about": "damage grows with the target's max HP",
-      "heroes": [
-        "Wolverine",
-        "Gorr the God Butcher"
-      ]
-    },
-    "reveal": {
-      "about": "sees enemies through walls",
-      "heroes": [
-        "Daredevil"
-      ]
-    },
-    "invisible": {
-      "about": "goes invisible",
-      "heroes": [
-        "Invisible Woman",
-        "Black Cat"
-      ]
-    },
-    "poke": {
-      "about": "hits hard from long range",
-      "heroes": [
-        "Black Widow",
-        "Hawkeye",
-        "Hela",
-        "Namor",
-        "Iron Man",
-        "Cyclops"
-      ]
-    },
-    "short-range": {
-      "about": "has to get close; RivalsVision says they get kited or struggle at range",
-      "heroes": [
-        "The Thing",
-        "Thor",
-        "Dracula",
-        "Wolverine",
-        "Iron Fist",
-        "Winter Soldier",
-        "Elsa Bloodstone",
-        "Star-Lord",
-        "Devil Dinosaur"
-      ]
-    },
-    "shield-wall": {
-      "about": "holds up a shield or barrier that blocks shots",
-      "heroes": [
-        "Doctor Strange",
-        "Magneto",
-        "Emma Frost",
-        "Captain America"
-      ]
-    },
-    "shield-starved": {
-      "about": "RivalsVision: shields shut their shots (and cooldown resets) down",
-      "heroes": [
-        "Black Widow",
-        "Psylocke"
-      ]
-    },
-    "splash": {
-      "about": "splash or bouncing damage that clears summons",
-      "heroes": [
-        "Squirrel Girl",
-        "Iron Man",
-        "Moon Knight",
-        "Scarlet Witch",
-        "Human Torch"
-      ]
-    },
-    "summoner": {
-      "about": "lives on summons that can be killed (berserkers, clones, squids, spider nest)",
-      "heroes": [
-        "Gorr the God Butcher",
-        "Loki",
-        "Namor",
-        "Peni Parker"
-      ]
-    },
-    "hovers": {
-      "about": "hovers in the open",
-      "heroes": [
-        "Cyclops"
-      ]
-    }
+  "lock-on": {
+   "about": "beam that locks on",
+   "heroes": [
+    "Scarlet Witch",
+    "Cloak & Dagger"
+   ]
   },
-  "rules": [
-    {
-      "by": "hitscan",
-      "into": "no-block",
-      "why": "{e} has no shield: hitscan always lands"
-    },
-    {
-      "by": "hitscan",
-      "into": "flyer",
-      "why": "{e} flies in the open: hitscan hits instantly"
-    },
-    {
-      "by": "hitscan",
-      "into": "hovers",
-      "why": "{e} hovers in the open: hitscan punishes it"
-    },
-    {
-      "by": "lock-on",
-      "into": "flyer",
-      "why": "lock-on beam can't miss {e} in the air"
-    },
-    {
-      "by": "lock-on",
-      "into": "agile",
-      "why": "lock-on beam sticks to {e} however they jump"
-    },
-    {
-      "by": "flyer",
-      "into": "ground-melee",
-      "why": "{e} is melee: can't reach you in the air"
-    },
-    {
-      "by": "dive",
-      "into": "stuck",
-      "why": "{e} struggles against dive: jump them"
-    },
-    {
-      "by": "poke",
-      "into": "short-range",
-      "why": "{e} is short-range: poke them from far away"
-    },
-    {
-      "by": "shield-wall",
-      "into": "shield-starved",
-      "why": "shield blocks {e}'s shots"
-    },
-    {
-      "by": "splash",
-      "into": "summoner",
-      "why": "splash damage clears {e}'s summons"
-    },
-    {
-      "by": "anti-heal",
-      "into": "sustain",
-      "why": "anti-heal cuts {e}'s self-healing"
-    },
-    {
-      "by": "shredder",
-      "into": "role:Vanguard",
-      "why": "damage grows with max HP: melts {e}"
-    },
-    {
-      "by": "reveal",
-      "into": "invisible",
-      "why": "sees {e} through walls, even invisible"
-    }
-  ],
-  "pairs": [
-    {
-      "by": "Squirrel Girl",
-      "into": "flyer",
-      "why": "acorn trap grounds {e}"
-    },
-    {
-      "by": "Black Cat",
-      "into": "flyer",
-      "why": "fish field grounds {e}"
-    },
-    {
-      "by": "Hawkeye",
-      "into": "flyer",
-      "why": "slow arrow knocks {e} out of the air"
-    },
-    {
-      "by": "Invisible Woman",
-      "into": "flyer",
-      "why": "pull vortex grounds {e}"
-    },
-    {
-      "by": "The Thing",
-      "into": "flyer",
-      "why": "haymaker punch grounds {e}"
-    },
-    {
-      "by": "Thor",
-      "into": "flyer",
-      "why": "lightning dome grounds {e}"
-    },
-    {
-      "by": "Winter Soldier",
-      "into": "flyer",
-      "why": "slow bolt grounds {e} and stops their flight"
-    },
-    {
-      "by": "Wolverine",
-      "into": "flyer",
-      "why": "leap grab snags {e} out of the air"
-    },
-    {
-      "by": "Hulk",
-      "into": "flyer",
-      "why": "leap grabs {e} out of the air"
-    },
-    {
-      "by": "Iron Man",
-      "into": "flyer",
-      "why": "unibeam melts {e} in the air"
-    }
-  ],
-  "subroles": {
-    "_about": "Community sub-roles, picked by hand from each hero's RivalsVision overview line (2026-12-12). The game itself only has Vanguard / Duelist / Strategist.",
-    "Captain America": "Dive tank",
-    "Hulk": "Dive tank",
-    "Venom": "Dive tank",
-    "Angela": "Dive tank (flyer)",
-    "The Thing": "Brawl tank",
-    "Thor": "Brawl tank",
-    "Dracula": "Brawl tank",
-    "Devil Dinosaur": "Brawl tank",
-    "Rogue": "Brawl tank",
-    "The Hood": "Brawl tank (guns)",
-    "Doctor Strange": "Shield tank",
-    "Magneto": "Shield tank",
-    "Groot": "Wall tank",
-    "Emma Frost": "Shield tank",
-    "Peni Parker": "Zone tank",
-    "Black Widow": "Hitscan sniper",
-    "Hela": "Hitscan",
-    "Cyclops": "Hitscan",
-    "Phoenix": "Hitscan",
-    "The Punisher": "Hitscan",
-    "Star-Lord": "Hitscan flanker",
-    "Hawkeye": "Projectile sniper",
-    "Namor": "Projectile",
-    "Squirrel Girl": "Projectile spam",
-    "Moon Knight": "Projectile",
-    "Scarlet Witch": "Lock-on beam",
-    "Iron Man": "Flyer",
-    "Storm": "Flyer",
-    "Human Torch": "Flyer",
-    "Spider-Man": "Dive",
-    "Black Panther": "Dive",
-    "Psylocke": "Dive",
-    "Daredevil": "Dive",
-    "Iron Fist": "Dive",
-    "Black Cat": "Dive",
-    "Wolverine": "Dive (tank shredder)",
-    "Elsa Bloodstone": "Dive (shotgun)",
-    "Magik": "Brawler",
-    "Blade": "Brawler",
-    "Winter Soldier": "Brawler",
-    "Mister Fantastic": "Brawler",
-    "Gorr the God Butcher": "Brawler",
-    "Deadpool": "Flex (pick a role)",
-    "Luna Snow": "Main healer",
-    "Invisible Woman": "Main healer",
-    "Cloak & Dagger": "Main healer",
-    "Rocket Raccoon": "Main healer",
-    "Jeff the Land Shark": "Main healer",
-    "Mantis": "Main healer",
-    "Adam Warlock": "Flex healer",
-    "Loki": "Flex healer",
-    "Ultron": "Flex healer (flyer)",
-    "Jubilee": "Flex healer",
-    "White Fox": "Flex healer",
-    "Nightcrawler": "Flex healer",
-    "Gambit": "Flex healer"
+  "flyer": {
+   "about": "flies most of the fight",
+   "heroes": [
+    "Storm",
+    "Iron Man",
+    "Human Torch",
+    "Ultron",
+    "Angela"
+   ]
   },
-  "weak_to": {
-    "_about": "CC the text parser misses, from each hero's RivalsVision weaknesses / counterplay lines (2026-12-12). Added to 'what stops them'.",
-    "The Thing": [
-      "stun",
-      "freeze",
-      "root"
-    ],
-    "Magneto": [
-      "hook",
-      "grab"
-    ],
-    "Hulk": [
-      "hook"
-    ],
-    "Rogue": [
-      "stun"
-    ],
-    "Emma Frost": [
-      "stun"
-    ]
+  "no-block": {
+   "about": "tank with no shield, wall or block to stop damage",
+   "heroes": [
+    "The Thing",
+    "Venom",
+    "Thor",
+    "Peni Parker"
+   ]
+  },
+  "ground-melee": {
+   "about": "melee hero with no way to hit the air (checked 2026-12-12: The Thing's Stone Haymaker and Wolverine's leap DO reach flyers)",
+   "heroes": [
+    "Devil Dinosaur",
+    "Magik"
+   ]
+  },
+  "dive": {
+   "about": "jumps onto the backline",
+   "heroes": [
+    "Spider-Man",
+    "Black Panther",
+    "Magik",
+    "Psylocke",
+    "Venom",
+    "Captain America",
+    "Wolverine",
+    "Iron Fist",
+    "Daredevil",
+    "Black Cat",
+    "Hulk",
+    "Angela",
+    "Elsa Bloodstone"
+   ]
+  },
+  "stuck": {
+   "about": "backliner who struggles against dive once a cooldown or two are spent (RivalsVision weaknesses, 2026-12-12)",
+   "heroes": [
+    "Luna Snow",
+    "Mantis",
+    "The Punisher",
+    "Squirrel Girl",
+    "Namor",
+    "Moon Knight",
+    "Hawkeye",
+    "Cloak & Dagger",
+    "Invisible Woman",
+    "Nightcrawler",
+    "Hela",
+    "Jubilee",
+    "Scarlet Witch"
+   ]
+  },
+  "agile": {
+   "about": "hard to aim at: jumps and dashes around",
+   "heroes": [
+    "Spider-Man",
+    "Black Panther",
+    "Psylocke",
+    "Black Cat",
+    "Iron Fist",
+    "Daredevil",
+    "Magik"
+   ]
+  },
+  "anti-heal": {
+   "about": "cuts healing",
+   "heroes": [
+    "Blade",
+    "Gambit",
+    "Venom"
+   ]
+  },
+  "sustain": {
+   "about": "lives on lifesteal or self-healing",
+   "heroes": [
+    "Dracula",
+    "Blade",
+    "Deadpool"
+   ]
+  },
+  "shredder": {
+   "about": "damage grows with the target's max HP",
+   "heroes": [
+    "Wolverine",
+    "Gorr the God Butcher"
+   ]
+  },
+  "reveal": {
+   "about": "sees enemies through walls",
+   "heroes": [
+    "Daredevil"
+   ]
+  },
+  "invisible": {
+   "about": "goes invisible",
+   "heroes": [
+    "Invisible Woman",
+    "Black Cat"
+   ]
+  },
+  "poke": {
+   "about": "hits hard from long range",
+   "heroes": [
+    "Black Widow",
+    "Hawkeye",
+    "Hela",
+    "Namor",
+    "Iron Man",
+    "Cyclops"
+   ]
+  },
+  "short-range": {
+   "about": "has to get close; RivalsVision says they get kited or struggle at range",
+   "heroes": [
+    "The Thing",
+    "Thor",
+    "Dracula",
+    "Wolverine",
+    "Iron Fist",
+    "Winter Soldier",
+    "Elsa Bloodstone",
+    "Star-Lord",
+    "Devil Dinosaur"
+   ]
+  },
+  "shield-wall": {
+   "about": "holds up a shield or barrier that blocks shots",
+   "heroes": [
+    "Doctor Strange",
+    "Magneto",
+    "Emma Frost",
+    "Captain America"
+   ]
+  },
+  "shield-starved": {
+   "about": "RivalsVision: shields shut their shots (and cooldown resets) down",
+   "heroes": [
+    "Black Widow",
+    "Psylocke"
+   ]
+  },
+  "splash": {
+   "about": "splash or bouncing damage that clears summons",
+   "heroes": [
+    "Squirrel Girl",
+    "Iron Man",
+    "Moon Knight",
+    "Scarlet Witch",
+    "Human Torch"
+   ]
+  },
+  "summoner": {
+   "about": "lives on summons that can be killed (berserkers, clones, squids, spider nest)",
+   "heroes": [
+    "Gorr the God Butcher",
+    "Loki",
+    "Namor",
+    "Peni Parker"
+   ]
+  },
+  "hovers": {
+   "about": "hovers in the open",
+   "heroes": [
+    "Cyclops"
+   ]
   }
+ },
+ "rules": [
+  {
+   "by": "hitscan",
+   "into": "no-block",
+   "why": "{e} has no shield: hitscan always lands"
+  },
+  {
+   "by": "hitscan",
+   "into": "flyer",
+   "why": "{e} flies in the open: hitscan hits instantly"
+  },
+  {
+   "by": "hitscan",
+   "into": "hovers",
+   "why": "{e} hovers in the open: hitscan punishes it"
+  },
+  {
+   "by": "lock-on",
+   "into": "flyer",
+   "why": "lock-on beam can't miss {e} in the air"
+  },
+  {
+   "by": "lock-on",
+   "into": "agile",
+   "why": "lock-on beam sticks to {e} however they jump"
+  },
+  {
+   "by": "flyer",
+   "into": "ground-melee",
+   "why": "{e} is melee: can't reach you in the air"
+  },
+  {
+   "by": "dive",
+   "into": "stuck",
+   "why": "{e} struggles against dive: jump them"
+  },
+  {
+   "by": "poke",
+   "into": "short-range",
+   "why": "{e} is short-range: poke them from far away"
+  },
+  {
+   "by": "shield-wall",
+   "into": "shield-starved",
+   "why": "shield blocks {e}'s shots"
+  },
+  {
+   "by": "splash",
+   "into": "summoner",
+   "why": "splash damage clears {e}'s summons"
+  },
+  {
+   "by": "anti-heal",
+   "into": "sustain",
+   "why": "anti-heal cuts {e}'s self-healing"
+  },
+  {
+   "by": "shredder",
+   "into": "role:Vanguard",
+   "why": "damage grows with max HP: melts {e}"
+  },
+  {
+   "by": "reveal",
+   "into": "invisible",
+   "why": "sees {e} through walls, even invisible"
+  }
+ ],
+ "pairs": [
+  {
+   "by": "Squirrel Girl",
+   "into": "flyer",
+   "why": "acorn trap grounds {e}"
+  },
+  {
+   "by": "Black Cat",
+   "into": "flyer",
+   "why": "fish field grounds {e}"
+  },
+  {
+   "by": "Hawkeye",
+   "into": "flyer",
+   "why": "slow arrow knocks {e} out of the air"
+  },
+  {
+   "by": "Invisible Woman",
+   "into": "flyer",
+   "why": "pull vortex grounds {e}"
+  },
+  {
+   "by": "The Thing",
+   "into": "flyer",
+   "why": "haymaker punch grounds {e}"
+  },
+  {
+   "by": "Thor",
+   "into": "flyer",
+   "why": "lightning dome grounds {e}"
+  },
+  {
+   "by": "Winter Soldier",
+   "into": "flyer",
+   "why": "slow bolt grounds {e} and stops their flight"
+  },
+  {
+   "by": "Wolverine",
+   "into": "flyer",
+   "why": "leap grab snags {e} out of the air"
+  },
+  {
+   "by": "Hulk",
+   "into": "flyer",
+   "why": "leap grabs {e} out of the air"
+  },
+  {
+   "by": "Iron Man",
+   "into": "flyer",
+   "why": "unibeam melts {e} in the air"
+  }
+ ],
+ "subroles": {
+  "_about": "Community sub-roles, picked by hand from each hero's RivalsVision overview line (2026-12-12). The game itself only has Vanguard / Duelist / Strategist.",
+  "Captain America": "Dive tank",
+  "Hulk": "Dive tank",
+  "Venom": "Dive tank",
+  "Angela": "Dive tank (flyer)",
+  "The Thing": "Brawl tank",
+  "Thor": "Brawl tank",
+  "Dracula": "Brawl tank",
+  "Devil Dinosaur": "Brawl tank",
+  "Rogue": "Brawl tank",
+  "The Hood": "Brawl tank (guns)",
+  "Doctor Strange": "Shield tank",
+  "Magneto": "Shield tank",
+  "Groot": "Wall tank",
+  "Emma Frost": "Shield tank",
+  "Peni Parker": "Zone tank",
+  "Black Widow": "Hitscan sniper",
+  "Hela": "Hitscan",
+  "Cyclops": "Hitscan",
+  "Phoenix": "Hitscan",
+  "The Punisher": "Hitscan",
+  "Star-Lord": "Hitscan flanker",
+  "Hawkeye": "Projectile sniper",
+  "Namor": "Projectile",
+  "Squirrel Girl": "Projectile spam",
+  "Moon Knight": "Projectile",
+  "Scarlet Witch": "Lock-on beam",
+  "Iron Man": "Flyer",
+  "Storm": "Flyer",
+  "Human Torch": "Flyer",
+  "Spider-Man": "Dive",
+  "Black Panther": "Dive",
+  "Psylocke": "Dive",
+  "Daredevil": "Dive",
+  "Iron Fist": "Dive",
+  "Black Cat": "Dive",
+  "Wolverine": "Dive (tank shredder)",
+  "Elsa Bloodstone": "Dive (shotgun)",
+  "Magik": "Brawler",
+  "Blade": "Brawler",
+  "Winter Soldier": "Brawler",
+  "Mister Fantastic": "Brawler",
+  "Gorr the God Butcher": "Brawler",
+  "Deadpool": "Flex (pick a role)",
+  "Luna Snow": "Main healer",
+  "Invisible Woman": "Main healer",
+  "Cloak & Dagger": "Main healer",
+  "Rocket Raccoon": "Main healer",
+  "Jeff the Land Shark": "Main healer",
+  "Mantis": "Main healer",
+  "Adam Warlock": "Flex healer",
+  "Loki": "Flex healer",
+  "Ultron": "Flex healer (flyer)",
+  "Jubilee": "Flex healer",
+  "White Fox": "Flex healer",
+  "Nightcrawler": "Flex healer",
+  "Gambit": "Flex healer"
+ },
+ "weak_to": {
+  "_about": "CC the text parser misses, from each hero's RivalsVision weaknesses / counterplay lines (2026-12-12). Added to 'what stops them'.",
+  "The Thing": [
+   "stun",
+   "freeze",
+   "root"
+  ],
+  "Magneto": [
+   "hook",
+   "grab"
+  ],
+  "Hulk": [
+   "hook"
+  ],
+  "Rogue": [
+   "stun"
+  ],
+  "Emma Frost": [
+   "stun"
+  ]
+ },
+ "simple_tips_about": "Simple tips for playing each hero (user, 2026-12-12: \"avoid small rooms on Spider-Man, it limits your mobility\"). Written by hand, checked against each hero's ability list and RivalsVision's guide (docs/hero-research.md).",
+ "simple_tips": {
+  "Adam Warlock": [
+   "Stay behind your tank: you have little escape besides flying.",
+   "Link teammates with Soul Bond before a fight starts so they share the damage.",
+   "Save your ult (Karmic Revival) for after teammates die: it brings them back."
+  ],
+  "Angela": [
+   "Pick your target before you fly in, and know how you're getting out.",
+   "Fly high and come down on supports; low flying gets you shot by hitscan.",
+   "Watch for anti-air (Squirrel Girl acorns, Hawkeye slow arrows): they ground you."
+  ],
+  "Black Cat": [
+   "Poke safely to build Fortune before you dive.",
+   "Only jump a target that's alone; keep one escape ready for the way out.",
+   "Avoid fighting with your movement on cooldown: you're easy to catch."
+  ],
+  "Black Panther": [
+   "Mark a target with your spear first, then dash: marked targets refresh your dash.",
+   "Dive a support who's alone, not the middle of their team.",
+   "Stay out of long open lanes: hitscan picks you off before you reach anyone."
+  ],
+  "Black Widow": [
+   "Find long sightlines and high ground; you're weak up close.",
+   "Keep your kick and jump ready for when a diver reaches you.",
+   "Avoid small rooms and corners: divers get on you before you can shoot."
+  ],
+  "Blade": [
+   "Open with the sword dash so anti-heal lands before your team's burst.",
+   "Use your shotgun from cover to poke as you close in.",
+   "Don't burn both dashes going in; you need one to get out."
+  ],
+  "Captain America": [
+   "Run in at the front and pull fire off your team; your shield blocks from the front only.",
+   "Jump their backline when your team is already fighting, not alone.",
+   "Use your sprint to get back to your healers after each dive."
+  ],
+  "Cloak & Dagger": [
+   "Swap forms to match the fight: Dagger heals, Cloak blinds and protects.",
+   "Stay near your team; you're a main healer, not a flanker.",
+   "Use Cloak's fade to hide teammates who get caught out."
+  ],
+  "Cyclops": [
+   "Hold an off angle with a clear view of the main lane.",
+   "Bounce your blast off walls to hit people behind shields.",
+   "Back off when a diver reaches you; you lose most 1 v 1s up close."
+  ],
+  "Daredevil": [
+   "Plan your approach with Radar Sense, then hit an isolated target.",
+   "Keep landing hits to keep Fury up for the next fight.",
+   "Avoid tight, grouped teams: you can't isolate anyone and you drop fast."
+  ],
+  "Deadpool": [
+   "Pick the role your team needs, then play like that role.",
+   "Farm XP early so your upgrades come online for the big fights.",
+   "Don't dive with Healing Factor on cooldown: you drop fast."
+  ],
+  "Devil Dinosaur": [
+   "Hug cover on the way in: poke wears you down in the open.",
+   "Bite to make them bleed, then drag the bleeding target away.",
+   "Use your barrier to cut the target off from their healers."
+  ],
+  "Doctor Strange": [
+   "Hold your shield in the main lane and turn it toward the biggest threat.",
+   "Use portals to bring your team to high ground or flank routes.",
+   "Drop the shield when it's low; let it recharge instead of breaking it."
+  ],
+  "Dracula": [
+   "Fight at close range; your reach is short.",
+   "Spend Blood Crystals on your shield when you're focused.",
+   "Keep Phantom Cloud for getting out: it's your only escape."
+  ],
+  "Elsa Bloodstone": [
+   "Fight at shotgun range from cover; you fall off hard at long range.",
+   "Dash to reload Monster-Piercer, then shoot through stacked enemies.",
+   "Keep a dash for the way out: without them you're stuck."
+  ],
+  "Emma Frost": [
+   "Switch to diamond form to take hits at the front.",
+   "Grab a diver who jumps your healers.",
+   "Place your barrier wall to block long sightlines on the way in."
+  ],
+  "Gambit": [
+   "Play close enough to land full card fans on teammates.",
+   "Open the right deck before you need it, not mid-fight.",
+   "Keep a dash: once both are gone you're easy to catch."
+  ],
+  "Gorr the God Butcher": [
+   "Plant berserkers behind the fight; they're your way back out.",
+   "Cleave grouped enemies, then blink back to a safe berserker.",
+   "Kill or block their splash damage: it clears your berserkers."
+  ],
+  "Groot": [
+   "Build walls to cut the map: block sightlines and split their team.",
+   "Stand behind your own walls, not in the open.",
+   "Use walls on chokes so they have to break through to reach you."
+  ],
+  "Hawkeye": [
+   "Take high ground with a long view; you're a sniper.",
+   "Stay out of small rooms: divers win up close.",
+   "Use the slow arrow on flyers to knock them out of the air."
+  ],
+  "Hela": [
+   "Hold high ground or an off angle and aim for heads.",
+   "Use your stun orb on divers who reach you.",
+   "Fly away with Astral Flock when focused; don't stay and trade."
+  ],
+  "Hulk": [
+   "Jump in when your team can follow, not alone.",
+   "Use Radioactive Lockdown on a diver or a key target to hold them in place.",
+   "Save your ult for when your team commits: it turns you into Monster Hulk."
+  ],
+  "Human Torch": [
+   "Fly at the edge of fights and burn grouped enemies.",
+   "Stay away from hitscan: you're in the open while flying.",
+   "Set fire walls on chokes to stop enemies walking through."
+  ],
+  "Invisible Woman": [
+   "Stay near your team: you're a main healer.",
+   "Use the push / pull vortex to save a teammate or drop a flyer.",
+   "Go invisible to escape, not to wander off alone."
+  ],
+  "Iron Fist": [
+   "Dive a target who's alone and stay on them.",
+   "Block big hits with your guard, then hit back.",
+   "Avoid being grouped by CC: stuns and freezes cut your combo."
+  ],
+  "Iron Man": [
+   "Fly high and poke from far away; you lose up close.",
+   "Watch for hitscan and anti-air: they shut down your flight.",
+   "Use your unibeam on grouped enemies or anyone stuck in the air."
+  ],
+  "Jeff the Land Shark": [
+   "Heal from close range and stay with your team.",
+   "Swim to dodge damage and escape divers.",
+   "Use your ult to swallow a group, then carry them off a ledge or away."
+  ],
+  "Jubilee": [
+   "Place your Blooming Ball heal near the teammates taking damage, and recall it when the fight moves.",
+   "Stay behind cover: you're fragile in the open.",
+   "Save your ult for the big fight, not to heal one person."
+  ],
+  "Loki": [
+   "Place your clones where they're safe so you can heal from them.",
+   "Swap places with a clone to escape divers.",
+   "Copy the strongest enemy ult when you use yours."
+  ],
+  "Luna Snow": [
+   "Stay near your team and keep healing the frontline.",
+   "Use your freeze snowball on divers who reach you.",
+   "Save your ult for when the enemy team commits their ults."
+  ],
+  "Magik": [
+   "Dive in through portals when your team is already fighting.",
+   "Use Limbo to dodge big hits and escape.",
+   "Don't stay in the open after your combo; get out and reset."
+  ],
+  "Magneto": [
+   "Hold the main lane with your shield and bubble teammates under fire.",
+   "Shoot from behind your shield; you're slow, so don't chase.",
+   "Watch for hooks and grabs: they pull you out of position."
+  ],
+  "Mantis": [
+   "Stay behind cover: you have no real escape.",
+   "Put divers to sleep with Spore Slumber when they jump you.",
+   "Give your damage boost to teammates who are already in the fight."
+  ],
+  "Mister Fantastic": [
+   "Fight at close to mid range and soak hits with your stretchy body.",
+   "Grab enemies who walk out of position and pull them to your team.",
+   "Use Reflexive Rubber to soak incoming fire, then punch back."
+  ],
+  "Moon Knight": [
+   "Bounce your ankhs off walls to hit people behind cover.",
+   "Stay in tight areas where bounces hit the most enemies.",
+   "Avoid open fights with divers: you have little escape."
+  ],
+  "Namor": [
+   "Place turrets where they cover a choke or an off angle.",
+   "Keep turrets hidden behind walls so they last.",
+   "Watch for splash damage: it clears your turrets fast."
+  ],
+  "Nightcrawler": [
+   "Heal from behind your tank and blink to teammates taking damage.",
+   "Save the team teleport for a teammate who gets caught.",
+   "Keep Smoke Shift for your own escape."
+  ],
+  "Peni Parker": [
+   "Hold a choke with your web nest and mines.",
+   "Fight inside your nest: you're strongest there.",
+   "Avoid open lanes: hitscan beats you from far away."
+  ],
+  "Phoenix": [
+   "Take a safe off angle and hit grouped enemies.",
+   "Chain explosions through clustered enemies; spread-out teams beat you.",
+   "Keep your illusion ready to escape CC."
+  ],
+  "Psylocke": [
+   "Dive an isolated target with your dash and finish them fast.",
+   "Go invisible to get in or out, not to wait around.",
+   "Avoid big open fights: you're fragile."
+  ],
+  "Rocket Raccoon": [
+   "Stay at the back and heal from safe spots.",
+   "Drop your revive beacon somewhere safe before fights.",
+   "Fly up walls and ledges to escape divers."
+  ],
+  "Rogue": [
+   "Close the gap from cover, then fight up close.",
+   "Hold a dash to get out: without one you're stuck.",
+   "Watch for stuns: almost nothing in your kit stops them."
+  ],
+  "Scarlet Witch": [
+   "Your beam locks on: stay on targets who jump around a lot.",
+   "Fight at mid range; you're weak far away.",
+   "Use your phase to get in and out; your ult needs time to charge."
+  ],
+  "Spider-Man": [
+   "Avoid small rooms and tight corners: they limit your swinging and mobility.",
+   "Tag a target with a tracer, then pull in and finish them fast.",
+   "Swing back out after every dive; don't stay in the fight."
+  ],
+  "Squirrel Girl": [
+   "Bounce acorns into grouped enemies around corners.",
+   "Use the acorn trap to root divers and ground flyers.",
+   "Stay behind your tank: you're slow and easy to dive."
+  ],
+  "Star-Lord": [
+   "Dive with your jets onto an isolated target.",
+   "Keep moving: you're fragile if you stand still.",
+   "Save your ult for a group of enemies who can't escape."
+  ],
+  "Storm": [
+   "Fly at the edge of the fight and boost your team with wind or lightning.",
+   "Stay away from hitscan and anti-air: you're open in the air.",
+   "Use your ult on a grouped team."
+  ],
+  "The Hood": [
+   "Build demonic energy from cover before the fight.",
+   "Transform when you have a clean angle on an exposed target.",
+   "Keep a dash for when your transform ends: you're easy to punish."
+  ],
+  "The Punisher": [
+   "Hold a choke from cover and shoot the main lane.",
+   "Use your zipline or smoke to get away from divers.",
+   "Use your turret ult where they can't easily reach you."
+  ],
+  "The Thing": [
+   "Take space at the front: you can't be knocked up or pulled.",
+   "Watch out for hitscan: you have no shield to block it.",
+   "Save your ground slam for a grouped team or a diver on your supports."
+  ],
+  "Thor": [
+   "Fight up close and build Thorforce with your hits.",
+   "Dash in and out with Storm Surge; don't stay in their whole team.",
+   "Throw your hammer to start a fight, but don't chase into their team alone."
+  ],
+  "Ultron": [
+   "Stay in the air but near cover and in sight of your team.",
+   "Keep drones on whoever is taking damage.",
+   "Watch for hitscan and anti-air: they ground and melt you."
+  ],
+  "Venom": [
+   "Swing in on supports when your team is ready.",
+   "Use your bonus health to soak the first burst, then get out.",
+   "Don't stay too long: hitscan melts you without a shield."
+  ],
+  "White Fox": [
+   "Land marbles to recharge your tails.",
+   "Only go Fox Form for a close brawl worth giving up your ranged heals.",
+   "Stay with your team: you're fragile alone."
+  ],
+  "Winter Soldier": [
+   "Fight at close to mid range and hook enemies out of position.",
+   "Chain kills: each kill refreshes your ult.",
+   "Don't push alone: you have little escape."
+  ],
+  "Wolverine": [
+   "Go for tanks: your damage grows with their max health.",
+   "Leap on a target to grab them out of the air or away from their team.",
+   "Save Undying Animal for the big fight: it keeps you alive longer."
+  ]
+ }
 }
