@@ -34,6 +34,10 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.5.1", "2026-12-15", "Live match for everyone, and REFRESH really refreshes",
+                "LIVE MATCH is on for everyone (RivalsVision said yes): on the MATCH tab, your status, recent replay codes with COPY and SAVE, and each game's scoreboard and bans. Settings > MATCH turns it off.",
+                "Every ⟳ REFRESH button now re-reads everything RivalsVision and rivalstracker have on you (games, stats, proficiency, win rates, tier list, all seasons), not just part of it. Hero guides still come with the full UPDATE.",
+                "UPDATE window: RivalsVision's replay analysis (impact, game reviews, how you died) is no longer on its public pages, so it can't refresh; the window now says so and shows the date of the copy in use."),
             new PatchNote("1.5.0", "2026-12-13", "Send combos and map fixes, favorites in MY POOL, truer rank road",
                 "Hero page: one combo list (creators' combos first, credited, then RivalsVision's playbook, no repeats). New \"+ SUBMIT A COMBO\": click the hero's own keys to build the steps, add a note and credit, and send it for review. Nothing you send shows in the app until it has been checked.",
                 "Gorr the God Butcher's \"Support Isolator\" combo: corrected steps and note (you only need his Hela team-up, not Hela on your team).",

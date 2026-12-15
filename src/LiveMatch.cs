@@ -245,13 +245,12 @@ namespace RivalsCompanion
         }
 
         // Runs every 2 minutes, but only does something while the MATCH tab is open and Timestream is the active window.
-        // The switch for what is waiting on RivalsVision's OK (live status, replay codes and scoreboards from its public pages).
-        // config.json "rivalsvision_live": true turns it on; missing or false = off. The public build ships it false (release.py checks);
-        // the developer's own config has it true. If RivalsVision says yes: set it true in the public config.json and release.
-        // If they say no: it stays false, and "rivalsvision": "off" also stops update.py's RivalsVision pages (see HANDOFF).
+        // Live status, replay codes and scoreboards from RivalsVision's public pages. RivalsVision said yes (user, 2026-12-15), so
+        // 1.5.1 turns it on for everyone: missing or true = on, false = off (Settings > MATCH). release.py fails if the public
+        // config ships it false. "rivalsvision": "off" still stops every RivalsVision page (see HANDOFF).
         // Your build: jump to the MATCH tab when a match starts (config "match_snap", on unless set false). Only with live match on.
         bool SnapOn { get { return RvLiveOn && J.G(cfg, "match_snap") as bool? != false; } }
-        bool RvLiveOn { get { var v = J.G(cfg, "rivalsvision_live"); return v is bool && (bool)v; } }
+        bool RvLiveOn { get { var v = J.G(cfg, "rivalsvision_live"); return !(v is bool && !(bool)v) && J.S(cfg, "rivalsvision").ToLowerInvariant() != "off"; } }
 
         void StartLiveTimer()
         {
@@ -299,7 +298,7 @@ namespace RivalsCompanion
             sp.Children.Add(U.Section("Live match"));
             if (!RvLiveOn)
             {
-                var off = U.T("Live status, replay codes and match scoreboards from RivalsVision are switched off in this version while we wait for RivalsVision's OK. "
+                var off = U.T("Live match is switched off (Settings > MATCH turns it back on): your status, replay codes and scoreboards from RivalsVision. "
                     + "You can still get a match's Replay ID: open the end-of-match scoreboard and press " + MatchHotkeyText() + " (READ MY SCREEN NOW below), and it's read off the screen with a COPY button.", 12.5, P.Dim);
                 off.TextWrapping = TextWrapping.Wrap; off.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(off);
                 PlanSection(sp);

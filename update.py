@@ -503,6 +503,8 @@ def run(log=print, quick=False):
     fetch_ranks(log, only=mine if quick else None)
     fetch_mrcalc(log, quick)
     if quick:
+        if pid:
+            fetch_rt_profile(pid, log)   # 1.5.1: REFRESH syncs everything from your profile, not only RivalsVision's page
         fetch_yt_feed(log)
         fetch_patchnotes(log)   # one small list page; posts are only downloaded when new
         for p, n in pages:

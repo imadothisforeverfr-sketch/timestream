@@ -5152,9 +5152,9 @@ namespace RivalsCompanion
                 if (updater != null && !updater.HasExited) { SetStatus("Already refreshing, hang on…"); return; }
                 if ((DateTime.Now - lastRefreshPress).TotalSeconds < 15) { SetStatus("Just refreshed. Wait a few seconds before pressing again (kind to RivalsVision)."); return; }
                 lastRefreshPress = DateTime.Now;
-                UpdateData(true, what != "the win rates"); Show(page);   // pages built from your games only need your profile page (about 2 s); the win rates need the ranked pages too (about 10 s)
+                UpdateData(true); Show(page);   // 1.5.1: every REFRESH re-reads every RivalsVision page Timestream uses (your profile, meta, tier list) plus the rivalstracker pages, about 10 s; only the hero guides wait for a full update
             });
-            b.ToolTip = "Get your latest games and rebuild " + what + " now. Updated " + (ago < 1 ? "just now" : ago < 90 ? Math.Round(ago) + " min ago" : ago < 1e8 ? Math.Round(ago / 60, 1) + " h ago" : "never") + ".";
+            b.ToolTip = "Re-read RivalsVision (your profile and games, win rates, tier list) and rebuild " + what + " now (about 10 s). Hero guides come with the full update (UPDATE in the top bar). Updated " + (ago < 1 ? "just now" : ago < 90 ? Math.Round(ago) + " min ago" : ago < 1e8 ? Math.Round(ago / 60, 1) + " h ago" : "never") + ".";
             if (busy) b.IsEnabled = false;
             // RivalsVision's own copy of your profile is old: Timestream can't make it re-read (that's its site), so offer the site itself.
             // Proficiency already has its own REFRESH ON RIVALSVISION button; Tier & Meta isn't built from your profile.
@@ -5749,7 +5749,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.5.0";                 // release.py bumps this
+        public const string AppVer = "1.5.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -5800,7 +5800,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ SETTINGS
         static readonly Dictionary<string, object> SettingDefaults = new Dictionary<string, object> {
             { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
-            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "show_sources", false }, { "match_snap", true } };
+            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "show_sources", false }, { "match_snap", true }, { "rivalsvision_live", true } };
 
         // 1.5.0 (Settings fix): a click on the app behind a pop-up closes the pop-up (Settings, NOTE, update, submissions).
         // The app window is disabled while a pop-up is open, so Windows reports the click to it as WM_SETCURSOR with hit test
@@ -5847,7 +5847,6 @@ namespace RivalsCompanion
             Action<string, string, double, double, bool> add = (tab, what, mins, limitH, quick) => rows.Add(Tuple.Create(tab, what, ago(mins), mins >= 1e8 ? 2 : mins > limitH * 60 ? 1 : 0, quick));
             double qh = Math.Max(1, J.N(cfg, "quick_refresh_minutes") > 0 ? J.N(cfg, "quick_refresh_minutes") / 60.0 : 1) * 3, fh = Math.Max(12, J.N(cfg, "full_refresh_hours") > 0 ? J.N(cfg, "full_refresh_hours") : 12) * 2;
             add("TIER & META · COUNTER PICK · HEROES", "Win rates, pick rates and the tier list (RivalsVision)", Math.Max(srcMins("meta"), srcMins("tiers")), qh, true);
-            bool anyStale = (J.G(D, "sources") as IDictionary<string, object> ?? new Dictionary<string, object>()).Values.Any(v => J.S(v, "stale") == "True");
             if (J.S(cfg, "player_id") != "")
             {
                 add("HOME · MY POOL · STATS · RANKED PLAN", "Your games and stats, as Timestream last fetched them", Math.Max(srcMins("summary"), srcMins("matches")), qh, true);
@@ -5861,7 +5860,13 @@ namespace RivalsCompanion
             var st = LoadJsonFile(System.IO.Path.Combine(root, "data", "maps2d", "status.json"));
             rows.Add(Tuple.Create("MAPS", "Map layout pictures (downloaded on this PC)", J.S(st, "at") == "" ? "never" : J.S(st, "at"), J.S(st, "state") == "ok" ? 0 : J.S(st, "state") == "" ? 2 : 1, false));
             add("HOME · HEROES", "Skins and the store (patch notes + Steam news)", MinsSince(System.IO.Path.Combine(root, "data", "raw", "steam_news.json")), fh, false);
-            if (anyStale) rows.Add(Tuple.Create("ALL", "A RivalsVision page was missing or changed at the last update: the last good copy is in use", "", 1, true));
+            // 1.5.1: RivalsVision's replay analysis left its public pages on 2026-12-14 (only its /api/, which blocks apps, has it now):
+            // say so by name instead of the general line, and don't light QUICK REFRESH for it (a refresh can't bring it back)
+            var anSrc = J.G(J.G(D, "sources"), "analysis");
+            bool anFrozen = anSrc != null && J.S(anSrc, "stale") == "True";
+            if (anFrozen) rows.Add(Tuple.Create("STATS · RANKED PLAN · MATCH", "RivalsVision's replay analysis (impact, game reviews, how you died): no longer on RivalsVision's public pages, so it can't refresh. Showing the copy from " + (J.S(anSrc, "at") == "" ? "an earlier update" : J.S(anSrc, "at")), "frozen", 1, false));
+            bool otherStale = (J.G(D, "sources") as IDictionary<string, object> ?? new Dictionary<string, object>()).Any(kv => kv.Key != "analysis" && J.S(kv.Value, "stale") == "True");
+            if (otherStale) rows.Add(Tuple.Create("ALL", "A RivalsVision page was missing or changed at the last update: the last good copy is in use", "", 1, true));
             return rows;
         }
         static object LoadJsonFile(string f) { try { return File.Exists(f) ? new JavaScriptSerializer().DeserializeObject(File.ReadAllText(f)) : null; } catch { return null; } }
@@ -5887,7 +5892,7 @@ namespace RivalsCompanion
             var rows = DataAges();
             foreach (var r in rows)
             {
-                var g = U.Cols(-74, 1, -110); g.Margin = new Thickness(0, 3, 0, 3);
+                var g = U.Cols(-92, 1, -110); g.Margin = new Thickness(0, 3, 0, 3);
                 var badge = U.Chip(r.Item4 == 0 ? "UP TO DATE" : r.Item4 == 1 ? "OLD" : "MISSING", P.Black, r.Item4 == 0 ? (Brush)P.Green : r.Item4 == 1 ? P.Orange : P.Red, null, 10.5);
                 badge.HorizontalAlignment = HorizontalAlignment.Left; badge.VerticalAlignment = VerticalAlignment.Top; badge.Margin = new Thickness(0, 2, 0, 0);
                 g.Children.Add(U.At(badge, 0));
@@ -5898,7 +5903,7 @@ namespace RivalsCompanion
                 g.Tag = "updates:row:" + r.Item4;
                 sp.Children.Add(g);
             }
-            bool needFull = rows.Any(r => r.Item4 > 0 && !r.Item5 && !r.Item2.StartsWith("Your profile as RivalsVision") && !r.Item2.StartsWith("Map layout"));
+            bool needFull = rows.Any(r => r.Item4 > 0 && !r.Item5 && !r.Item2.StartsWith("Your profile as RivalsVision") && !r.Item2.StartsWith("Map layout") && !r.Item2.StartsWith("RivalsVision's replay analysis") && !r.Item2.StartsWith("Hero proficiency levels"));   // these two only RivalsVision can renew
             bool needQuick = rows.Any(r => r.Item4 > 0 && r.Item5);
             bool busy = updater != null && !updater.HasExited;
             var summary = U.T(busy ? "An update is running now (see the bar at the bottom)." : needFull ? "Some data is old: a full update gets everything (about a minute, longer the first time)." : needQuick ? "Your stats or win rates are old: a quick refresh takes a few seconds." : "Everything is up to date.", 13, busy || needFull || needQuick ? P.Orange : P.Green, FontWeights.SemiBold);
@@ -6008,6 +6013,7 @@ namespace RivalsCompanion
 
             // ---- MATCH
             section("MATCH", "What happens around your games.");
+            sec.Children.Add(tog("Live match: your status, recent replay codes and scoreboards from your public RivalsVision page (MATCH tab)", str(v["rivalsvision_live"]) != "False", b => v["rivalsvision_live"] = b));
             if (RvLiveOn) sec.Children.Add(tog("Jump to the MATCH tab when a match starts (checks your public profile every 2 minutes while Marvel Rivals is open)", str(v["match_snap"]) != "False", b => v["match_snap"] = b));
             sec.Children.Add(tog("Read the end-of-match screen automatically (beta, off by default; the MATCH tab explains what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
             sec.Children.Add(tog("When an automatic read is clean (all 12 players, nothing to check), save it by itself and show a small \"Match saved\" notice with UNDO", str(v["match_autosave"]) != "False", b => v["match_autosave"] = b));
@@ -7262,9 +7268,12 @@ namespace RivalsCompanion
                     if (RvBoot("<html>no data</html>") != null) throw new Exception("a page without data was accepted");
                     string e1; bool bo; if (RvGet("/api/players/1/live-game", out e1, out bo) != null || e1 != "not allowed") throw new Exception("an /api/ path was not refused");
                     var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
+                    var keepLive = cfg.ContainsKey("rivalsvision_live") ? cfg["rivalsvision_live"] : null;
                     try
                     {
                         if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = uid;   // public copy has no UID: use the sample one (memory only, never saved)
+                        cfg.Remove("rivalsvision_live");   // 1.5.1: no setting = live match on for everyone
+                        if (!RvLiveOn) throw new Exception("live match is off when config.json doesn't mention it (it should be on by default)");
                         LiveUseSample(); Show("match");
                         Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                         all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
@@ -7272,14 +7281,14 @@ namespace RivalsCompanion
                         foreach (var need in new[] { "IN A MATCH  ·  party of 6", "106485119301", "COPY", "☆ SAVE", "▾ SCOREBOARD", "YOUR TEAM  ·  WON", "OTHER TEAM  ·  LOST", "Player 0  · MVP",
                                                        "▾ PLAN THIS MATCH", "THEIR COMP  ", "SWAP IN YOUR ROLE", "ANY ROLE", "FULL COUNTER PICK →" })
                             if (!tx.Contains(need)) throw new Exception("live card is missing \"" + need + "\"");
-                        // switch off (the public build): no status, no codes, no fetches, but PLAN THIS MATCH and the screen Replay ID hint stay
+                        // switched off in Settings: no status, no codes, no fetches, but PLAN THIS MATCH and the screen Replay ID hint stay
                         cfg["rivalsvision_live"] = false; Show("match");
                         var tx2 = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        if (!tx2.Any(t => t.StartsWith("Live status, replay codes and match scoreboards from RivalsVision are switched off"))) throw new Exception("switch off: no off note");
+                        if (!tx2.Any(t => t.StartsWith("Live match is switched off (Settings > MATCH turns it back on)"))) throw new Exception("switch off: no off note");
                         if (tx2.Contains("106485119301") || tx2.Any(t => t.StartsWith("IN A MATCH")) || !tx2.Contains("▾ PLAN THIS MATCH")) throw new Exception("switch off: still shows RivalsVision data, or lost PLAN THIS MATCH");
                         if (RvLiveOn) throw new Exception("switch off: RvLiveOn still true");
                     }
-                    finally { LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; }
+                    finally { LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; if (keepLive == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = keepLive; }
                 });
                 step(L + "proficiency: pasted RivalsData text gives a preview, skips unknown names, clamps, applies as manual levels", () =>
                 {
