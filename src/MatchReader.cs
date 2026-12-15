@@ -1,4 +1,4 @@
-﻿// Timestream - Match reader page, setup/upgrade flow, "What's new" popup and Patch notes.
+// Timestream - Match reader page, setup/upgrade flow, "What's new" popup and Patch notes.
 // The reader only looks at a picture of the screen (or a screenshot file the user opens). See ScreenReader.cs for the safety rules.
 using System;
 using System.Collections.Generic;
@@ -34,6 +34,10 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.5.2", "2026-12-15", "Your full RivalsVision data, passed on by your browser",
+                "RivalsVision now loads your replay analysis (impact, game reviews, how you died) only in your browser. A small browser helper passes your own data from your RivalsVision tab to Timestream on this PC: install it from MATCH > ▸ HOW TO (needs the free Tampermonkey extension).",
+                "Two backups need no setup: the helper copies your data to the clipboard when it can't reach Timestream (or from its menu), and Timestream picks it up; or save a network log (.har) of your RivalsVision profile into Timestream's imports folder and it's read in, then deleted.",
+                "MATCH > ▸ HOW TO explains live match, replay codes and all three ways step by step. Settings > MATCH says what live match does."),
             new PatchNote("1.5.1", "2026-12-15", "Live match for everyone, and REFRESH really refreshes",
                 "LIVE MATCH is on for everyone (RivalsVision said yes): on the MATCH tab, your status, recent replay codes with COPY and SAVE, and each game's scoreboard and bans. Settings > MATCH turns it off.",
                 "Every ⟳ REFRESH button now re-reads everything RivalsVision and rivalstracker have on you (games, stats, proficiency, win rates, tier list, all seasons), not just part of it. Hero guides still come with the full UPDATE.",

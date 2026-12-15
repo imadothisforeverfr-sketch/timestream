@@ -580,4 +580,6 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     if '--player' in sys.argv:
         sys.exit(run_player())
+    if '--build' in sys.argv:   # 1.5.2: the browser helper saved new player data in data/raw; rebuild only, no downloads
+        P.left(BUILD_W); build(print); P.step(BUILD_W); print('done'); sys.exit(0)
     run(quick='--quick' in sys.argv)

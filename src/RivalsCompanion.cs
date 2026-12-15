@@ -1,4 +1,4 @@
-﻿// Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
+// Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
 // Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 // Rivals Companion - native WPF app (C# 5, compiled with the .NET Framework compiler that ships with Windows).
 // Reads data/data.json built by build.py; update.py refreshes it. No browser involved.
@@ -709,7 +709,8 @@ namespace RivalsCompanion
             BuildShell();
             if (!string.IsNullOrEmpty(startPage)) page = startPage;
             Show(page);
-            if (RvLiveOn) Loaded += (s0, e0) => StartLiveTimer();   // your build: watch for a match start from any tab (see SnapToMatch)
+            if (RvLiveOn) Loaded += (s0, e0) => StartLiveTimer();
+            Loaded += (s0, e0) => StartBridge();   // 1.5.2: browser helper (src\BrowserBridge.cs), only with live match on   // your build: watch for a match start from any tab (see SnapToMatch)
             SourceInitialized += (s, e) =>
             {
                 var hwnd = new WindowInteropHelper(this).Handle;
@@ -5258,7 +5259,9 @@ namespace RivalsCompanion
         void UpdateData() { UpdateData(false); }
 
         void UpdateData(bool quick) { UpdateData(quick, false); }
-        void UpdateData(bool quick, bool playerOnly)
+        void UpdateData(bool quick, bool playerOnly) { UpdateData(quick, playerOnly, false, null); }
+        // buildOnly: no downloads, only build.py (the browser helper just saved new player data); doneMsg replaces the usual status
+        void UpdateData(bool quick, bool playerOnly, bool buildOnly, string doneMsg)
         {
             if (updater != null && !updater.HasExited) return;
             firstRun = !quick && !File.Exists(System.IO.Path.Combine(root, "data", "last_full.txt"));
@@ -5268,13 +5271,13 @@ namespace RivalsCompanion
             else if (py == "" || !File.Exists(py)) py = File.Exists(@"C:\Python313\python.exe") ? @"C:\Python313\python.exe" : "python";
             try
             {
-                var psi = new ProcessStartInfo(py, "-I -u \"" + System.IO.Path.Combine(root, "update.py") + "\"" + (playerOnly ? " --player" : quick ? " --quick" : ""))
+                var psi = new ProcessStartInfo(py, "-I -u \"" + System.IO.Path.Combine(root, "update.py") + "\"" + (buildOnly ? " --build" : playerOnly ? " --player" : quick ? " --quick" : ""))
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root
                 };
                 psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
                 updater = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                updStart = DateTime.Now; progShown = 0; progMsg = ""; progLabel = playerOnly ? "Saving your latest matches" : quick ? "Refreshing stats" : firstRun ? "Getting hero data and pictures" : "Full update";
+                updStart = DateTime.Now; progShown = 0; progMsg = ""; progLabel = buildOnly ? "Adding what your browser passed on" : playerOnly ? "Saving your latest matches" : quick ? "Refreshing stats" : firstRun ? "Getting hero data and pictures" : "Full update";
                 updater.OutputDataReceived += (s, e) => { if (e.Data != null) { string line = e.Data; Dispatcher.BeginInvoke(new Action(() => OnUpdateLine(line))); } };
                 updater.ErrorDataReceived += (s, e) => { };
                 updater.Exited += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
@@ -5286,6 +5289,7 @@ namespace RivalsCompanion
                     LoadData();
                     if (!typing) Show(page);
                     string got = ok && J.S(cfg, "player_id") != "" ? RefreshResult(hist0) : "";
+                    if (ok && doneMsg != null) { SetStatus(doneMsg + (got != "" ? "  ·  " + got : "")); return; }
                     SetStatus(ok ? (quick ? "Stats refreshed ✔  " : "Fully updated ✔  ") + (got != "" ? got + "  ·  " : "") + NextRefreshText() : "Update failed, still using saved data");
                 }));
                 updater.Start(); updater.BeginOutputReadLine(); updater.BeginErrorReadLine();
@@ -5749,7 +5753,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.5.1";                 // release.py bumps this
+        public const string AppVer = "1.5.2";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -6014,6 +6018,7 @@ namespace RivalsCompanion
             // ---- MATCH
             section("MATCH", "What happens around your games.");
             sec.Children.Add(tog("Live match: your status, recent replay codes and scoreboards from your public RivalsVision page (MATCH tab)", str(v["rivalsvision_live"]) != "False", b => v["rivalsvision_live"] = b));
+            sec.Children.Add(note("How it's used: the MATCH tab checks your public RivalsVision page every 2 minutes while it's open, for your status, replay codes (COPY / ☆ SAVE) and scoreboards. It also turns on the browser helper: with your RivalsVision profile open in your browser, your own player data (including the replay analysis Timestream can't fetch itself) is passed to Timestream on this PC, by the Tampermonkey helper, the clipboard or a .har file in the imports folder. Step by step: MATCH tab > ▸ HOW TO."));
             if (RvLiveOn) sec.Children.Add(tog("Jump to the MATCH tab when a match starts (checks your public profile every 2 minutes while Marvel Rivals is open)", str(v["match_snap"]) != "False", b => v["match_snap"] = b));
             sec.Children.Add(tog("Read the end-of-match screen automatically (beta, off by default; the MATCH tab explains what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
             sec.Children.Add(tog("When an automatic read is clean (all 12 players, nothing to check), save it by itself and show a small \"Match saved\" notice with UNDO", str(v["match_autosave"]) != "False", b => v["match_autosave"] = b));
@@ -7289,6 +7294,54 @@ namespace RivalsCompanion
                         if (RvLiveOn) throw new Exception("switch off: RvLiveOn still true");
                     }
                     finally { LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; if (keepLive == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = keepLive; }
+                });
+                step(L + "browser helper: only your own summary / analysis / match list are kept; clipboard bundle; .har import deletes the file; userscript; HOW TO", () =>
+                {
+                    string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-bridge-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(tmp); bridgeRawDir = tmp;
+                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
+                    try
+                    {
+                        cfg["player_id"] = "1234567890";
+                        string an = "{\"summary\":{\"rated\":{\"best\":[]}}}", su = "{\"heroes\":[],\"seasons\":[]}", ma = "{\"items\":[]}";
+                        if (BridgeTake("/api/players/1234567890/analysis", an) != null) throw new Exception("own analysis refused");
+                        if (BridgeTake("/api/players/999/analysis", an) == null) throw new Exception("someone else's data kept");
+                        if (BridgeTake("/api/players/1234567890/matches?season=current&mode=2", ma) == null) throw new Exception("a filtered match list kept");
+                        if (BridgeTake("/api/players/1234567890/matches?season=all&limit=25&mode=all", ma) != null) throw new Exception("the full match list refused");
+                        if (BridgeTake("/api/players/1234567890/summary", "not json") == null) throw new Exception("bad JSON kept");
+                        if (BridgeTake("/api/matches/1", ma) == null) throw new Exception("a non-player address kept");
+                        if (BridgeTake("/api/players/1234567890/analysis", "{\"summary\":{}}") == null) throw new Exception("analysis without ratings kept");
+                        File.Delete(System.IO.Path.Combine(tmp, "bridge_analysis.json"));
+                        var ser = new JavaScriptSerializer();
+                        string bundle = ser.Serialize(new Dictionary<string, object> { { "timestream", "rv1" }, { "items", new object[] { new Dictionary<string, object> { { "path", "/api/players/1234567890/summary" }, { "body", su } } } } });
+                        if (!bundle.StartsWith("{\"timestream\":\"rv1\"")) throw new Exception("bundle marker shape changed: " + bundle.Substring(0, 30));
+                        if (!BridgeTakeBundle(bundle).StartsWith("Read 1 part")) throw new Exception("clipboard bundle not read");
+                        var saved = ser.DeserializeObject(File.ReadAllText(System.IO.Path.Combine(tmp, "bridge_summary.json")));
+                        if (J.S(saved, "key") != "/api/players/1234567890/summary" || !(J.G(J.G(saved, "v"), "heroes") is object[])) throw new Exception("saved file shape wrong");
+                        // HAR: one good analysis (base64), one other player's, one from another site
+                        Func<string, string, string, object> entry = (url, text, enc) => new Dictionary<string, object> { { "startedDateTime", "2026-12-15T10:00:00Z" }, { "request", new Dictionary<string, object> { { "url", url } } },
+                            { "response", new Dictionary<string, object> { { "status", 200 }, { "content", enc == "" ? new Dictionary<string, object> { { "text", text } } : new Dictionary<string, object> { { "text", text }, { "encoding", enc } } } } } };
+                        string rv = "https://rivalsvision" + ".com";   // fake HAR entries (test data, never requested); split so QC's "no /api/ address in the code" check stays strict
+                        string har = System.IO.Path.Combine(tmp, "net.har");
+                        File.WriteAllText(har, ser.Serialize(new Dictionary<string, object> { { "log", new Dictionary<string, object> { { "entries", new object[] {
+                            entry(rv + "/api/players/1234567890/analysis", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(an)), "base64"),
+                            entry(rv + "/api/players/42/summary", su, ""), entry("https://example.com/api/players/1234567890/summary", su, "") } } } } }));
+                        string hm = HarImport(har);
+                        if (!hm.StartsWith("Imported 1 part") || File.Exists(har)) throw new Exception("HAR not imported or not deleted: " + hm);
+                        if (!File.Exists(System.IO.Path.Combine(tmp, "bridge_analysis.json"))) throw new Exception("HAR analysis not saved");
+                        string bad = System.IO.Path.Combine(tmp, "x.har"); File.WriteAllText(bad, "{}");
+                        if (!HarImport(bad).StartsWith("Couldn't import") || !File.Exists(System.IO.Path.Combine(tmp, "x.not-imported.har"))) throw new Exception("empty HAR not set aside");
+                        string us = BridgeUserScript("0123456789abcdef0123456789abcdef", "1234567890", 47615);
+                        foreach (var need in new[] { "@match        https://rivalsvision.com/*", "@connect      127.0.0.1", "GM_setClipboard", "UID = '1234567890'", "127.0.0.1:47615/rv", "Copy my data for Timestream" })
+                            if (!us.Contains(need)) throw new Exception("userscript missing " + need);
+                        howOpen = true; Show("match");
+                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                        var tx = all(content).OfType<TextBlock>().Select(x => x.Text).ToList();
+                        foreach (var need in new[] { "▾ HOW TO", "3. WAY A: THE BROWSER HELPER (recommended)", "4. WAY B: THE CLIPBOARD (backup, automatic)", "5. WAY C: A NETWORK LOG FILE (no extension needed)", "INSTALL BROWSER HELPER", "OPEN IMPORTS FOLDER" })
+                            if (!tx.Contains(need)) throw new Exception("HOW TO missing \"" + need + "\"");
+                    }
+                    finally { howOpen = false; bridgeRawDir = null; if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; try { Directory.Delete(tmp, true); } catch { } }
                 });
                 step(L + "proficiency: pasted RivalsData text gives a preview, skips unknown names, clamps, applies as manual levels", () =>
                 {

@@ -301,14 +301,14 @@ namespace RivalsCompanion
                 var off = U.T("Live match is switched off (Settings > MATCH turns it back on): your status, replay codes and scoreboards from RivalsVision. "
                     + "You can still get a match's Replay ID: open the end-of-match scoreboard and press " + MatchHotkeyText() + " (READ MY SCREEN NOW below), and it's read off the screen with a COPY button.", 12.5, P.Dim);
                 off.TextWrapping = TextWrapping.Wrap; off.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(off);
-                PlanSection(sp);
+                PlanSection(sp); HowToSection(sp);
                 liveHost.Child = sp; return;
             }
             string uid = J.S(cfg, "player_id");
             if (!uidOk.IsMatch(uid))
             {
                 var nu = U.T("Add your Marvel Rivals UID with 👤 PLAYER to see your live status, replay codes and scoreboards here.", 13, P.Dim); nu.TextWrapping = TextWrapping.Wrap; nu.Margin = new Thickness(0, 0, 0, 8);
-                sp.Children.Add(nu); PlanSection(sp);
+                sp.Children.Add(nu); PlanSection(sp); HowToSection(sp);
                 liveHost.Child = sp; return;
             }
 
@@ -338,7 +338,7 @@ namespace RivalsCompanion
             how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 8); sp.Children.Add(how);
             if (liveNote != "") { var nt = U.T(liveNote, 12.5, liveNoteBrush ?? P.Dim, FontWeights.SemiBold); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(nt); }
 
-            PlanSection(sp);
+            PlanSection(sp); HowToSection(sp);
 
             // saved replays
             if (ReplaySaved.Count > 0)

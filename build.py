@@ -161,6 +161,13 @@ for v, ids in (CFG.get('sens') or {}).items():
 reads = {}
 for f in glob.glob(os.path.join(RAW, '*.html')):
     reads.update({(os.path.basename(f), k): v for k, v in boot(f).items()})
+# 1.5.2: your own player data as RivalsVision's page loaded it in your browser (Timestream's browser helper, BrowserBridge.cs)
+for f in glob.glob(os.path.join(RAW, 'bridge_*.json')):
+    try:
+        b = json.load(open(f, encoding='utf-8'))
+        reads[(os.path.basename(f), b['key'])] = b['v']
+    except Exception as e:
+        print('skipped browser copy %s: %s' % (os.path.basename(f), e))
 
 
 def get(prefix):
@@ -179,11 +186,17 @@ sources = {}  # source -> {'at': last good time, 'stale': True when this build u
 
 
 def good(name, prefix, ok):
-    hit = next(((f, v) for (f, k), v in reads.items() if k == prefix or k.startswith(prefix)), None)
-    try:
-        fine = hit is not None and bool(ok(hit[1]))
-    except Exception:
-        fine = False
+    # the newest good copy wins (a page Timestream fetched, or the same data passed on by your browser)
+    hits = sorted(((f, v) for (f, k), v in reads.items() if k == prefix or k.startswith(prefix)),
+                  key=lambda x: os.path.getmtime(os.path.join(RAW, x[0])), reverse=True)
+    hit, fine = None, False
+    for c in hits:
+        try:
+            if ok(c[1]):
+                hit, fine = c, True
+                break
+        except Exception:
+            pass
     if fine:
         at = time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(os.path.join(RAW, hit[0]))))
         lastgood[name] = {'at': at, 'v': hit[1]}
