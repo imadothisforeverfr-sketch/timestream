@@ -34,6 +34,11 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.1", "2026-12-16", "Sens on every hero, next to the pros",
+                "SENS: the SENS tab is gone; each hero page has a Sens card instead. Type your sens and mouse DPI (Timestream never reads the game's files) and see your eDPI and cm per 360°, next to pros who play that style (hitscan / precision, flex, dive) and the median of all pros. The \"set in-game\" tick moved there too.",
+                "Pro numbers come from a hand-curated list shipped with the app (pro-sens.json: name, team, playstyle, DPI, sens, eDPI, cm/360, source, date), user-supplied on 2026-12-16 and not checked by us. cm per 360° = 52,260 ÷ eDPI.",
+                "MATCH: when a match starts and YOU is filled in from your last game, PLAN THIS MATCH and your targets are marked PROVISIONAL until the game's data confirms the hero.",
+                "HEROES: Spider-Man's Movement card has a bunny-hop tutorial by TheTrunkinator (watch ↗)."),
             new PatchNote("1.6.0", "2026-12-15", "Impact Score: every game scored 0 to 100",
                 "STATS: a new Impact Score card scores your last 30 Quick Play and Competitive games from 0 to 100 (50 = a typical player of your role in your games), with wins vs losses, a game-by-game strip, a score per hero and a CHECK of how well it agrees with RivalsVision.",
                 "Each game's score says what moved it most: ▲ what went well and ▼ what cost you (deaths, damage without final hits...). On STATS' last game recap and in a new LAST GAME card on the MATCH tab.",

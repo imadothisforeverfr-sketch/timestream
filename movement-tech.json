@@ -1,3 +1,13 @@
 {
-  "_about": "Movement tricks per hero (1.5.0). Same rules as creator-combos.json: only from creators the user trusts or steps the user checked by hand; every step checked against the hero's kit in data.json (official ability names and keys); creator credited. Each entry: t = name, by = creator, link = where they show it (https), c = steps 'KEY Ability' joined by ' → ', d = what it does and when to use it. Shipped next to the exe; read by the app at start. Empty until the user gives the list."
+  "_about": "Movement tricks per hero (1.5.0). Same rules as creator-combos.json: only from creators the user trusts or steps the user checked by hand; every step checked against the hero's kit in data.json (official ability names and keys); creator credited. Each entry: t = name, by = creator, link = where they show it (https), c = steps 'KEY Ability' joined by ' → ', d = what it does and when to use it. Shipped next to the exe; read by the app at start. Empty until the user gives the list.",
+  "Spider-Man": [
+    {
+      "t": "B-hop (bunny hop) tutorial",
+      "by": "TheTrunkinator",
+      "link": "https://youtube.com/shorts/BaFjpSGerQ8",
+      "c": "",
+      "d": "A short tutorial on bunny-hopping as Spider-Man. The steps aren't written out here yet: the video has no public transcript or description, so watch it for the timing.",
+      "added": "2026-12-16"
+    }
+  ]
 }

@@ -1417,10 +1417,10 @@ namespace RivalsCompanion
                 nav.Children.Add(bb);
             }
             // COUNTERS = Who Counters Me + Counter Pick, STATS = Stats + Proficiency (one tab each, a switch on the page; 2026-12-12)
-            var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "counters", "COUNTERS" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "mystats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" }, new[] { "match", "MATCH" }, new[] { "help", "GUIDE" } };
+            var tabs = new[] { new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "counters", "COUNTERS" }, new[] { "meta", "TIER & META" }, new[] { "pool", "MY POOL" }, new[] { "mystats", "STATS" }, new[] { "plan", "RANKED PLAN" }, new[] { "match", "MATCH" }, new[] { "help", "GUIDE" } };
             foreach (var t in tabs)
             {
-                if (t[0] == "sens" && !(J.G(cfg, "sens") is IDictionary)) continue;
+                if (t[0] == "sens") continue;   // 1.6.1 (user): the SENS tab is gone; sens is on each hero
                 bool on = t[0] == page || TabGroupOf(page) == t[0];
                 var idle = P.B("#C9CDE0");   // idle tabs readable (was the dim grey), the active one filled and glowing
                 var tb = U.H(t[1], 15, on ? P.Black : idle);
@@ -1571,7 +1571,7 @@ namespace RivalsCompanion
                 case "match": el = MatchPage(); break;
                 case "maps": el = MapsPage(); break;
                 case "notes": el = NotesPage(); break;
-                case "sens": el = SensPage(); break;
+                case "sens": el = HeroesPage(); p = "heroes"; page = "heroes"; break;   // 1.6.1: old links land on the hero
                 case "pool": el = PoolPage(); break;
                 case "prof": el = ProfPage(); break;
                 case "stats": el = StatsPage(); break;
@@ -1807,7 +1807,6 @@ namespace RivalsCompanion
             new[] { "WHY YOU DIED", "match", "", "Open MATCH: the games these come from" },
             new[] { "VS PLAYERS AT YOUR RANK", "meta", "", "Open TIER & META: what's strong at your rank" },
             new[] { "YOUR CHECKLIST", "match", "", "Open MATCH: check the list against your last game" },
-            new[] { "SENS SHEET", "sens", "", "Open SENS: your sensitivity for every hero" },
             new[] { "WHAT THE NUMBERS SAY ABOUT MAPS", "maps", "", "Open MAPS" },
             new[] { "YOUR SAVED SCOREBOARDS", "stats", "", "Open STATS: the numbers these scoreboards add up to" },
         };
@@ -1947,7 +1946,7 @@ namespace RivalsCompanion
 
             // ---- stat tiles
             var tiles = new UniformGrid { Columns = narrow ? 3 : 5 };
-            tiles.Children.Add(LinkTile("Open SENS: your sensitivity for every hero", () => Show("sens"), Tile("YOUR SENS", double.IsNaN(h.Sens) ? "—" : h.Sens.ToString("0.00", CultureInfo.InvariantCulture), P.HotV, SensNote(h), double.NaN, null, true)));
+            tiles.Children.Add(LinkTile("Your sens for this hero, next to the pros' (below)", () => ShowAt("heroes", "sens:card"), Tile("YOUR SENS", double.IsNaN(h.Sens) ? "—" : h.Sens.ToString("0.00", CultureInfo.InvariantCulture), P.HotV, SensNote(h), double.NaN, null, true)));
             tiles.Children.Add(LinkTile("Open TIER & META: every hero's win, pick and ban rate", () => Show("meta"), Tile("WIN RATE", Pct(h.Wr), h.Wr >= 51 ? P.Green : h.Wr < 48.5 ? P.Red : P.Text, (h.DpVer != "" && J.G(J.G(D, "rankMeta"), statRank) == null ? h.DpVer + " (Duelist shown)" : h.G > 0 ? RankLabel(statRank) + " · " + h.G.ToString("N0") + " matches" : "all ranks"), (h.Wr - 40) / 20, h.Wr >= 51 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.Hot)));
             tiles.Children.Add(LinkTile("Open TIER & META: every hero's win, pick and ban rate", () => Show("meta"), Tile("PICK RATE", Pct(h.Pr), P.Text, "of ranked games", h.Pr / 40, P.G(0, "#4F7BFF", "#A06BFF"))));
             tiles.Children.Add(LinkTile("Open TIER & META: every hero's win, pick and ban rate", () => Show("meta"), Tile("BAN RATE", Pct(h.Br), h.Br > 25 ? P.Red : P.Text, h.Br > 25 ? "often banned, have a backup" : "", h.Br / 60, P.G(0, "#FF7A1A", "#FF3D5A"))));
@@ -2077,6 +2076,7 @@ namespace RivalsCompanion
             // 1.4.2 order (hero page tidy-up): numbers, how they play, combos + abilities, enemy team, team-ups, then skins,
             // creators and the official stat sheet (folded) at the bottom
             sp.Children.Add(tiles);
+            var sensCard = SensCard(h); sensCard.Tag = "sens:card"; sp.Children.Add(sensCard);   // 1.6.1: SENS lives on each hero (user: "leave it on their hero")
             var howCard = HowTheyPlay(h) as FrameworkElement; if (howCard != null) { howCard.Tag = "jump:How they play"; sp.Children.Add(howCard); }
             var notesBox = YourNotes("heroes-" + NoteSlug(h.Name)); if (notesBox != null) { var nc = U.Card(notesBox); nc.Tag = "jump:Your notes"; sp.Children.Add(nc); }
             sp.Children.Add(R(two));
@@ -4928,8 +4928,120 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ hero helpers
         string SensNote(Hero h)
         {
-            string cm = double.IsNaN(h.Sens) ? "" : (914.4 / (1600 * h.Sens * 0.0175)).ToString("0.0", CultureInfo.InvariantCulture) + " cm/360";
-            return cm;
+            double d = MyDpi();
+            return double.IsNaN(h.Sens) ? "" : double.IsNaN(d) ? "add your DPI below" : Cm360(d * h.Sens).ToString("0.0", CultureInfo.InvariantCulture) + " cm/360";
+        }
+
+        // ---- 1.6.1 SENS on each hero (user): your sens + DPI, typed in (never read from the game's files), and the pros' numbers
+        // from pro-sens.json next to the exe (a hand-curated list, user-supplied 2026-12-16; append pros there). Compared in eDPI
+        // (DPI x sens) and cm per 360 = 52,260 / eDPI: Marvel Rivals turns 0.0175 degrees per count at sens 1 (2.54 x 360 / 0.0175).
+        static Dictionary<string, object> proSens;
+        Dictionary<string, object> ProSens()
+        {
+            if (proSens == null)
+            {
+                try { var f = System.IO.Path.Combine(U.Root, "pro-sens.json"); if (File.Exists(f)) proSens = js.DeserializeObject(File.ReadAllText(f)) as Dictionary<string, object>; }
+                catch (Exception ex_) { HookError("pro-sens.json read", ex_); }
+                if (proSens == null) proSens = new Dictionary<string, object>();
+            }
+            return proSens;
+        }
+        double Cm360(double edpi) { double k = J.N(ProSens(), "cm360_per_edpi"); if (double.IsNaN(k) || k <= 0) k = 52260; return edpi > 0 ? k / edpi : double.NaN; }
+        double MyDpi()
+        {
+            double d = J.N(cfg, "dpi"); if (!double.IsNaN(d) && d > 0) return d;
+            var m = Regex.Match(J.S(cfg, "sens_note"), @"(\d{3,5})\s*(CPI|DPI)", RegexOptions.IgnoreCase);
+            return m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : double.NaN;
+        }
+        static string SensStyle(Hero h)
+        {
+            string sub = (h.Sub ?? "").ToLowerInvariant();
+            if (sub.Contains("hitscan") || sub.Contains("sniper")) return "hitscan";
+            if (sub.Contains("dive") || sub.Contains("brawl") || sub.Contains("flyer")) return "dive";
+            return "flex";
+        }
+        static string N0(double v) { return Math.Round(v).ToString("N0", CultureInfo.InvariantCulture); }
+        static string F1c(double v) { return v.ToString("0.0", CultureInfo.InvariantCulture); }
+        void SaveMySens(Hero h, double sens, double dpi)
+        {
+            string id4 = h.Id.Substring(0, Math.Min(4, h.Id.Length));
+            var map = new Dictionary<string, object>();
+            var old = J.G(cfg, "sens") as IDictionary<string, object>;
+            if (old != null) foreach (var kv in old) { var ids = J.SL(old, kv.Key).Where(x => x != id4).ToList(); if (ids.Count > 0) map[kv.Key] = ids.Cast<object>().ToArray(); }
+            if (!double.IsNaN(sens))
+            {
+                string k = sens.ToString("0.00", CultureInfo.InvariantCulture); var ids = J.SL(map, k).ToList(); ids.Add(id4);
+                map[k] = ids.Distinct().Cast<object>().ToArray();
+            }
+            cfg["sens"] = map; if (!double.IsNaN(dpi)) cfg["dpi"] = dpi;
+            h.Sens = sens;
+            if (!SelfTest) WriteCfg();
+        }
+        internal Tuple<TextBox, TextBox, Border> sensEdit;   // self-test
+        Border SensCard(Hero h)
+        {
+            var s = new StackPanel(); s.Children.Add(U.Section("Sens"));
+            double dpi = MyDpi(), edpi = !double.IsNaN(h.Sens) && !double.IsNaN(dpi) ? h.Sens * dpi : double.NaN;
+            string style = SensStyle(h);
+            string styleName = style == "hitscan" ? "hitscan / precision" : style == "dive" ? "dive / mobility" : "flex";
+            if (!double.IsNaN(edpi))
+            {
+                var you = U.Row(U.H(h.Sens.ToString("0.00", CultureInfo.InvariantCulture), 34, P.HotV),
+                    U.T("   × " + dpi + " DPI = " + N0(edpi) + " eDPI  ·  " + F1c(Cm360(edpi)) + " cm per 360°", 14, P.Text, FontWeights.SemiBold));
+                you.Tag = "sens:you"; s.Children.Add(you);
+            }
+            else s.Children.Add(U.T(double.IsNaN(h.Sens) ? "Type your " + h.Name + " sens and your mouse DPI below to compare with the pros."
+                : "Add your mouse DPI below to compare " + h.Sens.ToString("0.00", CultureInfo.InvariantCulture) + " with the pros.", 13.5, P.Dim));
+            var pros = J.A(ProSens(), "pros").Where(x => J.N(x, "edpi") > 0).ToList();
+            var mine = pros.Where(x => J.S(x, "playstyle") == style).OrderBy(x => J.N(x, "edpi")).ToList();
+            if (mine.Count > 0)
+            {
+                double lo = J.N(mine.First(), "edpi"), hi = J.N(mine.Last(), "edpi");
+                string range = mine.Count == 1 ? N0(lo) + " eDPI, " + F1c(Cm360(lo)) + " cm per 360°" : N0(lo) + "–" + N0(hi) + " eDPI (" + F1c(Cm360(hi)) + "–" + F1c(Cm360(lo)) + " cm per 360°)";
+                var pl = U.T("Pros who play " + styleName + " (" + h.Name + " is " + (h.Sub != "" ? h.Sub.ToLowerInvariant() : h.Role.ToLowerInvariant()) + "): " + range
+                    + " · " + string.Join(", ", mine.Select(x => J.S(x, "name") + " " + N0(J.N(x, "edpi")))), 12.5, P.Text);
+                pl.TextWrapping = TextWrapping.Wrap; pl.Margin = new Thickness(0, 8, 0, 0); pl.Tag = "sens:pros"; s.Children.Add(pl);
+                if (!double.IsNaN(edpi))
+                {
+                    bool low = edpi < lo * 0.95, high = edpi > hi * 1.05;
+                    string where = low ? "lower (slower) than these pros: more arm, steadier aim" : high ? "higher (faster) than these pros: quicker turns, harder to hold small targets" : "inside these pros' range";
+                    var wt = U.T("You: " + where + ".", 12.5, low || high ? P.Yellow : P.Green, FontWeights.SemiBold); wt.Tag = "sens:verdict:" + (low ? "low" : high ? "high" : "in"); s.Children.Add(wt);
+                }
+            }
+            var med = J.G(ProSens(), "median");
+            if (med != null)
+            {
+                var iq = J.A(med, "iqr_edpi");
+                s.Children.Add(U.T("All pros: median " + N0(J.N(med, "edpi")) + " eDPI (" + F1c(Cm360(J.N(med, "edpi"))) + " cm)"
+                    + (iq.Length == 2 ? ", middle half " + N0(Convert.ToDouble(iq[0], CultureInfo.InvariantCulture)) + "–" + N0(Convert.ToDouble(iq[1], CultureInfo.InvariantCulture)) + " eDPI" : "") + ".", 12, P.Dim));
+            }
+            Func<string, TextBox> tb = t => new TextBox { Width = 70, Text = t, Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(6, 3, 6, 3), FontSize = 13 };
+            var sb = tb(double.IsNaN(h.Sens) ? "" : h.Sens.ToString("0.00", CultureInfo.InvariantCulture));
+            var db = tb(double.IsNaN(dpi) ? "" : dpi.ToString(CultureInfo.InvariantCulture));
+            var msg = U.T("", 12, P.Yellow); msg.VerticalAlignment = VerticalAlignment.Center;
+            var save = U.Button("SAVE", () =>
+            {
+                double sv, dv;
+                bool okS = double.TryParse(sb.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out sv) && sv > 0.01 && sv < 100;
+                bool okD = double.TryParse(db.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out dv) && dv >= 100 && dv <= 32000;
+                if (sb.Text.Trim() != "" && !okS) { msg.Text = "  Sens: a number like 0.87"; return; }
+                if (db.Text.Trim() != "" && !okD) { msg.Text = "  DPI: a number like 800 or 1600"; return; }
+                SaveMySens(h, okS ? sv : double.NaN, okD ? dv : double.NaN);
+                Show("heroes");
+            });
+            var l1 = U.T("YOUR SENS  ", 11.5, P.Dim, FontWeights.Bold); l1.VerticalAlignment = VerticalAlignment.Center;
+            var l2 = U.T("   DPI  ", 11.5, P.Dim, FontWeights.Bold); l2.VerticalAlignment = VerticalAlignment.Center;
+            save.Margin = new Thickness(10, 0, 0, 0);
+            var row = U.Row(l1, sb, l2, db, save, msg); row.Margin = new Thickness(0, 10, 0, 0); s.Children.Add(row);
+            sensEdit = Tuple.Create(sb, db, save);
+            bool done = sensDone.Contains(h.Id);
+            var tick = U.T(done ? "✔ set in-game" : "○ not set in-game yet (click once you have)", 12, done ? P.Green : P.Dim); tick.Margin = new Thickness(0, 6, 0, 0);
+            string hid = h.Id; Link(tick, "Tick it once this sens is set in Marvel Rivals for " + h.Name + " (saved on this PC)", () => { if (!sensDone.Remove(hid)) sensDone.Add(hid); SaveState(); Show("heroes"); });
+            s.Children.Add(tick);
+            string psrc = J.S(J.G(ProSens(), "median"), "source");
+            var src = U.T("Typed in by you (Timestream never reads the game's files). Pro numbers: " + (psrc != "" ? psrc : "pro-sens.json") + ", not checked by us. cm per 360° = 52,260 ÷ eDPI. Raw input on, smoothing and acceleration off.", 11, P.Dim2);
+            src.TextWrapping = TextWrapping.Wrap; src.Margin = new Thickness(0, 6, 0, 0); s.Children.Add(src);
+            return U.Card(s);
         }
 
         // "Can you CC it?" from the hand-checked table
@@ -5158,44 +5270,6 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ SENS
-        FrameworkElement SensPage()
-        {
-            var sp = new StackPanel();
-            var note = U.Col(U.Section("Sens sheet"), U.T(J.S(cfg, "sens_note"), 14, P.Text), U.T("Click a hero once you've set it in-game. Raw input on, smoothing and acceleration off. Ticks are saved.", 12.5, P.Dim));
-            sp.Children.Add(U.Card(note));
-            var ug = new UniformGrid { Columns = narrow ? 1 : 3 };
-            var groups = heroes.Where(h => !double.IsNaN(h.Sens)).GroupBy(h => h.Sens).OrderBy(g => g.Key);
-            foreach (var grp in groups)
-            {
-                var s = new StackPanel();
-                int done = grp.Count(h => sensDone.Contains(h.Id));
-                var big = U.H(grp.Key.ToString("0.00", CultureInfo.InvariantCulture), 64, P.HotV);
-                s.Children.Add(U.Row(big, U.Col(U.T((914.4 / (1600 * grp.Key * 0.0175)).ToString("0.0", CultureInfo.InvariantCulture) + " cm / 360", 14, P.Text, FontWeights.SemiBold),
-                    U.T(grp.Key < 1 ? "aim heroes" : grp.Key < 1.2 ? "anti-dive tanks" : "divers & brawlers", 12.5, P.Dim))));
-                U.Kid<StackPanel>(s, 0, k0 => U.Kid<FrameworkElement>(k0, 1, k => k.Margin = new Thickness(14, 0, 0, 0)));
-                s.Children.Add(U.Bar((double)done / grp.Count(), P.G(0, "#1FAF73", "#3DDC97"), 7));
-                s.Children.Add(U.T(done + " of " + grp.Count() + " set in-game", 12, P.Dim));
-                var w = U.Wrap(); w.Margin = new Thickness(0, 10, 0, 0);
-                foreach (var h in grp.OrderBy(x => x.Name))
-                {
-                    bool d = sensDone.Contains(h.Id);
-                    var pill = new Border
-                    {
-                        Child = U.Row(U.Avatar(h, 26), U.T("  " + (d ? "✔ " : "") + h.Name, 13, d ? P.Green : P.Text, FontWeights.SemiBold)),
-                        Background = d ? P.B("#3DDC97", 0.12) : P.Panel2, CornerRadius = new CornerRadius(16), Padding = new Thickness(3, 3, 12, 3), Margin = new Thickness(0, 3, 6, 3),
-                        BorderBrush = d ? P.B("#3DDC97", 0.5) : P.RoleB(h.Role), BorderThickness = new Thickness(d ? 1 : 0, d ? 1 : 0, d ? 1 : 0, 2), Opacity = 1
-                    };
-                    string id = h.Id;
-                    U.Click(pill, () => { if (!sensDone.Remove(id)) sensDone.Add(id); SaveState(); Show("sens"); });
-                    w.Children.Add(pill);
-                }
-                s.Children.Add(w);
-                ug.Children.Add(U.Card(s));
-            }
-            sp.Children.Add(ug);
-            return U.Scroll(sp);
-        }
-
         // ------------------------------------------------------------ actions
         void OnKey(object s, KeyEventArgs e)
         {
@@ -5217,7 +5291,7 @@ namespace RivalsCompanion
             else if ((ctrl || !search.IsKeyboardFocused) && e.Key == Key.D0) { Show("guide"); FocusSearch(); e.Handled = true; }
             else if ((ctrl || !search.IsKeyboardFocused) && e.Key >= Key.D1 && e.Key <= Key.D9)
             {
-                Show(new[] { "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens" }[e.Key - Key.D1]); FocusSearch(); e.Handled = true;
+                Show(new[] { "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "match" }[e.Key - Key.D1]); FocusSearch(); e.Handled = true;
             }
             else if (!search.IsKeyboardFocused && e.Key >= Key.A && e.Key <= Key.Z && !ctrl)
             {
@@ -5832,7 +5906,7 @@ namespace RivalsCompanion
         const string FormPost = "https://docs.google.com/forms/d/e/1FAIpQLSdhV_5H0WnBlgSG_WIO5ZNc_As1_woC3WgYHDZyxgUe2AkeWQ/formResponse";
         static readonly string[][] FeedbackTabs = {
             new[] { "home", "HOME" }, new[] { "heroes", "HEROES" }, new[] { "threats", "WHO COUNTERS ME" }, new[] { "counter", "COUNTER PICK" }, new[] { "meta", "TIER & META" },
-            new[] { "pool", "MY POOL" }, new[] { "stats", "STATS" }, new[] { "prof", "PROFICIENCY" }, new[] { "plan", "RANKED PLAN" }, new[] { "sens", "SENS" },
+            new[] { "pool", "MY POOL" }, new[] { "stats", "STATS" }, new[] { "prof", "PROFICIENCY" }, new[] { "plan", "RANKED PLAN" },
             new[] { "match", "MATCH" }, new[] { "guide", "GUIDE" }, new[] { "maps", "MAPS" }, new[] { "notes", "PATCH NOTES" }, new[] { "", "General" } };
         internal Func<string> lastFeedbackAbout;   // self-test: what the ABOUT line says
         string FeedbackPageNow()
@@ -6172,7 +6246,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.0";                 // release.py bumps this
+        public const string AppVer = "1.6.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -7190,7 +7264,7 @@ namespace RivalsCompanion
                 shot("plan-stale-source", () => { if (sa != null) { sa.TryGetValue("profile", out pf0); sa.TryGetValue("profileExpires", out ex0); double old = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - 86400; sa["profile"] = old; sa["profileExpires"] = old + 60; } Show("plan"); });
                 shot("plan-stale-source-restore", () => { if (sa != null) { if (pf0 != null) sa["profile"] = pf0; if (ex0 != null) sa["profileExpires"] = ex0; } Show("plan"); });
             }
-            shot("sens", () => Show("sens"));
+            shot("sens", () => { Show("heroes"); UpdateLayout(); });
             shot("guide", () => Show("guide"));
             shot("maps", () => Show("maps"));
             if (Map2D("Yggdrasill Path") != null)
@@ -7320,7 +7394,7 @@ namespace RivalsCompanion
                 catch (Exception ex) { fails++; log.AppendLine("FAIL " + name + ": " + ex.GetType().Name + " " + ex.Message + " @ " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault()); }
                 string m1 = MouseState(); if (m1 != m0) log.AppendLine("MOUSE " + name + ": " + m0 + " -> " + m1);   // read by tools\qc.ps1
             };
-            var pages = new[] { "home", "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "sens", "guide", "maps", "match", "notes" };
+            var pages = new[] { "home", "heroes", "threats", "counter", "meta", "pool", "prof", "stats", "plan", "guide", "maps", "match", "notes" };
             foreach (var mode in new[] { false, true })
             {
                 narrow = mode; string L = mode ? "[stacked] " : "[wide] ";
@@ -7935,7 +8009,14 @@ namespace RivalsCompanion
                             {
                                 livePostWait = true; dd["mine"] = mine(livePostAfter + 600); LivePostGameLoaded();
                                 if (livePostAt != DateTime.MinValue) throw new Exception("the new game wasn't recognised");
-                                if (!meGuessed || meId != SafeHero(heroes[0].Id)) throw new Exception("YOU wasn't filled in from the game that just ended");
+                                if (meGuessed || meId != SafeHero(heroes[0].Id)) throw new Exception("YOU wasn't set (confirmed) from the game that just ended");
+                                {   // 1.6.1: a new match makes it a guess again, and the plan says PROVISIONAL
+                                    var keepSt = liveStatus; liveStatus = "in_game"; planPickedByYou = false; GuessMyHero(); planOpen = true;
+                                    try { var hp = new StackPanel(); PlanSection(hp); if (!LogicalTreeHelper.GetChildren(hp).OfType<DependencyObject>().Any() || !meGuessed) throw new Exception("no guess at match start");
+                                        Func<DependencyObject, bool> has = null; has = d => Equals((d as FrameworkElement) != null ? ((FrameworkElement)d).Tag : null, "live:provisional") || LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().Any(has);
+                                        if (!has(hp)) throw new Exception("PLAN THIS MATCH doesn't mark the guessed hero PROVISIONAL"); }
+                                    finally { liveStatus = keepSt; meGuessed = false; }
+                                }
                                 if (liveNote != "Win · 16/3/2 · Impact 80/100 · ✓ Traded well. LAST GAME below has the details.") throw new Exception("post-game summary: " + liveNote);
                             }
                             finally { if (pie != null && keepSes != null) pie["session"] = keepSes; }
@@ -8435,6 +8516,25 @@ namespace RivalsCompanion
                 bool h2 = false; ChromeHook(hw, 0x00A0, new IntPtr(2), IntPtr.Zero, ref h2);   // over the caption (not the button): left to WPF / Windows (drag works)
                 if (h2) throw new Exception("NC mouse move over the caption was swallowed");
                 UpdateLayout(); var fh = statusLeft.ActualHeight; if (fh > 24) throw new Exception("footer is " + fh + " px tall (wrapped)");
+            });
+            step("SENS on the hero page: no SENS tab, typed sens + DPI give eDPI and cm/360, compared with the pros of that playstyle", () =>
+            {
+                if (Math.Abs(Cm360(1360) - 38.4) > 0.1 || Math.Abs(Cm360(720) - 72.6) > 0.1) throw new Exception("cm/360 conversion off: " + Cm360(1360));
+                if (J.A(ProSens(), "pros").Length < 9) throw new Exception("pro-sens.json not loaded");
+                var h = heroes.First(x => SensStyle(x) == "hitscan"); var keepCfg = js.Serialize(cfg); double keepSens = h.Sens;
+                try
+                {
+                    SelectHero(h.Id); Show("heroes"); content.UpdateLayout();
+                    sensEdit.Item1.Text = "1.10"; sensEdit.Item2.Text = "800";
+                    sensEdit.Item3.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                    if (h.Sens != 1.1 || J.N(cfg, "dpi") != 800) throw new Exception("SAVE didn't keep sens/DPI");
+                    content.UpdateLayout();
+                    Func<DependencyObject, IEnumerable<DependencyObject>> walk = null;
+                    walk = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => walk(c)));
+                    var tags = walk(content).OfType<FrameworkElement>().Select(x => x.Tag as string).Where(x => x != null).ToList();
+                    if (!tags.Contains("sens:pros") || !tags.Contains("sens:verdict:in")) throw new Exception("880 eDPI on a hitscan hero isn't compared with the hitscan pros: " + string.Join(",", tags.Where(t => t.StartsWith("sens"))));
+                }
+                finally { cfg = js.DeserializeObject(keepCfg) as Dictionary<string, object>; h.Sens = keepSens; }
             });
             step("YOU MAY LIKE: 3 or fewer heroes, never the hero itself, each with a reason, click opens the hero", () =>
             {

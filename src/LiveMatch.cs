@@ -322,7 +322,7 @@ namespace RivalsCompanion
             livePostWait = false;
             var r = J.G(J.G(D, "mine"), "recap"); double t = J.N(r, "t");
             if (double.IsNaN(t) || t < livePostAfter) { livePostAt = DateTime.Now.AddMinutes(3); RedrawMatch(); return; }
-            livePostAt = DateTime.MinValue; planPickedByYou = false; GuessMyHero(); RedrawMatch();
+            livePostAt = DateTime.MinValue; planPickedByYou = false; GuessMyHero(); meGuessed = false; RedrawMatch();   // the game just played confirms the hero
             string sum = LivePostGameText(r, J.G(J.G(J.G(D, "player"), "ie"), "session")), tilt = TiltGuardText(J.G(J.G(D, "mine"), "tilt"), J.G(J.G(D, "mine"), "streak"));
             if (tilt != "") sum += "\n" + tilt;
             SetLiveNote(sum, tilt != "" ? (Brush)P.Orange : J.S(r, "win") == "True" ? (Brush)P.Green : P.Orange);
@@ -370,10 +370,11 @@ namespace RivalsCompanion
             if (tg.Length > 0)
             {
                 var th = U.T("Targets per 10 minutes", 12, P.Dim, FontWeights.Bold); th.Margin = new Thickness(0, 8, 0, 2); box.Children.Add(th);
-                foreach (var t in tg)
+                foreach (var t in tg.OrderBy(x => SafeHero(J.S(x, "id")) == SafeHero(meId) ? 0 : 1))
                 {
                     var h = Get(J.S(t, "id")); if (h == null) continue;
                     var row = U.Row();
+                    if (meGuessed && liveStatus == "in_game" && SafeHero(h.Id) == SafeHero(meId)) row.Children.Add(ProvisionalMark(h));
                     var av = U.Avatar(h, 22); av.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(av);
                     var tx = U.T(h.Name + ":  " + F1s(J.N(t, "tk")) + "+ kills  ·  under " + F1s(J.N(t, "td")) + " deaths" + (J.N(t, "ta") >= 0.5 ? "  ·  " + F1s(J.N(t, "ta")) + "+ assists" : ""), 12.5, P.Text);   // no "0+ assists" target
                     tx.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(tx);
@@ -658,6 +659,14 @@ namespace RivalsCompanion
             meId = hid; meGuessed = true;
         }
         bool planPickedByYou;
+        // 1.6.1 (user: "keep live hero-specific ... readouts marked as provisional until post-match data confirms the hero")
+        FrameworkElement ProvisionalMark(Hero h)
+        {
+            var b = U.Chip("PROVISIONAL", P.Black, P.Yellow, null, 10);
+            b.Tag = "live:provisional"; b.Margin = new Thickness(0, 0, 8, 0); b.VerticalAlignment = VerticalAlignment.Center;
+            b.ToolTip = h.Name + " is a guess from your last game: mid-match nothing Timestream may read says which hero you're on. It's confirmed once the game is in (or click YOU and pick your hero).";
+            return b;
+        }
         void PlanSection(StackPanel sp)
         {
             var me = Get(meId);
@@ -668,6 +677,11 @@ namespace RivalsCompanion
             sp.Children.Add(hdr);
             if (!planOpen) return;
             var box = new StackPanel { Margin = new Thickness(14, 0, 0, 8) };
+            if (meGuessed && me != null)
+            {
+                var pv = U.Row(ProvisionalMark(me), U.T("Advice for " + me.Name + " below is provisional until this match's data confirms your hero.", 12, P.Yellow));
+                pv.Margin = new Thickness(0, 0, 0, 6); box.Children.Add(pv);
+            }
 
             // who: your hero + their team, as small chips; click a chip to change it
             var who = U.Wrap();

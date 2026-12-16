@@ -1,0 +1,123 @@
+{
+ "_about": "Pro mouse settings for Marvel Rivals, hand-curated (no scraping). Append a pro by adding one object to \"pros\" with every field; playstyle is hitscan (hitscan/precision), flex or dive. edpi = dpi x sens; cm360 = 52260 / edpi (the conversion every entry of the first list fits). Put where the numbers came from in source (e.g. the pro's own Twitch or X post) and the date in added.",
+ "cm360_per_edpi": 52260,
+ "median": {
+  "edpi": 1360,
+  "cm360": 38.4,
+  "iqr_edpi": [
+   1104,
+   1600
+  ],
+  "source": "user-supplied list, 2026-12-16"
+ },
+ "pros": [
+  {
+   "name": "cal",
+   "team": "TSM",
+   "playstyle": "hitscan",
+   "style_label": "Hitscan/Precision",
+   "dpi": 400,
+   "sens": 1.8,
+   "edpi": 720,
+   "cm360": 72.6,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "cooper",
+   "team": "Liquid Citadel",
+   "playstyle": "hitscan",
+   "style_label": "Precision",
+   "dpi": 800,
+   "sens": 1.0,
+   "edpi": 800,
+   "cm360": 65.3,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "FMCL",
+   "team": "Gen.G",
+   "playstyle": "hitscan",
+   "style_label": "Precision",
+   "dpi": 800,
+   "sens": 1.1,
+   "edpi": 880,
+   "cm360": 59.4,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "chime",
+   "team": "NRG Shock",
+   "playstyle": "flex",
+   "style_label": "Flex/Hitscan",
+   "dpi": 1600,
+   "sens": 0.7,
+   "edpi": 1120,
+   "cm360": 46.7,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "dongmin",
+   "team": "Sentinels",
+   "playstyle": "flex",
+   "style_label": "Flex",
+   "dpi": 1600,
+   "sens": 0.75,
+   "edpi": 1200,
+   "cm360": 43.5,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "Bready",
+   "team": "TSM",
+   "playstyle": "flex",
+   "style_label": "Flex",
+   "dpi": 800,
+   "sens": 1.52,
+   "edpi": 1216,
+   "cm360": 43.0,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "Tonez",
+   "team": "FlyQuest",
+   "playstyle": "flex",
+   "style_label": "Flex",
+   "dpi": 800,
+   "sens": 1.6,
+   "edpi": 1280,
+   "cm360": 40.8,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "Ducky1",
+   "team": "",
+   "playstyle": "flex",
+   "style_label": "All-Rounder",
+   "dpi": 1600,
+   "sens": 0.85,
+   "edpi": 1360,
+   "cm360": 38.4,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  },
+  {
+   "name": "Necros",
+   "team": "",
+   "playstyle": "dive",
+   "style_label": "Dive/Mobility",
+   "dpi": null,
+   "sens": null,
+   "edpi": 2400,
+   "cm360": 21.8,
+   "source": "user-supplied list, 2026-12-16",
+   "added": "2026-12-16"
+  }
+ ]
+}
