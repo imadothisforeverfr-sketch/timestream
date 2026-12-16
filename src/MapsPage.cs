@@ -652,7 +652,7 @@ namespace RivalsCompanion
             outer.Children.Add(frame);
             bool onlyLanes = pts.Count == 0 && lines.All(l => l.Item1 == "m" || l.Item1 == "f");
             string credit = present.Count == 0 ? "Layout: marvelrivals.gg." : onlyLanes ? "Layout: marvelrivals.gg. Lanes: Timestream." : "Layout: marvelrivals.gg. Lanes and markers: Timestream.";
-            var capRow = new DockPanel { Margin = new Thickness(2, 6, 0, 0) };
+            var capRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             if (!editing)
             {
                 var eb = MarkerEditor ? U.Button("✎ EDIT MARKERS", () => MapViewerInto(outer, file, name, height, true)) : U.Button("✎ SUGGEST MARKERS", () => MapViewerInto(outer, file, name, height, true));

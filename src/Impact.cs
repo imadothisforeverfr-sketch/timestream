@@ -70,7 +70,7 @@ namespace RivalsCompanion
             var seq = J.A(ie, "seq");
             if (seq.Length > 0)
             {
-                var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 10, 0, 4) };
+                var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 2) };
                 foreach (var o in seq)
                 {
                     double v = Convert.ToDouble(o, CultureInfo.InvariantCulture);
@@ -79,8 +79,8 @@ namespace RivalsCompanion
                     var b = new Border { Background = IeBar(v), Height = Math.Max(2, 29 * Math.Min(1, Math.Abs(v - 50) / 50)), CornerRadius = new CornerRadius(2), VerticalAlignment = v >= 50 ? VerticalAlignment.Bottom : VerticalAlignment.Top };
                     Grid.SetRow(b, v >= 50 ? 0 : 1); cg.Children.Add(b); strip.Children.Add(cg);
                 }
-                var lbl = U.T("  oldest → newest (middle line = 50)", 11, P.Dim2); lbl.VerticalAlignment = VerticalAlignment.Center; strip.Children.Add(lbl);
                 sp.Children.Add(strip);
+                var lbl = U.T("oldest → newest (middle line = 50)", 11, P.Dim2); lbl.Margin = new Thickness(0, 0, 0, 4); sp.Children.Add(lbl);   // 1.6.3: own line, flush left
             }
             var trendEl = IeTrendLine(J.G(ie, "trend")); if (trendEl != null) sp.Children.Add(trendEl);   // 1.6.2: last 10 vs the 20 before
             foreach (var re in J.A(ie, "roles").Take(3)) { var rl = IeRoleLine(re); if (rl != null) sp.Children.Add(rl); }   // 1.6.2: per role, per 10 min vs typical

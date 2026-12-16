@@ -340,7 +340,7 @@ namespace RivalsCompanion
             Action<string, List<SkinRow>, int> section = (label, list, max) =>
             {
                 if (list.Count == 0) return;
-                var lh = U.Row(U.H(label, 14, P.Dim), U.T("   " + list.Count, 12.5, P.Dim2, FontWeights.SemiBold)); lh.Margin = new Thickness(2, 6, 0, 6);
+                var lh = U.Row(U.H(label, 14, P.Dim), U.T("   " + list.Count, 12.5, P.Dim2, FontWeights.SemiBold)); lh.Margin = new Thickness(0, 6, 0, 6);
                 c.Children.Add(lh);
                 var wrap = U.Wrap();
                 foreach (var r in list.Take(max)) wrap.Children.Add(SkinTile(r, nowUtc, tw, own(r)));
@@ -355,7 +355,7 @@ namespace RivalsCompanion
             if (hiddenOwned > 0) { var ho = U.T("✓ " + hiddenOwned + " coming skin" + (hiddenOwned == 1 ? "" : "s") + " you already own " + (hiddenOwned == 1 ? "is" : "are") + " not shown.", 11.5, P.Dim2); ho.Margin = new Thickness(2, 0, 0, 6); c.Children.Add(ho); }
             section("AVAILABLE NOW", now, heroName != null || skinsAll ? 99 : 8);
             var note = U.T("From Marvel Rivals' weekly patch notes (marvelrivals.com, and the same posts on Steam) and official costume reveal videos. Click a skin to watch its showcase on their YouTube channel; right-click for the patch notes; the round ✓ marks it as yours.", 11, P.Dim2);
-            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(2, 8, 0, 0); c.Children.Add(note);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 8, 0, 0); c.Children.Add(note);
             return U.Card(c);
         }
 

@@ -34,6 +34,9 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.3", "2026-12-16", "Things line up",
+                "Fixed items that sat a few pixels off the text around them: the HERO GUIDE button on STATS and RANKED PLAN, the Impact Score bar strip (it also ran past its card in narrow windows; its label now sits under it), the rank-road bar and note, the skin list headings on HOME and HEROES, the map caption row on MAPS, and the notes in the CC card and under COUNTERS.",
+                "Every check of Timestream now measures every page at full width, 1440 and 860 px wide, so nothing drifts out of line again."),
             new PatchNote("1.6.2", "2026-12-16", "Trends, long sessions and days to your next level",
                 "STATS: the Impact Score card shows your trend (your last 10 games against the 20 before them) and, per role, your kills, deaths and assists per 10 minutes next to what your role usually does.",
                 "TILT GUARD: the card now says whether long sessions cost you (games 1-3 of a session against game 4 onwards) and how you do right after a win or a loss. If you do worse late in a session, the after-match note warns you from game 4.",

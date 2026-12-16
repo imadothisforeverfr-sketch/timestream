@@ -2526,7 +2526,7 @@ namespace RivalsCompanion
                 }
                 foreach (var t in shared)
                 {
-                    var st = U.T("Against most of these: " + t, 12, P.Dim); st.TextWrapping = TextWrapping.Wrap; st.Margin = new Thickness(8, 8, 0, 0); col.Children.Add(st);
+                    var st = U.T("Against most of these: " + t, 12, P.Dim); st.TextWrapping = TextWrapping.Wrap; st.Margin = new Thickness(0, 8, 0, 0); col.Children.Add(st);
                 }
                 rg.Children.Add(U.At(U.Card(col), ri++));
             }
@@ -3999,7 +3999,7 @@ namespace RivalsCompanion
             var seq = J.A(im, "seq");
             if (seq.Length > 0)
             {
-                var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 10, 0, 4) };
+                var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 4) };
                 foreach (var o in seq)
                 {
                     double v = Convert.ToDouble(o, CultureInfo.InvariantCulture);
@@ -4438,7 +4438,7 @@ namespace RivalsCompanion
                 tl.Margin = new Thickness(14, 0, 0, 0); tl.VerticalAlignment = VerticalAlignment.Center; hd.Children.Add(U.At(tl, 1));
                 if (!double.IsNaN(level)) { var pb = U.Col(U.H("LV " + level, 30, ProfColor(tierName)), U.T(tierName.ToUpperInvariant() + " PROFICIENCY", 11, ProfColor(tierName), FontWeights.Bold)); pb.VerticalAlignment = VerticalAlignment.Center; pb.HorizontalAlignment = HorizontalAlignment.Right; hd.Children.Add(U.At(pb, 2)); }
                 var openHero = U.Button("HERO GUIDE ↗", () => SelectHero(hero.Id)); openHero.Margin = new Thickness(0, 10, 0, 0); openHero.HorizontalAlignment = HorizontalAlignment.Left;
-                var srow = U.Row(openHero, RefreshButton("your stats")); srow.Margin = new Thickness(-5, 10, 0, 0); openHero.Margin = new Thickness(0);
+                var srow = U.Row(openHero, RefreshButton("your stats")); srow.Margin = new Thickness(-5, 10, 0, 0); openHero.Margin = new Thickness(5, 0, 5, 0);   // 1.6.3: with the row's -5 the box lands on the text edge (was 5 px left of it)
                 right.Children.Add(U.Card(U.Col(hd, srow, SourceAge(true))));
                 if (pastSeason || selScope == "all") right.Children.Add(Safe("season summary", () => SeasonCard(selSeason, qpMode)));
 
@@ -4946,11 +4946,11 @@ namespace RivalsCompanion
             tiles.Children.Add(LinkTile("Your rank over the season (chart below)", () => ShowAt("plan", "mine:rank"), Tile("NEXT DIVISION", RankName(level + 1), P.Text, Math.Ceiling(nextAt - score) + " points away", double.NaN, null)));
             sp.Children.Add(tiles);
             var bar = U.Bar(Math.Min(1, Math.Max(0, (score - 3000) / (goalScore - 3000))), P.G(0, "#A855F7", "#EC4899", "#FFD23F"), 10);
-            bar.Margin = new Thickness(4, 10, 4, 2);
+            bar.Margin = new Thickness(0, 10, 0, 2);
             sp.Children.Add(bar);
             sp.Children.Add(U.T("Bronze III  →  " + goalName, 11.5, P.Dim));
             var how = U.T("Your rank points: " + RoadPts(road) + ", the average of your last " + Math.Max(road.NW, road.NL) + " ranked wins and losses this season. Wins needed = points to go ÷ points per win; games = points to go ÷ what an average game gives you at your win rate.", 11.5, P.Dim2);
-            how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(4, 6, 4, 0); sp.Children.Add(how);
+            how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(how);
             return U.Card(sp);
         }
 
@@ -5101,7 +5101,7 @@ namespace RivalsCompanion
                 ((FrameworkElement)badge).ToolTip = k[2];
                 sp.Children.Add(row);
                 var note = r[3] != "" ? r[3] : (compact ? "" : k[2]);
-                if (note != "") { var nt = U.T(note, 12, P.Dim); nt.Margin = new Thickness(8, 1, 0, 0); nt.TextWrapping = TextWrapping.Wrap; sp.Children.Add(nt); }
+                if (note != "") { var nt = U.T(note, 12, P.Dim); nt.Margin = new Thickness(0, 1, 0, 0); nt.TextWrapping = TextWrapping.Wrap; sp.Children.Add(nt); }
             }
             if (J.S(cc, "n") != "") sp.Children.Add(Bullet(J.S(cc, "n")));
             if (J.G(cc, "stale") is bool && (bool)J.G(cc, "stale"))
@@ -6275,7 +6275,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.2";                 // release.py bumps this
+        public const string AppVer = "1.6.3";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -8872,12 +8872,97 @@ namespace RivalsCompanion
                     }
                 }
             });
+            // 1.6.3 (user: "make sure that alignment is there in QC"): every page at full width, 1440 and 860 px. In a card, the items of one
+            // column must share a left edge (an indent of a few pixels is a slip; real indents are 10 px or more), nothing may run past
+            // its card, and every card's first line of text sits at the same inset. Findings are ALIGN lines; any one fails the step.
+            step("alignment: one left edge per column, nothing past its card, same card inset (full width, 1440, 860)", () =>
+            {
+                double w0 = Width, h0 = Height; var found = new List<string>();
+                try
+                {
+                    foreach (var size in new[] { new Size(w0, h0), new Size(1440, 1000), new Size(860, 1000) })
+                    {
+                        Width = size.Width; Height = size.Height; UpdateLayout(); CheckNarrow();
+                        foreach (var pg in pages) found.AddRange(AlignScan(pg, (int)size.Width + "px"));
+                    }
+                }
+                finally { Width = w0; Height = h0; UpdateLayout(); CheckNarrow(); }
+                foreach (var f in found.Distinct()) log.AppendLine("  ALIGN " + f);
+                if (found.Count > 0) throw new Exception(found.Distinct().Count() + " alignment problems (ALIGN lines below)");
+            });
             step("rapid switching x200", () => { for (int i = 0; i < 200; i++) Show(pages[i % pages.Length]); });
             log.Insert(0, "Timestream self-test " + DateTime.Now + ": " + steps + " steps, " + fails + " failed, " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s\r\n");
             log.AppendLine("MOUSE-END " + MouseState());   // read by tools\qc.ps1: a state still wrong at the end is a FAIL
             File.WriteAllText(System.IO.Path.Combine(root, "data", "selftest.log"), log.ToString());
             try { File.Delete(System.IO.Path.Combine(root, "data", "selftest.running.txt")); } catch { }
             return fails;
+        }
+
+        // 1.6.3: the alignment scan behind the self-test step above. Positions are measured on screen (visual tree), not from margins.
+        internal List<string> AlignScan(string pg, string at)
+        {
+            var outp = new List<string>();
+            Show(pg); content.UpdateLayout(); UpdateLayout();
+            Func<DependencyObject, IEnumerable<DependencyObject>> vis = null;
+            vis = d => new[] { d }.Concat(Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(d)).Select(i => VisualTreeHelper.GetChild(d, i)).SelectMany(c => vis(c)));
+            Func<FrameworkElement, bool> shown = e => e.IsVisible && e.ActualWidth > 0 && e.ActualHeight > 0;
+            Func<FrameworkElement, string> name = e =>
+            {
+                var t = e as TextBlock ?? vis(e).OfType<TextBlock>().FirstOrDefault(x => (x.Text ?? "").Trim().Length > 0);
+                string tx = t == null ? e.GetType().Name : (t.Text ?? "").Trim();
+                return (e.Tag is string ? "[" + e.Tag + "] " : "") + (tx.Length > 50 ? tx.Substring(0, 50) : tx);
+            };
+            // seen: a fill or outline you can actually see; offX: left edge in layout terms (render transforms such as skews ignored)
+            Func<Brush, bool> seen = br => { var sc = br as SolidColorBrush; return br != null && (sc == null || (sc.Color.A > 40 && sc.Opacity > 0.15)); };
+            Func<FrameworkElement, Visual, double> offX = (e, anc) => { double x = 0; DependencyObject d = e; while (d != null && d != anc) { var v = d as Visual; if (v != null) x += VisualTreeHelper.GetOffset(v).X; d = VisualTreeHelper.GetParent(d); } return x; };
+            // a column item's left edge (layout position, so a slanted button's skew doesn't count). A row pulled left so its hover
+            // highlight bleeds out counts from where its content starts.
+            Func<FrameworkElement, double> colLeft = k =>
+            {
+                double x = VisualTreeHelper.GetOffset(k).X; var bd = k as Border;
+                if (bd != null && bd.Margin.Left < 0) x += bd.BorderThickness.Left + bd.Padding.Left;
+                var row = k as StackPanel;   // a row of buttons pulled left so its first button's box lands on the edge: measure that box
+                if (row != null && row.Orientation == Orientation.Horizontal && row.Margin.Left < 0)
+                {
+                    var f = row.Children.OfType<FrameworkElement>().FirstOrDefault(shown); if (f != null) x += VisualTreeHelper.GetOffset(f).X;
+                }
+                return x;
+            };
+            var insets = new List<Tuple<double, string>>();
+            Func<Border, bool> isCard = b => { object o; return U.Cards.TryGetValue(b, out o); };
+            foreach (var card in vis(content).OfType<Border>().Where(b => isCard(b) && shown(b)))
+            {
+                // 1. near-miss left edges inside one column
+                foreach (var col in vis(card).OfType<StackPanel>().Where(x => x.Orientation == Orientation.Vertical && shown(x)))
+                {
+                    var kids = col.Children.OfType<FrameworkElement>().Where(shown).Where(k => k.HorizontalAlignment == HorizontalAlignment.Left || k.HorizontalAlignment == HorizontalAlignment.Stretch).ToList();
+                    if (kids.Count < 3) continue;
+                    var xs = kids.Select(k => Math.Round(colLeft(k))).ToList();
+                    double mode = xs.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key;
+                    for (int i = 0; i < kids.Count; i++)
+                    {
+                        double dx = xs[i] - mode;
+                        if (Math.Abs(dx) >= 1 && Math.Abs(dx) < 10) outp.Add(at + " " + pg + ": \"" + name(kids[i]) + "\" is " + (dx > 0 ? "+" : "") + dx + " px off its column");
+                    }
+                }
+                // 2. nothing runs past the card's right edge
+                foreach (var e in vis(card).OfType<FrameworkElement>().Where(x => (x is TextBlock || x is Border || x is ButtonBase || x is TextBox) && shown(x)))
+                {
+                    if (vis(e).OfType<ScrollViewer>().Any() || e.Parent is ScrollViewer || e.RenderTransform is SkewTransform) continue;
+                    double r = e.TranslatePoint(new Point(e.ActualWidth, 0), card).X;
+                    if (r > card.ActualWidth + 1) { outp.Add(at + " " + pg + ": \"" + name(e) + "\" runs " + Math.Round(r - card.ActualWidth) + " px past its card"); break; }
+                }
+                // 3. the card's padding: where its content starts, against the other cards on the page
+                var inner = card.Child as FrameworkElement;
+                if (inner != null && shown(inner)) insets.Add(Tuple.Create(Math.Round(offX(inner, card)), name(inner)));
+            }
+            if (insets.Count >= 3)
+            {
+                double mode = insets.GroupBy(x => x.Item1).OrderByDescending(g => g.Count()).First().Key;
+                foreach (var c in insets.Where(x => Math.Abs(x.Item1 - mode) >= 2 && Math.Abs(x.Item1 - mode) < 10))
+                    outp.Add(at + " " + pg + ": card \"" + c.Item2 + "\" starts " + (c.Item1 - mode > 0 ? "+" : "") + (c.Item1 - mode) + " px from the usual card inset (" + mode + ")");
+            }
+            return outp;
         }
 
         bool stateSaveWarned;
