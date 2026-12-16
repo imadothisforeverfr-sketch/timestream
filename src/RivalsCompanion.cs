@@ -3333,7 +3333,7 @@ namespace RivalsCompanion
             double total = J.N(dt, "total"), mistake = J.N(dt, "mistake");
             sp.Children.Add(Countdown(p));
             var mi0 = J.G(D, "mine");
-            if (mi0 != null) { var rg2 = U.Cols(3, 2); rg2.Children.Add(U.At(RankGraphCard(mi0), 0)); rg2.Children.Add(U.At(TiltCard(mi0), 1)); sp.Children.Add(R(rg2)); }
+            if (mi0 != null) { var rg2 = U.Cols(3, 2); rg2.Children.Add(U.At(RankGraphCard(mi0), 0)); rg2.Children.Add(U.At(TiltCard(mi0), 1)); sp.Children.Add(R(rg2)); sp.Children.Add(MmrCard(mi0));   /* 1.6.4: hidden MMR estimate */ }
             if (f == null || double.IsNaN(played) || played <= 0)
             {
                 // RivalsVision hasn't read any of their replays yet: no made-up numbers, just what to do
@@ -4178,6 +4178,66 @@ namespace RivalsCompanion
             if (double.IsNaN(span)) span = 14;
             double d = Math.Ceiling(minutes / perDay);
             return "At your pace on " + name + " (about " + Math.Round(perDay, MidpointRounding.AwayFromZero) + " min a day over the last " + span + " days, " + days + " days with a game), that's about " + (d > 365 ? "more than a year" : d + (d == 1 ? " day" : " days")) + ".";
+        }
+        // 1.6.4: hidden MMR estimate (build.py rank_mmr), from your own saved ranked games: points per win against points per loss.
+        // The game never shows MMR; when wins pay more than losses cost, it rates you above your rank. Always called an estimate.
+        internal static string MmrLeanText(object m)
+        {
+            if (m == null) return "";
+            string lean = J.S(m, "lean"), g = J.S(m, "gain"), l = J.S(m, "loss");
+            string head = lean == "above" ? "The game seems to rate you above your rank" : lean == "below" ? "The game seems to rate you below your rank" : "The game seems to rate you about where your rank is";
+            return head + ": your wins give +" + g + " points and your losses cost −" + l + " on average (" + J.S(m, "w") + " wins, " + J.S(m, "l") + " losses)."
+                + (lean == "above" ? " Keep playing: your rank tends to catch up with your MMR." : lean == "below" ? " Losses cost more than wins pay, so a win streak matters more than usual: play your best heroes, and stop after 2 losses." : "");
+        }
+        internal static string MmrEstText(object m)
+        {
+            if (m == null) return "";
+            string sure = J.S(m, "sure");
+            return "Estimated MMR: about " + J.S(m, "estRank") + " (" + J.S(m, "est") + " points; range " + J.S(m, "loRank") + " to " + J.S(m, "hiRank") + "). Your rank: " + J.S(m, "rank") + " (" + J.S(m, "score") + "). How sure: " + sure
+                + (sure == "rough" || sure == "low" ? ", from only " + J.S(m, "n") + " ranked games; it firms up from 20." : ".");
+        }
+        internal static string MmrForecastText(object m)
+        {
+            if (m == null) return "";
+            double ppg = J.N(m, "ppg"), games = J.N(m, "games");
+            string s = "At your ranked win rate (" + J.S(m, "wr") + "%) a game is worth " + (ppg >= 0 ? "+" : "−") + Math.Abs(ppg).ToString("0.#", CultureInfo.InvariantCulture) + " points on average";
+            return s + (!double.IsNaN(games) && games > 0 ? ": about " + games + (games == 1 ? " game" : " games") + " to " + J.S(m, "next") + " (" + J.S(m, "toNext") + " points)." : ppg <= 0 ? ", so you're not climbing yet: raise the win rate before playing more." : ".");
+        }
+        internal static string MmrStreakText(object m)
+        {
+            var st = J.G(m, "streak"); if (st == null) return "";
+            double n = J.N(st, "n"), inW = J.N(st, "inW"), outW = J.N(st, "outW");
+            string s = (n > 0 ? "Now " + n + (J.S(st, "win") == "True" ? (n == 1 ? " win" : " wins") : (n == 1 ? " loss" : " losses")) + " in a row. " : "") + "Longest run: " + J.S(st, "bestW") + " wins, " + J.S(st, "bestL") + " losses.";
+            if (!double.IsNaN(inW) && !double.IsNaN(outW)) s += " Wins inside a win streak gave " + inW.ToString("0.#", CultureInfo.InvariantCulture) + " points, other wins " + outW.ToString("0.#", CultureInfo.InvariantCulture) + ".";
+            var tr = J.G(m, "trend");
+            if (tr != null) s += J.S(tr, "dir") == "up" ? " Trend: your MMR looks to be rising (wins pay relatively more lately)." : J.S(tr, "dir") == "down" ? " Trend: your MMR looks to be slipping (losses cost relatively more lately)." : " Trend: steady.";
+            return s;
+        }
+        FrameworkElement MmrCard(object mi)
+        {
+            var m = J.G(mi, "mmr");
+            var s = new StackPanel();
+            s.Children.Add(U.Section("Hidden MMR (estimate)"));
+            if (m == null)
+            {
+                var none = U.T("Needs at least 3 ranked wins and 3 ranked losses this season, saved with their rank points. It fills in as you play Competitive.", 13, P.Dim); none.TextWrapping = TextWrapping.Wrap; s.Children.Add(none);
+                var c0 = U.Card(s); c0.Tag = "mine:mmr"; return c0;
+            }
+            string lean = J.S(m, "lean");
+            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            tiles.Children.Add(LinkTile("Your rank over the season (chart above)", () => ShowAt("plan", "mine:rank"), Tile("ESTIMATED MMR", J.S(m, "estRank"), lean == "above" ? P.Green : lean == "below" ? P.Red : P.Text, J.S(m, "loRank") + " to " + J.S(m, "hiRank") + " · " + J.S(m, "sure"), double.NaN, null)));
+            tiles.Children.Add(LinkTile("Your rank over the season (chart above)", () => ShowAt("plan", "mine:rank"), Tile("YOUR RANK", J.S(m, "rank"), P.Text, J.S(m, "score") + " points", double.NaN, null)));
+            tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("PER WIN / LOSS", "+" + J.S(m, "gain") + " / −" + J.S(m, "loss"), lean == "above" ? P.Green : lean == "below" ? P.Red : P.Text, "ratio " + J.S(m, "ratio") + " (1.0 = level)", double.NaN, null)));
+            double games = J.N(m, "games");
+            tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("TO " + J.S(m, "next").ToUpperInvariant(), !double.IsNaN(games) && games > 0 ? "≈ " + games : "—", P.Yellow, J.S(m, "toNext") + " points · " + J.S(m, "ppg") + " a game", double.NaN, null)));
+            s.Children.Add(tiles);
+            foreach (var line in new[] { MmrLeanText(m), MmrEstText(m), MmrStreakText(m), MmrForecastText(m) })
+            {
+                if (line == "") continue;
+                var tb = U.T(line, 13, P.Dim); tb.TextWrapping = TextWrapping.Wrap; tb.Margin = new Thickness(0, 6, 0, 0); s.Children.Add(tb);
+            }
+            s.Children.Add(SrcLine("Timestream's own estimate from your " + J.S(m, "n") + " saved ranked games still counting toward your rank (points after each game). Marvel Rivals never shows MMR, and Timestream reads nothing from the game"));
+            var c = U.Card(s); c.Tag = "mine:mmr"; return c;
         }
         FrameworkElement RankGraphCard(object mi)
         {
@@ -6275,7 +6335,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.3";                 // release.py bumps this
+        public const string AppVer = "1.6.4";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -8545,6 +8605,24 @@ namespace RivalsCompanion
                 bool h2 = false; ChromeHook(hw, 0x00A0, new IntPtr(2), IntPtr.Zero, ref h2);   // over the caption (not the button): left to WPF / Windows (drag works)
                 if (h2) throw new Exception("NC mouse move over the caption was swallowed");
                 UpdateLayout(); var fh = statusLeft.ActualHeight; if (fh > 24) throw new Exception("footer is " + fh + " px tall (wrapped)");
+            });
+            step("1.6.4 hidden MMR estimate: texts and the RANKED PLAN card", () =>
+            {
+                Func<object[], Dictionary<string, object>> d = kv => { var x = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) x[(string)kv[i]] = kv[i + 1]; return x; };
+                var m = d(new object[] { "n", 10, "w", 5, "l", 5, "gain", 28.2, "loss", 20.3, "ratio", 1.39, "lean", "above", "score", 3960, "rank", "Platinum III", "est", 4025, "estRank", "Platinum II",
+                    "loRank", "Platinum III", "hiRank", "Platinum I", "sure", "low", "wr", 50, "ppg", 3.9, "next", "Platinum II", "toNext", 40, "games", 11,
+                    "streak", d(new object[] { "n", 2, "win", true, "bestW", 2, "bestL", 3 }) });
+                string a = MmrLeanText(m), b = MmrEstText(m), c = MmrForecastText(m), e = MmrStreakText(m);
+                if (!a.StartsWith("The game seems to rate you above your rank: your wins give +28.2 points and your losses cost −20.3")) throw new Exception("lean: " + a);
+                if (!b.StartsWith("Estimated MMR: about Platinum II (4025 points; range Platinum III to Platinum I). Your rank: Platinum III (3960). How sure: low, from only 10")) throw new Exception("estimate: " + b);
+                if (c != "At your ranked win rate (50%) a game is worth +3.9 points on average: about 11 games to Platinum II (40 points).") throw new Exception("forecast: " + c);
+                if (!e.StartsWith("Now 2 wins in a row. Longest run: 2 wins, 3 losses.")) throw new Exception("streak: " + e);
+                m["ppg"] = -2.0; m.Remove("games");
+                if (!MmrForecastText(m).Contains("not climbing yet")) throw new Exception("forecast when losing points: " + MmrForecastText(m));
+                if (MmrLeanText(null) != "" || MmrEstText(null) != "") throw new Exception("texts without an estimate");
+                Show("plan"); content.UpdateLayout();
+                Func<DependencyObject, IEnumerable<DependencyObject>> walk = null; walk = o => new[] { o }.Concat(LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>().SelectMany(x => walk(x)));
+                if (J.G(D, "mine") != null && !walk(content).OfType<FrameworkElement>().Any(x => Equals(x.Tag, "mine:mmr"))) throw new Exception("no Hidden MMR card on RANKED PLAN");
             });
             step("1.6.2 local analytics texts: trend, per-role line, long sessions, proficiency days, cm/360 constant", () =>
             {

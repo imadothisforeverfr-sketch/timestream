@@ -1145,6 +1145,84 @@ def _check_streaks():   # 1.4.21 self-check on every build: an arcade game neith
     if ra != {'n': 3, 'win': True} or rb != {'n': 2, 'win': False}:
         raise SystemExit('streak self-check failed: %r %r' % (ra, rb))
 _check_streaks()
+
+
+def rank_name(score):
+    """Rank points -> rank name: 3000 = Bronze III, 100 points a division (as RANKED PLAN counts them)."""
+    i = int((score - 3000) // 100) if isinstance(score, (int, float)) else -1
+    return RT_LEVELS[max(0, min(i, len(RT_LEVELS) - 1))] if i >= 0 else 'Bronze III'
+
+
+def rank_run(rk):
+    """The ranked games still counting toward your current rank score, oldest first: back from the latest game while each game's
+    starting score (rsb) picks up where the one before ended (a half-season like 11 -> 11.5 carries the score over; a reset doesn't)."""
+    g = [m for m in rk if isinstance(m.get('rd'), (int, float)) and isinstance(m.get('rs'), (int, float))]
+    out = []
+    for m in reversed(g):
+        if out and isinstance(out[-1].get('rsb'), (int, float)) and abs(out[-1]['rsb'] - m['rs']) > 5: break
+        out.append(m)
+    return list(reversed(out))
+
+
+def rank_mmr(games):
+    """1.6.4: hidden MMR estimate from your own ranked games (oldest first; each with rs = score after, rd = its change, win).
+    Marvel Rivals never shows MMR. What it does show: when wins pay more points than losses cost, the game rates you above your
+    rank (and the other way round). So: lean from the gain / loss ratio, estimate = score + 400 x (gain - loss) / (gain + loss),
+    capped at 3 divisions, with a range that narrows as games add up. None without at least 3 wins and 3 losses."""
+    W = [m['rd'] for m in games if m.get('win') and m['rd'] > 0]
+    L = [-m['rd'] for m in games if not m.get('win') and m['rd'] < 0]
+    if len(W) < 3 or len(L) < 3: return None
+    G, Lo = sum(W) / len(W), sum(L) / len(L)
+    ratio = G / Lo
+    lean = 'above' if ratio >= 1.15 else 'below' if ratio <= 1 / 1.15 else 'level'
+    off = max(-300.0, min(300.0, 400.0 * (G - Lo) / (G + Lo)))
+    n = len(games); score = games[-1]['rs']
+    sure = 'high' if n >= 40 else 'medium' if n >= 20 else 'low' if n >= 10 else 'rough'
+    spread = {'high': 50, 'medium': 75, 'low': 110, 'rough': 150}[sure]
+    est = score + off
+    out = {'n': n, 'w': len(W), 'l': len(L), 'gain': round(G, 1), 'loss': round(Lo, 1), 'ratio': round(ratio, 2), 'lean': lean,
+           'score': round(score), 'rank': rank_name(score), 'est': round(est), 'estRank': rank_name(est),
+           'lo': round(est - spread), 'hi': round(est + spread), 'loRank': rank_name(est - spread), 'hiRank': rank_name(est + spread), 'sure': sure}
+    # trend: the gain / loss ratio of the last 10 games against the ones before (needs 2 wins and 2 losses on each side)
+    def ratio_of(xs):
+        w = [m['rd'] for m in xs if m.get('win') and m['rd'] > 0]; l = [-m['rd'] for m in xs if not m.get('win') and m['rd'] < 0]
+        return (sum(w) / len(w)) / (sum(l) / len(l)) if len(w) >= 2 and len(l) >= 2 else None
+    a, b = ratio_of(games[-10:]), ratio_of(games[:-10])
+    out['trend'] = None if a is None or b is None else {'now': round(a, 2), 'before': round(b, 2), 'dir': 'up' if a - b >= 0.1 else 'down' if a - b <= -0.1 else 'flat'}
+    # streaks: current, longest win / loss runs, and points per win inside a win streak (2+) against the other wins
+    cur = streak_of(games); best_w = best_l = run = 0; prev = None; in_w, out_w = [], []
+    for m in games:
+        w = bool(m.get('win'))
+        run = run + 1 if prev is not None and w == prev else 1
+        if w: (in_w if run >= 2 else out_w).append(m['rd'])
+        best_w, best_l = (max(best_w, run), best_l) if w else (best_w, max(best_l, run)); prev = w
+    out['streak'] = {'n': cur['n'], 'win': cur['win'], 'bestW': best_w, 'bestL': best_l,
+                     'inW': round(sum(in_w) / len(in_w), 1) if len(in_w) >= 2 else None, 'outW': round(sum(out_w) / len(out_w), 1) if len(out_w) >= 2 else None}
+    # forecast: points per game at your ranked win rate, and games to the next division at that pace
+    wr = sum(1 for m in games if m.get('win')) / n
+    ppg = wr * G - (1 - wr) * Lo
+    nxt = (int((score - 3000) // 100) + 1) * 100 + 3000
+    out['wr'] = round(100 * wr); out['ppg'] = round(ppg, 1); out['next'] = rank_name(nxt); out['toNext'] = round(nxt - score)
+    out['games'] = int(-(-(nxt - score) // ppg)) if ppg > 0.5 else None
+    return out
+
+
+def _check_rank_mmr():   # self-check on every build
+    assert rank_name(3960) == 'Platinum III' and rank_name(3000) == 'Bronze III' and rank_name(4050) == 'Platinum II' and rank_name(99999) == RT_LEVELS[-1]
+    g = []; s0 = 3900.0
+    for i, w in enumerate([1, 0, 1, 0, 1, 0, 1, 1]):
+        d = 30.0 if w else -20.0; g.append({'win': bool(w), 'rd': d, 'rsb': s0, 'rs': s0 + d}); s0 += d
+    r = rank_mmr(g)
+    assert r['lean'] == 'above' and r['gain'] == 30 and r['loss'] == 20 and r['est'] == r['score'] + 80 and r['sure'] == 'rough', r
+    assert r['streak']['n'] == 2 and r['streak']['win'] and r['streak']['bestW'] == 2 and r['wr'] == 62, r
+    assert r['ppg'] == 11.2 and r['next'] == 'Platinum II' and r['toNext'] == 10 and r['games'] == 1, r   # 3990 -> 4000: 10 points at 11.2 a game
+    assert rank_mmr(g[:4]) is None
+    even = [{'win': i % 2 == 0, 'rd': 20.0 if i % 2 == 0 else -20.0, 'rs': 3900.0, 'rsb': 3900.0} for i in range(8)]
+    assert rank_mmr(even)['lean'] == 'level' and rank_mmr(even)['games'] is None
+    # a season reset (start score doesn't follow on) ends the run; a carried-over half-season doesn't
+    run = rank_run([{'rd': 5, 'rs': 3000, 'rsb': 2995}, {'rd': 5, 'rs': 3905, 'rsb': 3900}, {'rd': 5, 'rs': 3910, 'rsb': 3905.2}])
+    assert len(run) == 2 and run[0]['rs'] == 3905, run
+_check_rank_mmr()
 mine = None
 try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
     if player is not None and hist['matches']:
@@ -1175,6 +1253,7 @@ try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
                       'src': SRC_M + ('; review: RivalsVision\'s match analysis' if ana else '')})
         # 2. ranked rank score over time, from the saved rank changes (latest ranked season)
         rsc = [m for m in rk if m.get('rs') is not None]
+        _mmr = rank_mmr(rank_run(rk))   # 1.6.4: hidden MMR estimate from the ranked games still counting toward your score
         cur_rs = rsc[-1].get('scope') if rsc else None
         graph = [{'t': m.get('t') or 0, 'rs': m['rs'], 'rd': m.get('rd'), 'win': bool(m.get('win')), 'rn': m.get('rn') or ''}
                  for m in rsc if m.get('scope') == cur_rs]
@@ -1218,7 +1297,7 @@ try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
         tot_t = sum(rt.values())
         roles = sorted([{'r': r_, 'min': round(v / 60, 1), 'pct': round(100.0 * v / tot_t) if tot_t else 0} for r_, v in rt.items()], key=lambda x: -x['min'])
         mine = {'n': len(ms), 'since': time.strftime('%Y-%m-%d', time.localtime(ms[0].get('t') or 0)), 'src': SRC_M,
-                'recap': recap, 'rankGraph': graph, 'rankStart': next((m.get('rsb') for m in rsc if m.get('scope') == cur_rs), None), 'rankScope': hist['names'].get(cur_rs, cur_rs or ''),
+                'recap': recap, 'mmr': _mmr, 'rankGraph': graph, 'rankStart': next((m.get('rsb') for m in rsc if m.get('scope') == cur_rs), None), 'rankScope': hist['names'].get(cur_rs, cur_rs or ''),
                 'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt, 'streakModes': list(STREAK_MODES), 'streakN': len(sq),
                 'maps': by('map'), 'mapModes': by('mm'), 'queues': by('mode'),
                 'roles': roles, 'rolesN': len(l20)}

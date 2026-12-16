@@ -34,6 +34,9 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.4", "2026-12-16", "Your hidden MMR, estimated",
+                "RANKED PLAN: a Hidden MMR (estimate) card. Marvel Rivals never shows the rating it matches you by, but when your wins give more points than your losses cost, it rates you above your rank. Timestream works it out from your own saved ranked games: estimated MMR with a range, how sure it is, your streaks and the trend of your last 10 games.",
+                "It also says how many games to the next division at your ranked win rate, or that you're not climbing yet. Nothing is read from the game; the GUIDE explains the formula."),
             new PatchNote("1.6.3", "2026-12-16", "Things line up",
                 "Fixed items that sat a few pixels off the text around them: the HERO GUIDE button on STATS and RANKED PLAN, the Impact Score bar strip (it also ran past its card in narrow windows; its label now sits under it), the rank-road bar and note, the skin list headings on HOME and HEROES, the map caption row on MAPS, and the notes in the CC card and under COUNTERS.",
                 "Every check of Timestream now measures every page at full width, 1440 and 860 px wide, so nothing drifts out of line again."),
