@@ -34,6 +34,12 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.2", "2026-12-16", "Trends, long sessions and days to your next level",
+                "STATS: the Impact Score card shows your trend (your last 10 games against the 20 before them) and, per role, your kills, deaths and assists per 10 minutes next to what your role usually does.",
+                "TILT GUARD: the card now says whether long sessions cost you (games 1-3 of a session against game 4 onwards) and how you do right after a win or a loss. If you do worse late in a session, the after-match note warns you from game 4.",
+                "PROFICIENCY: the time to your goal also shows in days, at how much you've played that hero over the last 14 days.",
+                "SENS: cm per 360° now uses 52,251 ÷ eDPI (2.54 × 360 ÷ 0.0175); 52,260 was a rounding slip. Pro numbers don't change.",
+                "UPDATE: if one site's page changes or fails to load, only that part keeps its last good copy; everything else still updates. With live match tracking off, the MATCH tab checks every 10 minutes, as the GUIDE says."),
             new PatchNote("1.6.1", "2026-12-16", "Sens on every hero, next to the pros",
                 "SENS: the SENS tab is gone; each hero page has a Sens card instead. Type your sens and mouse DPI (Timestream never reads the game's files) and see your eDPI and cm per 360°, next to pros who play that style (hitscan / precision, flex, dive) and the median of all pros. The \"set in-game\" tick moved there too.",
                 "Pro numbers come from a hand-curated list shipped with the app (pro-sens.json: name, team, playstyle, DPI, sens, eDPI, cm/360, source, date), user-supplied on 2026-12-16 and not checked by us. cm per 360° = 52,260 ÷ eDPI.",

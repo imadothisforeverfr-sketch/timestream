@@ -82,6 +82,8 @@ namespace RivalsCompanion
                 var lbl = U.T("  oldest → newest (middle line = 50)", 11, P.Dim2); lbl.VerticalAlignment = VerticalAlignment.Center; strip.Children.Add(lbl);
                 sp.Children.Add(strip);
             }
+            var trendEl = IeTrendLine(J.G(ie, "trend")); if (trendEl != null) sp.Children.Add(trendEl);   // 1.6.2: last 10 vs the 20 before
+            foreach (var re in J.A(ie, "roles").Take(3)) { var rl = IeRoleLine(re); if (rl != null) sp.Children.Add(rl); }   // 1.6.2: per role, per 10 min vs typical
             if (J.G(ie, "session") != null) sp.Children.Add(IeSessionBlock(J.G(ie, "session")));   // 1.6.0: game-to-game swings of your latest session
             var hw = U.Wrap(); hw.Margin = new Thickness(0, 2, 0, 4);
             foreach (var e in J.A(ie, "heroes")) { var h = Get(J.S(e, "id")); if (h == null) continue; hw.Children.Add(U.Chip(h.Name + " " + sc(J.N(e, "v")) + " (" + J.N(e, "g") + ")", IeBrush(J.N(e, "v")), P.Panel2, null, 11.5)); }
@@ -91,6 +93,41 @@ namespace RivalsCompanion
                 + "The game has no official formula, so the score is checked against RivalsVision's own numbers (CHECK: 1.00 = always agrees, 0 = unrelated). Fights, setups and saves only show in replays, which Timestream doesn't read: it stays on public pages and your own synced stats.",
                 "ⓘ how the Impact Score works", new Thickness(0)));
             var c = U.Card(sp); c.Tag = "impact:card"; return c;
+        }
+
+        // 1.6.2 local analytics (build.py ie_trend / role_form): from your own saved games only, no replay or other site needed.
+        internal static string IeTrendText(object t)
+        {
+            if (t == null) return "";
+            double now = J.N(t, "now"), before = J.N(t, "before"), d = J.N(t, "d");
+            if (double.IsNaN(now) || double.IsNaN(before) || double.IsNaN(d)) return "";
+            string dir = J.S(t, "dir");
+            return "Trend: your last " + J.S(t, "n") + " games average " + now + ", " + (dir == "up" ? "up " + d : dir == "down" ? "down " + (-d) : "about the same as") + (dir == "flat" ? "" : " on") + " the " + J.S(t, "pn") + " before them (" + before + ")."
+                + (dir == "down" ? " Look at the ▼ lines of your last games: one stat is usually behind it." : dir == "up" ? " Keep doing what you changed." : "");
+        }
+        UIElement IeTrendLine(object t)
+        {
+            string s = IeTrendText(t); if (s == "") return null;
+            string dir = J.S(t, "dir");
+            var tb = U.T(s, 12.5, dir == "up" ? P.Green : dir == "down" ? P.Red : P.Dim); tb.TextWrapping = TextWrapping.Wrap; tb.Margin = new Thickness(0, 4, 0, 4); tb.Tag = "impact:trend";
+            return tb;
+        }
+        internal static string IeRoleText(object r)
+        {
+            string role = J.S(r, "r"); double g = J.N(r, "g");
+            if (role == "" || double.IsNaN(g) || g < 1) return "";
+            var you = J.G(r, "you"); var typ = J.G(r, "typ");
+            Func<string, string, string> one = (k, lab) => { double y = J.N(you, k), b = J.N(typ, k); return double.IsNaN(y) ? "" : F1s(y) + " " + lab + (double.IsNaN(b) ? "" : " (typical " + F1s(b) + ")"); };
+            var parts = new[] { one("k", "kills"), one("d", "deaths"), one("a", "assists") }.Where(x => x != "").ToArray();
+            if (parts.Length == 0) return "";
+            return role + ", " + g + (g == 1 ? " game" : " games") + ": " + string.Join(", ", parts) + " per 10 min · Impact Score " + J.S(r, "ie");
+        }
+        UIElement IeRoleLine(object r)
+        {
+            string s = IeRoleText(r); if (s == "") return null;
+            var tb = U.T(s, 12, P.Dim); tb.TextWrapping = TextWrapping.Wrap; tb.Margin = new Thickness(0, 0, 0, 2); tb.Tag = "impact:role";
+            tb.ToolTip = "Your last 60 scored games on this role. Typical = what players of the same role did in your own games' lobbies (from match pages Timestream read), else starting values.";
+            return tb;
         }
 
         // Latest session (1.6.0, user): games under 45 minutes apart, from the live tracker's snapshots. The 60-second polls only say

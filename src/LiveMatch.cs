@@ -262,7 +262,7 @@ namespace RivalsCompanion
 
         // 1.6.0 live tracker (user, 2026-12-15: on for everyone, Settings > MATCH turns it off): checks your own public profile every
         // 60 s while Marvel Rivals is running (process name only) and every 10 minutes otherwise, from any tab, minimized or not. Only your own profile page, one
-        // request per check; a 403/429 still pauses everything for 10 minutes (LiveCheck). Off: the older rule (every 2 minutes, only
+        // request per check; a 403/429 still pauses everything for 10 minutes (LiveCheck). Off: the older rule (every 10 minutes since 1.6.2, only
         // while the MATCH tab is open and in front, or while the game is open with "jump to MATCH" on).
         bool LiveTrackerOn { get { return RvLiveOn && J.G(cfg, "live_tracker") as bool? != false && J.G(cfg, "live_auto") as bool? != false; } }
         // REVIEW-1.6 MNW 2 (user's pick): every 60 s while Marvel Rivals is running (the process name only; nothing is read from the game),
@@ -280,7 +280,7 @@ namespace RivalsCompanion
                 LivePostGameTick();
                 double since = (DateTime.Now - liveChecked).TotalSeconds;
                 if (LiveTrackerOn) { if (since >= LiveEvery(GameUp()) - 2) LiveCheck(false); return; }
-                if (since < 118) return;
+                if (since < LiveEvery(false) - 2) return;   // 1.6.2: tracker off waits 10 minutes too (was 2), matching Settings and the GUIDE
                 if (page == "match" && IsActive && WindowState != WindowState.Minimized) LiveCheck(false);
                 else if (SnapOn && GameWindow() != IntPtr.Zero) LiveCheck(false);   // the game is open: watch for the match start from any tab
             };
@@ -346,6 +346,9 @@ namespace RivalsCompanion
         {
             if (!TiltGuardOn || tl == null) return "";
             bool lost = J.S(tl, "warn") == "True", drop = J.S(tl, "ieDrop") == "True";
+            var fat = J.G(tl, "fatigue");   // 1.6.2: you do worse from game 4 of a session, and this is game 4 or later (the saved games say so)
+            if (!lost && !drop && J.S(fat, "tired") == "True" && J.N(fat, "nowIdx") >= J.N(fat, "from"))
+                return "Tilt Guard: this is game " + J.S(fat, "nowIdx") + " of your session, and from game " + J.S(fat, "from") + " on you win " + J.S(fat, "late") + "% (" + J.S(fat, "early") + "% before). Take a real break before the next ranked game.";
             if (!lost && !drop) return "";
             string why = lost ? "Tilt Guard: " + J.S(streak, "n") + " losses in a row" : "Tilt Guard: your last 3 games averaged an Impact Score of " + J.S(tl, "ieLast3") + " (usually " + J.S(tl, "ieAll") + ")";
             if (lost && J.N(tl, "ieAfterN") >= 3 && J.N(tl, "ieAfter") < J.N(tl, "ieAll") - 5) why += ", and after losing runs your Impact Score drops to " + J.S(tl, "ieAfter") + " (usually " + J.S(tl, "ieAll") + ")";
@@ -461,7 +464,7 @@ namespace RivalsCompanion
             stRow.Children.Add(U.Row(dotEl, stText, when));
             sp.Children.Add(stRow);
             var how = U.T(LiveTrackerOn ? "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise (Settings > MATCH turns this off)."
-                : "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 2 minutes while this tab is open and Timestream is in front.", 11.5, P.Dim2);
+                : "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. The automatic tracker is off (Settings > MATCH): it checks only while this tab is open and Timestream is in front, at most every 10 minutes.", 11.5, P.Dim2);
             how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 8); sp.Children.Add(how);
             if (liveNote != "") { var nt = U.T(liveNote, 12.5, liveNoteBrush ?? P.Dim, FontWeights.SemiBold); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(nt); }
             if (st == "in_game" && liveErr == "") LiveInGamePanel(sp);

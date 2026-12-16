@@ -1,4 +1,4 @@
-﻿// Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
+// Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
 // Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
 // Rivals Companion - native WPF app (C# 5, compiled with the .NET Framework compiler that ships with Windows).
 // Reads data/data.json built by build.py; update.py refreshes it. No browser involved.
@@ -954,7 +954,7 @@ namespace RivalsCompanion
             File.WriteAllText(tmp, js.Serialize(o));
             if (File.Exists(path))
             {
-                if (keepBak) { try { File.Copy(path, path + ".bak", true); } catch (Exception ex_) { HookError(".bak copy", ex_); } }
+                if (keepBak && !SelfTest) { try { File.Copy(path, path + ".bak", true); } catch (Exception ex_) { HookError(".bak copy", ex_); } }
                 File.Replace(tmp, path, null);
             }
             else File.Move(tmp, path);
@@ -4146,6 +4146,10 @@ namespace RivalsCompanion
                 bool worse = (!double.IsNaN(a) && !double.IsNaN(b) && a < b - 5) || (!double.IsNaN(ia) && !double.IsNaN(ib) && ia < ib - 5);
                 t += worse ? " You do worse after a losing run: after 2 losses in a row, take 10 minutes away before the next ranked game." : " Losing runs don't seem to throw you off.";
             }
+            string fat = FatigueText(J.G(tl, "fatigue")); if (fat != "") t += " " + fat;   // 1.6.2
+            double aw = J.N(tl, "afterWin"), al = J.N(tl, "afterLoss");
+            if (J.N(tl, "afterWinN") >= 10 && J.N(tl, "afterLossN") >= 10 && !double.IsNaN(aw) && !double.IsNaN(al))
+                t += " Right after a win you win " + aw + "% of the next games, right after a loss " + al + "%.";
             if (warn || drop)
                 t = (warn ? "You've lost " + J.S(st, "n") + " in a row. " : "") + (drop ? "Your last 3 games averaged an Impact Score of " + J.S(tl, "ieLast3") + " (usually " + J.S(tl, "ieAll") + "). " : "")
                     + "Take 10 minutes away before the next ranked game, then play one Quick Play game first.\n" + t;
@@ -4154,6 +4158,26 @@ namespace RivalsCompanion
             var c = U.Card(s); c.Tag = "mine:tilt";
             if (warn || drop) { c.BorderBrush = P.G(0, "#FFD23F", "#FF3D5A"); c.BorderThickness = new Thickness(1.5); }
             return c;
+        }
+        // 1.6.2: long sessions, from your own saved games: games 1-3 of a session against game 4 onwards (build.py session_fatigue)
+        internal static string FatigueText(object f)
+        {
+            if (f == null) return "";
+            double e = J.N(f, "early"), l = J.N(f, "late"), en = J.N(f, "earlyN"), ln = J.N(f, "lateN"), from = J.N(f, "from");
+            if (double.IsNaN(e) || double.IsNaN(l) || en < 5 || ln < 5) return "";
+            if (double.IsNaN(from)) from = 4;
+            string ie = !double.IsNaN(J.N(f, "ieEarly")) && !double.IsNaN(J.N(f, "ieLate")) ? ", Impact Score " + J.S(f, "ieLate") + " (games 1-" + (from - 1) + ": " + J.S(f, "ieEarly") + ")" : "";
+            return J.S(f, "tired") == "True"
+                ? "Long sessions cost you: from game " + from + " of a session you win " + l + "% (" + ln + " games" + ie + "), against " + e + "% in the first " + (from - 1) + ". Stop after " + (from - 1) + " games, or take a real break first."
+                : "From game " + from + " of a session you win " + l + "% (" + ln + " games), against " + e + "% in the first " + (from - 1) + ": long sessions don't seem to hurt you.";
+        }
+        internal static string ProfDaysText(double minutes, object pace, string name)
+        {
+            double perDay = J.N(pace, "perDay"), days = J.N(pace, "days"), span = J.N(pace, "span");
+            if (double.IsNaN(minutes) || minutes <= 0 || double.IsNaN(perDay) || perDay < 1 || double.IsNaN(days) || days < 2) return "";
+            if (double.IsNaN(span)) span = 14;
+            double d = Math.Ceiling(minutes / perDay);
+            return "At your pace on " + name + " (about " + Math.Round(perDay, MidpointRounding.AwayFromZero) + " min a day over the last " + span + " days, " + days + " days with a game), that's about " + (d > 365 ? "more than a year" : d + (d == 1 ? " day" : " days")) + ".";
         }
         FrameworkElement RankGraphCard(object mi)
         {
@@ -4726,6 +4750,11 @@ namespace RivalsCompanion
             }
             else tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("TIME", "—", P.Dim, "no mission data for this hero yet", 0, P.Dim)));
             sp.Children.Add(tiles);
+            if (ok && minutes > 0)   // 1.6.2: the same time in days, at how much you've played this hero lately (build.py hero_pace)
+            {
+                string eta = ProfDaysText(minutes, J.G(J.G(J.G(D, "player"), "heroPace"), hero.Id.Length >= 4 ? hero.Id.Substring(0, 4) : hero.Id), hero.Name);
+                if (eta != "") { var et = U.T(eta, 12, P.Text); et.Tag = "prof:eta"; et.TextWrapping = TextWrapping.Wrap; et.Margin = new Thickness(0, 6, 0, 0); sp.Children.Add(et); }
+            }
             // how it was worked out
             if (ok && hp != null)
             {
@@ -4934,7 +4963,7 @@ namespace RivalsCompanion
 
         // ---- 1.6.1 SENS on each hero (user): your sens + DPI, typed in (never read from the game's files), and the pros' numbers
         // from pro-sens.json next to the exe (a hand-curated list, user-supplied 2026-12-16; append pros there). Compared in eDPI
-        // (DPI x sens) and cm per 360 = 52,260 / eDPI: Marvel Rivals turns 0.0175 degrees per count at sens 1 (2.54 x 360 / 0.0175).
+        // (DPI x sens) and cm per 360 = 52,251 / eDPI: Marvel Rivals turns 0.0175 degrees per count at sens 1 (2.54 x 360 / 0.0175 = 52,251.4; pro-sens.json may override it with cm360_per_edpi).
         static Dictionary<string, object> proSens;
         Dictionary<string, object> ProSens()
         {
@@ -4946,7 +4975,7 @@ namespace RivalsCompanion
             }
             return proSens;
         }
-        double Cm360(double edpi) { double k = J.N(ProSens(), "cm360_per_edpi"); if (double.IsNaN(k) || k <= 0) k = 52260; return edpi > 0 ? k / edpi : double.NaN; }
+        double Cm360(double edpi) { double k = J.N(ProSens(), "cm360_per_edpi"); if (double.IsNaN(k) || k < 40000 || k > 60000) k = 52251; return edpi > 0 ? k / edpi : double.NaN; }
         double MyDpi()
         {
             double d = J.N(cfg, "dpi"); if (!double.IsNaN(d) && d > 0) return d;
@@ -5039,7 +5068,7 @@ namespace RivalsCompanion
             string hid = h.Id; Link(tick, "Tick it once this sens is set in Marvel Rivals for " + h.Name + " (saved on this PC)", () => { if (!sensDone.Remove(hid)) sensDone.Add(hid); SaveState(); Show("heroes"); });
             s.Children.Add(tick);
             string psrc = J.S(J.G(ProSens(), "median"), "source");
-            var src = U.T("Typed in by you (Timestream never reads the game's files). Pro numbers: " + (psrc != "" ? psrc : "pro-sens.json") + ", not checked by us. cm per 360° = 52,260 ÷ eDPI. Raw input on, smoothing and acceleration off.", 11, P.Dim2);
+            var src = U.T("Your sens and DPI: typed in by you (Timestream never reads the game's files). Pro numbers: pro-sens.json" + (psrc != "" ? " (" + psrc + ")" : "") + ", not checked by us. cm per 360° = 52,251 ÷ eDPI (Marvel Rivals turns 0.0175° per mouse count at sens 1), assuming raw input on and mouse smoothing and acceleration off.", 11, P.Dim2);
             src.TextWrapping = TextWrapping.Wrap; src.Margin = new Thickness(0, 6, 0, 0); s.Children.Add(src);
             return U.Card(s);
         }
@@ -6246,7 +6275,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.1";                 // release.py bumps this
+        public const string AppVer = "1.6.2";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -8517,6 +8546,22 @@ namespace RivalsCompanion
                 if (h2) throw new Exception("NC mouse move over the caption was swallowed");
                 UpdateLayout(); var fh = statusLeft.ActualHeight; if (fh > 24) throw new Exception("footer is " + fh + " px tall (wrapped)");
             });
+            step("1.6.2 local analytics texts: trend, per-role line, long sessions, proficiency days, cm/360 constant", () =>
+            {
+                Func<object[], Dictionary<string, object>> d = kv => { var x = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) x[(string)kv[i]] = kv[i + 1]; return x; };
+                string tr = IeTrendText(d(new object[] { "now", 71, "before", 49, "d", 22, "dir", "up", "n", 10, "pn", 20 }));
+                if (!tr.Contains("average 71, up 22 on the 20 before them (49)")) throw new Exception("trend text: " + tr);
+                if (IeTrendText(null) != "" || IeTrendText(d(new object[] { "dir", "up" })) != "") throw new Exception("trend text without numbers");
+                string rl = IeRoleText(d(new object[] { "r", "Duelist", "g", 58, "ie", 57, "you", d(new object[] { "k", 22.1, "d", 5.7, "a", 3.2 }), "typ", d(new object[] { "k", 18.46, "d", 7.41, "a", 3.38 }) }));
+                if (rl != "Duelist, 58 games: 22.1 kills (typical 18.5), 5.7 deaths (typical 7.4), 3.2 assists (typical 3.4) per 10 min · Impact Score 57") throw new Exception("role text: " + rl);
+                string ft = FatigueText(d(new object[] { "early", 70, "earlyN", 12, "late", 40, "lateN", 9, "from", 4, "tired", true, "ieEarly", 58, "ieLate", 44 }));
+                if (!ft.StartsWith("Long sessions cost you: from game 4 of a session you win 40% (9 games, Impact Score 44 (games 1-3: 58))")) throw new Exception("fatigue text: " + ft);
+                if (FatigueText(d(new object[] { "early", 70, "earlyN", 2, "late", 40, "lateN", 9 })) != "") throw new Exception("fatigue text from too few games");
+                string pd = ProfDaysText(300, d(new object[] { "perDay", 24.5, "days", 6, "span", 14 }), "Hela");
+                if (!pd.Contains("about 25 min a day over the last 14 days, 6 days with a game), that's about 13 days.")) throw new Exception("prof days: " + pd);
+                if (ProfDaysText(300, d(new object[] { "perDay", 24.5, "days", 1 }), "Hela") != "" || ProfDaysText(300, null, "Hela") != "") throw new Exception("prof days from one day of play");
+                if (Math.Abs(Cm360(1000) - 52.251) > 0.001) throw new Exception("cm/360 constant is not 52,251: " + Cm360(1000));
+            });
             step("SENS on the hero page: no SENS tab, typed sens + DPI give eDPI and cm/360, compared with the pros of that playstyle", () =>
             {
                 if (Math.Abs(Cm360(1360) - 38.4) > 0.1 || Math.Abs(Cm360(720) - 72.6) > 0.1) throw new Exception("cm/360 conversion off: " + Cm360(1360));
@@ -8891,44 +8936,6 @@ namespace RivalsCompanion
             try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + System.IO.Path.GetDirectoryName(inst) + "\"") { UseShellExecute = true }); } catch { };
         }
 
-        // Starts Timestream if it isn't running, then runs the game command Steam passed in (Steam's own launcher), unchanged.
-        // MarvelRivals_Launcher.exe asks for administrator rights: a plain start of it fails with error 740 ("requires elevation"),
-        // so on 740 it is started through the Windows shell instead, the same way Steam and cmd.exe start it.
-        static void WithRivals(string root)
-        {
-            string exe = "";
-            try
-            {
-                bool created; using (var ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Show", out created)) { }
-                if (created) try { Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location) { WorkingDirectory = root, UseShellExecute = false }); } catch (Exception ex) { LaunchLog(root, "could not open Timestream: " + ex.Message); }
-                string cl = Environment.CommandLine; int k = cl.IndexOf("--with-rivals", StringComparison.OrdinalIgnoreCase);
-                string rest = k < 0 ? "" : cl.Substring(k + "--with-rivals".Length).Trim();
-                if (rest == "") return;
-                string argv = "";
-                if (rest.StartsWith("\"")) { int q = rest.IndexOf('"', 1); if (q < 0) { LaunchLog(root, "game command has no closing quote: " + rest); return; } exe = rest.Substring(1, q - 1); argv = rest.Substring(q + 1).Trim(); }
-                else { int sp = rest.IndexOf(' '); exe = sp < 0 ? rest : rest.Substring(0, sp); argv = sp < 0 ? "" : rest.Substring(sp + 1).Trim(); }
-                string wd = System.IO.Path.GetDirectoryName(exe);
-                Process p;
-                try { p = Process.Start(new ProcessStartInfo(exe, argv) { WorkingDirectory = wd, UseShellExecute = false }); }
-                catch (System.ComponentModel.Win32Exception ex)
-                {
-                    if (ex.NativeErrorCode != 740) throw;
-                    p = Process.Start(new ProcessStartInfo(exe, argv) { WorkingDirectory = wd, UseShellExecute = true });
-                }
-                if (p != null) p.WaitForExit();      // Steam counts the game as running while this launcher is
-            }
-            catch (Exception ex)
-            {
-                LaunchLog(root, "could not start the game (" + exe + "): " + ex.Message);
-                MainWindow.Notice("Marvel Rivals didn't start", "Timestream couldn't start the game Steam asked for:\n" + ex.Message +
-                    "\n\nThe details are in data\\error.log. To play now, remove Timestream from Rivals' launch options in Steam (Properties > General).");
-            }
-        }
-        static void LaunchLog(string root, string msg)
-        {
-            try { File.AppendAllText(System.IO.Path.Combine(root, "data", "error.log"), DateTime.Now + " --with-rivals: " + msg + "\r\n"); } catch { }
-        }
-
         static Mutex appMutex; // held while the app runs; the installer and uninstaller look for it
 
         static bool errorShown;
@@ -8955,8 +8962,6 @@ namespace RivalsCompanion
             };
             if (args.Contains("--uninstall")) { Uninstall(root); return; }
             if (args.Contains("--start-menu")) { var err = MainWindow.StartMenuAddPublic(root); if (err != null) MainWindow.Notice("Start menu", err); return; }
-            int wri = Array.IndexOf(args, "--with-rivals");   // Steam launch option: "Timestream.exe" --with-rivals %command%  (same as with-rivals.cmd, but no black console window)
-            if (wri >= 0) { WithRivals(root); return; }
             int rsi = Array.IndexOf(args, "--readshot");   // developer check: Timestream.exe --readshot picture.png  ->  picture.png.read.txt
             if (rsi >= 0 && rsi + 1 < args.Length)
             {

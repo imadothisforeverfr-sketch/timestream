@@ -1,6 +1,6 @@
 {
- "_about": "Pro mouse settings for Marvel Rivals, hand-curated (no scraping). Append a pro by adding one object to \"pros\" with every field; playstyle is hitscan (hitscan/precision), flex or dive. edpi = dpi x sens; cm360 = 52260 / edpi (the conversion every entry of the first list fits). Put where the numbers came from in source (e.g. the pro's own Twitch or X post) and the date in added.",
- "cm360_per_edpi": 52260,
+ "_about": "Pro mouse settings for Marvel Rivals, hand-curated (no scraping). Append a pro by adding one object to \"pros\" with every field; playstyle is hitscan (hitscan/precision), flex or dive. edpi = dpi x sens; cm360 = 52251 / edpi (2.54 x 360 / 0.0175: Marvel Rivals turns 0.0175 degrees per mouse count at sens 1). Put where the numbers came from in source (e.g. the pro's own Twitch or X post) and the date in added.",
+ "cm360_per_edpi": 52251,
  "median": {
   "edpi": 1360,
   "cm360": 38.4,
