@@ -13,6 +13,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Text.RegularExpressions;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
@@ -44,6 +45,11 @@ namespace RivalsCompanion
 
         // The in-game name from the saved public profile page (data\raw\player_all.html, og:title), for data built before 1.3.4.
         string profileName;
+        // 1.6.0: RivalsVision's page title ends in " · Rivals Vision"; the welcome shows the player's name only (the app is independent)
+        internal static string StripSiteName(string n)
+        {
+            return System.Text.RegularExpressions.Regex.Replace(n ?? "", @"\s*[·|\-–—:]\s*rivals\s*vision\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        }
         string ProfileNameFromPage()
         {
             if (profileName != null) return profileName;
@@ -54,8 +60,8 @@ namespace RivalsCompanion
                 if (File.Exists(f))
                 {
                     string head; using (var rd = new StreamReader(f, System.Text.Encoding.UTF8)) { var buf = new char[20000]; int n = rd.Read(buf, 0, buf.Length); head = new string(buf, 0, n); }
-                    var m = System.Text.RegularExpressions.Regex.Match(head, "og:title\" content=\"([^\"]{1,40})\"");
-                    if (m.Success) profileName = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value).Trim();
+                    var m = System.Text.RegularExpressions.Regex.Match(head, "og:title\" content=\"([^\"]{1,80})\"");
+                    if (m.Success) profileName = StripSiteName(System.Net.WebUtility.HtmlDecode(m.Groups[1].Value));
                 }
             }
             catch { }
@@ -99,7 +105,7 @@ namespace RivalsCompanion
         Dictionary<string, object> SkinPics()
         {
             if (skinPics != null) return skinPics;
-            try { skinPics = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(System.IO.Path.Combine(root, "skin-pictures.json"))) as Dictionary<string, object>; } catch { }
+            try { skinPics = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(System.IO.Path.Combine(root, "skin-pictures.json"))) as Dictionary<string, object>; } catch (Exception ex_) { HookError("skin-pictures.json read", ex_); }
             return skinPics ?? (skinPics = new Dictionary<string, object>());
         }
         System.Windows.Media.Imaging.BitmapSource SkinPic(string hero, string name)
@@ -177,7 +183,7 @@ namespace RivalsCompanion
         {
             var sp = new StackPanel();
             var p = J.G(D, "player");
-            string name = J.S(p, "name");
+            string name = StripSiteName(J.S(p, "name"));   // data built before 1.6.0 may still carry " · Rivals Vision"
             if (name == "" && p != null) name = ProfileNameFromPage();
             bool hasUid = J.S(cfg, "player_id") != "";
             object cur, next; SeasonNow(out cur, out next, nowUtc);
@@ -190,12 +196,12 @@ namespace RivalsCompanion
             var curHero = heroes.FirstOrDefault(x => x.Name.Equals(J.S(cur, "hero"), StringComparison.OrdinalIgnoreCase));
             var heroArt = curHero != null && !narrow ? U.Bmp(curHero.Card, 0) : null;   // narrow window: no room for the art, the name and rank need it
             var bg = new Grid { Height = 250, ClipToBounds = true };
-            var bb = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(7), Background = P.G(0, "#090C1E", "#141034", "#2A0E36"), ClipToBounds = true, Child = bg,
+            var bb = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(7), Background = U.Calm ? P.G(0, "#141725", "#141725", "#1E1A2E") : P.G(0, "#090C1E", "#141034", "#2A0E36"), ClipToBounds = true, Child = bg,
                 BorderBrush = P.B("#FFFFFF", 0.08), BorderThickness = new Thickness(1) };
             bg.ColumnDefinitions.Add(new ColumnDefinition()); bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Action<UIElement> layer = el => { Grid.SetColumnSpan(el, 3); bg.Children.Add(el); };
             // a soft glow behind the hero, and the season's name as a faint watermark
-            layer(new Rectangle { Fill = new RadialGradientBrush(Color.FromArgb(90, 255, 77, 94), Color.FromArgb(0, 255, 77, 94)) { Center = new Point(0.9, 0.55), GradientOrigin = new Point(0.9, 0.55), RadiusX = 0.35, RadiusY = 0.9 } });
+            if (!U.Calm) layer(new Rectangle { Fill = new RadialGradientBrush(Color.FromArgb(90, 255, 77, 94), Color.FromArgb(0, 255, 77, 94)) { Center = new Point(0.9, 0.55), GradientOrigin = new Point(0.9, 0.55), RadiusX = 0.35, RadiusY = 0.9 } });
             if (heroArt != null)
             {
                 var img = new Image { Source = heroArt, Height = 300, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -6, 26, -60) };
@@ -254,6 +260,7 @@ namespace RivalsCompanion
                 clock.Children.Add(U.H("END DATE", 34, P.Yellow));
                 clock.Children.Add(U.T("not announced yet", 13, Brushes.White));
             }
+            clock.Background = Brushes.Transparent; Link(clock, "See what's coming each week this season (the roadmap below)", () => ShowAt("home", "roadmap:"));
             bg.Children.Add(clock);
             sp.Children.Add(bb);
 
@@ -267,7 +274,7 @@ namespace RivalsCompanion
             else
             {
                 var c = new StackPanel();
-                c.Children.Add(U.Section("Your season"));
+                c.Children.Add(U.Section("Your season")); c.Children.Add(SourceAge(true));   // 1.6.0: account / replay analysis / proficiency freshness, same line as every page
                 c.Children.Add(U.T(hasUid ? "No profile data yet. Press UPDATE." : "Put in your Marvel Rivals UID and this shows your rank, how many wins a day your goal needs before the season ends, your best heroes and what to work on.", 14, P.Dim));
                 if (!hasUid) { var b = U.Button("👤 ADD MY UID", () => ShowSetup(false), true); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0); c.Children.Add(b); }
                 sp.Children.Add(U.Card(c));
@@ -867,10 +874,37 @@ namespace RivalsCompanion
             return s;
         }
 
+        // 1.6.0 (user: "these clicks still arent taking me anywhere"): open a page and scroll to the card whose Tag is (or starts with) tag
+        void ShowAt(string pg, string tag)
+        {
+            Show(pg);
+            if (string.IsNullOrEmpty(tag)) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                var el = all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => x.Tag is string && ((string)x.Tag == tag || ((string)x.Tag).StartsWith(tag)));
+                if (el == null) return;
+                UpdateLayout(); DependencyObject sv0 = el; while (sv0 != null && !(sv0 is ScrollViewer)) sv0 = VisualTreeHelper.GetParent(sv0);
+                var sv = sv0 as ScrollViewer;
+                if (sv != null) { var top = el.TransformToAncestor(sv).Transform(new Point(0, 0)).Y; sv.ScrollToVerticalOffset(Math.Max(0, sv.VerticalOffset + top - 8)); }
+                else el.BringIntoView();
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+        // a card or tile that opens somewhere: hand cursor, hover fade, a tooltip saying where
+        static void Link(FrameworkElement el, string tip, Action go)
+        {
+            U.Click(el, go); el.ToolTip = tip;
+            var b = el as Border;
+            if (b != null) { var edge = b.BorderBrush; b.MouseEnter += (s0, e0) => b.BorderBrush = P.B("#FFFFFF", 0.22); b.MouseLeave += (s0, e0) => b.BorderBrush = edge; }
+        }
+
+        static T LinkTile<T>(string tip, Action go, T el) where T : FrameworkElement { Link(el, tip, go); return el; }
+
         UIElement YourSeasonCard(object p, TimeSpan? left)
         {
             var c = new StackPanel();
-            c.Children.Add(U.Section("Your season"));
+            c.Children.Add(U.Section("Your season")); c.Children.Add(SourceAge(true));   // 1.6.0: account / replay analysis / proficiency freshness, same line as every page
             var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
             var cp = J.G(p, "comp"); double score = J.N(cp, "score");
             int goal = RankLevel(GoalName());
@@ -880,17 +914,17 @@ namespace RivalsCompanion
                 double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
                 var road = Road(score, goal); double wins = road.WinsToGo;
                 string perDay = RoadGames(road, left);
-                tiles.Children.Add(Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null));
-                tiles.Children.Add(Tile("TO " + GoalName().ToUpperInvariant(), togo <= 0 ? "DONE" : "≈ " + wins + " wins", togo <= 0 ? (Brush)P.Green : P.HotV, togo <= 0 ? "goal reached" : (perDay != "" ? perDay : Math.Ceiling(togo) + " points to go"), double.NaN, null));
+                var yt = Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null); Link(yt, "Open RANKED PLAN: your rank, rank score over time and the countdown", () => ShowAt("plan", null)); tiles.Children.Add(yt);
+                tiles.Children.Add(LinkTile("Open RANKED PLAN's countdown: points to go, wins needed, change the goal", () => ShowAt("plan", null), Tile("TO " + GoalName().ToUpperInvariant(), togo <= 0 ? "DONE" : "≈ " + wins + " wins", togo <= 0 ? (Brush)P.Green : P.HotV, togo <= 0 ? "goal reached" : (perDay != "" ? perDay : Math.Ceiling(togo) + " points to go"), double.NaN, null)));
             }
-            else tiles.Children.Add(Tile("RANK", J.S(p, "rank") != "" ? J.S(p, "rank") : "Unranked", P.Text, "this season", double.NaN, null));
+            else tiles.Children.Add(LinkTile("Open RANKED PLAN", () => ShowAt("plan", null), Tile("RANK", J.S(p, "rank") != "" ? J.S(p, "rank") : "Unranked", P.Text, "this season", double.NaN, null)));
 
             var mine = J.G(D, "mine");
             var rec = J.A(p, "recent").FirstOrDefault();
             if (rec != null)
             {
                 var rh = Get(J.S(rec, "h")); bool win = J.S(rec, "win") == "True";
-                tiles.Children.Add(Tile("LAST GAME", win ? "WIN" : "LOSS", win ? (Brush)P.Green : P.Red, (rh != null ? rh.Name + " · " : "") + J.S(rec, "map") + (rh == null && J.N(rec, "k") == 0 && J.N(rec, "d") == 0 && J.N(rec, "a") == 0 ? "" : " · " + J.S(rec, "k") + "/" + J.S(rec, "d") + "/" + J.S(rec, "a")), double.NaN, null));
+                tiles.Children.Add(LinkTile("Open this game on the MATCH tab: its Impact Score, what went well and what cost you", () => ShowAt("match", "impact:last"), Tile("LAST GAME", win ? "WIN" : "LOSS", win ? (Brush)P.Green : P.Red, (rh != null ? rh.Name + " · " : "") + J.S(rec, "map") + (rh == null && J.N(rec, "k") == 0 && J.N(rec, "d") == 0 && J.N(rec, "a") == 0 ? "" : " · " + J.S(rec, "k") + "/" + J.S(rec, "d") + "/" + J.S(rec, "a")), double.NaN, null)));
             }
             var stk = J.G(mine, "streak");
             if (stk != null && J.S(stk, "n") != "" && J.N(stk, "n") > 0)
@@ -898,6 +932,7 @@ namespace RivalsCompanion
                 bool w = J.S(stk, "win") == "True";   // 1.4.21: build.py saves {"n", "win"} (this read "kind"/"w", so every streak showed as losses)
                 var stTile = Tile("STREAK", J.S(stk, "n") + (w ? " win" : " loss") + (J.N(stk, "n") == 1 ? "" : (w ? "s" : "es")), w ? (Brush)P.Green : P.Red, "in a row, Quick Play + Competitive", double.NaN, null);
                 stTile.Tag = "home:streak:" + (w ? "win" : "loss") + ":" + J.S(stk, "n");
+                Link(stTile, "Open RANKED PLAN: your streak and how you play after a losing run", () => ShowAt("plan", "mine:tilt"));
                 tiles.Children.Add(stTile);
             }
             c.Children.Add(tiles);
@@ -920,16 +955,16 @@ namespace RivalsCompanion
             {
                 var wl = U.Row(U.T("WORK ON  ", 11.5, P.Dim, FontWeights.Bold), U.T(Cap(J.S(worst, "ph")), 14, P.Orange, FontWeights.SemiBold),
                     U.T("   you " + J.S(worst, "you") + ", a typical " + J.S(p, "vs") + " " + J.S(worst, "typ") + BetterWay(worst), 12.5, P.Dim));
-                wl.ToolTip = PlainNums(worst, J.S(p, "vs"));
-                wl.Margin = new Thickness(0, 10, 0, 0); ((TextBlock)wl.Children[0]).Width = 150; c.Children.Add(wl);
+                Link(wl, PlainNums(worst, J.S(p, "vs")) + "\n\nClick: RANKED PLAN, your full list of what to work on", () => ShowAt("plan", null));
+                wl.Margin = new Thickness(0, 10, 0, 0); U.Kid<TextBlock>(wl, 0, k => k.Width = 150); c.Children.Add(wl);
             }
             var best = J.A(p, "best").FirstOrDefault();
             if (best != null)
             {
                 var bl = U.Row(U.T("YOU'RE GOOD AT  ", 11.5, P.Dim, FontWeights.Bold), U.T(Cap(J.S(best, "ph")), 14, P.Green, FontWeights.SemiBold),
                     U.T("   you " + J.S(best, "you") + ", typical " + J.S(best, "typ") + BetterWay(best), 12.5, P.Dim));
-                bl.ToolTip = PlainNums(best, J.S(p, "vs"));
-                bl.Margin = new Thickness(0, 4, 0, 0); ((TextBlock)bl.Children[0]).Width = 150; c.Children.Add(bl);
+                Link(bl, PlainNums(best, J.S(p, "vs")) + "\n\nClick: RANKED PLAN, what you're good at and what to work on", () => ShowAt("plan", null));
+                bl.Margin = new Thickness(0, 4, 0, 0); U.Kid<TextBlock>(bl, 0, k => k.Width = 150); c.Children.Add(bl);
             }
             var more = U.Wrap(); more.Margin = new Thickness(0, 12, 0, 0);
             foreach (var t in new[] { new[] { "RANKED PLAN", "plan" }, new[] { "STATS", "stats" }, new[] { "MY POOL", "pool" } })
@@ -968,7 +1003,9 @@ namespace RivalsCompanion
                     var body = new StackPanel();
                     if (kd[0] != "") body.Children.Add(U.T(kd[0], 10.5, P.B(kd[1]), FontWeights.Bold));
                     var t = U.T(J.S(it, "t"), 12.5, P.Text); t.TextWrapping = TextWrapping.Wrap; body.Children.Add(t);
-                    col.Children.Add(new Border { Child = body, BorderBrush = P.B(kd[1]), BorderThickness = new Thickness(3, 0, 0, 0), Background = P.Panel2, CornerRadius = new CornerRadius(4), Padding = new Thickness(9, 6, 9, 7), Margin = new Thickness(0, 0, 0, 6) });
+                    var rb = new Border { Child = body, BorderBrush = P.B(kd[1]), BorderThickness = new Thickness(3, 0, 0, 0), Background = P.Panel2, CornerRadius = new CornerRadius(4), Padding = new Thickness(9, 6, 9, 7), Margin = new Thickness(0, 0, 0, 6) };
+                    RoadmapLink(rb, J.S(it, "k"), J.S(it, "t"));
+                    col.Children.Add(rb);
                 }
                 col.Opacity = past ? 0.5 : 1;
                 col.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, i + 1 < weeks.Count ? 10 : 0, 0);
@@ -979,6 +1016,16 @@ namespace RivalsCompanion
             src.Margin = new Thickness(0, 6, 0, 0); c.Children.Add(src);
             var card = U.Card(c); card.Tag = "roadmap:" + weeks.Count;
             return card;
+        }
+
+        // a roadmap line opens what it's about: a new hero or costume opens that hero (the first hero the line names), anything else
+        // (mode, event, item, season) opens GUIDE > PATCH NOTES, where the official notes for that week land
+        void RoadmapLink(Border rb, string kind, string text)
+        {
+            var named = heroes.Where(h => h.Name.Length > 2 && Regex.IsMatch(text, @"\b" + Regex.Escape(h.Name) + @"\b", RegexOptions.IgnoreCase))
+                              .OrderBy(h => text.IndexOf(h.Name, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
+            if ((kind == "hero" || kind == "costume") && named != null) { string id = named.Id; Link(rb, "Open " + named.Name + (kind == "costume" ? " (and their costumes on HOME > SKINS)" : ""), () => SelectHero(id)); }
+            else Link(rb, "Open GUIDE > PATCH NOTES: the official notes for each week", () => Show("notes"));
         }
 
         // ALL SEASONS: one tile per season (name as NetEase writes it, start month, its new heroes), newest first.

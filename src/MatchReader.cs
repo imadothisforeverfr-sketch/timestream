@@ -34,12 +34,38 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.0", "2026-12-15", "Impact Score: every game scored 0 to 100",
+                "STATS: a new Impact Score card scores your last 30 Quick Play and Competitive games from 0 to 100 (50 = a typical player of your role in your games), with wins vs losses, a game-by-game strip, a score per hero and a CHECK of how well it agrees with RivalsVision.",
+                "Each game's score says what moved it most: ▲ what went well and ▼ what cost you (deaths, damage without final hits...). On STATS' last game recap and in a new LAST GAME card on the MATCH tab.",
+                "Insight pills under each game's score: green for what you did clearly better than your role's typical (stayed alive, traded well, finished fights, big healing...) and red for what went clearly worse (died a lot, damage not converting...). Point at a pill for the numbers.",
+                "Live match tracker (on for everyone; Settings > MATCH turns it off): checks your own public profile every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise, from any tab. During a match the MATCH tab shows how long it has run, this session's wins and losses, and your targets per 10 minutes for your usual heroes. When it ends, your profile is refreshed and the game's Impact Score and pills show (also as a tray note).",
+                "Tilt Guard: after a match, a short nudge when you've lost 2 in a row or your last 3 games scored well below your usual Impact Score (Settings > MATCH turns it off). The tilt card on RANKED PLAN and STATS now compares your Impact Score after losing runs with your usual.",
+                "Proficiency: the time to your next tier now learns from your own games. Enter your points now and again (type them, or READ POINTS FROM A SCREENSHOT of the hero's Proficiency tab), and Timestream works out your real pace from the points you gained and the minutes you played in between. It says how sure it is; until it's sure, the time comes from the game's mission rewards as before. STATS, MY POOL and PROFICIENCY show the same estimate.",
+                "Team-ups weigh in by how often they win: COUNTER PICK's ADD NEXT and SWAP TO now favour team-ups with your typed-in team that win more this season (rivalstracker.com's public team-up stats, Competitive, all ranks), SWAP TO marks them with a TEAM-UP badge and its win rate, and hero pages show each team-up's win rate and tier.",
+                "Impact Score card: a new LATEST SESSION line, your games less than 45 minutes apart: how many you won, their Impact Score against your usual, the change from the game before, rank points, and the two stats per 10 minutes furthest from your role's typical. After each match the MATCH tab's note adds the same session line. The live tracker only learns that you're in a match, so these are game-to-game swings, not round by round.",
+                "Every card opens somewhere: tiles and cards on every tab open the page that goes deeper (last game opens MATCH, rank opens RANKED PLAN, a roadmap hero opens that hero...). The few with nowhere to go say so when you hover.",
+                "RANKED PLAN: VS PLAYERS AT YOUR RANK is filled again from RivalsVision's area ratings in your synced analysis, labelled with its source; without them it uses the last saved copy, then your numbers against your rank (fewer deaths counts as better). Ranked heroes with under 3 games say \"too few to say\" instead of 0% or 100%.",
+                "MATCH: when a game ends, LAST GAME says it's waiting for the new one (and which try) instead of showing the game before it. A new match fills YOU in PLAN THIS MATCH with your last game's hero, marked as a guess (mid-match nothing Timestream may read says which hero you're on).",
+                "Impact Score: says plainly when there are no games or only a few (it settles from 10), never shows NaN or a blank.",
+                "HEROES: new YOU MAY LIKE, three heroes to try if you like this one, each with the reason, and a link to tell us when a pick makes no sense. COUNTER PICK: + SUGGEST A CALL-OUT under each hero's call-outs, like + SUBMIT A COMBO.",
+                "Feedback starts on the tab and page you're on (both can be changed). Season Wrapped's best game opens on MATCH when its replay code is saved.",
+                "Live tracker: checks every 60 seconds while Marvel Rivals is running (the process name only) and every 10 minutes otherwise. Browser helper: a busy port now says how to fix it. Map markers save safely; data\\error.log stays small.",
+                "STATS: new Season Wrapped card, your season so far from the games Timestream saved: games and wins, time played, best streak, MVP/SVP, top heroes, best hero by Impact Score, Impact Score by week, your best game, best and hardest map, and the replay codes you saved this season.",
+                "Counters: Namor, Elsa Bloodstone and White Fox now show as answers to Spider-Man, and Wolverine is listed first against Dracula.",
+                "Phoenix: the ult note now says how to avoid it: shoot the 500 HP Firebird down, leave its 10 m circle, or be more than 10 m above where it lands.",
+                "MAPS: Hell's Heaven, Krakoa, Birnin T'Challa, God Quarry and Celestial Husk no longer show a picture made of their three rounds drawn on top of each other; each shows its rounds' own layouts instead.",
+                "Replay bookmarks: give each ☆ SAVE'd replay code tags (Good game, Learn from it, Clutch...) and a short note, and filter your saved codes by tag on the MATCH tab.",
+                "Hero pages: new quick tips for all 56 heroes. Each says when to go in, what to save and how to reset, with the reason from the hero's kit and one habit to practise.",
+                "GUIDE: new glossary of the reasons RivalsVision's replay notes give for your deaths and good moments (opening pick, outgunned 2v1, overextended, dove without follow-up, drew attention, peeled …), and every stats term now ends with one thing to do.",
+                "RANKED PLAN: every checklist point now ends with one concrete habit instead of general advice. A red insight pill also suggests one habit to try (point at it).",
+                "Combos: removed Spider-Man's \"Binding Ties\" combo, because Binding Ties is Black Cat's team-up ability, not a Spider-Man key.",
+                "To score final hits, damage, damage taken and healing too, each REFRESH reads a few of your own recent games' public match pages (slowly, your games only). Other players' numbers are kept only as role averages, never with names."),
             new PatchNote("1.5.2", "2026-12-15", "Your full RivalsVision data, passed on by your browser",
                 "RivalsVision now loads your replay analysis (impact, game reviews, how you died) only in your browser. A small browser helper passes your own data from your RivalsVision tab to Timestream on this PC: install it from MATCH > ▸ HOW TO (needs the free Tampermonkey extension).",
                 "Two backups need no setup: the helper copies your data to the clipboard when it can't reach Timestream (or from its menu), and Timestream picks it up; or save a network log (.har) of your RivalsVision profile into Timestream's imports folder and it's read in, then deleted.",
                 "MATCH > ▸ HOW TO explains live match, replay codes and all three ways step by step. Settings > MATCH says what live match does."),
             new PatchNote("1.5.1", "2026-12-15", "Live match for everyone, and REFRESH really refreshes",
-                "LIVE MATCH is on for everyone (RivalsVision said yes): on the MATCH tab, your status, recent replay codes with COPY and SAVE, and each game's scoreboard and bans. Settings > MATCH turns it off.",
+                "LIVE MATCH is on for everyone: on the MATCH tab, your status, recent replay codes with COPY and SAVE, and each game's scoreboard and bans. Settings > MATCH turns it off.",
                 "Every ⟳ REFRESH button now re-reads everything RivalsVision and rivalstracker have on you (games, stats, proficiency, win rates, tier list, all seasons), not just part of it. Hero guides still come with the full UPDATE.",
                 "UPDATE window: RivalsVision's replay analysis (impact, game reviews, how you died) is no longer on its public pages, so it can't refresh; the window now says so and shows the date of the copy in use."),
             new PatchNote("1.5.0", "2026-12-13", "Send combos and map fixes, favorites in MY POOL, truer rank road",
@@ -73,7 +99,7 @@ namespace RivalsCompanion
                 "MAPS: every layout opens in a big viewer you can zoom (double-click, Ctrl + scroll or the + and - buttons) and drag around. Domination maps get a tab per round, and each guide stage has a \"show on map\" link.",
                 "MAPS: the layout pictures are downloaded by each PC on UPDATE (about 7 MB, once; refreshed monthly), from marvelrivals.gg. Turn it off with \"map_pictures\": \"off\" in config.json.",
                 "MAPS: main lanes (a soft band that widens as you zoom) and off lanes (dashed) on the 15 ranked maps that have a layout, drawn by Timestream from each map's floor plan. They have their own switch and sit under the other markers.",
-                "MAPS: tabs for each mode (Domination, Convoy, Convergence) over the ranked maps, and a new EVERY MAP list below: every layout in the game, by mode, including Quick Match, arcade and event maps.",
+                "MAPS: tabs for each mode (Domination, Convoy, Convergence) over the ranked maps, and a new EVERY MAP list below: every layout in the game, by mode, including Quick Play, arcade and event maps.",
                 "MAPS: clearer wording all through (\"Who does well here\", \"Stronger here\" and \"Weaker here\", plainer mode descriptions).",
                 "Counters are now backed by matchup data: counterwatch.gg's counter rating (duels and teamfights from community matches, with each hero's general strength taken out) decides who counters whom; win rate only breaks near-ties. Every pick shows its rating, like \"The Punisher +10.2\".",
                 "Counters: The Thing's and Devil Dinosaur's hardest counters are now The Punisher and Phoenix, as the data shows. Ultron is only suggested into melee and brawl heroes, and kit picks the data says lose (like Gorr into The Thing) are left out, with the reason shown.",
@@ -302,7 +328,7 @@ namespace RivalsCompanion
             matchHotkeyOk = RegisterHotkeyText(hwnd, MatchHotkeyText(), MATCH_HOTKEY_ID);
             HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
             {
-                if (msg == 0x0312 && w.ToInt32() == MATCH_HOTKEY_ID) { handled = true; Dispatcher.BeginInvoke(new Action(ReadScreenNow)); }
+                try { if (msg == 0x0312 && w.ToInt64() == MATCH_HOTKEY_ID) { handled = true; Dispatcher.BeginInvoke(new Action(ReadScreenNow)); } } catch (Exception ex) { HookError("match hotkey hook", ex); }
                 return IntPtr.Zero;
             });
         }
@@ -886,6 +912,7 @@ namespace RivalsCompanion
         {
             var sp = new StackPanel();
             sp.Children.Add(LiveCard());   // LIVE MATCH: your status, replay codes, scoreboards (LiveMatch.cs)
+            var lastG = Safe("last game", () => MatchLastGameCard()); if (lastG != null) sp.Children.Add(lastG);   // 1.6.0: last game's Impact Score (Impact.cs)
             // header card
             var top = new StackPanel();
             top.Children.Add(U.Section("Read the end-of-match screen"));

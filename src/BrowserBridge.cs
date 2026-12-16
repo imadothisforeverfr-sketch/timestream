@@ -49,7 +49,7 @@ namespace RivalsCompanion
             try { if (File.Exists(f)) { var k = File.ReadAllText(f).Trim(); if (Regex.IsMatch(k, "^[0-9a-f]{32}$")) return k; } } catch { }
             var b = new byte[16]; using (var r = RandomNumberGenerator.Create()) r.GetBytes(b);
             string key = string.Concat(b.Select(x => x.ToString("x2")));
-            try { File.WriteAllText(f, key); } catch { }
+            try { File.WriteAllText(f, key); } catch (Exception ex_) { HookError("bridge.key write", ex_); }
             return key;
         }
 
@@ -57,7 +57,12 @@ namespace RivalsCompanion
         {
             if (bridge != null || SelfTest || !BridgeOn) return;
             try { bridge = new TcpListener(IPAddress.Loopback, BridgePort); bridge.Start(); }
-            catch (Exception ex) { bridge = null; SetStatus("Browser helper could not start on port " + BridgePort + " (" + ex.Message + "); the clipboard and imports folder still work"); StartClipboardWatch(); StartHarWatch(); return; }
+            catch (Exception ex)
+            {
+                bridge = null;
+                bool busy = ex is SocketException && ((SocketException)ex).SocketErrorCode == SocketError.AddressAlreadyInUse;   // REVIEW-1.6 MNW 9
+                SetStatus(busy ? "Browser helper: port " + BridgePort + " is in use by another program. Restart Timestream; if it stays busy, set \"bridge_port\" in config.json to another number and reinstall the helper from MATCH > ▸ HOW TO. The clipboard and imports folder still work."
+                    : "Browser helper could not start on port " + BridgePort + " (" + ex.Message + "); the clipboard and imports folder still work"); StartClipboardWatch(); StartHarWatch(); return; }
             string key = BridgeKey();
             bridgeThread = new Thread(() =>
             {
@@ -276,7 +281,7 @@ namespace RivalsCompanion
         static string HarReject(string f, string why)
         {
             string to = f.Substring(0, f.Length - 4) + ".not-imported.har";
-            try { if (File.Exists(to)) File.Delete(to); File.Move(f, to); } catch { }
+            try { if (File.Exists(to)) File.Delete(to); File.Move(f, to); } catch (Exception ex_) { HookError("imports move", ex_); }
             return "Couldn't import " + System.IO.Path.GetFileName(f) + ": " + why + ". Renamed it .not-imported.har; delete it when done (it can hold your browser cookies).";
         }
 
@@ -297,7 +302,7 @@ namespace RivalsCompanion
             head("1. LIVE MATCH (works by itself)");
             line("• Set your player ID once: PLAYER in the top bar (the number on your RivalsVision profile address).");
             line("• Live match is on by default. Settings > MATCH turns it off or on.");
-            line("• This card checks your public RivalsVision page every 2 minutes while the MATCH tab is open (CHECK NOW for right away).");
+            line("• Timestream checks your public RivalsVision page every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise, from any tab (CHECK NOW for right away).");
             line("• Each recent game shows its replay code: COPY it, then in Marvel Rivals go to Career > Replays and paste it. ☆ SAVE keeps the code in Timestream.");
             line("• ▸ SCOREBOARD opens both teams, bans and K/D/A. ▸ PLAN THIS MATCH: click your hero and theirs for counters and swaps.");
             small("Your games, stats and win rates: press ⟳ REFRESH on STATS / MY POOL / RANKED PLAN. It re-reads everything RivalsVision shows publicly.");
@@ -311,6 +316,7 @@ namespace RivalsCompanion
             line("1) Install the Tampermonkey extension in your browser (Chrome, Edge, Firefox or Opera).");
             line("2) With Timestream open, press INSTALL BROWSER HELPER below. Your browser opens it and Tampermonkey shows an Install button: press it.");
             small("Chrome / Edge: if Tampermonkey says userscripts are blocked, turn on Developer mode on the extensions page (or \"Allow User Scripts\" in Tampermonkey's details).");
+            small("If your browser shows the helper as plain text instead of an Install page (Firefox does this): press Ctrl+A, Ctrl+C on that page, then Tampermonkey icon > Create a new script, select all, paste, and press Ctrl+S.");
             line("3) From now on, open your profile on RivalsVision (OPEN MY RIVALSVISION PROFILE). The page re-reads your account and loads your analysis, and the helper passes that same data to Timestream. The status bar says \"Got your … from RivalsVision in your browser ✔\".");
             small("It only passes on YOUR player data (your ID), only to this PC (127.0.0.1), with a secret key only your copy knows. It sends nothing to RivalsVision.");
 

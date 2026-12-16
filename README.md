@@ -19,7 +19,15 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 <img src="docs/screenshots/heroes.png" alt="Heroes" width="100%">
 
 <details>
-<summary><b>More screenshots</b> (Who counters me, Tier &amp; meta, Ranked plan, Stats)</summary>
+<summary><b>More screenshots</b> (Match, Maps, Who counters me, Tier &amp; meta, Ranked plan, Stats, Season Wrapped)</summary>
+
+**Match**: live match from your public profile, your recent games with replay codes and scoreboards, and each game's Impact Score with what went well
+
+<img src="docs/screenshots/match.png" alt="Match" width="100%">
+
+**Maps**: every map's layout with notes per round, your record there and who does well on it
+
+<img src="docs/screenshots/maps.png" alt="Maps" width="100%">
 
 **Who counters me**: the heroes that beat yours and what they stop you with
 
@@ -33,9 +41,13 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 
 <img src="docs/screenshots/ranked-plan.png" alt="Ranked plan" width="100%">
 
-**Stats**: last game recap, streaks, win rate by map, mode and queue
+**Stats**: last game recap with its Impact Score, streaks, win rate by map, mode and queue
 
 <img src="docs/screenshots/stats.png" alt="Stats" width="100%">
+
+**Season Wrapped**: your season so far: games, time played, best streak, top heroes, best game and Impact Score by week
+
+<img src="docs/screenshots/season-wrapped.png" alt="Season Wrapped" width="100%">
 
 </details>
 
@@ -53,7 +65,8 @@ A free, fan-made Windows companion for **Marvel Rivals**: hero guides, counter p
 ## Private, and hands off the game
 - Never touches the game: nothing injected, no game memory, files or settings read or changed, nothing drawn over it. The optional match reader only looks at a picture of your screen. NetEase has not reviewed or approved it.
 - Never shows anything the game hides (like enemy picks). Live match only uses your own public profile and public match pages.
-- Only downloads public pages: rivalsvision.com, rivalstracker.com and marvelrivals.com (including the weekly patch notes, for skins), plus Marvel Rivals' official YouTube video list and the pictures of their trailer and costume reveal videos.
+- Only downloads public pages: rivalsvision.com, rivalstracker.com and marvelrivals.com (including the weekly patch notes, for skins), counterwatch.gg (counter ratings and hero numbers per map), map layout pictures from static.dotgg.gg, the public hero data on GitHub (mr-calculator), Steam's public news feed for Marvel Rivals (skins and the store), and Marvel Rivals' official YouTube video list and the pictures of their trailer and costume reveal videos.
+- Never contacts RivalsVision's private /api/ itself. The optional browser helper passes on your own data that your browser already loaded from RivalsVision, to Timestream on this PC only.
 - No account, nothing about you is sent. Feedback is anonymous.
 - Hero art is © Marvel / NetEase and is downloaded from the official site onto your own PC; it is not included here.
 

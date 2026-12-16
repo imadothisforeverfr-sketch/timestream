@@ -95,6 +95,16 @@ def fetch_ranks(log, only=None):
             log('skip rank stats %s: %s' % (r or 'all', e))
         P.step()
         time.sleep(1)
+    # 1.6.0 (roadmap 6): team-up win rates, current season, Competitive, all ranks (the public /heroes/team-ups page, one request)
+    try:
+        body = get_retry('https://rivalstracker.com/heroes/team-ups')
+        if 'team-up-row' not in body:
+            raise RuntimeError('no team-up table')
+        open(os.path.join(TMP, 'teamups_rt.html'), 'w', encoding='utf-8').write(body)
+        log('ok team-up win rates')
+    except Exception as e:
+        log('skip team-up win rates: %s' % e)
+    time.sleep(1)
 
 
 ASSETS = os.path.join(HERE, 'data', 'assets')
@@ -453,6 +463,95 @@ def fetch_yt_feed(log):
         log(f'skip official shorts: {e}')
 
 
+MSTATS = os.path.join(HERE, 'data', 'match-stats.json')
+
+
+def fetch_my_match_stats(pid, log, limit=6):
+    """1.6.0 ImpactEngine: final hits, damage, damage taken, healing and accuracy for YOUR OWN recent matches, from their public
+    RivalsVision match pages (/match/<id>, the page the MATCH tab's scoreboard already reads; never /api/). Only matches that are
+    in your own public match list and not read yet, newest first, at most `limit` per run, 1.5 s apart; stops on 403/429.
+    Saved in data/match-stats.json: your own line, plus per-role averages of the other 11 players (numbers only: no names, no
+    uids) so a game can be compared with the lobby it was played in."""
+    if str(CFG.get('rivalsvision', '')).lower() == 'off' or not pid:
+        return
+    try:
+        boot = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>',
+                                    open(os.path.join(RAW, 'player_all.html'), encoding='utf-8').read(), re.S).group(1))
+        items = next((v.get('items') or [] for k, v in boot['reads'].items() if '/matches' in k and isinstance(v, dict)), [])
+    except Exception as e:
+        log(f'skip match stats: {e}'); return
+    try:
+        have = json.load(open(MSTATS, encoding='utf-8'))
+        if not isinstance(have, dict): have = {}
+    except Exception:
+        have = {}
+    # a page that loaded but couldn't be read (half-loaded, briefly changed, your line missing) is tried again on later runs;
+    # only a 404 or 3 such misses mark a match as gone for good (QC 1.6.0)
+    retry = lambda u: u not in have or (isinstance(have[u], dict) and 'miss' in have[u] and have[u]['miss'] < 3)
+    try:
+        todo = [it['match_uid'] for it in sorted([i for i in items if isinstance(i, dict)],
+                                                  key=lambda i: -(i.get('played_at') if isinstance(i.get('played_at'), (int, float)) else 0))
+                if re.fullmatch(r'[0-9_]{8,80}', str(it.get('match_uid') or '')) and retry(it['match_uid'])
+                and isinstance(it.get('duration_seconds'), (int, float)) and it['duration_seconds'] >= 60][:limit]
+    except Exception as e:
+        log(f'skip match stats: {e}'); return
+    if not todo:
+        return
+    num = lambda o, k: float(o.get(k) or 0) if isinstance(o.get(k), (int, float)) else 0.0
+    got = 0
+    for uid_ in todo:
+        try:
+            body = get_retry(f'{BASE}/match/{uid_}', tries=2)
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                log('match stats: RivalsVision asked us to slow down, stopping'); break
+            if e.code == 404: have[uid_] = {'gone': int(time.time())}
+            time.sleep(1.5); continue
+        except Exception as e:
+            log(f'match stats {uid_}: {e}'); time.sleep(1.5); continue
+        time.sleep(1.5)
+        try:
+            b = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>', body, re.S).group(1))
+            m = next((v for k, v in b['reads'].items() if k.startswith('/api/matches/') and isinstance(v, dict)), None)
+        except Exception:
+            m = None
+        miss = lambda: {'miss': ((have.get(uid_) or {}).get('miss') or 0) + 1, 't': int(time.time())}
+        if not m or not m.get('players'):
+            have[uid_] = miss(); continue
+        dur = float(m.get('duration_seconds') or 0)
+        line = lambda p: {'k': num(p['stats'], 'kills'), 'd': num(p['stats'], 'deaths'), 'a': num(p['stats'], 'assists'),
+                          'fh': num(p['stats'], 'final_hits'), 'dmg': num(p['stats'], 'damage'), 'tk': num(p['stats'], 'damage_taken'),
+                          'heal': num(p['stats'], 'healing'), 'acc': num(p['stats'], 'accuracy')}
+        me, lobby = None, {}
+        for p in m['players']:
+            if not isinstance(p, dict) or not isinstance(p.get('stats'), dict): continue
+            if str(p.get('uid')) == pid:
+                me = dict(line(p), hero=str(p.get('hero') or ''), role=(p.get('hero_entity') or {}).get('role') or '',
+                          perf=(p.get('performance') or {}).get('score'), camp=p.get('camp'))
+                continue
+            role = (p.get('hero_entity') or {}).get('role') or ''
+            if not role or dur < 60: continue
+            L = lobby.setdefault(role, {'n': 0})
+            L['n'] += 1
+            for k_, v_ in line(p).items():
+                L[k_] = L.get(k_, 0.0) + v_
+        if me is None:
+            have[uid_] = miss(); continue
+        for L in lobby.values():   # per-role averages, per 10 minutes (accuracy stays a plain average)
+            n_ = L['n']
+            for k_ in ('k', 'd', 'a', 'fh', 'dmg', 'tk', 'heal'): L[k_] = round(L[k_] / n_ / (dur / 600.0), 2)
+            L['acc'] = round(L['acc'] / n_, 3)
+        have[uid_] = {'t': m.get('played_at') or 0, 'dur': dur, 'me': me, 'lobby': lobby}
+        got += 1
+    try:
+        tmp = MSTATS + '.tmp'
+        json.dump(have, open(tmp, 'w', encoding='utf-8'))
+        os.replace(tmp, MSTATS)
+        log(f'ok match stats ({got} new)')
+    except Exception as e:
+        log(f'match stats not saved: {e}')
+
+
 def run_player(log=print):
     """While Marvel Rivals is running: only your profile page (1 request), so every match gets saved before it drops
     out of the 25 recent matches the page lists."""
@@ -472,6 +571,7 @@ def run_player(log=print):
     for f in os.listdir(TMP):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
+    fetch_my_match_stats(pid, log, 2)
     log('building')
     build(log)
     P.step(BUILD_W)
@@ -561,6 +661,8 @@ def run(log=print, quick=False):
     for f in os.listdir(TMP):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
+    if pid:
+        fetch_my_match_stats(pid, log, 6 if quick else 12)
     fetch_cw_maps(log, BUILD_W if quick else 1 + pics_est + BUILD_W)
     fetch_cw_heroes(log, BUILD_W if quick else 1 + pics_est + BUILD_W)
     fetch_map_pics(log, not quick, BUILD_W if quick else 1 + pics_est + BUILD_W)

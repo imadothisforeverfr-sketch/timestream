@@ -56,12 +56,37 @@ namespace RivalsCompanion
         };
 
         // ---- top-down pictures (data\maps2d) ----
-        // the picture for a map, by name ("Hell's Heaven" -> maps2d\hell-s-heaven-domination.webp), or null
+        // 1.6.0 (user, MAPS note: "the hell heavens map itself needs to be removed, just a combination of the maps"): these Domination
+        // maps' own pictures are their three rounds drawn on top of each other, so they aren't shown. The map shows its rounds instead
+        // (each has its own picture). Checked by eye against every picture in data\maps2d on 2026-12-15.
+        internal static readonly Dictionary<string, string[]> CombinedMaps = new Dictionary<string, string[]> {
+            { "hell-s-heaven", new[] { "Super-Soldier Factory", "Frozen Airfield", "Eldritch Monument" } },
+            { "krakoa", new[] { "Cradle", "The Grove", "Carousel" } },
+            { "birnin-t-challa", new[] { "Imperial Institute of Science", "Warrior Falls", "Stellar Spaceport" } },
+            { "god-quarry", new[] { "Confessional Eternity", "Halls of All-Knowing", "House of Ideas" } },
+            { "celestial-husk", new[] { "Celestial Codex", "Celestial Hand", "Celestial Vault" } } };
+        static string MapSlug(string name) { return System.Text.RegularExpressions.Regex.Replace((name ?? "").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-'); }
+        static bool IsCombinedPic(string file)
+        {
+            string b = System.IO.Path.GetFileNameWithoutExtension(file ?? "").ToLowerInvariant();
+            return CombinedMaps.Keys.Any(k => b.StartsWith(k + "-"));
+        }
+        // the rounds of a combined map that have a picture ("Hell's Heaven" -> its 3 rounds), else empty
+        static List<Tuple<string, string>> MapRounds(string name)
+        {
+            string[] rs; var l = new List<Tuple<string, string>>();
+            if (!CombinedMaps.TryGetValue(MapSlug(name), out rs)) return l;
+            // a round with no Domination layout of its own uses the arcade one (Eldritch Monument = Clone Rumble): the tab says so
+            foreach (var r in rs) { var f = Map2D(r); if (f != null) l.Add(Tuple.Create(r + (System.IO.Path.GetFileNameWithoutExtension(f).EndsWith("-domination") ? "" : " (arcade layout)"), f)); }
+            return l;
+        }
+        // the picture for a map, by name ("Arakko" -> maps2d\arakko-convoy.webp), or null (also for the combined pictures above)
         static string Map2D(string name)
         {
             var dir = System.IO.Path.Combine(U.Root, "data", "maps2d");
             if (string.IsNullOrEmpty(name) || !System.IO.Directory.Exists(dir)) return null;
-            string slug = System.Text.RegularExpressions.Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+            string slug = MapSlug(name);
+            if (CombinedMaps.ContainsKey(slug)) return null;
             return System.IO.Directory.GetFiles(dir, slug + "-*.webp").OrderBy(x => x.Length).FirstOrDefault();
         }
         // 1.4.2 (friend's PC showed no pictures): why the layouts are missing, in plain words, or null when they are all fine.
@@ -72,7 +97,7 @@ namespace RivalsCompanion
             var dir = System.IO.Path.Combine(U.Root, "data", "maps2d");
             var files = System.IO.Directory.Exists(dir) ? System.IO.Directory.GetFiles(dir, "*.webp") : new string[0];
             var st = new Dictionary<string, object>();
-            try { var f = System.IO.Path.Combine(dir, "status.json"); if (System.IO.File.Exists(f)) st = (js.DeserializeObject(System.IO.File.ReadAllText(f)) as Dictionary<string, object>) ?? st; } catch { }
+            try { var f = System.IO.Path.Combine(dir, "status.json"); if (System.IO.File.Exists(f)) st = (js.DeserializeObject(System.IO.File.ReadAllText(f)) as Dictionary<string, object>) ?? st; } catch (Exception ex_) { HookError("maps status.json read", ex_); }
             string state = J.S(st, "state"), err = J.S(st, "error"), head = null, body = null; Action fix = null; string fixText = null;
             if (files.Length > 0 && U.Bmp("maps2d/" + System.IO.Path.GetFileName(files[0]), 64) == null)
             {
@@ -190,7 +215,10 @@ namespace RivalsCompanion
         static void SaveMyMarks()
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(MyMarksPath));
-            System.IO.File.WriteAllText(MyMarksPath, new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(MyMarks()));
+            // REVIEW-1.6 MNW 5: write a temp file and swap it in (keeping a .bak), so a crash mid-save can't wipe the markers
+            string tmp = MyMarksPath + ".tmp";
+            System.IO.File.WriteAllText(tmp, new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(MyMarks()));
+            if (System.IO.File.Exists(MyMarksPath)) System.IO.File.Replace(tmp, MyMarksPath, MyMarksPath + ".bak"); else System.IO.File.Move(tmp, MyMarksPath);
         }
         // 1.5.0 clean view (user picked "bold overlay"): the layout picture dimmed, a soft grid, team colour round each
         // spawn and Timestream's markers drawn bolder on top. Nothing new is made from the picture itself.
@@ -679,7 +707,7 @@ namespace RivalsCompanion
             var msd = J.G(D, "mapStats") as Dictionary<string, object>;
             var lifts = MapLifts();
             var ordered = pool.OrderBy(x => J.S(x, "mode")).ThenBy(x => J.S(x, "n")).ToList();
-            bool anyPics = ordered.Any(x => Map2D(J.S(x, "n")) != null);
+            bool anyPics = ordered.Any(x => Map2D(J.S(x, "n")) != null || MapRounds(J.S(x, "n")).Count > 0);
             var rvName = ordered.GroupBy(x => CwSlug(J.S(x, "n"))).ToDictionary(g => g.Key, g => MapName(J.S(g.First(), "n")));
 
             // ---- 1. map detail: the selected ranked map ----
@@ -708,6 +736,7 @@ namespace RivalsCompanion
                 MapGuide g0; MapGuides.TryGetValue(key, out g0);
                 var views = new List<Tuple<string, string>>();
                 var f2 = Map2D(n); if (f2 != null) views.Add(Tuple.Create(MapName(n), f2));
+                foreach (var rv in MapRounds(n)) if (!views.Any(v => v.Item2.Equals(rv.Item2, StringComparison.OrdinalIgnoreCase))) views.Add(rv);
                 if (g0 != null) foreach (var st in g0.Stages) { var fs = Map2D(st.Name); if (fs != null && !views.Any(v => v.Item2.Equals(fs, StringComparison.OrdinalIgnoreCase))) views.Add(Tuple.Create(st.Name, fs)); }
                 Action<int> showView = null; var viewBox = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
                 if (views.Count > 0)
@@ -767,7 +796,7 @@ namespace RivalsCompanion
                     foreach (var st in g.Stages)
                     {
                         var sh = U.T(st.Name.ToUpperInvariant(), 12, P.Yellow, FontWeights.Bold); sh.Margin = new Thickness(0, right.Children.Count == 0 ? 0 : 12, 0, 2); right.Children.Add(sh);
-                        int vi = views.FindIndex(v => v.Item1 == st.Name);
+                        int vi = views.FindIndex(v => v.Item1 == st.Name || v.Item1 == "The " + st.Name || v.Item1.StartsWith(st.Name + " ("));   // "Grove" = The Grove; "(arcade layout)" tabs
                         if (vi > 0 && showView != null)
                         {
                             sh.Inlines.Add(new System.Windows.Documents.Run("    "));
@@ -831,15 +860,15 @@ namespace RivalsCompanion
                 tile.Children.Add(U.H(MapName(n), 15, P.Text));
                 if (rec != null) tile.Children.Add(U.T("you " + J.S(rec, "w") + "-" + (J.N(rec, "g") - J.N(rec, "w")) + "  (" + J.S(rec, "wr") + "%)", 12, J.N(rec, "wr") >= 50 ? P.Green : P.Red, FontWeights.SemiBold));
                 else tile.Children.Add(U.T("no games yet", 12, P.Dim2));
-                var f2 = Map2D(n); var bmp = f2 == null ? null : U.Bmp("maps2d/" + System.IO.Path.GetFileName(f2), (int)(tw * 2));
+                var f2 = Map2D(n) ?? MapRounds(n).Select(x => x.Item2).FirstOrDefault(); var bmp = f2 == null ? null : U.Bmp("maps2d/" + System.IO.Path.GetFileName(f2), (int)(tw * 2));
                 if (!anyPics) { }
                 else if (bmp != null) tile.Children.Add(new Border { Height = 86, Margin = new Thickness(0, 6, 0, 0), CornerRadius = new CornerRadius(6), Background = new ImageBrush(bmp) { Stretch = Stretch.Uniform } });
-                else tile.Children.Add(new Border { Height = 86, Margin = new Thickness(0, 6, 0, 0), CornerRadius = new CornerRadius(6), BorderBrush = P.Line, BorderThickness = new Thickness(1), Child = new TextBlock { Text = "No layout picture", FontSize = 11, Foreground = P.Dim2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+                else tile.Children.Add(new Border { Height = 86, Margin = new Thickness(0, 6, 0, 0), CornerRadius = new CornerRadius(6), BorderBrush = P.Line, BorderThickness = new Thickness(1), ToolTip = "The site Timestream gets map layouts from (dotgg) has no top-down picture of this map yet. The notes and your record still work.", Child = new TextBlock { Text = "No layout picture", FontSize = 11, Foreground = P.Dim2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
                 var b = new Border { Child = tile, Width = tw, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(10, 8, 10, 10), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1.5), Cursor = System.Windows.Input.Cursors.Hand };
                 var nn = n; b.MouseLeftButtonUp += (s, e) => select(nn);
                 tiles[n] = b; wrap.Children.Add(b);
             }
-            var picNote = MapPicsNote(ordered.Count(x => Map2D(J.S(x, "n")) == null));
+            var picNote = MapPicsNote(ordered.Count(x => Map2D(J.S(x, "n")) == null && MapRounds(J.S(x, "n")).Count == 0));
             if (picNote != null) mp.Children.Insert(Math.Min(2, mp.Children.Count), picNote);
             mp.Children.Add(wrap);
             filter = md => { foreach (var m in ordered) { Border tb; if (tiles.TryGetValue(J.S(m, "n"), out tb)) tb.Visibility = md == "" || J.S(m, "mode") == md ? Visibility.Visible : Visibility.Collapsed; } };
@@ -889,11 +918,12 @@ namespace RivalsCompanion
 
             // ---- 5. every map, by mode: ranked ones open their full detail, the rest open their layout in the viewer ----
             var dir2d = System.IO.Path.Combine(U.Root, "data", "maps2d");
-            var allPics = System.IO.Directory.Exists(dir2d) ? System.IO.Directory.GetFiles(dir2d, "*.webp").OrderBy(f => f).ToArray() : new string[0];
+            var allPics = System.IO.Directory.Exists(dir2d) ? System.IO.Directory.GetFiles(dir2d, "*.webp").Where(f => !IsCombinedPic(f)).OrderBy(f => f).ToArray() : new string[0];
             if (allPics.Length > 0)
             {
                 var rankedOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var m in ordered) { var f = Map2D(J.S(m, "n")); if (f != null && !rankedOf.ContainsKey(f)) rankedOf[f] = J.S(m, "n"); }
+                foreach (var m in ordered) foreach (var rv in MapRounds(J.S(m, "n"))) if (!rankedOf.ContainsKey(rv.Item2)) rankedOf[rv.Item2] = J.S(m, "n");   // a round opens its ranked map
                 Action<string> showLayout = f =>
                 {
                     mapSel = null;
@@ -908,7 +938,7 @@ namespace RivalsCompanion
                     detail.BringIntoView();
                 };
                 var more = new StackPanel(); more.Children.Add(U.Section("Every map"));
-                var mt = U.T("Every layout in the game, by mode: the ranked maps, each round of the Domination maps, and the Quick Match, arcade and event maps. Click one to open it in the viewer above.", 12.5, P.Dim);
+                var mt = U.T("Every layout in the game, by mode: the ranked maps, each round of the Domination maps, and the Quick Play, arcade and event maps. Click one to open it in the viewer above.", 12.5, P.Dim);
                 mt.TextWrapping = TextWrapping.Wrap; mt.Margin = new Thickness(0, 0, 0, 6); more.Children.Add(mt);
                 var groups = allPics.Select(f => new { f, nm = Map2DName(f) }).GroupBy(x => x.nm[1])
                     .OrderBy(g => g.Key == "Domination" ? 0 : g.Key == "Convoy" ? 1 : g.Key == "Convergence" ? 2 : 3).ThenBy(g => g.Key);

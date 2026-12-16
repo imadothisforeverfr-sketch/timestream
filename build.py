@@ -322,6 +322,9 @@ KIT = load_json(os.path.join(HERE, 'kit-counters.json'), {})
 _unq = lambda s: (s or '').replace('’', "'").replace('�', "'")
 PLAIN = {_unq(k): v for k, v in (KIT.get('plain') or {}).items() if not k.startswith('_')}
 _byname = {h['name']: h for h in heroes}
+for _n, _cs in (KIT.get('top_counters') or {}).items():
+    for _c in [_n] + list(_cs):
+        if _c not in _byname: print('top_counters: %r is not a hero name' % _c)
 _trait = {t: set(v.get('heroes', [])) for t, v in (KIT.get('traits') or {}).items()}
 for n in sorted(set(k for k in (KIT.get('subroles') or {}) if not k.startswith('_')) - set(_byname)):
     print('kit-counters.json: no hero called', n, '(subroles)')
@@ -330,6 +333,15 @@ for p in KIT.get('pairs') or []:
 for t, names in _trait.items():
     for n in sorted(names - set(_byname)):
         print('kit-counters.json: no hero called', n, '(trait %s)' % t)
+
+
+def strip_site(name):
+    """A player name without a site name glued on ("Rival · Rivals Vision" -> "Rival")."""
+    return re.sub(r'\s*[·|\-–—:]\s*rivals\s*vision\s*$', '', name or '', flags=re.I).strip()
+
+
+if strip_site('Rival · Rivals Vision') != 'Rival' or strip_site('Rival | RivalsVision') != 'Rival' or strip_site('A-B') != 'A-B':
+    raise SystemExit('strip_site self-check failed')
 
 
 def _short(n):
@@ -357,6 +369,13 @@ for e in heroes:
         hit = _has(e, into) if isinstance(into, str) else e['name'] in into
         if c and c['id'] != e['id'] and hit and not any(k['c'] == c['id'] for k in kit):
             kit.append({'c': c['id'], 'w': p['why'].replace('{e}', _short(e['name'])).replace('{c}', _short(c['name']))})
+    # 1.6.0 (user): KIT['top_counters'] names the counters that go first against a hero ("make wolverine the top counter for Dracula")
+    _top = [c for c in (_byname.get(n) for n in (KIT.get('top_counters') or {}).get(e['name'], [])) if c]
+    for c in reversed(_top):
+        if not any(k['c'] == c['id'] for k in kit):
+            print('top_counters: %s has no kit reason against %s, so it stays out' % (c['name'], e['name'])); continue
+        kit.sort(key=lambda k: k['c'] != c['id'])   # stable: moves it to the front, the rest keep their order
+    e['top'] = [c['id'] for c in _top if any(k['c'] == c['id'] for k in kit)]
     e['kit'] = kit
     e['sub'] = (KIT.get('subroles') or {}).get(e['name'], '')
     e['dps'] = (KIT.get('dps') or {}).get(e['name'], 0)
@@ -482,15 +501,37 @@ for f in glob.glob(os.path.join(RAW, 'rt_*.html')):
 # ---------- player ----------
 pid = str(CFG.get('player_id') or '')
 player = None
+an_refresh = {}   # stays empty when there's no replay analysis (a new profile): srcAt.analysis is then None
 s = good('summary', f'/api/players/{pid}/summary', lambda v: isinstance(v['heroes'], list) and isinstance(v['seasons'], list)) if pid else None
 an = good('analysis', f'/api/players/{pid}/analysis', lambda v: isinstance(v['summary']['rated'], dict)) if pid else None
 if s and an:
+    an_refresh = (an.get('refresh') or {}) if isinstance(an, dict) else {}   # when RivalsVision last read your replays
     an = an['summary']
     st = (get(f'/api/players/{pid}/verdict') or {}).get('standing', {})
+    # 1.6.0 area ratings, best source first (user): 1. the verdict page (no longer arrives), 2. the replay analysis' own rated areas,
+    # 3. the last copy that had them (saved in lastgood.json with its date), 4. none: the app falls back to your numbers vs your rank
+    try:
+        _areas = [{'l': a['label'], 'v': (a.get('rating') or {}).get('text', '')} for a in st.get('areas', [])]
+        _grp = ''
+        if not _areas:
+            _lab = {k: (v or {}).get('label', k) for k, v in (an.get('ratings') or {}).items()}
+            for k, v in ((an.get('rated') or {}).get('areas') or {}).items():
+                if isinstance(v, dict) and v.get('text'):
+                    _areas.append({'l': _lab.get(k, k), 'v': v['text']}); _grp = _grp or ((v.get('group') or {}).get('label') or '')
+        if _areas:
+            _areas_src = {'src': 'rv', 'grp': _grp, 'at': (an_refresh.get('at') or an_refresh.get('updated_at') or '') if isinstance(an_refresh, dict) else ''}
+            lastgood['areas'] = {'at': time.strftime('%Y-%m-%d %H:%M'), 'areas': _areas, 'grp': _grp}
+        elif isinstance(lastgood.get('areas'), dict) and lastgood['areas'].get('areas'):
+            _areas = lastgood['areas']['areas']; _areas_src = {'src': 'prior', 'grp': lastgood['areas'].get('grp', ''), 'at': lastgood['areas'].get('at', '')}
+        else:
+            _areas_src = {'src': 'none'}
+    except Exception as e:
+        print('skipped area ratings:', e); _areas, _areas_src = [], {'src': 'none'}
     player = {
         'rank': ((s.get('rank') or {}).get('observed') or {}).get('name'),
         'heroes': [{'n': x['entity']['name'], 'r': x['entity'].get('role', ''), 'g': x['matches'], 'w': x['wins'], 'l': x['losses'], 'kda': round(x['kda'] or 0, 2)} for x in s['heroes'] if (x.get('entity') or {}).get('name')],
-        'areas': [{'l': a['label'], 'v': (a.get('rating') or {}).get('text', '')} for a in st.get('areas', [])],
+        'areas': _areas,   # 1.6.0: RivalsVision area ratings, a prior saved copy, or none (the app then compares per-10-min numbers with your rank)
+        'areasSrc': _areas_src,
         # each rated area: label, your number, typical number for your group, RivalsVision's rating (0 = typical, below 0 = worse)
         'best': [{'l': x['label'], 'you': (x.get('raw') or {}).get('text'), 'typ': (x.get('typical') or {}).get('text'), 'stat': x.get('stat', ''),
                   'ph': x.get('phrase', ''), 'rt': x.get('rating'), 'n': (x.get('sample') or {}).get('games')} for x in an['rated'].get('best', [])],
@@ -529,13 +570,18 @@ if s:
             e['ast10'] = round(e['a'] * e['g'] / mins * 10, 2)
             if fin_ratio: e['fin10'] = round(e['kos10'] * fin_ratio, 2)
     player['finRatio'] = round(fin_ratio, 3) if fin_ratio else None
-    # the in-game name, for HOME's welcome: the public profile page's title (og:title), as anyone sees it
-    try:
-        _pa = open(os.path.join(RAW, 'player_all.html'), encoding='utf-8').read()
-        _m = re.search(r'og:title" content="([^"]{1,40})"', _pa)
-        if _m: player['name'] = html.unescape(_m.group(1)).strip()
-    except OSError:
-        pass
+    # the in-game name, for HOME's welcome: the summary's own player name; else the public profile page's title (og:title) with
+    # the site's " · Rivals Vision" ending cut off (1.6.0, user: the app looks independent, RivalsVision is a source credit only)
+    _nm = str(((s or {}).get('player') or {}).get('name') or '').strip()
+    if not _nm:
+        try:
+            _pa = open(os.path.join(RAW, 'player_all.html'), encoding='utf-8').read()
+            _m = re.search(r'og:title" content="([^"]{1,80})"', _pa)
+            if _m: _nm = html.unescape(_m.group(1)).strip()
+        except OSError:
+            pass
+    _nm = strip_site(_nm)
+    if _nm: player['name'] = _nm
     player['heroStats'] = hs
     player['statsScope'] = (s.get('season') or {}).get('name', '') if isinstance(s.get('season'), dict) else ''
     prof = (s.get('proficiency') or {}).get('heroes') or []
@@ -554,7 +600,8 @@ if s:
     # when RivalsVision itself last read this profile (unix seconds), so the app can tell stale source data from an app bug
     cc_ = s.get('current_competitive') or {}; ps_ = s.get('proficiency_status') or {}; pr_ = s.get('proficiency') or {}
     player['srcAt'] = {'profile': cc_.get('fetched_at') or cc_.get('observed_at'), 'profileExpires': cc_.get('expires_at'),
-                       'prof': ps_.get('fetched_at') or pr_.get('observed_at'), 'built': s.get('generated_at')}
+                       'prof': ps_.get('fetched_at') or pr_.get('observed_at'), 'built': s.get('generated_at'),
+                       'analysis': an_refresh.get('read_at') or an_refresh.get('finished_at')}
 
 # ---------- rivalstracker profile: every season's ranked totals (raw/rtp_profile.html, fetched by update.py) ----------
 RT_LEVELS = [f'{t} {r}' for t in ('Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Grandmaster', 'Celestial') for r in ('III', 'II', 'I')] + ['Eternity', 'One Above All']
@@ -1081,6 +1128,362 @@ if player is not None and hist['matches']:
             'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt, 'streakModes': list(STREAK_MODES), 'streakN': len(sq),
             'maps': by('map'), 'mapModes': by('mm'), 'queues': by('mode'),
             'roles': roles, 'rolesN': len(l20)}
+# ---------- ImpactEngine, match-stats mode (1.6.0): a 0-100 Impact Score per game with its top plus / minus drivers ----------
+# Inputs per game: kills, deaths, assists (every saved game) and, where Timestream has read your own public match page
+# (data/match-stats.json, update.py fetch_my_match_stats), final hits, damage, damage taken and healing. All per 10 minutes and
+# compared with what players of the same role did: first the lobbies of your own read games (other players' per-role averages,
+# numbers only), else starting values. Each stat adds weight x log2(yours / typical), capped; dealing lots of damage with few
+# final hits (feeding ults, no kills secured) costs extra. Score = 50 + 50 * tanh(sum / 2.2): 50 = a typical player of that role
+# in your games. No formula from the game exists: the score is checked against RivalsVision's replay impact and its scoreboard
+# score on the games that have them ('check'). Replay-event mode is parked for good (user, 2026-12-16): no allowed source has an event list.
+def season_wrapped(matches, scored, scope, name):
+    """one season's story from saved games: totals, top heroes, best hero by Impact, streaks, best/worst map, Impact by week"""
+    ms = sorted([(u, m) for u, m in matches.items() if m.get('scope') == scope and m.get('mode') in ('Quick Play', 'Competitive') and m.get('t')],
+                key=lambda um: um[1]['t'])
+    if len(ms) < 5: return None
+    won = lambda m: bool(m.get('win'))
+    lost = lambda m: m.get('out') == 'loss' or (m.get('out') == '' and not m.get('win'))
+    pct = lambda w, g: round(100.0 * w / g, 1) if g else None
+    avg = lambda xs: round(sum(xs) / len(xs)) if xs else None
+    g = len(ms); w = sum(1 for _, m in ms if won(m)); l = sum(1 for _, m in ms if lost(m))
+    out = {'season': name, 'from': ms[0][1]['t'], 'to': ms[-1][1]['t'], 'g': g, 'w': w, 'l': l, 'wr': pct(w, g),
+           'h': round(sum((m.get('dur') or 0) for _, m in ms) / 3600.0, 1),
+           'modes': {md: {'g': sum(1 for _, m in ms if m.get('mode') == md), 'w': sum(1 for _, m in ms if m.get('mode') == md and won(m))} for md in ('Quick Play', 'Competitive')},
+           'mvp': sum(1 for _, m in ms if m.get('aw') in ('MVP', 'SVP'))}
+    byh = {}
+    for u, m in ms: byh.setdefault((m.get('hero') or '')[:4], []).append((u, m))
+    heroes = []
+    for hid, gs in byh.items():
+        sc = [scored[u]['s'] for u, _ in gs if u in scored]
+        heroes.append({'id': hid, 'g': len(gs), 'w': sum(1 for _, m in gs if won(m)), 'wr': pct(sum(1 for _, m in gs if won(m)), len(gs)),
+                       'ie': avg(sc), 'ieN': len(sc), 'h': round(sum((m.get('dur') or 0) for _, m in gs) / 3600.0, 1)})
+    out['heroes'] = sorted([e for e in heroes if e['id'] and e['g'] >= 3], key=lambda e: (-e['g'], -(e['ie'] or 0)))[:3]   # 3+ games to count as a top hero
+    cand = [e for e in heroes if e['ieN'] >= 5 and e['ie'] is not None]
+    out['best'] = max(cand, key=lambda e: e['ie']) if cand else None
+    # streaks: wins in a row / losses in a row, in play order (a draw or unknown result ends both)
+    bw = bl = cw = cl = 0; bw_end = bl_end = 0
+    for _, m in ms:
+        cw = cw + 1 if won(m) else 0; cl = cl + 1 if lost(m) else 0
+        if cw > bw: bw, bw_end = cw, m['t']
+        if cl > bl: bl, bl_end = cl, m['t']
+    out['streak'] = {'w': bw, 'wAt': bw_end, 'l': bl, 'lAt': bl_end}
+    bym = {}
+    for _, m in ms:
+        if m.get('map'): bym.setdefault(m['map'], []).append(m)
+    maps = [{'n': k, 'g': len(v), 'wr': pct(sum(1 for m in v if won(m)), len(v))} for k, v in bym.items() if len(v) >= 3]
+    out['mapBest'] = max(maps, key=lambda e: (e['wr'], e['g'])) if maps else None
+    worst = min(maps, key=lambda e: (e['wr'], -e['g'])) if len(maps) >= 2 else None
+    out['mapWorst'] = worst if worst and out['mapBest'] and worst['n'] != out['mapBest']['n'] else None
+    # Impact Score by week (Monday start, local time), and the best game
+    wk = {}
+    for u, m in ms:
+        if u not in scored: continue
+        lt = time.localtime(m['t']); monday = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - lt.tm_wday, 0, 0, 0, 0, 0, -1))
+        wk.setdefault(monday, []).append(scored[u]['s'])
+    out['weeks'] = [{'wk': time.strftime('%b %d', time.localtime(k)).replace(' 0', ' '), 's': avg(v), 'g': len(v)} for k, v in sorted(wk.items())]
+    best_g = max(((u, m) for u, m in ms if u in scored), key=lambda um: scored[um[0]]['s'], default=None)
+    out['top'] = {'id': best_g[0], 's': scored[best_g[0]]['s'], 'h': (best_g[1].get('hero') or '')[:4], 'map': best_g[1].get('map', ''), 't': best_g[1]['t'], 'mode': best_g[1].get('mode', ''),
+                  'k': best_g[1].get('k', 0), 'd': best_g[1].get('d', 0), 'a': best_g[1].get('a', 0), 'win': won(best_g[1])} if best_g else None
+    return out
+
+def _check_wrapped():
+    base = 1796000000
+    ms = {}
+    seq = [True, True, True, False, False, True, True, True, True, False]
+    for i, wn in enumerate(seq):
+        ms['u%d' % i] = {'scope': 's', 'mode': 'Competitive' if i % 2 else 'Quick Play', 'hero': '1036001' if i < 6 else '1059001', 'win': wn,
+                         'out': 'win' if wn else 'loss', 't': base + i * 86400, 'dur': 600, 'map': 'A' if i < 5 else 'B', 'k': i, 'd': 1, 'a': 2, 'aw': 'MVP' if i == 2 else ''}
+    ms['other'] = dict(ms['u0'], scope='x')
+    sc = {'u%d' % i: {'s': 40 + i * 5} for i in range(10)}
+    r = season_wrapped(ms, sc, 's', 'Season T')
+    assert r['g'] == 10 and r['w'] == 7 and r['l'] == 3 and r['wr'] == 70.0 and r['h'] == 1.7, r
+    assert r['streak']['w'] == 4 and r['streak']['l'] == 2, r['streak']
+    assert r['heroes'][0]['id'] == '1036' and r['heroes'][0]['g'] == 6 and r['best']['id'] == '1036', r['heroes']
+    assert r['mapBest']['n'] == 'B' and r['mapWorst']['n'] == 'A', (r['mapBest'], r['mapWorst'])
+    assert r['top']['s'] == 85 and r['mvp'] == 1 and sum(x['g'] for x in r['weeks']) == 10
+    assert season_wrapped(ms, sc, 'nope', '') is None
+_check_wrapped()
+
+IE_STATS = ('k', 'd', 'a', 'fh', 'dmg', 'tk', 'heal')
+IE_LABEL = {'k': 'Kills', 'd': 'Deaths', 'a': 'Assists', 'fh': 'Final hits', 'dmg': 'Damage', 'tk': 'Damage taken',
+            'heal': 'Healing', 'feed': 'Damage without final hits'}
+IE_PRIOR = {'Duelist': {'k': 15, 'd': 7.5, 'a': 3, 'fh': 7, 'dmg': 11000, 'tk': 7000, 'heal': 50},
+            'Vanguard': {'k': 20, 'd': 6, 'a': 7, 'fh': 8, 'dmg': 13000, 'tk': 22000, 'heal': 1500},
+            'Strategist': {'k': 15, 'd': 5.5, 'a': 25, 'fh': 3.5, 'dmg': 6000, 'tk': 8000, 'heal': 18000}}
+IE_W = {'Duelist': {'fh': .9, 'k': .5, 'dmg': .5, 'a': .15, 'd': -.9},
+        'Vanguard': {'tk': .6, 'k': .4, 'a': .3, 'dmg': .3, 'fh': .3, 'd': -.8},
+        'Strategist': {'heal': .9, 'a': .5, 'k': .25, 'dmg': .2, 'd': -.8}}
+IE_W_KDA = {'Duelist': {'k': .9, 'a': .2, 'd': -.9}, 'Vanguard': {'k': .6, 'a': .5, 'd': -.8}, 'Strategist': {'a': .8, 'k': .4, 'd': -.8}}
+IE_PRIOR_N = 12   # starting values count as 12 lobby players
+
+
+def ie_base(mstats):
+    """Typical per-10-minute numbers per role: the other players in your read games, pulled toward the starting values."""
+    out = {}
+    for role, pr in IE_PRIOR.items():
+        n = IE_PRIOR_N; acc = {k: v * IE_PRIOR_N for k, v in pr.items()}
+        for g in mstats.values():
+            L = ((g or {}).get('lobby') or {}).get(role)
+            if not L or not L.get('n'): continue
+            n += L['n']
+            for k in IE_STATS: acc[k] += (L.get(k) or 0) * L['n']
+        out[role] = {k: round(acc[k] / n, 2) for k in IE_STATS}
+        out[role]['n'] = n - IE_PRIOR_N
+    return out
+
+
+def ie_score(m, line, role, base):
+    """One game: m = the saved match (k, d, a, dur), line = your own stat line from its match page or None.
+    Returns {'s': 0-100, 'src': 'stats' | 'kda', 'drv': [{'k', 'p', 'x', 'b', 'r'}...] biggest first} or None."""
+    import math
+    dur = (line or {}).get('dur') or m.get('dur') or 0
+    if dur < 120 or role not in IE_W: return None
+    b = base[role]; mins10 = dur / 600.0
+    src = 'stats' if line and line.get('me') else 'kda'
+    me = line['me'] if src == 'stats' else {'k': m.get('k') or 0, 'd': m.get('d') or 0, 'a': m.get('a') or 0}
+    x = {k: (me.get(k) or 0) / mins10 for k in IE_STATS if k in me}
+    W = IE_W[role] if src == 'stats' else IE_W_KDA[role]
+    drv = []
+    for k, w in W.items():
+        if k not in x or not b.get(k): continue
+        r = (x[k] + 0.15 * b[k]) / (1.15 * b[k])
+        c = w * max(-1.5, min(1.5, math.log2(r)))
+        drv.append({'k': k, 'c': c, 'x': round(x[k], 2), 'b': b[k], 'r': round(x[k] / b[k], 2)})
+    if src == 'stats' and role in ('Duelist', 'Vanguard') and b.get('dmg') and b.get('fh') and x.get('dmg'):
+        eff = (x['fh'] / x['dmg']) / (b['fh'] / b['dmg'])
+        if x['dmg'] / b['dmg'] > 1.1 and eff < 0.65:
+            drv.append({'k': 'feed', 'c': -min(0.8, 1.2 * (0.65 - eff)), 'x': round(x['fh'] / x['dmg'] * 10000, 2),
+                        'b': round(b['fh'] / b['dmg'] * 10000, 2), 'r': round(eff, 2)})
+    S = sum(d['c'] for d in drv)
+    for d in drv: d['p'] = round(25 * d.pop('c'), 1)   # roughly score points each stat moved the game
+    drv.sort(key=lambda d: -abs(d['p']))
+    return {'s': int(round(50 + 50 * math.tanh(S / 2.2))), 'src': src, 'drv': drv}
+
+
+def _pearson(pairs):
+    if len(pairs) < 4: return None
+    xs, ys = [a for a, _ in pairs], [b for _, b in pairs]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    sx = sum((a - mx) ** 2 for a in xs) ** .5; sy = sum((b - my) ** 2 for b in ys) ** .5
+    return round(sum((a - mx) * (b - my) for a, b in pairs) / (sx * sy), 2) if sx and sy else None
+
+
+def _check_ie():   # self-check on every build: a typical game is ~50, a great one higher, a feeding one lower, deaths hurt
+    base = {r: dict(v, n=0) for r, v in IE_PRIOR.items()}
+    typ = ie_score({'k': 15, 'd': 7.5, 'a': 3, 'dur': 600}, None, 'Duelist', base)
+    great = ie_score({'k': 30, 'd': 3, 'a': 6, 'dur': 600}, None, 'Duelist', base)
+    bad = ie_score({'k': 6, 'd': 14, 'a': 1, 'dur': 600}, None, 'Duelist', base)
+    feed = ie_score({'dur': 600}, {'dur': 600, 'me': {'k': 15, 'd': 7.5, 'a': 3, 'fh': 2, 'dmg': 16000, 'tk': 7000, 'heal': 0}}, 'Duelist', base)
+    clean = ie_score({'dur': 600}, {'dur': 600, 'me': {'k': 15, 'd': 7.5, 'a': 3, 'fh': 7, 'dmg': 16000, 'tk': 7000, 'heal': 0}}, 'Duelist', base)
+    ok = (45 <= typ['s'] <= 55 and great['s'] > 75 and bad['s'] < 25 and feed['s'] < clean['s']
+          and any(d['k'] == 'feed' for d in feed['drv']) and ie_score({'k': 1, 'd': 0, 'a': 0, 'dur': 60}, None, 'Duelist', base) is None)
+    if not ok: raise SystemExit('ImpactEngine self-check failed: %r %r %r %r %r' % (typ, great, bad, feed, clean))
+_check_ie()
+
+
+IE_HABIT = {'Died a lot': 'Keep one escape for the way out, and stay where a healer can see you.', 'Bad trades': 'Take fights only when your tank is in or their escape is used.', 'Damage not converting': 'After each hit, switch to the lowest enemy in reach, not their tank.', 'Low healing': 'Stand where you can see your frontline, and heal before you shoot.', 'Not taking space': 'Walk forward with your shield up when your team is ready to follow.', 'Low damage': 'Take an angle near cover where you can see the enemy, not behind your tank.'}
+
+
+def ie_pills(m, line, role, base):
+    """Insight pills (1.6.0, roadmap 2): short green / red notes for one game, from per-10-minute efficiency ratios compared with
+    the same role's typical (role-normalized). Each: {'t': short text, 'good': bool, 'd': detail}. Only clear differences count:
+    a stat within about +-30% of typical makes no pill."""
+    dur = (line or {}).get('dur') or m.get('dur') or 0
+    if dur < 120 or role not in base: return []
+    b = base[role]; t10 = dur / 600.0
+    me = (line or {}).get('me') or {'k': m.get('k') or 0, 'd': m.get('d') or 0, 'a': m.get('a') or 0}
+    x = {k: (me.get(k) or 0) / t10 for k in IE_STATS if k in me}
+    f1 = lambda v: ('%.1f' % v).rstrip('0').rstrip('.')
+    fk = lambda v: f1(v / 1000) + 'k' if v >= 1000 else str(int(round(v)))
+    out = []
+
+    def add(good, t, d, r, k=''):   # k: the Impact driver this pill covers (its ▲/▼ line is then left out)
+        p_ = {'t': t, 'good': good, 'd': d, 'r': round(r, 2), 'k': k}
+        if not good and t in IE_HABIT: p_['h'] = IE_HABIT[t]   # one habit to practise, in the red pill's tooltip (coaching session, 1.6.0)
+        out.append(p_)
+    # deaths per 10 minutes (every role)
+    if b.get('d'):
+        r = x['d'] / b['d']
+        if r <= 0.7: add(True, 'Stayed alive', f"{f1(x['d'])} deaths per 10 min (typical {f1(b['d'])})", r, 'd')
+        elif r >= 1.35: add(False, 'Died a lot', f"{f1(x['d'])} deaths per 10 min (typical {f1(b['d'])})", r, 'd')
+    # what each death bought: eliminations (kills + assists) per death
+    kpd, bkpd = (x['k'] + x['a']) / max(x['d'], 0.6), (b['k'] + b['a']) / max(b['d'], 0.6)
+    if bkpd:
+        r = kpd / bkpd
+        if r >= 1.4: add(True, 'Traded well', f"{f1(kpd)} kills + assists per death (typical {f1(bkpd)})", r)
+        elif r <= 0.65: add(False, 'Bad trades', f"{f1(kpd)} kills + assists per death (typical {f1(bkpd)})", r)
+    if line and line.get('me'):
+        # final hits per damage: damage that finished enemies (Duelist / Vanguard)
+        if role in ('Duelist', 'Vanguard') and x.get('dmg', 0) > 0 and b.get('dmg') and b.get('fh'):
+            e, be = x['fh'] / x['dmg'] * 10000, b['fh'] / b['dmg'] * 10000
+            r = e / be
+            if r >= 1.3: add(True, 'Finished fights', f"{f1(e)} final hits per 10k damage (typical {f1(be)})", r, 'fh')
+            elif r <= 0.65 and x['dmg'] >= 0.8 * b['dmg']: add(False, 'Damage not converting', f"{f1(e)} final hits per 10k damage (typical {f1(be)}): damage spread out or feeding ults", r, 'fh')
+        if role == 'Strategist' and b.get('heal'):
+            r = x.get('heal', 0) / b['heal']
+            if r >= 1.3: add(True, 'Big healing', f"{fk(x.get('heal', 0))} healing per 10 min (typical {fk(b['heal'])})", r, 'heal')
+            elif r <= 0.7: add(False, 'Low healing', f"{fk(x.get('heal', 0))} healing per 10 min (typical {fk(b['heal'])})", r, 'heal')
+            hpd, bhpd = x.get('heal', 0) / max(x['d'], 0.6), b['heal'] / max(b['d'], 0.6)
+            r = hpd / bhpd
+            if r >= 1.5: add(True, 'Healing per life', f"{fk(hpd)} healing per death (typical {fk(bhpd)})", r)
+        if role == 'Vanguard' and b.get('tk'):
+            r = x.get('tk', 0) / b['tk']
+            if r >= 1.3: add(True, 'Soaked damage', f"{fk(x.get('tk', 0))} damage taken per 10 min (typical {fk(b['tk'])})", r, 'tk')
+            elif r <= 0.7: add(False, 'Not taking space', f"{fk(x.get('tk', 0))} damage taken per 10 min (typical {fk(b['tk'])})", r, 'tk')
+        if role in ('Duelist', 'Vanguard') and b.get('dmg'):
+            r = x.get('dmg', 0) / b['dmg']
+            if r >= 1.35: add(True, 'High damage', f"{fk(x.get('dmg', 0))} damage per 10 min (typical {fk(b['dmg'])})", r, 'dmg')
+            elif r <= 0.65: add(False, 'Low damage', f"{fk(x.get('dmg', 0))} damage per 10 min (typical {fk(b['dmg'])})", r, 'dmg')
+    if m.get('aw') in ('MVP', 'SVP'): add(True, m['aw'], 'the game named you ' + m['aw'], 2.0)
+    # strongest first, at most 3 good and 3 bad
+    good = sorted([p for p in out if p['good']], key=lambda p: -max(p['r'], 1 / max(p['r'], 0.01)))[:3]   # 'Stayed alive' is strongest at a SMALL r (QC 1.6.0)
+    bad = sorted([p for p in out if not p['good']], key=lambda p: (p['r'] if p['r'] < 1 else 1 / p['r']))[:3]
+    return good + bad
+
+
+def _check_pills():
+    base = {r: dict(v, n=0) for r, v in IE_PRIOR.items()}
+    g = ie_pills({'k': 30, 'd': 3, 'a': 6, 'dur': 600, 'aw': 'MVP'}, None, 'Duelist', base)
+    b = ie_pills({'dur': 600}, {'dur': 600, 'me': {'k': 8, 'd': 14, 'a': 2, 'fh': 2, 'dmg': 12000, 'tk': 7000, 'heal': 0}}, 'Duelist', base)
+    s = ie_pills({'dur': 600}, {'dur': 600, 'me': {'k': 15, 'd': 5.5, 'a': 25, 'fh': 3, 'dmg': 6000, 'tk': 8000, 'heal': 30000}}, 'Strategist', base)
+    names = lambda ps: {p['t'] for p in ps}
+    ok = ({'Stayed alive', 'Traded well', 'MVP'} <= names(g) and all(p['good'] for p in g)
+          and {'Died a lot', 'Bad trades', 'Damage not converting'} <= names(b) and not any(p['good'] for p in b) and all(p.get('h') for p in b) and not any('h' in p for p in g)
+          and 'Big healing' in names(s) and ie_pills({'dur': 60}, None, 'Duelist', base) == []
+          and [p['t'] for p in g].index('Stayed alive') < [p['t'] for p in g].index('MVP'))   # deaths 0.4x typical (strength 2.5) beats MVP (2.0)
+    if not ok: raise SystemExit('insight pills self-check failed: %r %r %r' % (g, b, s))
+_check_pills()
+
+if player is not None and hist['matches']:
+    try:
+        _ms = json.load(open(os.path.join(HERE, 'data', 'match-stats.json'), encoding='utf-8'))
+        if not isinstance(_ms, dict): _ms = {}
+    except Exception:
+        _ms = {}
+    _ms = {u: g for u, g in _ms.items() if isinstance(g, dict) and g.get('me')}
+    _base = ie_base(_ms)
+    _scored = {}
+    for u, m in hist['matches'].items():
+        if m.get('mode') not in STREAK_MODES: continue
+        h_ = byid.get((m.get('hero') or '')[:4])
+        role_ = VARIANT_ROLE.get(m.get('hero') or '') if (m.get('hero') or '')[:4] == '1057' else (m.get('role') or (h_['role'] if h_ else ''))
+        sc_ = ie_score(m, _ms.get(u), role_, _base)
+        if sc_: sc_['pills'] = ie_pills(m, _ms.get(u), role_, _base)
+        if sc_: sc_['t'] = m.get('t') or 0; sc_['h'] = (m.get('hero') or '')[:4]; sc_['win'] = bool(m.get('win')); sc_['mode'] = m.get('mode'); _scored[u] = sc_
+    _last = sorted(_scored.items(), key=lambda kv: -kv[1]['t'])[:30]
+    _avg = lambda xs: round(sum(xs) / len(xs)) if xs else None
+    if _last:
+        _byh = {}
+        for u, g in _last: _byh.setdefault(g['h'], []).append(g['s'])
+        _rv = [(g['s'], hist['impact'][u]['v']) for u, g in _scored.items() if u in hist.get('impact', {})]
+        _pf = [(g['s'], _ms[u]['me']['perf']) for u, g in _scored.items() if u in _ms and isinstance(_ms[u]['me'].get('perf'), (int, float))]
+        player['ie'] = {'n': len(_last), 'avg': _avg([g['s'] for _, g in _last]),
+                        'win': _avg([g['s'] for _, g in _last if g['win']]), 'loss': _avg([g['s'] for _, g in _last if not g['win']]),
+                        'seq': [g['s'] for _, g in reversed(_last)], 'statsN': sum(1 for _, g in _last if g['src'] == 'stats'),
+                        'heroes': sorted([{'id': h, 'g': len(v), 'v': _avg(v)} for h, v in _byh.items()], key=lambda e: -e['g']),
+                        'check': {'rvN': len(_rv), 'rvR': _pearson(_rv), 'perfN': len(_pf), 'perfR': _pearson(_pf)},
+                        'base': _base, 'all': len(_scored)}
+        player['ie']['mode'] = {'used': 'stats10', 'statsN': sum(1 for g in _scored.values() if g['src'] == 'stats'), 'kdaN': sum(1 for g in _scored.values() if g['src'] == 'kda'), 'events': False}
+        # 1.6.0 (user): latest session from the live tracker's snapshots. The 60 s polls only say online / in a match; stats arrive per
+        # finished game, so the session is game-to-game swings (no rounds or moments: no allowed source has them, see TODO.md).
+        try:
+            _ses = []
+            for u, g in sorted(_scored.items(), key=lambda kv: -kv[1]['t']):
+                if _ses:   # 't' is when a match ENDED (played_at = start + duration): the gap runs from this game's end to the newer game's start
+                    _nu, _ng = _ses[-1]; _newer_start = _ng['t'] - (hist['matches'][_nu].get('dur') or 0)
+                    if _newer_start - g['t'] > 45 * 60: break
+                _ses.append((u, g))
+            if _ses:
+                import math as _m
+                _ss = [g['s'] for _, g in _ses]
+                _rds = [hist['matches'][u].get('rd') for u, _ in _ses if isinstance(hist['matches'][u].get('rd'), (int, float))]
+                _rat = {}
+                for _, g in _ses:
+                    for d_ in g.get('drv') or []:
+                        if d_.get('k') in IE_STATS and isinstance(d_.get('r'), (int, float)) and d_['r'] > 0: _rat.setdefault(d_['k'], []).append(d_['r'])
+                _st = []
+                for k_, rs_ in _rat.items():
+                    gm = _m.exp(sum(_m.log(x) for x in rs_) / len(rs_))
+                    if abs(_m.log(gm)) >= _m.log(1.2): _st.append({'k': k_, 'r': round(gm, 2), 'n': len(rs_), 'good': (gm < 1) if k_ in ('d', 'tk') else (gm > 1)})
+                _st.sort(key=lambda e: -abs(_m.log(e['r'])))
+                _t0 = _ses[-1][1]['t'] - (hist['matches'][_ses[-1][0]].get('dur') or 0); _t1 = _ses[0][1]['t']
+                player['ie']['session'] = {'g': len(_ses), 'w': sum(1 for _, g in _ses if g['win']), 'avg': _avg(_ss), 'usual': player['ie']['avg'],
+                                           'last': _ss[0], 'prev': _ss[1] if len(_ss) > 1 else None, 'from': _t0, 'to': _t1,
+                                           'rank': round(sum(_rds), 1) if _rds else None, 'rankN': len(_rds), 'stats': _st[:2], 'seq': list(reversed(_ss))}
+        except Exception as e:
+            print('  session summary skipped:', e)
+    for r_ in player.get('recent') or []:
+        if r_.get('id') in _scored: r_['ie'] = _scored[r_['id']]['s']
+    # ---- 1.6.0 (user): RivalsVision's ranked Impact, laid out like its own card: the rating, areas of play, fights, ults, how you died,
+    # moments. From YOUR replay analysis, which your browser passes on (bridge) or the last good copy. Your own games only.
+    try:
+        _ra = an or {}
+        _imp = _ra.get('impact') or {}; _rt = _imp.get('rating') or {}; _rated = _ra.get('rated') or {}
+        _areas = []
+        for k, a_ in ((_rated.get('areas') or {}).items()):
+            if not isinstance(a_, dict) or a_.get('rating') is None: continue
+            m_ = (_ra.get('ratings') or {}).get(k) or {}
+            _areas.append({'k': k, 'l': m_.get('label') or k.capitalize(), 'r': a_['rating'], 't': a_.get('text') or '',
+                           'mean': m_.get('mean'), 'g': (a_.get('sample') or {}).get('games') or m_.get('games'), 'note': (a_.get('sample') or {}).get('note') or ''})
+        _order = ['aim', 'priority', 'impact', 'ultimates', 'utility', 'positioning', 'survival']
+        _areas.sort(key=lambda x: _order.index(x['k']) if x['k'] in _order else 99)
+        _seq = [round(x['v'], 2) for x in sorted(hist.get('impact', {}).values(), key=lambda x: x['t'])][-30:]
+        _dc = (_ra.get('deaths') or {})
+        player['rvRanked'] = {
+            'rating': _rt.get('rating'), 'text': _rt.get('text') or '', 'group': (_rt.get('group') or {}).get('label') or '',
+            'players': (_rt.get('group') or {}).get('players'), 'meaning': _rated.get('meaning') or '', 'games': (_rt.get('sample') or {}).get('games') or _imp.get('games'),
+            'note': (_rt.get('sample') or {}).get('note') or '', 'seq': _seq, 'areas': _areas,
+            'fights': _ra.get('fights') or {}, 'ults': _ra.get('ults') or {},
+            'deaths': {'total': _dc.get('total'), 'mistake': _dc.get('mistake'),
+                       'causes': [{'id': c.get('id', ''), 't': c.get('title', ''), 'c': c.get('count') or 0,
+                                   'ex': [{'u': e.get('match_uid', ''), 't': e.get('t')} for e in (c.get('examples') or [])[:3]]} for c in (_dc.get('causes') or [])[:8]]},
+            'moments': [{'u': m.get('match_uid', ''), 'at': m.get('played_at'), 'h': str((m.get('hero') or {}).get('id') or ''), 't': m.get('t'), 'title': m.get('title', ''),
+                         'kind': m.get('kind', '')} for m in (_ra.get('moments') or [])[:8]],
+            'read': sources.get('analysis', {}).get('at', '') if isinstance(sources, dict) else ''} if _rt.get('text') else None
+    except Exception as ex:
+        print('ranked impact skipped', ex); player['rvRanked'] = None
+    # ---- roadmap 7: Season Wrapped. The season being played, from the games Timestream saved (Quick Play + Competitive) ----
+    try:
+        _ws = live_sc
+    except NameError:
+        _ws = None
+    try:   # a bad saved match only drops Season Wrapped, never the data build
+        player['wrapped'] = season_wrapped(hist['matches'], _scored, _ws, hist['names'].get(_ws, '') if _ws else '') if _ws else None
+    except Exception as ex:
+        print('season wrapped skipped', ex); player['wrapped'] = None
+    # live tracker (roadmap 3): per-10-minute targets for the heroes you play most lately, shown while you're in a match.
+    # Target = what you average in your GOOD games on that hero (Impact Score 60+), else the better quarter of your games.
+    _rec = sorted([(u, m) for u, m in hist['matches'].items() if m.get('mode') in STREAK_MODES and (m.get('dur') or 0) >= 120],
+                  key=lambda um: -(um[1].get('t') or 0))[:60]
+    _byh2 = {}
+    for u, m in _rec: _byh2.setdefault((m.get('hero') or '')[:4], []).append((u, m))
+    _tg = []
+    for h, gs in sorted(_byh2.items(), key=lambda kv: -len(kv[1]))[:3]:
+        if len(gs) < 3 or h not in byid: continue
+        r10 = lambda m, k: (m.get(k) or 0) / (m['dur'] / 600.0)
+        good = [m for u, m in gs if u in _scored and _scored[u]['s'] >= 60]
+        if len(good) >= 2:
+            tk, td, ta = [sum(r10(m, k) for m in good) / len(good) for k in ('k', 'd', 'a')]; frm = 'good'
+        else:
+            q = lambda k, hi: sorted(r10(m, k) for _, m in gs)[int((len(gs) - 1) * (0.75 if hi else 0.25))]
+            tk, td, ta, frm = q('k', True), q('d', False), q('a', True), 'quarter'
+        _tg.append({'id': h, 'g': len(gs), 'k': round(sum(r10(m, 'k') for _, m in gs) / len(gs), 1), 'd': round(sum(r10(m, 'd') for _, m in gs) / len(gs), 1),
+                    'a': round(sum(r10(m, 'a') for _, m in gs) / len(gs), 1), 'tk': round(tk, 1), 'td': round(td, 1), 'ta': round(ta, 1), 'from': frm,
+                    'ie': _avg([_scored[u]['s'] for u, _ in gs if u in _scored])})
+    player['targets'] = _tg
+    if mine:
+        # Tilt Guard (roadmap 4): Impact Score right after a losing run vs your usual, and your last 3 games
+        _sc_of = lambda m: (_scored.get(uid_of.get(id(m))) or {}).get('s')
+        _aft = [x for x in (_sc_of(m) for m in after_losses(sq)) if x is not None]
+        _l3 = [x for x in (_sc_of(m) for m in sq[-3:]) if x is not None]
+        _all = [g['s'] for g in _scored.values()]
+        mine['tilt'].update({'ieAfter': _avg(_aft), 'ieAfterN': len(_aft), 'ieAll': _avg(_all), 'ieLast3': _avg(_l3) if len(_l3) == 3 else None})
+        mine['tilt']['ieDrop'] = bool(len(_l3) == 3 and _all and _avg(_l3) <= _avg(_all) - 15)
+        _lu = uid_of.get(id(ms[-1]))
+        if _lu in _scored:
+            g = _scored[_lu]
+            mine['recap']['ie'] = {'s': g['s'], 'src': g['src'], 'drv': g['drv'], 'pills': g.get('pills') or [],
+                                   'usual': _avg([x['s'] for u, x in _scored.items() if u != _lu and x['h'] == g['h'] and x['src'] == g['src']])}   # same kind of score only (QC 1.6.0)
 def steam_html(t):
     """A Steam news post (BBCode) in the same shape as a marvelrivals.com patch-notes page: <h2>/<h3> headings, lines split by <br>,
     times written "09:00:00" (Steam writes "09 : 00 : 00")."""
@@ -1299,11 +1702,126 @@ def map_stats():
     return out
 
 
+# ---- roadmap 6: team-up win rates (rivalstracker.com/heroes/team-ups, public page; current season, Competitive, all ranks) ----
+def tu_key(n):
+    import unicodedata
+    n = unicodedata.normalize('NFKD', html.unescape(n or '')).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]', '', n)
+
+def parse_teamups(t):
+    rows = {}
+    for tr in re.findall(r'<tr class="team-up-row"[^>]*>(.*?)</tr>', t, re.S):
+        nm = re.search(r'<strong class="team-up-name">(.*?)</strong>', tr, re.S)
+        tds = [re.sub(r'<[^>]+>', '', x).strip() for x in re.findall(r'<td[^>]*>(.*?)</td>', tr, re.S)]
+        if not nm or len(tds) < 4: continue
+        try:
+            wr, pr, n = float(tds[1].rstrip('%')), float(tds[2].rstrip('%')), int(tds[3].replace(',', ''))
+        except ValueError:
+            continue
+        name = html.unescape(re.sub(r'<[^>]+>', '', nm.group(1)).strip())
+        rows[tu_key(name)] = {'n': name, 'tier': tds[0], 'wr': wr, 'pr': pr, 'm': n,
+                              'heroes': sorted(set(re.findall(r'img_selecthero_(\d{4})\d+\.png', tr)))}
+    sel = re.findall(r'<option[^>]*selected[^>]*>([^<]*)', t)
+    return {'season': sel[0].strip() if sel else '', 'mode': sel[1].strip() if len(sel) > 1 else '', 'rows': rows}
+
+def _check_teamups():
+    t = ('<option selected>Season 11.5</option><option selected>Competitive</option><tr class="team-up-row" data-team-up-id="1"><th>'
+         '<strong class="team-up-name">Ragnar&#246;k</strong><img src="/x/img_selecthero_1014001.png"><img src="/x/img_selecthero_1024001.png"></th>'
+         '<td><span>S</span></td><td>60.65%</td><td>0.84%</td><td>5,548</td></tr>')
+    r = parse_teamups(t)
+    assert r['season'] == 'Season 11.5' and r['mode'] == 'Competitive', r
+    e = r['rows'][tu_key('Ragnarok')]
+    assert e['wr'] == 60.65 and e['m'] == 5548 and e['heroes'] == ['1014', '1024'] and e['tier'] == 'S', e
+_check_teamups()
+team_ups = None
+_tuf = os.path.join(RAW, 'teamups_rt.html')
+if os.path.exists(_tuf):
+    try:
+        team_ups = parse_teamups(open(_tuf, encoding='utf-8', errors='replace').read())
+        team_ups['fetched'] = time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(_tuf)))
+        if len(team_ups['rows']) < 10: team_ups = None
+    except Exception as ex:
+        print('team-up win rates skipped', ex); team_ups = None
+
+# ---- roadmap 5: proficiency pace learned from this player's own games (no invented formula) ----
+# Two kinds of reading: exact points the player typed or read off a screenshot in the app (data/prof-readings.json:
+# {hero: [{lv, pts, at}]}), and RivalsVision's level-only readings (hist['prof'] ups). Points gained between two readings,
+# divided by the minutes played on that hero in between (saved matches, Quick Play + Competitive), give points per 10 min.
+PROF_READ = os.path.join(os.path.dirname(OUT), 'prof-readings.json')
+
+def prof_cum(lv, pts, ranks):
+    """points from level 1 to (lv, pts) with the per-level points of each tier"""
+    tot = 0.0
+    for n_, a_, b_, x_ in ranks:
+        for l_ in range(a_, b_ + 1):
+            if l_ >= lv: return tot + pts
+            tot += x_
+    return tot + pts
+
+def prof_xp(lv, ranks):
+    for n_, a_, b_, x_ in ranks:
+        if a_ <= lv <= b_: return x_
+    return ranks[-1][3] if ranks else 0
+
+def prof_learn(readings, ups, matches, ranks):
+    """{pp10, lo, hi, min, pts, n, src, lv, sure} or None. lo/hi: the range the level-only readings allow."""
+    gained = lo = hi = mins = 0.0; n = 0; src = set(); last_lv = 0
+    rs = sorted([r for r in readings or [] if isinstance(r, dict) and r.get('at') and r.get('lv')], key=lambda r: r['at'])
+    for r1, r2 in zip(rs, rs[1:]):
+        g = prof_cum(r2['lv'], r2.get('pts') or 0, ranks) - prof_cum(r1['lv'], r1.get('pts') or 0, ranks)
+        mn = sum((m.get('dur') or 0) for m in matches if m.get('t') and r1['at'] < m['t'] <= r2['at']) / 60
+        if mn < 1 or g < 0: continue
+        gained += g; lo += g; hi += g; mins += mn; n += 1; src.add('points'); last_lv = r2['lv']
+    first_read = rs[0]['at'] if len(rs) >= 2 else None
+    for u in ups or []:
+        if not u.get('min') or u['to'] <= u['from']: continue
+        # a level-up read after the points readings began covers games the points pairs already counted: skip it
+        if first_read is not None and (u.get('at') or 0) > first_read: continue
+        g = prof_cum(u['to'], 0, ranks) - prof_cum(u['from'], 0, ranks)
+        # unknown points into the level at both readings: anywhere from one level less to one level more
+        lo += max(0, g - prof_xp(u['from'], ranks)); hi += g + prof_xp(u['to'], ranks); gained += g
+        mins += u['min']; n += 1; src.add('levels'); last_lv = max(last_lv, u['to'])
+    if mins < 1 or gained <= 0: return None
+    pp10 = gained / mins * 10
+    width = (hi - lo) / gained if gained else 9
+    sure = 'high' if mins >= 90 and n >= 2 and width <= 0.35 else 'medium' if mins >= 30 and width <= 0.7 else 'low'
+    return {'pp10': round(pp10, 1), 'lo': round(lo / mins * 10, 1), 'hi': round(hi / mins * 10, 1), 'min': round(mins),
+            'pts': round(gained), 'n': n, 'src': '+'.join(sorted(src)), 'lv': last_lv, 'sure': sure}
+
+def _check_prof_learn():
+    rk = [['Agent', 1, 4, 125], ['Knight', 5, 9, 240], ['Lord', 10, 24, 1600]]
+    assert prof_cum(1, 0, rk) == 0 and prof_cum(2, 10, rk) == 135 and prof_cum(5, 0, rk) == 500
+    ms = [{'t': 150, 'dur': 600}, {'t': 250, 'dur': 1200}, {'t': 999, 'dur': 600}]
+    # 300 points over 30 minutes = 100 per 10 min, exact
+    a = prof_learn([{'lv': 6, 'pts': 0, 'at': 100}, {'lv': 7, 'pts': 60, 'at': 300}], [], ms, rk)
+    assert a and a['pp10'] == 100 and a['lo'] == a['hi'] == 100 and a['min'] == 30 and a['sure'] == 'medium', a
+    b = prof_learn([], [{'from': 6, 'to': 7, 'g': 3, 'min': 20}], [], rk)
+    assert b and b['pp10'] == 120 and b['lo'] == 0 and b['hi'] == 240 and b['sure'] == 'low', b
+    # the same span from both sources counts once
+    c = prof_learn([{'lv': 6, 'pts': 0, 'at': 100}, {'lv': 7, 'pts': 60, 'at': 300}], [{'from': 6, 'to': 7, 'g': 2, 'min': 30, 'at': 300}], ms, rk)
+    assert c['n'] == 1 and c['pp10'] == 100, c
+    assert prof_learn([], [], ms, rk) is None
+    assert prof_learn([{'lv': 6, 'pts': 0, 'at': 100}], [], ms, rk) is None
+_check_prof_learn()
+
+if player is not None:
+    try:
+        reads = json.load(open(PROF_READ, encoding='utf-8')) if os.path.exists(PROF_READ) else {}
+        if not isinstance(reads, dict): reads = {}
+    except Exception:
+        reads = {}
+    learn_p = {}
+    for hid in set(reads) | set(hist.get('prof') or {}):
+        ms_ = [m for m in hist['matches'].values() if str(m.get('hero', ''))[:4] == hid[:4]]
+        lp = prof_learn(reads.get(hid), (hist.get('prof') or {}).get(hid, {}).get('ups'), ms_, prof_calc['ranks'])
+        if lp: learn_p[hid] = lp
+    player['profLearn'] = learn_p
+
 # never replace good data with an empty build (e.g. the hero pages failed to download)
 if len(heroes) < 10 and os.path.exists(OUT):
     raise RuntimeError('only %d heroes built: kept the old data.json' % len(heroes))
 save_json(LGF, lastgood)
-data = {'sources': sources, 'skins': add_reveals(pn_skins()), 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
+data = {'teamUps': team_ups, 'sources': sources, 'skins': add_reveals(pn_skins()), 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'metaMin': (mh or {}).get('minimum_samples') or 30,
         'tierUpdated': time.strftime('%Y-%m-%d', time.localtime(tl['updated_at'])) if tl else '',

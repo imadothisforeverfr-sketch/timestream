@@ -3,6 +3,7 @@
 // enemy pick from anywhere; it only combines data Timestream already has (roles, team-ups, counters, win rates).
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -89,6 +90,50 @@ namespace RivalsCompanion
             return l;
         }
 
+        // 1.6.0 (roadmap 6): team-up win rates from rivalstracker's public team-ups page (data.json teamUps; current season,
+        // Competitive, all ranks). Names are matched without case, accents or punctuation ("Ragnarök" = "Ragnarok").
+        static string TuKey(string n)
+        {
+            var d = (n ?? "").Normalize(System.Text.NormalizationForm.FormD);
+            var sb = new System.Text.StringBuilder();
+            foreach (var ch in d) { char c = Char.ToLowerInvariant(ch); if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) sb.Append(c); }
+            return sb.ToString();
+        }
+        object TuStat(string name) { return J.G(J.G(J.G(D, "teamUps"), "rows"), TuKey(name)); }
+        // win rate of a team-up, NaN when unknown or under 300 matches (too few to trust)
+        double TuWr(string name) { var st = TuStat(name); return st != null && J.N(st, "m") >= 300 ? J.N(st, "wr") : double.NaN; }
+        // what a team-up adds to a suggestion: more for team-ups that win more
+        internal static double TuBonus(double wr) { return double.IsNaN(wr) ? double.NaN : Math.Max(0.2, Math.Min(2.2, 0.3 + (wr - 50) * 0.15)); }
+        // a team-up with no win rate (new, or too few games) counts like a typical one: the median of the known bonuses
+        double tuUnknown = double.NaN; object tuUnknownOf;
+        double TuUnknown()
+        {
+            var rows = J.G(J.G(D, "teamUps"), "rows") as IDictionary<string, object>;
+            if (rows == null) return 0.75;
+            if (!ReferenceEquals(tuUnknownOf, rows) || double.IsNaN(tuUnknown))
+            {
+                var b = rows.Values.Where(v => J.N(v, "m") >= 300).Select(v => TuBonus(J.N(v, "wr"))).Where(x => !double.IsNaN(x)).OrderBy(x => x).ToList();
+                tuUnknown = b.Count == 0 ? 0.75 : b[b.Count / 2]; tuUnknownOf = rows;
+            }
+            return tuUnknown;
+        }
+        double TuB(string name) { double b = TuBonus(TuWr(name)); return double.IsNaN(b) ? TuUnknown() : b; }
+        string TuWrText(string name) { double w = TuWr(name); return double.IsNaN(w) ? "" : w.ToString("0.#", CultureInfo.InvariantCulture) + "% win"; }
+        string TuSource()
+        {
+            var t = J.G(D, "teamUps"); if (t == null) return "";
+            return "Team-up win rates: rivalstracker.com, " + J.S(t, "season") + " " + J.S(t, "mode") + ", all ranks (read " + J.S(t, "fetched") + ").";
+        }
+        // the best team-up hero c makes with your typed-in team (either side switches it on), or null
+        TeamUp BestTeamUpWith(Hero c, List<Hero> team)
+        {
+            if (team.Count == 0) return null;
+            var ups = new List<TeamUp>();
+            ups.AddRange(TeamUpsOf(c, team).Where(u => team.Contains(u.Other)));
+            foreach (var m in team) ups.AddRange(TeamUpsOf(m, heroes).Where(u => u.Other.Id == c.Id));
+            return ups.OrderByDescending(u => TuB(u.Name)).FirstOrDefault();
+        }
+
         // Score for adding a hero to the typed-in team: fills a missing role, team-ups with the team, beats the enemy team, win rate.
         double Need(Hero c, List<Hero> team, out string role)
         {
@@ -120,7 +165,12 @@ namespace RivalsCompanion
                 ups.AddRange(TeamUpsOf(c, team).Where(u => team.Contains(u.Other)));
                 foreach (var m in team) ups.AddRange(TeamUpsOf(m, heroes).Where(u => u.Other.Id == c.Id));
                 var uq = ups.GroupBy(u => u.Name).Select(g => g.First()).ToList();
-                if (uq.Count > 0) { s += 1.2 * uq.Count + (uq.Any(u => u.Rec) ? 0.8 : 0); why.Add("team-up: " + string.Join(", ", uq.Take(2).Select(u => u.Name + " (" + u.For + " + " + u.With + ")"))); }
+                if (uq.Count > 0)
+                {
+                    s += uq.Sum(u => TuB(u.Name)) + (uq.Any(u => u.Rec) ? 0.8 : 0);
+                    uq = uq.OrderByDescending(u => TuB(u.Name)).ToList();
+                    why.Add("team-up: " + string.Join(", ", uq.Take(2).Select(u => u.Name + " (" + u.For + " + " + u.With + (TuWrText(u.Name) != "" ? ", " + TuWrText(u.Name) : "") + ")")));
+                }
                 if (en.Count > 0) { int hits; double sc = Logic.Score(c, en, out hits); s += sc * 0.8; if (hits > 0) why.Add((en.Any(e => !double.IsNaN(Logic.Rating(c, e))) ? "counters " : "answers ") + hits + " of " + en.Count + " enemies"); }
                 else if (!double.IsNaN(c.Wr)) s += (c.Wr - 50) / 4;
                 if (!double.IsNaN(c.Wr) && why.Count == 0) why.Add(Pct(c.Wr) + " win rate");
@@ -151,7 +201,7 @@ namespace RivalsCompanion
             var left = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
             left.Children.Add(U.H("TEAM-UPS ACTIVE", 12, P.Green));
             if (active.Count == 0) left.Children.Add(U.T("None yet.", 12.5, P.Dim));
-            foreach (var u in active.Take(5)) { var t = U.T((u.Rec ? "★ " : "") + u.Name + "  ·  " + u.For + " + " + u.With, 13, u.Rec ? P.Yellow : P.Text); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 2, 0, 0); left.Children.Add(t); }
+            foreach (var u in active.Take(5)) { string wt0 = TuWrText(u.Name); var t = U.T((u.Rec ? "★ " : "") + u.Name + "  ·  " + u.For + " + " + u.With + (wt0 != "" ? "  ·  " + wt0 : ""), 13, u.Rec ? P.Yellow : P.Text); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 2, 0, 0); left.Children.Add(t); }
             cols.Children.Add(U.At(left, 0));
 
             var right = new StackPanel();
@@ -162,7 +212,7 @@ namespace RivalsCompanion
                 {
                     var c = kv.Key;
                     var nm = U.Row(U.Avatar(c, 30), U.Col(U.T(c.Name, 14, P.Text, FontWeights.SemiBold), U.T(kv.Value, 11.5, P.Dim)));
-                    ((FrameworkElement)nm.Children[1]).Margin = new Thickness(8, 0, 0, 0);
+                    U.Kid<FrameworkElement>(nm, 1, k => k.Margin = new Thickness(8, 0, 0, 0));
                     var rowb = new Border { Child = nm, Padding = new Thickness(4, 3, 4, 3), Margin = new Thickness(0, 2, 0, 2), CornerRadius = new CornerRadius(8), Background = P.B("#1E2135", 0.6), ToolTip = "Click to add " + c.Name + " to your team" };
                     string cid = c.Id;
                     U.Click(rowb, () => { allies.Add(cid); Show("counter"); });
@@ -171,6 +221,7 @@ namespace RivalsCompanion
             }
             cols.Children.Add(U.At(right, 1));
             s.Children.Add(R(cols));
+            if (TuSource() != "") s.Children.Add(SrcLine(TuSource().TrimEnd('.')));
             into.Children.Add(U.Card(s));
         }
     }

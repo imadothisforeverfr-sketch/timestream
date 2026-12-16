@@ -39,6 +39,9 @@ namespace RivalsCompanion
         class LiveBoard { public string Code = ""; public int[] Score = new int[2]; public int Winner = -1, MyCamp = -1; public List<object> Players = new List<object>(); public List<object> Bans = new List<object>(); }
 
         string liveStatus = "", liveErr = ""; int liveParty; bool liveOnline; DateTime liveChecked = DateTime.MinValue, liveBackoff = DateTime.MinValue, livePressed = DateTime.MinValue;
+        // 1.6.0 live tracker: when the current match was first seen, when this run of the app started (this session's W/L), and the
+        // post-game step (refresh your profile, then show the new game's Impact Score; up to 3 tries while RivalsVision catches up)
+        DateTime liveGameStart = DateTime.MinValue, livePostAt = DateTime.MinValue; readonly DateTime liveSessionStart = DateTime.Now; int livePostTries; double livePostAfter; bool livePostWait;
         bool liveBusy, liveWasInGame; List<LiveMatchRow> liveRows; string liveOpen = ""; string liveNote = ""; Brush liveNoteBrush;
         readonly Dictionary<string, LiveBoard> liveBoards = new Dictionary<string, LiveBoard>();   // this session only, never saved
         readonly HashSet<string> liveFetching = new HashSet<string>();
@@ -164,8 +167,13 @@ namespace RivalsCompanion
                     if (err != null) { liveErr = err; RenderLive(); return; }
                     liveErr = ""; bool was = liveWasInGame; liveStatus = status; liveOnline = online; liveParty = party; liveWasInGame = status == "in_game";
                     if (rows != null && rows.Count > 0) liveRows = rows;
-                    if (was && status != "in_game") note = "Match over. Getting its replay code as soon as RivalsVision has it.";
-                    if (!was && status == "in_game") { planOpen = true; if (SnapOn && page != "match") Show("match"); }   // a match just started: open PLAN THIS MATCH (and jump to MATCH)
+                    if (was && status != "in_game")
+                    {
+                        note = "Match over. Getting its replay code as soon as RivalsVision has it.";
+                        if (LiveTrackerOn) { note = "Match over. Reading your profile for the new game's Impact Score…"; LivePostGameStart(); }
+                    }
+                    if (!was && status == "in_game") liveGameStart = DateTime.Now;
+                    if (!was && status == "in_game") { planOpen = true; planPickedByYou = false; GuessMyHero(); if (SnapOn && page != "match") Show("match"); }   // a match just started: open PLAN THIS MATCH (and jump to MATCH)
                     if (note != null) { liveNote = note; liveNoteBrush = P.Green; }
                     RenderLive();
                     FetchMissingCodes(3);
@@ -228,7 +236,7 @@ namespace RivalsCompanion
         void ToggleSaved(LiveMatchRow r)
         {
             if (ReplaySaved.ContainsKey(r.Id)) ReplaySaved.Remove(r.Id);
-            else ReplaySaved[r.Id] = new Dictionary<string, object> { { "code", CodeFor(r.Id) }, { "t", r.T }, { "map", r.Map }, { "mode", r.Mode }, { "hero", r.Hero }, { "out", r.Out }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "note", "" } };
+            else ReplaySaved[r.Id] = new Dictionary<string, object> { { "code", CodeFor(r.Id) }, { "t", r.T }, { "map", r.Map }, { "mode", r.Mode }, { "hero", r.Hero }, { "out", r.Out }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "note", "" }, { "tags", new object[0] } };
             SaveReplays(); RenderLive();
         }
 
@@ -252,17 +260,130 @@ namespace RivalsCompanion
         bool SnapOn { get { return RvLiveOn && J.G(cfg, "match_snap") as bool? != false; } }
         bool RvLiveOn { get { var v = J.G(cfg, "rivalsvision_live"); return !(v is bool && !(bool)v) && J.S(cfg, "rivalsvision").ToLowerInvariant() != "off"; } }
 
+        // 1.6.0 live tracker (user, 2026-12-15: on for everyone, Settings > MATCH turns it off): checks your own public profile every
+        // 60 s while Marvel Rivals is running (process name only) and every 10 minutes otherwise, from any tab, minimized or not. Only your own profile page, one
+        // request per check; a 403/429 still pauses everything for 10 minutes (LiveCheck). Off: the older rule (every 2 minutes, only
+        // while the MATCH tab is open and in front, or while the game is open with "jump to MATCH" on).
+        bool LiveTrackerOn { get { return RvLiveOn && J.G(cfg, "live_tracker") as bool? != false && J.G(cfg, "live_auto") as bool? != false; } }
+        // REVIEW-1.6 MNW 2 (user's pick): every 60 s while Marvel Rivals is running (the process name only; nothing is read from the game),
+        // every 10 minutes otherwise, so a closed game doesn't keep loading RivalsVision's page all day
+        static double LiveEvery(bool gameUp) { return gameUp ? 60 : 600; }
+        static bool GameUp() { return ProcRunning("Marvel-Win64-Shipping"); }
+
         void StartLiveTimer()
         {
             if (liveTimer != null || SelfTest || !RvLiveOn) return;
-            liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+            liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             liveTimer.Tick += (s, e) =>
             {
-                if (J.G(cfg, "live_auto") as bool? == false) return;
+                if (!RvLiveOn || J.G(cfg, "live_auto") as bool? == false || !uidOk.IsMatch(J.S(cfg, "player_id"))) return;
+                LivePostGameTick();
+                double since = (DateTime.Now - liveChecked).TotalSeconds;
+                if (LiveTrackerOn) { if (since >= LiveEvery(GameUp()) - 2) LiveCheck(false); return; }
+                if (since < 118) return;
                 if (page == "match" && IsActive && WindowState != WindowState.Minimized) LiveCheck(false);
                 else if (SnapOn && GameWindow() != IntPtr.Zero) LiveCheck(false);   // the game is open: watch for the match start from any tab
             };
             liveTimer.Start();
+        }
+
+        // ---- post-game: a match just ended. Refresh your profile (the light "save my matches" update: your profile page and the
+        // new game's own match page), then say how the game scored. RivalsVision can take a few minutes to list a game, so up to 3 tries,
+        // 3 minutes apart; a game counts as new when it ended after the match was first seen.
+        void LivePostGameStart()
+        {
+            livePostTries = 0; livePostAt = DateTime.Now;
+            livePostAfter = liveGameStart == DateTime.MinValue ? UnixNow() - 1800 : ToUnix(liveGameStart) - 120;
+            RedrawMatch();
+        }
+        // 1.6.0 (user: MATCH must load properly when the tracker picks up a new match): while the game that just ended isn't in yet,
+        // MATCH's LAST GAME card says it's waiting (and which try), so the game before it never passes for the new one
+        bool LivePostPending { get { return livePostAt != DateTime.MinValue || livePostWait; } }
+        string LivePostWaitText()
+        {
+            return "Your match just ended. Waiting for RivalsVision to list it" + (livePostTries > 0 ? " (try " + livePostTries + " of 3" : " (first try")
+                + (livePostAt != DateTime.MinValue && livePostAt > DateTime.Now ? ", next at " + livePostAt.ToString("HH:mm") : ", now") + "). It usually takes 1 to 5 minutes.";
+        }
+        void RedrawMatch() { if (page == "match" && !SelfTest) Show("match"); }
+        static double UnixNow() { return (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
+        static double ToUnix(DateTime local) { return (local.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
+        void LivePostGameTick()
+        {
+            if (livePostAt == DateTime.MinValue || DateTime.Now < livePostAt || (updater != null && !updater.HasExited)) return;
+            if (livePostTries >= 3) { livePostAt = DateTime.MinValue; livePostWait = false; SetLiveNote("Match over. RivalsVision hasn't listed the game yet; the next refresh will pick it up.", P.Dim); RedrawMatch(); return; }
+            // the next try is already booked: if the update can't start (no Python...) or finds nothing, the tick tries again (QC 1.6.0)
+            livePostTries++; livePostWait = true; livePostAt = DateTime.Now.AddMinutes(3);
+            UpdateData(true, true);
+        }
+        // called after every data reload: if a post-game refresh is waiting, see whether the new game is in
+        void LivePostGameLoaded()
+        {
+            if (!livePostWait) return;
+            livePostWait = false;
+            var r = J.G(J.G(D, "mine"), "recap"); double t = J.N(r, "t");
+            if (double.IsNaN(t) || t < livePostAfter) { livePostAt = DateTime.Now.AddMinutes(3); RedrawMatch(); return; }
+            livePostAt = DateTime.MinValue; planPickedByYou = false; GuessMyHero(); RedrawMatch();
+            string sum = LivePostGameText(r, J.G(J.G(J.G(D, "player"), "ie"), "session")), tilt = TiltGuardText(J.G(J.G(D, "mine"), "tilt"), J.G(J.G(D, "mine"), "streak"));
+            if (tilt != "") sum += "\n" + tilt;
+            SetLiveNote(sum, tilt != "" ? (Brush)P.Orange : J.S(r, "win") == "True" ? (Brush)P.Green : P.Orange);
+            if (tray != null && !IsActive) { try { tray.ShowBalloonTip(8000, AppName(), sum, System.Windows.Forms.ToolTipIcon.Info); } catch { } }
+        }
+        static string LivePostGameText(object r, object session = null)
+        {
+            var g = J.G(r, "ie"); string res = J.S(r, "win") == "True" ? "Win" : J.S(r, "out") == "loss" ? "Loss" : "Game over";
+            string s = res + " · " + F1s(J.N(r, "k")) + "/" + F1s(J.N(r, "d")) + "/" + F1s(J.N(r, "a"));
+            if (g != null) s += " · Impact " + Math.Round(J.N(g, "s")) + "/100";
+            var ps = J.A(g, "pills").Take(3).Select(p => (J.S(p, "good") == "True" ? "✓ " : "✗ ") + J.S(p, "t")).ToList();
+            if (ps.Count > 0) s += " · " + string.Join(", ", ps);
+            string ses = IeSessionLine(session);
+            if (ses != "" && J.N(session, "g") >= 2) s += ". This session: " + ses;
+            return s + ". LAST GAME below has the details.";
+        }
+        // Tilt Guard (roadmap 4, Settings > MATCH, on unless set false): after a match, a plain nudge when you've lost 2 or more in a row
+        // (Quick Play + Competitive) or your last 3 Impact Scores are 15+ below your usual. Empty when neither, or when switched off.
+        bool TiltGuardOn { get { return J.G(cfg, "tilt_guard") as bool? != false; } }
+        string TiltGuardText(object tl, object streak)
+        {
+            if (!TiltGuardOn || tl == null) return "";
+            bool lost = J.S(tl, "warn") == "True", drop = J.S(tl, "ieDrop") == "True";
+            if (!lost && !drop) return "";
+            string why = lost ? "Tilt Guard: " + J.S(streak, "n") + " losses in a row" : "Tilt Guard: your last 3 games averaged an Impact Score of " + J.S(tl, "ieLast3") + " (usually " + J.S(tl, "ieAll") + ")";
+            if (lost && J.N(tl, "ieAfterN") >= 3 && J.N(tl, "ieAfter") < J.N(tl, "ieAll") - 5) why += ", and after losing runs your Impact Score drops to " + J.S(tl, "ieAfter") + " (usually " + J.S(tl, "ieAll") + ")";
+            return why + ". Take 10 minutes away before the next ranked game, then play one Quick Play game first.";
+        }
+        static string F1s(double v) { return double.IsNaN(v) ? "0" : v.ToString("0.#", CultureInfo.InvariantCulture); }
+
+        // ---- in a match: how long, this session's wins and losses, and per-10-minute targets for your usual heroes
+        void LiveInGamePanel(StackPanel sp)
+        {
+            var box = new StackPanel();
+            var head = U.T("THIS MATCH", 12, P.Green, FontWeights.Bold);
+            box.Children.Add(head);
+            var line = new List<string>();
+            if (liveGameStart != DateTime.MinValue) line.Add("in it for about " + Math.Max(1, (int)Math.Round((DateTime.Now - liveGameStart).TotalMinutes)) + " min");
+            double s0 = ToUnix(liveSessionStart);
+            var sess = (liveRows ?? new List<LiveMatchRow>()).Where(r => r.T >= s0).ToList();
+            int w = sess.Count(r => r.Out == "win"), l = sess.Count(r => r.Out == "loss");
+            line.Add(w + l == 0 ? "first game since you opened " + AppName() : "this session " + w + " won, " + l + " lost");
+            box.Children.Add(U.T(string.Join("  ·  ", line), 13, P.Text));
+            var tg = J.A(J.G(D, "player"), "targets");
+            if (tg.Length > 0)
+            {
+                var th = U.T("Targets per 10 minutes", 12, P.Dim, FontWeights.Bold); th.Margin = new Thickness(0, 8, 0, 2); box.Children.Add(th);
+                foreach (var t in tg)
+                {
+                    var h = Get(J.S(t, "id")); if (h == null) continue;
+                    var row = U.Row();
+                    var av = U.Avatar(h, 22); av.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(av);
+                    var tx = U.T(h.Name + ":  " + F1s(J.N(t, "tk")) + "+ kills  ·  under " + F1s(J.N(t, "td")) + " deaths" + (J.N(t, "ta") >= 0.5 ? "  ·  " + F1s(J.N(t, "ta")) + "+ assists" : ""), 12.5, P.Text);   // no "0+ assists" target
+                    tx.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(tx);
+                    row.ToolTip = (J.S(t, "from") == "good" ? "What you average in your good games on " + h.Name + " (Impact Score 60 or more)" : "The better quarter of your games on " + h.Name)
+                        + ". Your usual: " + F1s(J.N(t, "k")) + " kills, " + F1s(J.N(t, "d")) + " deaths, " + F1s(J.N(t, "a")) + " assists per 10 minutes, over your last " + J.S(t, "g") + " games.";
+                    row.Margin = new Thickness(0, 2, 0, 2); box.Children.Add(row);
+                }
+            }
+            var b = new Border { Child = box, Tag = "live:ingame", Background = P.B("#3DDC97", 0.06), BorderBrush = P.B("#3DDC97", 0.3), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 8) };
+            sp.Children.Add(b);
         }
 
         // ---------------------------------------------------------------- UI
@@ -294,6 +415,10 @@ namespace RivalsCompanion
         void RenderLiveNow()
         {
             if (liveHost == null) return;
+            // a status check (every 60-120 s) must not rebuild the card while you're typing a bookmark note: hold the redraw until
+            // the note box loses focus (QC 1.6.0)
+            if (!SelfTest && replayNoteBox != null && replayNoteBox.IsKeyboardFocusWithin) { liveRenderHeld = true; return; }
+            replayNoteBox = null;
             var sp = new StackPanel();
             sp.Children.Add(U.Section("Live match"));
             if (!RvLiveOn)
@@ -316,7 +441,7 @@ namespace RivalsCompanion
             string st = liveStatus; Brush dot = P.Dim2; string label;
             if (liveChecked == DateTime.MinValue) label = liveBusy ? "Checking…" : "Not checked yet";
             else if (liveErr != "") { label = "Couldn't check: " + liveErr; dot = P.Orange; }
-            else if (st == "in_game") { label = "IN A MATCH" + (liveParty > 1 ? "  ·  party of " + liveParty : ""); dot = P.Green; }
+            else if (st == "in_game") { label = "IN A MATCH" + (liveGameStart != DateTime.MinValue ? "  ·  " + Math.Max(1, (int)Math.Round((DateTime.Now - liveGameStart).TotalMinutes)) + " min" : "") + (liveParty > 1 ? "  ·  party of " + liveParty : ""); dot = P.Green; }
             else if (st == "in_game_old") { label = "Last seen in a match (RivalsVision's status is a few minutes old)"; dot = P.Dim2; }
             else if (st == "in_team") { label = "In a team" + (liveParty > 1 ? " of " + liveParty : "") + ", not in a match"; dot = P.Blue; }
             else if (st == "in_lobby") { label = "In the lobby"; dot = P.Blue; }
@@ -334,24 +459,16 @@ namespace RivalsCompanion
             var when = U.T(liveChecked == DateTime.MinValue ? "" : "   checked " + AgoText((DateTime.Now - liveChecked).TotalSeconds), 11.5, P.Dim2); when.VerticalAlignment = VerticalAlignment.Center;
             stRow.Children.Add(U.Row(dotEl, stText, when));
             sp.Children.Add(stRow);
-            var how = U.T("From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 2 minutes while this tab is open and Timestream is in front.", 11.5, P.Dim2);
+            var how = U.T(LiveTrackerOn ? "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise (Settings > MATCH turns this off)."
+                : "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 2 minutes while this tab is open and Timestream is in front.", 11.5, P.Dim2);
             how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 8); sp.Children.Add(how);
             if (liveNote != "") { var nt = U.T(liveNote, 12.5, liveNoteBrush ?? P.Dim, FontWeights.SemiBold); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(nt); }
+            if (st == "in_game" && liveErr == "") LiveInGamePanel(sp);
 
             PlanSection(sp); HowToSection(sp);
 
-            // saved replays
-            if (ReplaySaved.Count > 0)
-            {
-                var sh = U.T("★ SAVED REPLAYS", 12, P.Yellow, FontWeights.Bold); sh.Margin = new Thickness(0, 6, 0, 4); sp.Children.Add(sh);
-                foreach (var kv in ReplaySaved.OrderByDescending(kv => J.N(kv.Value, "t")).ToList())
-                {
-                    string id = kv.Key; var v = kv.Value; string code = J.S(v, "code"); if (code == "") code = CodeFor(id);
-                    var row = new LiveMatchRow { Id = id, T = J.N(v, "t"), Map = J.S(v, "map"), Mode = J.S(v, "mode"), Hero = J.S(v, "hero"), Out = J.S(v, "out"),
-                        K = (int)Math.Max(0, J.N(v, "k")), D = (int)Math.Max(0, J.N(v, "d")), A = (int)Math.Max(0, J.N(v, "a")), HasReplay = true };
-                    sp.Children.Add(LiveRow(row, true));
-                }
-            }
+            // saved replays (bookmarks: tags + a note on each, a filter by tag; 1.6.0)
+            if (ReplaySaved.Count > 0) SavedReplaysSection(sp);
 
             // recent matches
             var list = LiveList();
@@ -361,6 +478,82 @@ namespace RivalsCompanion
             var pn = U.T("Replay codes and scoreboards come from RivalsVision's public match pages. Only your own matches' codes are saved (data\\replays.json); other players' names and numbers are shown, never stored.", 11, P.Dim2);
             pn.TextWrapping = TextWrapping.Wrap; pn.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(pn);
             liveHost.Child = sp;
+        }
+
+        // ---- replay bookmarks (roadmap 4): each ☆ SAVE'd code can carry tags and a short note, kept with it in data\replays.json
+        // ("tags": [..], "note": ".."). Only on this PC. The filter row shows the tags in use with how many codes have each.
+        static readonly string[] ReplayTagSet = { "Good game", "Bad game", "Learn from it", "Clutch", "Throw", "Review later" };
+        string replayFilter = "", replayEdit = ""; TextBox replayNoteBox; bool liveRenderHeld;
+        static List<string> ReplayTags(object v) { return J.A(v, "tags").Select(o => Convert.ToString(o, CultureInfo.InvariantCulture)).Where(t => t != "").ToList(); }
+        void SetReplayTag(string id, string tag, bool on)
+        {
+            var v = J.G(ReplaySaved, id) as Dictionary<string, object>; if (v == null) return;
+            var tags = ReplayTags(v); tags.Remove(tag); if (on) tags.Add(tag);
+            v["tags"] = ReplayTagSet.Where(tags.Contains).Cast<object>().ToArray();
+            SaveReplays(); RenderLive();
+        }
+        void SetReplayNote(string id, string note)
+        {
+            var v = J.G(ReplaySaved, id) as Dictionary<string, object>; if (v == null) return;
+            note = (note ?? "").Replace("\r", " ").Replace("\n", " ").Trim(); if (note.Length > 200) note = note.Substring(0, 200);
+            v["note"] = note; SaveReplays();
+        }
+        void SavedReplaysSection(StackPanel sp)
+        {
+            var head = new DockPanel { Margin = new Thickness(0, 6, 0, 4) };
+            var sh = U.T("★ SAVED REPLAYS", 12, P.Yellow, FontWeights.Bold); sh.VerticalAlignment = VerticalAlignment.Center;
+            var all = ReplaySaved.OrderByDescending(kv => J.N(kv.Value, "t")).ToList();
+            var inUse = ReplayTagSet.Select(t => new { t, n = all.Count(kv => ReplayTags(kv.Value).Contains(t)) }).Where(x => x.n > 0).ToList();
+            if (replayFilter != "" && !inUse.Any(x => x.t == replayFilter)) replayFilter = "";
+            var filt = U.Wrap(); filt.Tag = "replays:filter";
+            if (inUse.Count > 0)
+            {
+                Action<string, string> fb = (label, tag) =>
+                {
+                    var b = U.Chip(label, replayFilter == tag ? P.Black : P.Dim, replayFilter == tag ? (Brush)P.Yellow : P.Panel2, null, 11.5);
+                    b.Cursor = System.Windows.Input.Cursors.Hand; U.Click(b, () => { replayFilter = tag; RenderLive(); }); filt.Children.Add(b);
+                };
+                fb("ALL " + all.Count, "");
+                foreach (var x in inUse) fb(x.t + " " + x.n, x.t);
+            }
+            DockPanel.SetDock(sh, Dock.Left); head.Children.Add(sh);
+            filt.Margin = new Thickness(12, 0, 0, 0); head.Children.Add(filt);
+            sp.Children.Add(head);
+            foreach (var kv in all.Where(kv => replayFilter == "" || ReplayTags(kv.Value).Contains(replayFilter)))
+            {
+                string id = kv.Key; var v = kv.Value;
+                var row = new LiveMatchRow { Id = id, T = J.N(v, "t"), Map = J.S(v, "map"), Mode = J.S(v, "mode"), Hero = J.S(v, "hero"), Out = J.S(v, "out"),
+                    K = (int)Math.Max(0, J.N(v, "k")), D = (int)Math.Max(0, J.N(v, "d")), A = (int)Math.Max(0, J.N(v, "a")), HasReplay = true };
+                sp.Children.Add(LiveRow(row, true));
+                // tags + note under the row, and the editor when open
+                var tags = ReplayTags(v); string note = J.S(v, "note");
+                var line = U.Wrap(); line.Margin = new Thickness(34, 0, 0, 4); line.Tag = "replays:tags";
+                foreach (var t in tags) line.Children.Add(U.Chip(t, P.Text, P.Panel2, null, 11));
+                if (note != "") { var nt = U.T("“" + note + "”", 12, P.Dim); nt.VerticalAlignment = VerticalAlignment.Center; nt.Margin = new Thickness(0, 0, 8, 0); nt.TextWrapping = TextWrapping.Wrap; line.Children.Add(nt); }
+                bool editing = replayEdit == id;
+                var eb = U.Button(editing ? "DONE" : (tags.Count + note.Length == 0 ? "+ TAGS / NOTE" : "EDIT"), () => { replayEdit = editing ? "" : id; RenderLive(); });
+                line.Children.Add(eb);
+                sp.Children.Add(line);
+                if (editing)
+                {
+                    var ed = new StackPanel { Margin = new Thickness(34, 0, 0, 8), Tag = "replays:editor" };
+                    var tw = U.Wrap();
+                    foreach (var t in ReplayTagSet)
+                    {
+                        string tt = t; bool on = tags.Contains(t);
+                        var c = U.Chip((on ? "✓ " : "+ ") + t, on ? P.Black : P.Text, on ? (Brush)P.Yellow : P.Panel2, null, 11.5);
+                        c.Cursor = System.Windows.Input.Cursors.Hand; U.Click(c, () => SetReplayTag(id, tt, !on)); tw.Children.Add(c);
+                    }
+                    ed.Children.Add(tw);
+                    var tb = new TextBox { Text = note, FontSize = 13, MaxLength = 200, Padding = new Thickness(6, 4, 6, 4) };
+                    replayNoteBox = tb;
+                    tb.LostKeyboardFocus += (s0, e0) => { SetReplayNote(id, tb.Text); if (liveRenderHeld) { liveRenderHeld = false; RenderLive(); } };
+                    tb.KeyDown += (s0, e0) => { if (e0.Key == System.Windows.Input.Key.Enter) { SetReplayNote(id, tb.Text); replayEdit = ""; RenderLive(); } };
+                    var f = U.Field(tb); f.Margin = new Thickness(0, 4, 0, 0); f.Width = 520; f.MaxWidth = 520; f.HorizontalAlignment = HorizontalAlignment.Left;   // looks like an input even when empty
+                    ed.Children.Add(U.T("Note (what to watch for in this replay; Enter saves)", 11.5, P.Dim2)); ed.Children.Add(f);
+                    sp.Children.Add(ed);
+                }
+            }
         }
 
         UIElement LiveRow(LiveMatchRow r, bool savedList)
@@ -380,7 +573,7 @@ namespace RivalsCompanion
             else right.Children.Add(U.Button(fetching ? "GETTING…" : "GET CODE", () => LoadBoard(r.Id, false)));
             var star = U.Button(saved ? "★ SAVED" : "☆ SAVE", () => ToggleSaved(r)); star.ToolTip = saved ? "Remove from your saved replays." : "Keep this replay code in your saved list."; right.Children.Add(star);
             right.Children.Add(U.Button(open ? "▾ SCOREBOARD" : "▸ SCOREBOARD", () => { if (open) { liveOpen = ""; RenderLive(); } else LoadBoard(r.Id, true); }));
-            DockPanel.SetDock(right, Dock.Right); row.Children.Add(right);
+            if (!narrow) { DockPanel.SetDock(right, Dock.Right); row.Children.Add(right); }   // 1.6.0 polish: narrow puts the code + buttons on their own row (QC: time was cut)
 
             var h = Get(r.Hero);
             Brush oc = r.Out == "win" ? P.Green : r.Out == "loss" ? P.Red : P.Dim;
@@ -393,6 +586,7 @@ namespace RivalsCompanion
             left.Children.Add(info);
             row.Children.Add(left);
             col.Children.Add(row);
+            if (narrow) { right.Margin = new Thickness(34, 2, 0, 6); col.Children.Add(right); }
             LiveBoard b;
             if (open && liveBoards.TryGetValue(r.Id, out b)) col.Children.Add(BoardView(b, r.Id));
             else if (open && fetching) col.Children.Add(U.T("      Loading the scoreboard…", 12, P.Dim));
@@ -452,7 +646,18 @@ namespace RivalsCompanion
         // You click your hero and the enemy heroes you see; it shows their comp, what on their team stops your hero, and who to swap to
         // (your role first). Nothing is read from the game or a website: same click-in data and counter logic as COUNTER PICK / WHO
         // COUNTERS ME, and it shares their lists (meId, enemies), so what you click here is there too.
-        bool planOpen, planPickMe;
+        bool planOpen, planPickMe, meGuessed;
+        // 1.6.0 (user: detect the played hero without pressing anything). Mid-match no allowed source says which hero you're on: the
+        // public profile only says "in a match", and the screen capture stays off during matches (it flickered over the game, 2026-12-12).
+        // So a match start fills YOU with your last game's hero, marked as a guess; once the game is in, YOU becomes the hero you played.
+        void GuessMyHero()
+        {
+            if (!meGuessed && planPickedByYou) return;
+            var hid = SafeHero(J.S(J.G(J.G(D, "mine"), "recap"), "hero"));
+            if (Get(hid) == null) return;
+            meId = hid; meGuessed = true;
+        }
+        bool planPickedByYou;
         void PlanSection(StackPanel sp)
         {
             var me = Get(meId);
@@ -466,9 +671,9 @@ namespace RivalsCompanion
 
             // who: your hero + their team, as small chips; click a chip to change it
             var who = U.Wrap();
-            var meChip = U.Slant(U.Row(me != null ? U.Avatar(me, 24) : null, U.H("  YOU: " + (me != null ? me.Name.ToUpperInvariant() : "PICK"), 13, planPickMe ? P.Black : P.Text)),
+            var meChip = U.Slant(U.Row(me != null ? U.Avatar(me, 24) : null, U.H("  YOU: " + (me != null ? me.Name.ToUpperInvariant() : "PICK"), 13, planPickMe ? P.Black : P.Text), meGuessed && me != null && !planPickMe ? U.T("  your last game", 11, P.Dim2) : null),
                 planPickMe ? (Brush)P.Hot : P.Panel2, new Thickness(8, 3, 12, 3), -10);
-            meChip.Margin = new Thickness(0, 0, 10, 6); U.Click(meChip, () => { planPickMe = true; RenderLive(); }); meChip.ToolTip = "Click, then click the hero you're playing.";
+            meChip.Margin = new Thickness(0, 0, 10, 6); U.Click(meChip, () => { planPickMe = true; RenderLive(); }); meChip.ToolTip = meGuessed ? "Filled in from your last game: mid-match nothing Timestream may read says which hero you're on. Click, then click the hero you're playing." : "Click, then click the hero you're playing.";
             who.Children.Add(meChip);
             var theirs = U.Slant(U.H("THEIR TEAM " + en.Count + "/6", 13, !planPickMe ? P.Black : P.Text), !planPickMe ? (Brush)P.Hot : P.Panel2, new Thickness(10, 4, 10, 4), -10);
             theirs.Margin = new Thickness(0, 0, 6, 6); U.Click(theirs, () => { planPickMe = false; RenderLive(); });
@@ -496,7 +701,7 @@ namespace RivalsCompanion
                     string hid = h.Id;
                     U.Click(b, () =>
                     {
-                        if (planPickMe) { meId = hid; planPickMe = false; }
+                        if (planPickMe) { meId = hid; planPickMe = false; meGuessed = false; planPickedByYou = true; }
                         else if (enemies.Contains(hid)) enemies.Remove(hid);
                         else if (enemies.Count < 6) enemies.Add(hid);
                         RenderLive();
@@ -598,6 +803,7 @@ namespace RivalsCompanion
         Tuple<string, List<string>> planKeep; object rvKeep; bool rvKept;
         void LiveClearSample()
         {
+            liveGameStart = DateTime.MinValue; livePostAt = DateTime.MinValue; livePostTries = 0; livePostWait = false; meGuessed = false; planPickedByYou = false; replayFilter = ""; replayEdit = "";
             liveRows = null; liveStatus = ""; liveChecked = DateTime.MinValue; liveBoards.Clear(); liveOpen = ""; replays = null; liveNote = ""; planOpen = false;
             if (planKeep != null) { meId = planKeep.Item1; enemies = planKeep.Item2; planKeep = null; }
             if (rvKept) { if (rvKeep == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = rvKeep; rvKept = false; }
