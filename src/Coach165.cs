@@ -287,7 +287,7 @@ namespace RivalsCompanion
 
         // ---------------------------------------------------------------- backup / restore (local only)
         internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/screen-matches.json", "data/prof-readings.json",
-            "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json" };
+            "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json", "data/party.json" };
         internal static bool BackupAllowed(string entry)
         {
             string e = (entry ?? "").Replace('\\', '/');

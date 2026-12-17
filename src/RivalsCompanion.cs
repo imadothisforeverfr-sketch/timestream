@@ -4342,6 +4342,7 @@ namespace RivalsCompanion
             two.Children.Add(U.At(rcp, 0));
             two.Children.Add(U.At(TiltCard(mi), 1));
             sp.Children.Add(R(two));
+            sp.Children.Add(PartyCard(mi));   // 1.6.7 solo / duo / stack
             var three = U.Cols(1, 1, 1);
             three.Children.Add(U.At(U.Card(U.Col(WinRateList("Win rate by map", J.A(mi, "maps"), 8), SrcLine("saved matches with a map name"))), 0));
             three.Children.Add(U.At(U.Card(U.Col(WinRateList("By mode", J.A(mi, "mapModes"), 5), WinRateList("By queue", J.A(mi, "queues"), 3), SrcLine("map mode is only saved for games since this update; older ones are left out"))), 1));
@@ -6329,7 +6330,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.6";                 // release.py bumps this
+        public const string AppVer = "1.6.7";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -6380,7 +6381,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ SETTINGS
         static readonly Dictionary<string, object> SettingDefaults = new Dictionary<string, object> {
             { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "ui_style", "calm" }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
-            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "show_sources", false }, { "match_snap", true }, { "rivalsvision_live", true }, { "live_tracker", true }, { "tilt_guard", true } };
+            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "show_sources", false }, { "match_snap", true }, { "rivalsvision_live", true }, { "live_tracker", true }, { "tilt_guard", true }, { "party_guess", true } };
 
         // 1.5.0 (Settings fix): a click on the app behind a pop-up closes the pop-up (Settings, NOTE, update, submissions).
         // The app window is disabled while a pop-up is open, so Windows reports the click to it as WM_SETCURSOR with hit test
@@ -6604,6 +6605,8 @@ namespace RivalsCompanion
                 sec.Children.Add(note("After each match you get its Impact Score. Off: checks only while the MATCH tab is open."));
                 sec.Children.Add(tog("Jump to the MATCH tab when a match starts", str(v["match_snap"]) != "False", b => v["match_snap"] = b));
                 sec.Children.Add(tog("Tilt Guard: after a match, tell me when I've lost 2 in a row or my last 3 games scored well below my usual", str(v["tilt_guard"]) != "False", b => v["tilt_guard"] = b));
+                sec.Children.Add(tog("Guess solo / duo / stack from my party size", str(v["party_guess"]) != "False", b => v["party_guess"] = b));
+                sec.Children.Add(note("From your own public status (party size only, never who is in it). A guess looks lighter on MATCH; a tag you set always wins."));
             }
             sec.Children.Add(tog("Read the end-of-match screen automatically (beta; the MATCH tab explains what it does)", str(v["match_auto"]) == "True", b => v["match_auto"] = b));
             sec.Children.Add(tog("When an automatic read is clean (all 12 players, nothing to check), save it by itself and show a small \"Match saved\" notice with UNDO", str(v["match_autosave"]) != "False", b => v["match_autosave"] = b));
@@ -8234,6 +8237,88 @@ namespace RivalsCompanion
                     finally
                     {
                         LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; if (keepTg == null) cfg.Remove("tilt_guard"); else cfg["tilt_guard"] = keepTg;
+                        if (dd != null) { if (keepMine == null) dd.Remove("mine"); else dd["mine"] = keepMine; }
+                    }
+                });
+                step(L + "solo / duo / stack: the chip cycles and saves; a guess never overwrites your tag; split text for 0, 2 and 3+ games; pills and STATS card", () =>
+                {
+                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
+                    var dd = D as Dictionary<string, object>; object keepMine = dd != null && dd.ContainsKey("mine") ? dd["mine"] : null;
+                    string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-party-" + Guid.NewGuid().ToString("N") + ".json");
+                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                    all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+                    Action<FrameworkElement> click = b =>
+                    {
+                        b.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+                        b.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                    };
+                    try
+                    {
+                        partyPathTest = tmp; partyTags = null;
+                        // pure parts
+                        if (NextParty("") != "solo" || NextParty("solo") != "duo" || NextParty("duo") != "stack" || NextParty("stack") != "") throw new Exception("cycle order");
+                        if (PartyFromSize(1) != "solo" || PartyFromSize(2) != "duo" || PartyFromSize(3) != "stack" || PartyFromSize(6) != "stack" || PartyFromSize(0) != "" || PartyFromSize(7) != "") throw new Exception("size to tag");
+                        int seen = PartyObserve(0, "offline", 0); seen = PartyObserve(seen, "online", 0); if (seen != 1) throw new Exception("online alone should be 1, is " + seen);
+                        seen = PartyObserve(seen, "in_team", 3); seen = PartyObserve(seen, "in_game", 6); if (seen != 3) throw new Exception("a whole team of 6 in a match must not count, got " + seen);
+                        seen = PartyObserve(seen, "in_game", 4); if (seen != 4) throw new Exception("in a match 1-5 counts, got " + seen);
+                        if (PartyObserve(seen, "offline", 0) != 0) throw new Exception("offline should forget the size");
+                        // the chip on MATCH
+                        if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = "1234567890";
+                        string mid = LiveUseSample(); liveFilter = "All"; Show("match");
+                        Func<FrameworkElement> chip = () => all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == "party:chip:" + mid);
+                        bool g;
+                        foreach (var want in new[] { "solo", "duo", "stack", "" })
+                        {
+                            var c = chip(); if (c == null) throw new Exception("no party chip on the game row");
+                            click(c);
+                            if (PartyOf(mid, out g) != want || g) throw new Exception("chip should give " + (want == "" ? "none" : want) + ", gave " + PartyOf(mid, out g));
+                            partyTags = null;   // read back from the file
+                            if (PartyOf(mid, out g) != want) throw new Exception("not saved to party.json: " + want);
+                        }
+                        if (!File.ReadAllText(tmp).Contains("\"none\"")) throw new Exception("removing a tag must keep a 'none' so a guess can't put it back");
+                        // a guess never overwrites your tag
+                        if (ApplyPartyGuess(PartyTags(), mid, "duo")) throw new Exception("a guess overwrote your 'none'");
+                        if (!ApplyPartyGuess(PartyTags(), "x_new", "stack") || PartyOf("x_new", out g) != "stack" || !g) throw new Exception("a guess on an untagged game wasn't kept as a guess");
+                        CycleParty("x_new");   // guessed stack -> your none
+                        if (ApplyPartyGuess(PartyTags(), "x_new", "solo") || PartyOf("x_new", out g) != "" || g) throw new Exception("a guess came back after you set the tag");
+                        PartyTags()["x_g"] = new Dictionary<string, object> { { "p", "duo" }, { "src", "guess" } };
+                        if (ApplyPartyGuess(PartyTags(), "x_g", "solo") || PartyOf("x_g", out g) != "duo") throw new Exception("a second guess replaced the first");
+                        // filter pills
+                        click(chip()); liveFilter = "Solo"; Show("match");
+                        var tags = all((DependencyObject)Content).OfType<FrameworkElement>().Select(x => x.Tag as string).Where(x => x != null).ToList();
+                        foreach (var f in new[] { "Solo", "Duo", "Stack" }) if (!tags.Contains("live:filter:" + f)) throw new Exception("no " + f + " pill");
+                        if (!tags.Contains("party:chip:" + mid)) throw new Exception("Solo filter hides the game tagged solo");
+                        liveFilter = "Stack"; Show("match");
+                        var tx = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+                        if (!tx.Any(t => t.StartsWith("None of your recent matches are tagged STACK"))) throw new Exception("empty Stack filter text");
+                        // split text
+                        Func<int, int, object, object, object, Dictionary<string, object>> grp = (n, need, wr, ie, rp) => new Dictionary<string, object> { { "n", n }, { "need", need }, { "wr", wr }, { "ie", ie }, { "rp", rp } };
+                        if (PartyGroupText(grp(0, 3, null, null, null)) != "No games tagged yet.") throw new Exception("0 games: " + PartyGroupText(grp(0, 3, null, null, null)));
+                        if (PartyGroupText(grp(2, 1, null, null, null)) != "2 games, need 1 more.") throw new Exception("2 games: " + PartyGroupText(grp(2, 1, null, null, null)));
+                        string t3 = PartyGroupText(grp(3, 0, 67.0, 58.0, 5.0));
+                        if (t3 != "3 games · 67% won · Impact 58 · +5 rank points a ranked game") throw new Exception("3 games: " + t3);
+                        if (PartyGroupText(grp(4, 0, 50.0, null, null)) != "4 games · 50% won") throw new Exception("quick play only: " + PartyGroupText(grp(4, 0, 50.0, null, null)));
+                        // STATS card
+                        if (dd != null && J.G(D, "player") != null)
+                        {
+                            var stk = new Dictionary<string, object> { { "n", 1 }, { "win", true } };
+                            dd["mine"] = new Dictionary<string, object> { { "n", 9 }, { "since", "2026-12-01" }, { "rankGraph", new object[0] }, { "maps", new object[0] }, { "roles", new object[0] }, { "recap", new Dictionary<string, object> { { "hero", "" } } },
+                                { "streak", stk }, { "rankedStreak", stk }, { "tilt", new Dictionary<string, object> { { "g", 0 } } },
+                                { "party", new Dictionary<string, object> { { "tagged", 5 }, { "min", 3 }, { "groups", new object[] { grp(3, 0, 67.0, 58.0, 5.0), grp(2, 1, null, null, null), grp(0, 3, null, null, null) } } } } };
+                            ((Dictionary<string, object>)J.A(J.G(dd["mine"], "party"), "groups").ElementAt(0))["p"] = "solo";
+                            ((Dictionary<string, object>)J.A(J.G(dd["mine"], "party"), "groups").ElementAt(1))["p"] = "duo";
+                            ((Dictionary<string, object>)J.A(J.G(dd["mine"], "party"), "groups").ElementAt(2))["p"] = "stack";
+                            Show("stats");
+                            var st = all((DependencyObject)Content).OfType<FrameworkElement>().Select(x => x.Tag as string).Where(x => x != null).ToList();
+                            if (!st.Contains("mine:party") || !st.Contains("party:group:solo") || !st.Contains("party:group:stack")) throw new Exception("no SOLO / DUO / STACK card on STATS");
+                            var sx = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+                            if (!sx.Contains("SOLO / DUO / STACK") || !sx.Contains("67%") || !sx.Contains("2 games, need 1 more.")) throw new Exception("STATS card text");
+                        }
+                    }
+                    finally
+                    {
+                        partyPathTest = null; partyTags = null; liveFilter = "All"; try { File.Delete(tmp); File.Delete(tmp + ".bak"); } catch { }
+                        LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid;
                         if (dd != null) { if (keepMine == null) dd.Remove("mine"); else dd["mine"] = keepMine; }
                     }
                 });

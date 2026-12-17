@@ -228,6 +228,7 @@ namespace RivalsCompanion
             if (hero != null) { var av = U.Avatar(hero, 34); av.Margin = new Thickness(0, 0, 10, 0); top.Children.Add(av); }
             top.Children.Add(U.Col(U.H((won ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant()) + (hero != null ? " · " + hero.Name : "") + "   " + F1(J.N(r, "k")) + "/" + F1(J.N(r, "d")) + "/" + F1(J.N(r, "a")), 17, won ? P.Green : P.Red),
                 U.T(J.S(r, "mode") + " · " + J.S(r, "map") + " · " + Math.Round(J.N(r, "dur") / 60) + " min · " + WhenOf(J.N(r, "t")), 12, P.Dim)));
+            if (J.S(g, "uid") != "") { var pc = PartyChip(J.S(g, "uid"), () => Show("match")); pc.VerticalAlignment = VerticalAlignment.Top; pc.Margin = new Thickness(12, 4, 0, 0); top.Children.Add(pc); }   // 1.6.7
             s.Children.Add(top);
             s.Children.Add(ImpactGameBlock(g, true));
             s.Children.Add(IeTierRow(g));                                   // 1.6.5: which tier and source made this score

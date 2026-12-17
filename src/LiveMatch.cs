@@ -165,8 +165,9 @@ namespace RivalsCompanion
                     liveBusy = false; liveChecked = DateTime.Now;
                     if (back) liveBackoff = DateTime.Now.AddMinutes(10);
                     if (err != null) { liveErr = err; RenderLive(); return; }
-                    liveErr = ""; bool was = liveWasInGame; liveStatus = status; liveOnline = online; liveParty = party; liveWasInGame = status == "in_game";
+                    liveErr = ""; bool was = liveWasInGame; PartyOnStatus(status, party, was); liveStatus = status; liveOnline = online; liveParty = party; liveWasInGame = status == "in_game";
                     if (rows != null && rows.Count > 0) liveRows = rows;
+                    PartyApplyPending();   // 1.6.7: the guessed solo / duo / stack tag, once the game is listed
                     if (was && status != "in_game")
                     {
                         note = "Match over. Getting its replay code as soon as RivalsVision has it.";
@@ -504,17 +505,19 @@ namespace RivalsCompanion
             var list = LiveList();
             var rhd = new DockPanel { Margin = new Thickness(0, 10, 0, 4), Tag = "live:recent" };
             var rh = U.T("YOUR RECENT MATCHES", 12, P.Dim, FontWeights.Bold); rh.VerticalAlignment = VerticalAlignment.Center;
-            var pills = U.Row(); DockPanel.SetDock(pills, Dock.Right); rhd.Children.Add(pills); rhd.Children.Add(rh);
-            foreach (var f in new[] { "All", "Ranked", "Quick Play", "Saved" })
+            Panel pills = narrow ? (Panel)U.Wrap() : U.Row();   // 1.6.7: seven pills wrap under the title when narrow
+            if (narrow) { pills.Margin = new Thickness(0, 0, 0, 4); rhd.Children.Add(rh); } else { DockPanel.SetDock(pills, Dock.Right); rhd.Children.Add(pills); rhd.Children.Add(rh); }
+            foreach (var f in new[] { "All", "Ranked", "Quick Play", "Saved", "Solo", "Duo", "Stack" })
             {
                 string ff = f; bool on = liveFilter == f;
                 var pill = U.SubTab(f + "  " + LiveFilterRows(list, f).Count, on, () => { liveFilter = ff; RenderLive(); }, 11);   // CBI 6
-                pill.Margin = new Thickness(6, 0, 0, 0); pill.Tag = "live:filter:" + f; pills.Children.Add(pill);
+                pill.Margin = narrow ? new Thickness(0, 0, 6, 4) : new Thickness(6, 0, 0, 0); pill.Tag = "live:filter:" + f; pills.Children.Add(pill);
             }
             sp.Children.Add(rhd);
+            if (narrow) sp.Children.Add(pills);
             var shown = LiveFilterRows(list, liveFilter);
             if (list.Count == 0) sp.Children.Add(U.T(liveBusy ? "Loading your matches…" : "No matches yet. Press ⟳ CHECK NOW after a game.", 13, P.Dim));
-            else if (shown.Count == 0) sp.Children.Add(U.T("None of your recent matches are " + (liveFilter == "Saved" ? "saved (☆ SAVE keeps one)." : liveFilter + "."), 13, P.Dim));
+            else if (shown.Count == 0) sp.Children.Add(U.T("None of your recent matches are " + (liveFilter == "Saved" ? "saved (☆ SAVE keeps one)." : liveFilter == "Solo" || liveFilter == "Duo" || liveFilter == "Stack" ? "tagged " + liveFilter.ToUpperInvariant() + " (the chip on each game sets it)." : liveFilter + "."), 13, P.Dim));
             foreach (var r in shown.Take(10)) sp.Children.Add(LiveRow(r, false));
             var pn = U.T("Replay codes and scoreboards come from RivalsVision's public match pages. Only your own matches' codes are saved (data\\replays.json); other players' names and numbers are shown, never stored.", 11, P.Dim2);
             pn.TextWrapping = TextWrapping.Wrap; pn.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(pn);
@@ -528,6 +531,7 @@ namespace RivalsCompanion
             if (f == "Ranked") return all.Where(r => r.Mode.IndexOf("ranked", StringComparison.OrdinalIgnoreCase) >= 0 || r.Mode.IndexOf("competitive", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             if (f == "Quick Play") return all.Where(r => r.Mode.IndexOf("quick", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             if (f == "Saved") return all.Where(r => ReplaySaved.ContainsKey(r.Id)).ToList();
+            if (f == "Solo" || f == "Duo" || f == "Stack") return PartyFilterRows(all, f.ToLowerInvariant());
             return all;
         }
         internal static string SessionStripText(int w, int l, int k, int d, int a, double mins)
@@ -649,7 +653,8 @@ namespace RivalsCompanion
             if (h != null) { var av = U.Avatar(h, 26); av.Margin = new Thickness(0, 0, 8, 0); left.Children.Add(av); }
             var info = U.Col(
                 U.Row(U.T(r.Out == "win" ? "WIN" : r.Out == "loss" ? "LOSS" : r.Out == "" ? "—" : r.Out.ToUpperInvariant(), 12.5, oc, FontWeights.Bold),
-                      U.T(h == null && r.K + r.D + r.A == 0 ? "   stats still processing" : "   " + (h != null ? h.Name : "?") + "   " + r.K + "/" + r.D + "/" + r.A, 12.5, h == null && r.K + r.D + r.A == 0 ? P.Dim : P.Text)),
+                      U.T(h == null && r.K + r.D + r.A == 0 ? "   stats still processing" : "   " + (h != null ? h.Name : "?") + "   " + r.K + "/" + r.D + "/" + r.A, 12.5, h == null && r.K + r.D + r.A == 0 ? P.Dim : P.Text),
+                      PartyChip(r.Id, RenderLive)),   // 1.6.7 solo / duo / stack
                 U.T((r.Map != "" ? r.Map : "Unknown map") + (r.Mode != "" ? "  ·  " + r.Mode : "") + (r.T > 0 ? "  ·  " + LiveAgo(r.T) : ""), 11.5, P.Dim));
             if (saved && !savedList)
             {

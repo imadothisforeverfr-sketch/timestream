@@ -1151,6 +1151,46 @@ def _check_streaks():   # 1.4.21 self-check on every build: an arcade game neith
         raise SystemExit('streak self-check failed: %r %r' % (ra, rb))
 _check_streaks()
 
+# 1.6.7: solo / duo / stack. data/party.json = {match id: {"p": "solo"|"duo"|"stack", "src": "you"|"guess"}}: the player's own tag
+# (or a guess from their own party SIZE). Teammates are never named or saved. Quick Play + Competitive only, like streaks.
+PARTY_KINDS = ('solo', 'duo', 'stack')
+PARTY_MIN = 3
+
+
+def party_split(matches, party, scores):
+    """Pure: games, win rate, average Impact Score and rank points per game for each party size.
+    matches: {uid: saved match}; party: {uid: {'p', 'src'}}; scores: {uid: Impact Score 0-100}."""
+    groups = {k: [] for k in PARTY_KINDS}
+    for u, m in (matches or {}).items():
+        t = (party or {}).get(u)
+        if not isinstance(t, dict) or t.get('p') not in PARTY_KINDS or not isinstance(m, dict) or m.get('mode') not in STREAK_MODES: continue
+        groups[t['p']].append((u, m, t.get('src') == 'guess'))
+    out = []
+    for k in PARTY_KINDS:
+        gs = groups[k]; n = len(gs)
+        ie = [scores[u] for u, _, _ in gs if isinstance((scores or {}).get(u), (int, float))]
+        rd = [m['rd'] for _, m, _ in gs if isinstance(m.get('rd'), (int, float))]
+        out.append({'p': k, 'n': n, 'guessed': sum(1 for _, _, g in gs if g), 'need': max(0, PARTY_MIN - n),
+                    'wr': round(100.0 * sum(1 for _, m, _ in gs if m.get('win')) / n) if n >= PARTY_MIN else None,
+                    'ie': round(sum(ie) / len(ie)) if n >= PARTY_MIN and ie else None,
+                    'rp': round(sum(rd) / len(rd), 1) if n >= PARTY_MIN and rd else None, 'rpN': len(rd)})
+    return {'groups': out, 'tagged': sum(len(v) for v in groups.values()), 'min': PARTY_MIN, 'modes': list(STREAK_MODES)}
+
+
+def _check_party_split():   # 1.6.7 self-check on every build
+    M = lambda mode, win, rd=None: {'mode': mode, 'win': win, 'rd': rd}
+    ms = {'a': M('Competitive', True, 30), 'b': M('Competitive', False, -20), 'c': M('Quick Play', True), 'd': M('Doom Match', True),
+          'e': M('Quick Play', False), 'f': M('Competitive', True, 28)}
+    pt = {'a': {'p': 'solo', 'src': 'you'}, 'b': {'p': 'solo', 'src': 'guess'}, 'c': {'p': 'solo', 'src': 'you'}, 'd': {'p': 'solo', 'src': 'you'},
+          'e': {'p': 'duo', 'src': 'you'}, 'f': {'p': 'duo', 'src': 'you'}, 'x': {'p': 'stack', 'src': 'you'}, 'a2': 'bad'}
+    r = party_split(ms, pt, {'a': 70, 'b': 40, 'c': 64})
+    g = {x['p']: x for x in r['groups']}
+    ok = (g['solo']['n'] == 3 and g['solo']['wr'] == 67 and g['solo']['ie'] == 58 and g['solo']['rp'] == 5.0 and g['solo']['guessed'] == 1 and g['solo']['need'] == 0
+          and g['duo']['n'] == 2 and g['duo']['need'] == 1 and g['duo']['wr'] is None and g['stack']['n'] == 0 and g['stack']['need'] == 3 and r['tagged'] == 5
+          and party_split({}, {}, {})['tagged'] == 0)
+    if not ok: raise SystemExit('party split self-check failed: %r' % r)
+_check_party_split()
+
 
 def rank_name(score):
     """Rank points -> rank name: 3000 = Bronze III, 100 points a division (as RANKED PLAN counts them)."""
@@ -1307,6 +1347,8 @@ try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
                 'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt, 'streakModes': list(STREAK_MODES), 'streakN': len(sq),
                 'maps': by('map'), 'mapModes': by('mm'), 'queues': by('mode'),
                 'roles': roles, 'rolesN': len(l20)}
+        _party = load_json(os.path.join(HERE, 'data', 'party.json'), {})   # 1.6.7: solo / duo / stack (Impact added below once scored)
+        mine['party'] = party_split(hist['matches'], _party if isinstance(_party, dict) else {}, {})
 except Exception as ex:
     print('skipped my_analysis:', ex); mine = None; sections['my_analysis'] = {'ok': False, 'at': '', 'why': str(ex)[:200], 'used': 'default'}
 # ---------- ImpactEngine, match-stats mode (1.6.0): a 0-100 Impact Score per game with its top plus / minus drivers ----------
@@ -1998,6 +2040,8 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
             # 1.6.2: long sessions (game 4 onwards vs games 1-3) and the game right after a win / a loss, from your own saved games
             mine['tilt']['fatigue'] = session_fatigue(sq, _sc_of)
             mine['tilt'].update(after_result(sq))
+            _party = load_json(os.path.join(HERE, 'data', 'party.json'), {})
+            mine['party'] = party_split(hist['matches'], _party if isinstance(_party, dict) else {}, {u: g['s'] for u, g in _scored.items()})
             _lu = uid_of.get(id(ms[-1]))
             if _lu in _scored:
                 g = _scored[_lu]

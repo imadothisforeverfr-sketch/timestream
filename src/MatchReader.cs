@@ -34,6 +34,10 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.7", "2026-12-17", "Solo, duo or stack",
+                "MATCH: each of your games gets a SOLO / DUO / STACK chip (also on LAST GAME and your saved replays). Click it to tag the game: solo > duo > stack > none. New Solo, Duo and Stack pills filter YOUR RECENT MATCHES by it.",
+                "With the live tracker on, Timestream guesses the tag from your own public party size (Settings > MATCH turns the guess off). A guessed chip looks lighter, and a tag you set is never overwritten. Only the size is kept, never who was in your party.",
+                "STATS: a new SOLO / DUO / STACK card shows your win rate, Impact Score and rank points per ranked game for each, from Quick Play and Competitive games (3 games per group before numbers show). Your tags stay on your PC (data\\party.json) and are in BACK UP / RESTORE."),
             new PatchNote("1.6.6", "2026-12-16", "Right skin pictures, best swap by role, clearer maps",
                 "HOME and HEROES: a skin tile never shows another hero any more (a trailer's picture is only used when it is the costume; Nightcrawler and Gorr now show their own art), and a tile waiting for its picture says so instead of \"no official picture yet\".",
                 "COUNTER PICK: BEST SWAP is split into Vanguard, Duelist and Strategist. Your own heroes that counter the lineup come first (your pool, or a hero your ledger rates STRONG), then the best others, each with its counter rating, how many enemies it beats and its win rate at your rank.",
