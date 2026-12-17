@@ -787,6 +787,7 @@ for it in (mm or {}).get('items', []):
            'rl': pl.get('rank_level'), 'rn': (pl.get('rank') or {}).get('name'),
            'rbl': pl.get('rank_before_level'), 'rbn': (pl.get('rank_before') or {}).get('name'),
            'pl': pf.get('placement'), 'sw': pf.get('switched'), 'rp': it.get('replay'), 'tags': it.get('tags') or []}
+    rec['rvHero'], rec['rvRole'] = rec['hero'], rec['role']   # 1.6.8: RivalsVision's own pick, kept apart from your fix
     hist['matches'].setdefault(it['match_uid'], {}).update(rec)
 # RivalsVision's own review of each analysed match (overall score, deaths, mistakes, notes, job)
 hist.setdefault('an', {})
@@ -1132,6 +1133,84 @@ prof_calc = section('prof_missions', prof_missions, ok=lambda v: len(v.get('hero
 STREAK_MODES = ('Quick Play', 'Competitive')
 
 
+# ---------- 1.6.8 hero + swap segments: ONE rule for every per-hero number (the app's MatchHeroes.cs follows the same rule) ----------
+# Order: your own fix in data/my-matches.json ("confirmed") > the hero list on your own public match page, kept by update.py for YOUR
+# line only ("inferred": the page has no time per hero, so an even split until you set one) > RivalsVision's one hero ("listed").
+def norm_segs(segs):
+    """Pure: at most 3 heroes, duplicates merged, weights > 0 that add up to 1 (rounded to 0.01), biggest first."""
+    acc = {}
+    for x in segs or []:
+        if not isinstance(x, dict): continue
+        h = str(x.get('id') or '')[:4]; w = x.get('w')
+        if not re.fullmatch(r'\d{4}', h): continue
+        w = float(w) if isinstance(w, (int, float)) and w > 0 else 0.0
+        acc[h] = acc.get(h, 0.0) + w
+    if not acc: return []
+    if sum(acc.values()) <= 0: acc = {h: 1.0 for h in acc}
+    top = sorted(acc.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    tot = sum(w for _, w in top)
+    out = [{'id': h, 'w': round(w / tot, 2)} for h, w in top]
+    out[0]['w'] = round(1 - sum(x['w'] for x in out[1:]), 2)
+    return out
+
+
+def hero_segments(m, page_heroes, fix):
+    """Pure: (segments, src). m = the saved match; page_heroes = your hero ids from your own match page or None; fix = your entry in
+    my-matches.json or None. src: 'confirmed' | 'inferred' | 'listed' | ''."""
+    if isinstance(fix, dict):
+        sg = norm_segs(fix.get('heroes'))
+        if sg: return sg, 'confirmed'
+    rv = str((m or {}).get('rvHero') or (m or {}).get('hero') or '')
+    ids = [str(h)[:4] for h in (page_heroes or []) if re.fullmatch(r'\d{4}', str(h)[:4])]
+    if len(set(ids)) >= 2:
+        main = rv[:4] if rv[:4] in ids else ids[0]
+        rest = [h for h in dict.fromkeys(ids) if h != main][:2]
+        sg = norm_segs([{'id': main, 'w': 1.0}] + [{'id': h, 'w': 1.0} for h in rest])
+        sg.sort(key=lambda x: x['id'] != main)   # RivalsVision's pick first when the split is even
+        return sg, 'inferred'
+    if re.fullmatch(r'\d{4}', rv[:4]): return [{'id': rv[:4], 'w': 1.0}], 'listed'
+    return [], ''
+
+
+def _check_hero_segments():   # 1.6.8 self-check on every build
+    a = norm_segs([{'id': '1036', 'w': 3}, {'id': '1065', 'w': 1}, {'id': '1036', 'w': 0}, {'id': 'x', 'w': 5}])
+    b = norm_segs([{'id': '1036', 'w': 1}, {'id': '1065', 'w': 1}, {'id': '1059', 'w': 1}, {'id': '1054', 'w': 0.1}])
+    s1, r1 = hero_segments({'hero': '1036'}, ['1036', '1065'], {'heroes': [{'id': '1065', 'w': 0.75}, {'id': '1036', 'w': 0.25}]})
+    s2, r2 = hero_segments({'rvHero': '1059', 'hero': '1065'}, ['1054', '1059'], None)
+    s3, r3 = hero_segments({'hero': '1057001'}, None, {'heroes': []})
+    ok = (a == [{'id': '1036', 'w': 0.75}, {'id': '1065', 'w': 0.25}] and [x['id'] for x in b] == ['1036', '1059', '1065'] and abs(sum(x['w'] for x in b) - 1) < 0.001
+          and r1 == 'confirmed' and s1[0] == {'id': '1065', 'w': 0.75} and r2 == 'inferred' and s2[0]['id'] == '1059' and s2[0]['w'] == 0.5
+          and r3 == 'listed' and s3 == [{'id': '1057', 'w': 1.0}] and hero_segments({}, None, None) == ([], ''))
+    if not ok: raise SystemExit('hero segments self-check failed: %r %r %r %r %r' % (a, b, (s1, r1), (s2, r2), (s3, r3)))
+_check_hero_segments()
+
+
+def apply_hero_fixes(matches, mstats, fixes, role_of):
+    """Every saved match: hero = the biggest segment, role = that hero's role, 'segs' / 'heroSrc' for the app. RivalsVision's own
+    hero and role stay in 'rvHero' / 'rvRole', so removing a fix puts them back on the next build."""
+    n = 0
+    for u, m in (matches or {}).items():
+        if not isinstance(m, dict): continue
+        m.setdefault('rvHero', m.get('hero')); m.setdefault('rvRole', m.get('role'))
+        m['hero'], m['role'] = m.get('rvHero'), m.get('rvRole')
+        line = ((mstats or {}).get(u) or {}).get('me') or {}
+        sg, src = hero_segments(m, line.get('heroes'), (fixes or {}).get(u))
+        m['segs'], m['heroSrc'] = sg, src
+        if src == 'confirmed' and sg and sg[0]['id'] != str(m.get('rvHero') or '')[:4]:
+            m['hero'] = sg[0]['id']; m['role'] = role_of(sg[0]['id']) or ''; n += 1
+    return n
+
+
+try:
+    _mstats0 = load_json(os.path.join(HERE, 'data', 'match-stats.json'), {})
+    _fixes0 = load_json(os.path.join(HERE, 'data', 'my-matches.json'), {})
+    _nfix = apply_hero_fixes(hist['matches'], _mstats0 if isinstance(_mstats0, dict) else {}, _fixes0 if isinstance(_fixes0, dict) else {},
+                             lambda h: (byid.get(h) or {}).get('role'))
+    if _nfix: print('  hero fixes applied:', _nfix)
+except Exception as ex:
+    print('  hero fixes skipped:', ex)
+
+
 def streak_of(lst):
     """The run of wins or losses at the end of a list of matches (oldest first): {'n', 'win'}."""
     if not lst: return {'n': 0, 'win': None}
@@ -1151,43 +1230,47 @@ def _check_streaks():   # 1.4.21 self-check on every build: an arcade game neith
         raise SystemExit('streak self-check failed: %r %r' % (ra, rb))
 _check_streaks()
 
-# 1.6.7: solo / duo / stack. data/party.json = {match id: {"p": "solo"|"duo"|"stack", "src": "you"|"guess"}}: the player's own tag
-# (or a guess from their own party SIZE). Teammates are never named or saved. Quick Play + Competitive only, like streaks.
+# 1.6.7: solo / duo / stack. data/party.json = {match id: {"p": "solo"|"duo"|"stack"|"none", "src": "confirmed"|"session"|"guess"|"none"}}:
+# the player's own tag. Teammates are never named or saved. Quick Play + Competitive only, like streaks.
+# 1.6.8: only CONFIRMED tags count ("you" is the 1.6.7 name for it); session-carried and guessed tags are counted apart ('unconf').
 PARTY_KINDS = ('solo', 'duo', 'stack')
 PARTY_MIN = 3
+PARTY_CONFIRMED = ('confirmed', 'you')
 
 
 def party_split(matches, party, scores):
-    """Pure: games, win rate, average Impact Score and rank points per game for each party size.
+    """Pure: games, win rate, average Impact Score and rank points per game for each party size, confirmed tags only.
     matches: {uid: saved match}; party: {uid: {'p', 'src'}}; scores: {uid: Impact Score 0-100}."""
-    groups = {k: [] for k in PARTY_KINDS}
+    groups = {k: [] for k in PARTY_KINDS}; unconf = {k: 0 for k in PARTY_KINDS}
     for u, m in (matches or {}).items():
         t = (party or {}).get(u)
         if not isinstance(t, dict) or t.get('p') not in PARTY_KINDS or not isinstance(m, dict) or m.get('mode') not in STREAK_MODES: continue
-        groups[t['p']].append((u, m, t.get('src') == 'guess'))
+        if t.get('src') in PARTY_CONFIRMED: groups[t['p']].append((u, m))
+        else: unconf[t['p']] += 1
     out = []
     for k in PARTY_KINDS:
         gs = groups[k]; n = len(gs)
-        ie = [scores[u] for u, _, _ in gs if isinstance((scores or {}).get(u), (int, float))]
-        rd = [m['rd'] for _, m, _ in gs if isinstance(m.get('rd'), (int, float))]
-        out.append({'p': k, 'n': n, 'guessed': sum(1 for _, _, g in gs if g), 'need': max(0, PARTY_MIN - n),
-                    'wr': round(100.0 * sum(1 for _, m, _ in gs if m.get('win')) / n) if n >= PARTY_MIN else None,
+        ie = [scores[u] for u, _ in gs if isinstance((scores or {}).get(u), (int, float))]
+        rd = [m['rd'] for _, m in gs if isinstance(m.get('rd'), (int, float))]
+        out.append({'p': k, 'n': n, 'unconf': unconf[k], 'need': max(0, PARTY_MIN - n),
+                    'wr': round(100.0 * sum(1 for _, m in gs if m.get('win')) / n) if n >= PARTY_MIN else None,
                     'ie': round(sum(ie) / len(ie)) if n >= PARTY_MIN and ie else None,
                     'rp': round(sum(rd) / len(rd), 1) if n >= PARTY_MIN and rd else None, 'rpN': len(rd)})
-    return {'groups': out, 'tagged': sum(len(v) for v in groups.values()), 'min': PARTY_MIN, 'modes': list(STREAK_MODES)}
+    return {'groups': out, 'tagged': sum(len(v) for v in groups.values()), 'unconfirmed': sum(unconf.values()), 'min': PARTY_MIN, 'modes': list(STREAK_MODES)}
 
 
-def _check_party_split():   # 1.6.7 self-check on every build
+def _check_party_split():   # 1.6.7 self-check on every build (1.6.8: confirmed only)
     M = lambda mode, win, rd=None: {'mode': mode, 'win': win, 'rd': rd}
     ms = {'a': M('Competitive', True, 30), 'b': M('Competitive', False, -20), 'c': M('Quick Play', True), 'd': M('Doom Match', True),
-          'e': M('Quick Play', False), 'f': M('Competitive', True, 28)}
-    pt = {'a': {'p': 'solo', 'src': 'you'}, 'b': {'p': 'solo', 'src': 'guess'}, 'c': {'p': 'solo', 'src': 'you'}, 'd': {'p': 'solo', 'src': 'you'},
-          'e': {'p': 'duo', 'src': 'you'}, 'f': {'p': 'duo', 'src': 'you'}, 'x': {'p': 'stack', 'src': 'you'}, 'a2': 'bad'}
-    r = party_split(ms, pt, {'a': 70, 'b': 40, 'c': 64})
+          'e': M('Quick Play', False), 'f': M('Competitive', True, 28), 'g': M('Quick Play', True), 'h': M('Quick Play', False)}
+    pt = {'a': {'p': 'solo', 'src': 'you'}, 'b': {'p': 'solo', 'src': 'confirmed'}, 'c': {'p': 'solo', 'src': 'confirmed'}, 'd': {'p': 'solo', 'src': 'confirmed'},
+          'e': {'p': 'duo', 'src': 'confirmed'}, 'f': {'p': 'duo', 'src': 'confirmed'}, 'g': {'p': 'duo', 'src': 'guess'}, 'h': {'p': 'duo', 'src': 'session'},
+          'x': {'p': 'stack', 'src': 'confirmed'}, 'a2': 'bad'}
+    r = party_split(ms, pt, {'a': 70, 'b': 40, 'c': 64, 'g': 99})
     g = {x['p']: x for x in r['groups']}
-    ok = (g['solo']['n'] == 3 and g['solo']['wr'] == 67 and g['solo']['ie'] == 58 and g['solo']['rp'] == 5.0 and g['solo']['guessed'] == 1 and g['solo']['need'] == 0
-          and g['duo']['n'] == 2 and g['duo']['need'] == 1 and g['duo']['wr'] is None and g['stack']['n'] == 0 and g['stack']['need'] == 3 and r['tagged'] == 5
-          and party_split({}, {}, {})['tagged'] == 0)
+    ok = (g['solo']['n'] == 3 and g['solo']['wr'] == 67 and g['solo']['ie'] == 58 and g['solo']['rp'] == 5.0 and g['solo']['unconf'] == 0 and g['solo']['need'] == 0
+          and g['duo']['n'] == 2 and g['duo']['unconf'] == 2 and g['duo']['need'] == 1 and g['duo']['wr'] is None and g['stack']['n'] == 0 and g['stack']['need'] == 3
+          and r['tagged'] == 5 and r['unconfirmed'] == 2 and party_split({}, {}, {})['tagged'] == 0)
     if not ok: raise SystemExit('party split self-check failed: %r' % r)
 _check_party_split()
 
@@ -1349,6 +1432,8 @@ try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
                 'roles': roles, 'rolesN': len(l20)}
         _party = load_json(os.path.join(HERE, 'data', 'party.json'), {})   # 1.6.7: solo / duo / stack (Impact added below once scored)
         mine['party'] = party_split(hist['matches'], _party if isinstance(_party, dict) else {}, {})
+        # 1.6.8: swap games and your hero fixes, for the MATCH rows (the app reads your fixes live; this adds the inferred swaps)
+        mine['segs'] = {u: {'s': m['segs'], 'src': m.get('heroSrc')} for u, m in hist['matches'].items() if m.get('heroSrc') in ('confirmed', 'inferred')}
 except Exception as ex:
     print('skipped my_analysis:', ex); mine = None; sections['my_analysis'] = {'ok': False, 'at': '', 'why': str(ex)[:200], 'used': 'default'}
 # ---------- ImpactEngine, match-stats mode (1.6.0): a 0-100 Impact Score per game with its top plus / minus drivers ----------
@@ -1440,32 +1525,90 @@ IE_W_KDA = {'Duelist': {'k': .9, 'a': .2, 'd': -.9}, 'Vanguard': {'k': .6, 'a': 
 IE_PRIOR_N = 12   # starting values count as 12 lobby players
 
 
-def ie_base(mstats):
-    """Typical per-10-minute numbers per role: the other players in your read games, pulled toward the starting values."""
+def ie_base(mstats, mode=None, modes=None):
+    """Typical per-10-minute numbers per role: the other players in your read games, pulled toward the starting values.
+    1.6.8: with mode (and modes = {match uid: mode}), lobbies of that mode count fully and the other mode's half: your ranked
+    games are measured against your ranked lobbies (your rank), Quick Play against Quick Play."""
     out = {}
     for role, pr in IE_PRIOR.items():
-        n = IE_PRIOR_N; acc = {k: v * IE_PRIOR_N for k, v in pr.items()}
-        for g in mstats.values():
+        n = IE_PRIOR_N; acc = {k: v * IE_PRIOR_N for k, v in pr.items()}; real = 0
+        for u, g in mstats.items():
             L = ((g or {}).get('lobby') or {}).get(role)
             if not L or not L.get('n'): continue
-            n += L['n']
-            for k in IE_STATS: acc[k] += (L.get(k) or 0) * L['n']
+            wt = 1.0 if not mode or (modes or {}).get(u) == mode else 0.5
+            n += L['n'] * wt; real += L['n'] * wt
+            for k in IE_STATS: acc[k] += (L.get(k) or 0) * L['n'] * wt
         out[role] = {k: round(acc[k] / n, 2) for k in IE_STATS}
-        out[role]['n'] = n - IE_PRIOR_N
+        out[role]['n'] = int(round(real))
     return out
 
 
-def ie_score(m, line, role, base):
+# ---------- 1.6.8 Phase 4: sub-role benchmarks (subroles.json, hand-checked heroes only) + swap games weighted by share ----------
+def load_subroles(path):
+    return parse_subroles(load_json(path, {}), lambda h: (byid.get(h) or {}).get('role') if 'byid' in globals() else None)
+
+
+def parse_subroles(raw, role_of):
+    """{hero id: {role: (factor dict, 'Role/sub')}} for the heroes YOU checked. A draft value is a sub-role name, or (1.6.8, for
+    Deadpool's one version per role) {role: sub-role}. Factors are clamped to 0.8-1.25; a bad entry is dropped."""
+    if not isinstance(raw, dict): return {}
+    fac = raw.get('factors') if isinstance(raw.get('factors'), dict) else {}
+    draft = raw.get('draft') if isinstance(raw.get('draft'), dict) else {}
+    out = {}
+    for h in raw.get('checked') or []:
+        h = str(h)[:4]; sub = draft.get(h); role = role_of(h)
+        if not sub or not role: continue
+        per = sub if isinstance(sub, dict) else {role: sub}
+        for r, sb in per.items():
+            f = fac.get('%s/%s' % (r, sb)) if isinstance(sb, str) else None
+            if not isinstance(f, dict): continue
+            out.setdefault(h, {})[r] = ({k: max(0.8, min(1.25, float(v))) for k, v in f.items() if k in IE_STATS and isinstance(v, (int, float))}, '%s/%s' % (r, sb))
+    return out
+
+
+def _check_subroles():   # 1.6.8: one sub-role per hero, Deadpool's per version, unknown names and unchecked heroes ignored
+    raw = {'factors': {'Duelist/dive': {'d': 1.15, 'k': 3}, 'Vanguard/dive': {'tk': 0.85}, 'Strategist/flex': {'heal': 0.85}},
+           'draft': {'1036': 'dive', '1057': {'Vanguard': 'dive', 'Duelist': 'dive', 'Strategist': 'flex'}, '1059': 'hitscan', '1014': 'weird'},
+           'checked': ['1036', '1057', '1014', '9999']}
+    p = parse_subroles(raw, lambda h: {'1036': 'Duelist', '1057': 'Duelist', '1059': 'Duelist', '1014': 'Duelist'}.get(h))
+    assert set(p) == {'1036', '1057'} and p['1036']['Duelist'] == ({'d': 1.15, 'k': 1.25}, 'Duelist/dive'), p
+    assert set(p['1057']) == {'Vanguard', 'Duelist', 'Strategist'} and p['1057']['Strategist'][1] == 'Strategist/flex', p
+    mx = ie_mix([{'id': '1057', 'w': 1.0}], lambda h: 'Strategist', p)
+    assert mx == [('Strategist', {'heal': 0.85}, 1.0, 'Strategist/flex')], mx
+
+
+def ie_mix(segs, role_of, subroles):
+    """[(role, sub-role factors, weight, 'Role/sub' or '')] for a game's hero segments; None when no segment has a role."""
+    out = []
+    for x in segs or []:
+        r = role_of(x.get('id'))
+        if r not in IE_W: continue
+        f, key = ((subroles or {}).get(str(x.get('id'))[:4]) or {}).get(r, ({}, ''))
+        out.append((r, f, float(x.get('w') or 0), key))
+    tot = sum(w for _, _, w, _ in out)
+    return [(r, f, w / tot, k) for r, f, w, k in out] if tot > 0 else None
+
+
+def ie_score(m, line, role, base, mix=None):
     """One game: m = the saved match (k, d, a, dur), line = your own stat line from its match page or None.
+    1.6.8: mix = ie_mix(...) blends the benchmark and the weights by each hero's share of the game and its checked sub-role.
     Returns {'s': 0-100, 'src': 'stats' | 'kda', 'drv': [{'k', 'p', 'x', 'b', 'r'}...] biggest first} or None."""
     import math
     dur = (line or {}).get('dur') or m.get('dur') or 0
+    if mix: role = max(mix, key=lambda e: e[2])[0]
     if dur < 120 or role not in IE_W: return None
-    b = base[role]; mins10 = dur / 600.0
+    mins10 = dur / 600.0
     src = ((line or {}).get('src') or 'stats') if line and line.get('me') else 'kda'
     me = line['me'] if src in ('stats', 'ocr') else {'k': m.get('k') or 0, 'd': m.get('d') or 0, 'a': m.get('a') or 0}
     x = {k: (me.get(k) or 0) / mins10 for k in IE_STATS if k in me}
-    W = IE_W[role] if src in ('stats', 'ocr') else IE_W_KDA[role]
+    WT = IE_W if src in ('stats', 'ocr') else IE_W_KDA
+    if mix:
+        b = {k: round(sum(w * base[r][k] * f.get(k, 1.0) for r, f, w, _ in mix), 2) for k in IE_STATS}
+        W = {}
+        for r, f, w, _ in mix:
+            for k, v in WT[r].items(): W[k] = W.get(k, 0) + w * v
+    else:
+        b = base[role]; W = WT[role]
     drv = []
     for k, w in W.items():
         if k not in x or not b.get(k): continue
@@ -1480,7 +1623,25 @@ def ie_score(m, line, role, base):
     S = sum(d['c'] for d in drv)
     for d in drv: d['p'] = round(25 * d.pop('c'), 1)   # roughly score points each stat moved the game
     drv.sort(key=lambda d: -abs(d['p']))
-    return {'s': int(round(50 + 50 * math.tanh(S / 2.2))), 'src': src, 'drv': drv}
+    out = {'s': int(round(50 + 50 * math.tanh(S / 2.2))), 'src': src, 'drv': drv}
+    if mix: out['bm'] = [{'r': r, 'sub': k.split('/', 1)[1] if k else '', 'w': round(w, 2)} for r, f, w, k in mix]
+    return out
+
+
+# 1.6.8 Phase 4: how much to trust one game's score: data completeness + sample size -> High / Medium / Low, with the reasons
+def ie_conf(src, hero_src, notes, hero_games, base_n):
+    pts = {'stats': 2, 'ocr': 1}.get(src, 0); why = []
+    why.append({'stats': 'full stat line from your match page', 'ocr': 'your end-of-match screen (no final hits)'}.get(src, 'kills, deaths, assists only'))
+    if hero_src == 'confirmed': pts += 1; why.append('hero confirmed by you')
+    elif hero_src == 'inferred': pts -= 1; why.append('hero swap with an unknown split')
+    if notes: pts += 1; why.append('your notes or moments on this game')
+    if hero_games >= 5: pts += 1; why.append('%d scored games on this hero' % hero_games)
+    else: why.append('only %d scored game%s on this hero' % (hero_games, '' if hero_games == 1 else 's'))
+    if base_n >= 24: pts += 1
+    else: why.append('few lobby players to compare with yet (%d)' % base_n)
+    lvl = 'high' if pts >= 4 else 'medium' if pts >= 2 else 'low'
+    if src == 'kda' and lvl == 'high': lvl = 'medium'   # never High on kills, deaths, assists alone
+    return lvl, why
 
 
 def _pearson(pairs):
@@ -1501,7 +1662,22 @@ def _check_ie():   # self-check on every build: a typical game is ~50, a great o
     ok = (45 <= typ['s'] <= 55 and great['s'] > 75 and bad['s'] < 25 and feed['s'] < clean['s']
           and any(d['k'] == 'feed' for d in feed['drv']) and ie_score({'k': 1, 'd': 0, 'a': 0, 'dur': 60}, None, 'Duelist', base) is None)
     if not ok: raise SystemExit('ImpactEngine self-check failed: %r %r %r %r %r' % (typ, great, bad, feed, clean))
+    # 1.6.8 Phase 4: a one-role mix with no sub-role scores exactly like before; deaths still count against you in a mix; a swap
+    # game is measured against both roles; a dive sub-role (more deaths expected) is kinder to deaths; confidence levels; gates.
+    one = [('Duelist', {}, 1.0, '')]
+    assert ie_score({'k': 15, 'd': 7.5, 'a': 3, 'dur': 600}, None, 'Duelist', base, one)['s'] == typ['s']
+    lo = ie_score({'k': 15, 'd': 12, 'a': 3, 'dur': 600}, None, 'Duelist', base, one)['s']; hi = ie_score({'k': 15, 'd': 4, 'a': 3, 'dur': 600}, None, 'Duelist', base, one)['s']
+    assert hi > typ['s'] > lo, ('deaths polarity', hi, typ['s'], lo)
+    sw = ie_score({'dur': 600}, {'dur': 600, 'me': {'k': 15, 'd': 6, 'a': 14, 'fh': 5, 'dmg': 8500, 'tk': 7500, 'heal': 9000}}, 'Duelist', base,
+                  [('Duelist', {}, .5, ''), ('Strategist', {}, .5, '')])
+    pure = ie_score({'dur': 600}, {'dur': 600, 'me': {'k': 15, 'd': 6, 'a': 14, 'fh': 5, 'dmg': 8500, 'tk': 7500, 'heal': 9000}}, 'Duelist', base)
+    assert sw['s'] != pure['s'] and sw['bm'][1]['r'] == 'Strategist' and abs(sum(e['w'] for e in sw['bm']) - 1) < .01, (sw, pure)
+    dv = ie_score({'k': 15, 'd': 9, 'a': 3, 'dur': 600}, None, 'Duelist', base, [('Duelist', {'d': 1.15}, 1.0, 'Duelist/dive')])['s']
+    assert dv > ie_score({'k': 15, 'd': 9, 'a': 3, 'dur': 600}, None, 'Duelist', base)['s']
+    assert ie_conf('stats', 'listed', False, 8, 40)[0] == 'high' and ie_conf('kda', 'confirmed', True, 9, 40)[0] == 'medium'
+    assert ie_conf('kda', 'inferred', False, 1, 5)[0] == 'low' and ie_conf('ocr', 'listed', False, 6, 30)[0] == 'medium'
 _check_ie()
+_check_subroles()
 
 
 IE_HABIT = {'Died a lot': 'Keep one escape for the way out, and stay where a healer can see you.', 'Bad trades': 'Take fights only when your tank is in or their escape is used.', 'Damage not converting': 'After each hit, switch to the lowest enemy in reach, not their tank.', 'Low healing': 'Stand where you can see your frontline, and heal before you shoot.', 'Not taking space': 'Walk forward with your shield up when your team is ready to follow.', 'Low damage': 'Take an angle near cover where you can see the enemy, not behind your tank.'}
@@ -1587,7 +1763,11 @@ _check_pills()
 # Tier 2 (opt-in): moments. Ones you type on a game (MATCH > LAST GAME > + MOMENT) and the moments RivalsVision's review of YOUR
 #   game lists (passed on by your browser), each worth a few points on top of the Tier 1 score, capped. Nothing is read from the game.
 IE_CONF = {'stats': 'high', 'ocr': 'medium', 'kda': 'low'}
-MOMENT_W = {'pick': 3, 'ult_win': 3, 'fight_win': 2, 'save': 2, 'fight_loss': -1, 'ult_waste': -2, 'first_death': -3, 'note': 0}
+MOMENT_W = {'pick': 3, 'ult_win': 3, 'fight_win': 2, 'save': 2, 'fight_loss': -1, 'ult_waste': -2, 'first_death': -3, 'note': 0,
+            # 1.6.8 Phase 5: your own death causes (tagged on a moment or a timestamped replay note). 'first_death' = picked first.
+            'dc_staggered': -2, 'dc_traded': 0, 'dc_ult': -1, 'dc_position': -2, 'dc_caught': -2, 'dc_cooldowns': -1}
+DEATH_KINDS = ('first_death', 'dc_staggered', 'dc_traded', 'dc_ult', 'dc_position', 'dc_caught', 'dc_cooldowns')
+DEATH_MIN = 3   # tagged games before the top cause gets a tip (same gate as a ledger verdict)
 MOMENT_CAP = 12
 _RV_BAD = re.compile(r"hit nobody|got nothing|wasted|walked into|caught|alone|overextend|dove|died|feed|out of position|no follow", re.I)
 _RV_GOOD = re.compile(r"opening pick|first pick|team ?wipe|won the fight|saved|clutch|multi.?kill|turned the fight", re.I)
@@ -1606,7 +1786,8 @@ def ocr_lines(screen, matches, name):
         if not me: continue
         best = None
         for u, m in matches.items():
-            if u in out or str(m.get('hero') or '')[:4] != str(me.get('hero') or '')[:4]: continue
+            hs = {str(x.get('id'))[:4] for x in (m.get('segs') or []) if isinstance(x, dict)} | {str(m.get('hero') or '')[:4]}
+            if u in out or str(me.get('hero') or '')[:4] not in hs: continue
             gap = abs(at - (m.get('t') or 0))
             if gap <= 20 * 60 and (best is None or gap < best[0]): best = (gap, u)
         if best:
@@ -1615,21 +1796,76 @@ def ocr_lines(screen, matches, name):
     return out
 
 
-def moment_adjust(mine_, rv):
-    """Tier 2: mine_ = moments you typed on one game [{at, k, n}], rv = RivalsVision's review moments of that game [{t, title}].
+def own_line(rv, ocr):
+    """1.6.8 self-sustaining: your own end-of-match screen is the primary source for your own numbers. With both, RivalsVision's
+    match page line is kept for what the screen doesn't show (final hits, accuracy, the lobby, duration) and your screen's
+    K/D/A, damage, healing and damage blocked replace its numbers. With one, that one; with neither, None."""
+    if not rv: return ocr or None
+    if not ocr: return rv
+    out = dict(rv); me = dict(rv.get('me') or {})
+    for k in ('k', 'd', 'a', 'dmg', 'heal', 'tk'):
+        v = (ocr.get('me') or {}).get(k)
+        if isinstance(v, (int, float)) and (k in ('k', 'd', 'a') or v > 0): me[k] = v   # an unread (0) damage cell never wipes a real number
+    out['me'] = me; out['own'] = 'screen'
+    return out
+
+
+def _check_own_line():
+    rv = {'dur': 600, 'lobby': {'x': 1}, 'me': {'k': 10, 'd': 5, 'a': 3, 'dmg': 9000, 'heal': 0, 'tk': 100, 'fh': 4}}
+    oc = {'src': 'ocr', 'me': {'k': 12, 'd': 4, 'a': 3, 'dmg': 0, 'heal': 0, 'tk': 900}}
+    o = own_line(rv, oc)
+    assert o['me'] == {'k': 12, 'd': 4, 'a': 3, 'dmg': 9000, 'heal': 0, 'tk': 900, 'fh': 4} and o['lobby'] == {'x': 1} and o['own'] == 'screen', o
+    assert rv['me']['k'] == 10, 'the RivalsVision line was changed in place'
+    assert own_line(rv, None) is rv and own_line(None, oc) is oc and own_line(None, None) is None
+_check_own_line()
+
+
+def moment_adjust(mine_, rv, marks=None):
+    """Tier 2: mine_ = moments you typed on one game [{at, k, n}], rv = RivalsVision's review moments of that game [{t, title}],
+    marks = your timestamped replay notes [{at, n, dc}] (1.6.8: a note tagged with a death cause counts like a moment).
+    1.6.8 Phase 5: your own moments replace RivalsVision's: when you logged any, RivalsVision's are listed but not counted.
     Returns {'d': points added (capped), 'n': count, 'list': [{at, k, n, p, src}]} or None when the game has none."""
     lst = []
     for x in mine_ or []:
         k = x.get('k') if x.get('k') in MOMENT_W else 'note'
         lst.append({'at': x.get('at') or '', 'k': k, 'n': (x.get('n') or '')[:200], 'p': MOMENT_W[k], 'src': 'you'})
+    for x in marks or []:
+        if isinstance(x, dict) and x.get('dc') in DEATH_KINDS:
+            lst.append({'at': x.get('at') or '', 'k': x['dc'], 'n': (x.get('n') or '')[:200], 'p': MOMENT_W[x['dc']], 'src': 'note'})
+    own = bool(lst)
     for x in rv or []:
         t = x.get('title') or ''
         p = -2 if _RV_BAD.search(t) else 2 if _RV_GOOD.search(t) else 0
         sec = x.get('t'); at = '%d:%02d' % (int(sec) // 60, int(sec) % 60) if isinstance(sec, (int, float)) else ''
-        lst.append({'at': at, 'k': 'rv', 'n': t[:200], 'p': p, 'src': 'rv'})
+        lst.append({'at': at, 'k': 'rv', 'n': t[:200], 'p': 0 if own else p, 'src': 'rv', 'off': own})
     if not lst: return None
     d = max(-MOMENT_CAP, min(MOMENT_CAP, sum(x['p'] for x in lst)))
     return {'d': d, 'n': len(lst), 'list': lst}
+
+
+def death_causes(moments, saved, matches):
+    """1.6.8 Phase 5: how YOU die, from your own tags only (moments.json + death causes on your replay notes), Quick Play and
+    Competitive games. {'g': tagged games, 'n': tagged deaths, 'causes': [{'k', 'c', 'pct'}] most first, 'min', 'top' once g >= min}."""
+    cnt, games = {}, set()
+    for u, m in (matches or {}).items():
+        if (m or {}).get('mode') not in STREAK_MODES: continue
+        ks = [x.get('k') for x in ((moments or {}).get(u) or []) if isinstance(x, dict) and x.get('k') in DEATH_KINDS]
+        ks += [x.get('dc') for x in (((saved or {}).get(u) or {}).get('marks') or []) if isinstance(x, dict) and x.get('dc') in DEATH_KINDS]
+        if ks: games.add(u)
+        for k in ks: cnt[k] = cnt.get(k, 0) + 1
+    n = sum(cnt.values())
+    causes = sorted(({'k': k, 'c': c, 'pct': round(100 * c / n)} for k, c in cnt.items()), key=lambda e: (-e['c'], e['k']))
+    return {'g': len(games), 'n': n, 'causes': causes, 'min': DEATH_MIN, 'top': causes[0]['k'] if causes and len(games) >= DEATH_MIN else ''}
+
+
+def _check_deaths():
+    ms = {'a': {'mode': 'Quick Play'}, 'b': {'mode': 'Competitive'}, 'c': {'mode': 'Competitive'}, 'x': {'mode': 'Practice'}}
+    mo = {'a': [{'k': 'dc_staggered'}, {'k': 'pick'}], 'x': [{'k': 'dc_traded'}]}
+    sv = {'b': {'marks': [{'at': '1:00', 'dc': 'dc_staggered'}, {'at': '2:00', 'dc': 'bogus'}]}, 'c': {'marks': [{'at': '3:00', 'dc': 'first_death'}]}}
+    r = death_causes(mo, sv, ms)
+    assert r['g'] == 3 and r['n'] == 3 and r['causes'][0] == {'k': 'dc_staggered', 'c': 2, 'pct': 67} and r['top'] == 'dc_staggered', r
+    assert death_causes(mo, {}, ms)['top'] == '' and death_causes(None, None, None)['g'] == 0
+_check_deaths()
 
 
 def _check_ie_tiers():   # self-check on every build
@@ -1642,7 +1878,10 @@ def _check_ie_tiers():   # self-check on every build
     assert list(o) == ['a'] and o['a']['me']['k'] == 10 and o['a']['me']['tk'] == 4000 and o['a']['src'] == 'ocr', o
     assert ocr_lines(sc, ms_, '') == {} and ocr_lines(sc, ms_, 'nobody') == {}
     a = moment_adjust([{'at': '1:10', 'k': 'pick'}, {'at': '3:00', 'k': 'first_death'}, {'k': 'bogus', 'n': 'x'}], [{'t': 554.5, 'title': 'Walked into a locked lane'}])
-    assert a['d'] == -2 and a['n'] == 4 and a['list'][2]['k'] == 'note' and a['list'][3]['at'] == '9:14', a
+    assert a['d'] == 0 and a['n'] == 4 and a['list'][2]['k'] == 'note' and a['list'][3]['at'] == '9:14' and a['list'][3]['off'], a   # yours replace RV's
+    assert moment_adjust(None, [{'t': 554.5, 'title': 'Walked into a locked lane'}])['d'] == -2   # RV's only count when you logged none
+    b_ = moment_adjust(None, [{'title': 'Won the fight'}], [{'at': '2:10', 'n': 'x', 'dc': 'dc_staggered'}, {'at': '3:00', 'n': 'plain note'}])
+    assert b_['d'] == -2 and b_['n'] == 2 and b_['list'][0]['src'] == 'note', b_
     assert moment_adjust([{'k': 'pick'}] * 9, None)['d'] == MOMENT_CAP and moment_adjust(None, None) is None
     # deaths count against you: the same game with more deaths scores lower
     base = {'Duelist': {'k': 15, 'd': 7.5, 'a': 3, 'fh': 7, 'dmg': 11000, 'tk': 7000, 'heal': 50}}
@@ -1661,6 +1900,7 @@ GRADE_AREAS = [('aim', 'Aim'), ('target', 'Target priority'), ('fights', 'Fight 
                ('utility', 'Abilities and utility'), ('pos', 'Positioning'), ('surv', 'Survival')]
 GRADE_MIN = 5          # games with a full stat line before an area is graded
 LEDGER_MIN = 3         # games before a ledger row gets a verdict
+assert LEDGER_MIN == 3, 'the user\'s gate: 3 games for a verdict'   # 1.6.8 Phase 4 keeps the sample gates
 
 
 def _area_val(area, role, me, mins10):
@@ -1748,16 +1988,18 @@ def local_grades(games, base, rv_areas=None, ults=None):
 def ledger(matches, scored, screen=None, name=''):
     """Your own results: per hero, per map, hero on map, and (from YOUR saved end-of-match screens only) per enemy hero faced.
     Rows under LEDGER_MIN games keep their numbers but no verdict."""
-    def bump(d, key, win, ie):
-        e = d.setdefault(key, {'g': 0, 'w': 0, 'ie': []}); e['g'] += 1; e['w'] += 1 if win else 0
-        if ie is not None: e['ie'].append(ie)
+    def bump(d, key, win, ie, sh=1.0):
+        e = d.setdefault(key, {'g': 0, 'w': 0, 'ie': []}); e['g'] += sh; e['w'] += sh if win else 0
+        if ie is not None and sh >= 0.5: e['ie'].append(ie)
     H, M, HM, E = {}, {}, {}, {}
     for u, m in matches.items():
         if m.get('mode') not in STREAK_MODES: continue
         h = (m.get('hero') or '')[:4]; mp = m.get('map') or ''; ie = (scored.get(u) or {}).get('s'); win = bool(m.get('win'))
-        if h: bump(H, h, win, ie)
+        segs = [x for x in (m.get('segs') or []) if isinstance(x, dict) and x.get('id')] or ([{'id': h, 'w': 1.0}] if h else [])
+        for x in segs: bump(H, x['id'], win, ie, x['w'])   # 1.6.8: a swap game counts for each hero by its share
         if mp: bump(M, mp, win, ie)
-        if h and mp: bump(HM, h + '|' + mp, win, ie)
+        for x in segs:
+            if mp: bump(HM, x['id'] + '|' + mp, win, ie, x['w'])
     nm = (name or '').strip().lower()
     for e in (screen or {}).get('matches') or []:
         ps = e.get('players') or []
@@ -1772,7 +2014,8 @@ def ledger(matches, scored, screen=None, name=''):
         for k, e in d.items():
             wr = round(100 * e['w'] / e['g']); ie = round(sum(e['ie']) / len(e['ie'])) if e['ie'] else None
             v = '' if e['g'] < LEDGER_MIN else 'strong' if wr >= 60 or (ie or 0) >= 62 else 'weak' if wr <= 40 or (ie is not None and ie <= 40) else 'even'
-            r = {'g': e['g'], 'w': e['w'], 'wr': wr, 'ie': ie, 'v': v}
+            _n = lambda x: int(x) if float(x).is_integer() else round(x, 1)   # 1.6.8: swap shares make part-games
+            r = {'g': _n(e['g']), 'w': _n(e['w']), 'wr': wr, 'ie': ie, 'v': v}
             if kind == 'hm': r['h'], r['m'] = k.split('|', 1)
             elif kind == 'map': r['m'] = k
             else: r['h'] = k
@@ -1891,6 +2134,12 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
             _ms = {}
         _ms = {u: g for u, g in _ms.items() if isinstance(g, dict) and g.get('me')}
         _base = ie_base(_ms)
+        _modes = {u: (hist['matches'].get(u) or {}).get('mode') for u in _ms}
+        _bases = {md: ie_base(_ms, md, _modes) for md in STREAK_MODES}   # 1.6.8: ranked vs ranked lobbies, QP vs QP
+        _subr = load_subroles(os.path.join(HERE, 'subroles.json'))
+        _role_of = lambda h: VARIANT_ROLE.get(h) if str(h)[:4] == '1057' and h in VARIANT_ROLE else (byid.get(str(h)[:4]) or {}).get('role')
+        try: _rsaved = (load_json(os.path.join(HERE, 'data', 'replays.json'), {}) or {}).get('saved') or {}
+        except Exception: _rsaved = {}
         _check_ie_tiers()
         # 1.6.5 Tier 1: your end-of-match screens fill in games with no match page read
         try: _ocr = ocr_lines(load_json(os.path.join(HERE, 'data', 'screen-matches.json'), {}), hist['matches'], player.get('name') or CFG.get('player_name') or '')
@@ -1906,27 +2155,43 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
             if m.get('mode') not in STREAK_MODES: continue
             h_ = byid.get((m.get('hero') or '')[:4])
             role_ = VARIANT_ROLE.get(m.get('hero') or '') if (m.get('hero') or '')[:4] == '1057' else (m.get('role') or (h_['role'] if h_ else ''))
-            line_ = _ms.get(u) or _ocr.get(u)
-            sc_ = ie_score(m, line_, role_, _base)
-            if sc_: sc_['pills'] = ie_pills(m, line_, role_, _base)
+            line_ = own_line(_ms.get(u), _ocr.get(u))   # 1.6.8: your own screen first, RivalsVision's page fills the rest
+            _b = _bases.get(m.get('mode')) or _base
+            _segs = m.get('segs') or ([{'id': (m.get('hero') or '')[:4], 'w': 1.0}] if m.get('hero') else [])
+            _mx = ie_mix(_segs, lambda h, _r=role_: _r if str(h)[:4] == '1057' else _role_of(h), _subr)   # Deadpool: the version played
+            if _mx and len(_mx) == 1 and not _mx[0][3] and _mx[0][0] == role_: _mx = None   # one hero, no checked sub-role: as before
+            sc_ = ie_score(m, line_, role_, _b, _mx)
+            if sc_: sc_['pills'] = ie_pills(m, line_, role_, _b)
             if sc_:
-                sc_['conf'] = IE_CONF.get(sc_['src'], 'low')
-                ma_ = moment_adjust(_mom.get(u) if isinstance(_mom.get(u), list) else None, _rvm.get(u))
+                sc_['segs'] = _segs
+                _rs = _rsaved.get(u) if isinstance(_rsaved.get(u), dict) else {}
+                _notes = bool(_rs.get('marks') or _rs.get('note') or (isinstance(_mom.get(u), list) and _mom.get(u)))
+                _hg = sum(1 for v in hist['matches'].values() if v.get('mode') in STREAK_MODES and (v.get('hero') or '')[:4] == (m.get('hero') or '')[:4])
+                sc_['conf'], sc_['confWhy'] = ie_conf(sc_['src'], m.get('heroSrc') or 'listed', _notes, _hg, (_b.get(sc_.get('bm', [{}])[0].get('r') if sc_.get('bm') else role_) or {}).get('n') or 0)
+                sc_['bmMode'] = m.get('mode') if m.get('mode') in _bases else ''
+                ma_ = moment_adjust(_mom.get(u) if isinstance(_mom.get(u), list) else None, _rvm.get(u),
+                                    (_rsaved.get(u) or {}).get('marks') if isinstance(_rsaved.get(u), dict) else None)
                 if ma_: sc_['mom'] = ma_; sc_['sm'] = max(0, min(100, sc_['s'] + ma_['d']))
             if sc_: sc_['r'] = role_; sc_['t'] = m.get('t') or 0; sc_['h'] = (m.get('hero') or '')[:4]; sc_['win'] = bool(m.get('win')); sc_['mode'] = m.get('mode'); _scored[u] = sc_
         _last = sorted(_scored.items(), key=lambda kv: -kv[1]['t'])[:30]
         _avg = lambda xs: round(sum(xs) / len(xs)) if xs else None
         if _last:
             _byh = {}
-            for u, g in _last: _byh.setdefault(g['h'], []).append(g['s'])
+            for u, g in _last:
+                for x_ in g.get('segs') or [{'id': g['h'], 'w': 1.0}]: _byh.setdefault(str(x_.get('id'))[:4], []).append((g['s'], float(x_.get('w') or 0)))   # 1.6.8: by share
             _rv = [(g['s'], hist['impact'][u]['v']) for u, g in _scored.items() if u in hist.get('impact', {})]
             _pf = [(g['s'], _ms[u]['me']['perf']) for u, g in _scored.items() if u in _ms and isinstance(_ms[u]['me'].get('perf'), (int, float))]
             player['ie'] = {'n': len(_last), 'avg': _avg([g['s'] for _, g in _last]),
                             'win': _avg([g['s'] for _, g in _last if g['win']]), 'loss': _avg([g['s'] for _, g in _last if not g['win']]),
                             'seq': [g['s'] for _, g in reversed(_last)], 'statsN': sum(1 for _, g in _last if g['src'] == 'stats'),
-                            'heroes': sorted([{'id': h, 'g': len(v), 'v': _avg(v)} for h, v in _byh.items()], key=lambda e: -e['g']),
+                            'heroes': sorted([{'id': h, 'g': (lambda t: int(t) if float(t).is_integer() else t)(round(sum(w for _, w in v), 1)),
+                                              'v': round(sum(s * w for s, w in v) / sum(w for _, w in v)) if sum(w for _, w in v) > 0 else None}
+                                             for h, v in _byh.items() if sum(w for _, w in v) > 0], key=lambda e: -e['g']),
                             'check': {'rvN': len(_rv), 'rvR': _pearson(_rv), 'perfN': len(_pf), 'perfR': _pearson(_pf)},
                             'base': _base, 'all': len(_scored)}
+            player['ie']['bench'] = {'sub': len(_subr), 'subDraft': len(((load_json(os.path.join(HERE, 'subroles.json'), {}) or {}).get('draft') or {})),
+                                     'modes': {md: {r: v.get('n') for r, v in b_.items()} for md, b_ in _bases.items()},
+                                     'conf': {lv: sum(1 for g in _scored.values() if g.get('conf') == lv) for lv in ('high', 'medium', 'low')}}
             player['ie']['mode'] = {'used': 'stats10', 'statsN': sum(1 for g in _scored.values() if g['src'] == 'stats'), 'ocrN': sum(1 for g in _scored.values() if g['src'] == 'ocr'),
                                     'kdaN': sum(1 for g in _scored.values() if g['src'] == 'kda'), 'momN': sum(1 for g in _scored.values() if g.get('mom')), 'events': True}
             # 1.6.2 local analytics: the trend of your last 10 scores, and per role your per-10-minute line against the role's typical
@@ -1936,7 +2201,7 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
                 _check_grades_ledger()
                 _gg = []
                 for u, g in sorted(_scored.items(), key=lambda kv: -kv[1]['t']):
-                    ln_ = _ms.get(u) or _ocr.get(u)
+                    ln_ = own_line(_ms.get(u), _ocr.get(u))
                     if ln_ and ln_.get('me') and g.get('r'): _gg.append({'role': g['r'], 'dur': ln_.get('dur') or hist['matches'][u].get('dur') or 0, 'me': ln_['me'], 'lobby': ln_.get('lobby')})
                 player['grades'] = {'areas': local_grades(_gg, _base, player.get('areas'), player.get('ults')), 'games': len(_gg), 'min': GRADE_MIN}
                 player['ledger'] = ledger(hist['matches'], _scored, load_json(os.path.join(HERE, 'data', 'screen-matches.json'), {}), player.get('name') or CFG.get('player_name') or '')
@@ -2042,10 +2307,11 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
             mine['tilt'].update(after_result(sq))
             _party = load_json(os.path.join(HERE, 'data', 'party.json'), {})
             mine['party'] = party_split(hist['matches'], _party if isinstance(_party, dict) else {}, {u: g['s'] for u, g in _scored.items()})
+            mine['deaths'] = death_causes(_mom, _rsaved, hist['matches'])   # 1.6.8 Phase 5: how you die, your own tags only
             _lu = uid_of.get(id(ms[-1]))
             if _lu in _scored:
                 g = _scored[_lu]
-                mine['recap']['ie'] = {'s': g['s'], 'src': g['src'], 'conf': g.get('conf'), 'mom': g.get('mom'), 'sm': g.get('sm'), 'uid': _lu, 'drv': g['drv'], 'pills': g.get('pills') or [],
+                mine['recap']['ie'] = {'s': g['s'], 'src': g['src'], 'conf': g.get('conf'), 'confWhy': g.get('confWhy') or [], 'bm': g.get('bm'), 'bmMode': g.get('bmMode') or '', 'mom': g.get('mom'), 'sm': g.get('sm'), 'uid': _lu, 'drv': g['drv'], 'pills': g.get('pills') or [],
                                        'usual': _avg([x['s'] for u, x in _scored.items() if u != _lu and x['h'] == g['h'] and x['src'] == g['src']])}   # same kind of score only (QC 1.6.0)
 except Exception as ex:
     print('skipped impact_score:', ex); sections['impact_score'] = {'ok': False, 'at': '', 'why': str(ex)[:200], 'used': 'default'}

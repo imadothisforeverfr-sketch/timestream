@@ -220,6 +220,12 @@ namespace RivalsCompanion
             System.IO.File.WriteAllText(tmp, new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(MyMarks()));
             if (System.IO.File.Exists(MyMarksPath)) System.IO.File.Replace(tmp, MyMarksPath, MyMarksPath + ".bak"); else System.IO.File.Move(tmp, MyMarksPath);
         }
+        // 1.6.8 Phase 7 bundles (Bundles.cs): your markers file, read and written through the same code as EDIT MARKERS
+        Dictionary<string, object> MyMarksAll() { return MyMarks(); }
+        static string MyMarksFile { get { return MyMarksPath; } }
+        void SaveMyMarksAll() { SaveMyMarks(); }
+        void ReloadMyMarks() { myMarks = null; }
+        static bool MapsPageMarksTest() { return myMarksTest != null; }   // self-test: a temp markers file is in use
         // 1.5.0 clean view (user picked "bold overlay"): the layout picture dimmed, a soft grid, team colour round each
         // spawn and Timestream's markers drawn bolder on top. Nothing new is made from the picture itself.
         static bool mapClean;

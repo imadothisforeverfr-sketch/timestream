@@ -250,12 +250,20 @@ namespace RivalsCompanion
         // ---------------------------------------------------------------- replay vault: timestamped notes
         internal static string NormalizeStamp(string t)
         {
-            t = (t ?? "").Trim(); var m = System.Text.RegularExpressions.Regex.Match(t, @"^(\d{1,2})[:.](\d{1,2})$");
+            t = (t ?? "").Trim();
+            var h3 = System.Text.RegularExpressions.Regex.Match(t, @"^(\d{1,2}):(\d{1,2}):(\d{1,2})$");   // 1.6.8: H:MM:SS for long recordings
+            if (h3.Success) { int hh = int.Parse(h3.Groups[1].Value), m3 = int.Parse(h3.Groups[2].Value), s3 = int.Parse(h3.Groups[3].Value); if (m3 < 60 && s3 < 60) return hh == 0 ? m3 + ":" + s3.ToString("00") : hh + ":" + m3.ToString("00") + ":" + s3.ToString("00"); return ""; }
+            var m = System.Text.RegularExpressions.Regex.Match(t, @"^(\d{1,2})[:.](\d{1,2})$");
             if (m.Success) { int mm = int.Parse(m.Groups[1].Value), ss = int.Parse(m.Groups[2].Value); if (ss < 60) return mm + ":" + ss.ToString("00"); }
             int sec; if (int.TryParse(t, out sec) && sec >= 0 && sec < 3600) return sec / 60 + ":" + (sec % 60).ToString("00");
             return "";
         }
-        static int StampSec(string t) { var p = (t ?? "").Split(':'); int a, b; return p.Length == 2 && int.TryParse(p[0], out a) && int.TryParse(p[1], out b) ? a * 60 + b : 99999; }
+        static int StampSec(string t)
+        {
+            var p = (t ?? "").Split(':'); int a, b, c;
+            if (p.Length == 3 && int.TryParse(p[0], out a) && int.TryParse(p[1], out b) && int.TryParse(p[2], out c)) return a * 3600 + b * 60 + c;
+            return p.Length == 2 && int.TryParse(p[0], out a) && int.TryParse(p[1], out b) ? a * 60 + b : 99999;
+        }
         void VaultMarksInto(StackPanel into, string id, bool editing)
         {
             var v = J.G(ReplaySaved, id) as Dictionary<string, object>; if (v == null) return;
@@ -264,13 +272,15 @@ namespace RivalsCompanion
             var box = new StackPanel { Margin = new Thickness(34, 0, 0, 6), Tag = "replays:marks" };
             for (int i = 0; i < marks.Count; i++)
             {
-                var x = marks[i]; var row = U.Row(U.T("⏱ " + J.S(x, "at"), 12, P.Yellow, FontWeights.SemiBold), U.T("  " + J.S(x, "n"), 12, P.Text));
+                var x = marks[i]; var row = U.Row(StampChip(id, J.S(x, "at")), DeathChip(J.S(x, "dc")), StampText("  " + J.S(x, "n"), id, 12, P.Text));   // 1.6.8: times are links (ReplayCompanion.cs)
+                row.Margin = new Thickness(-3, 0, 0, 1);
                 if (editing) { var del = U.T("   ✕", 11.5, P.Dim2); var xx = x; Link(del, "Remove", () => { var l = J.A(v, "marks").ToList(); l.Remove(xx); v["marks"] = l.ToArray(); SaveReplays(); RenderLive(); }); row.Children.Add(del); }
                 box.Children.Add(row);
             }
             if (editing)
             {
-                var at = new TextBox { Width = 64, FontSize = 13, ToolTip = "Time in the replay, like 3:40" };
+                var vl = (FrameworkElement)VideoLine(id); box.Children.Add(vl);   // 1.6.8: your own recording of this game
+                var at = new TextBox { Width = 72, FontSize = 13, ToolTip = "Time in the replay, like 3:40 or 1:02:03" };
                 var nt = new TextBox { Width = 330, FontSize = 13, MaxLength = 160 };
                 Action add = () =>
                 {
@@ -287,7 +297,7 @@ namespace RivalsCompanion
 
         // ---------------------------------------------------------------- backup / restore (local only)
         internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/screen-matches.json", "data/prof-readings.json",
-            "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json", "data/party.json" };
+            "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json", "data/party.json", "data/my-matches.json" };
         internal static bool BackupAllowed(string entry)
         {
             string e = (entry ?? "").Replace('\\', '/');

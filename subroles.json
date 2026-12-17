@@ -1,0 +1,33 @@
+{
+  "_about": "Timestream 1.6.8 sub-role benchmarks, hand-written (never from any coaching service). A hero's Impact is measured against its role's typical numbers, nudged by its sub-role's factors (each between 0.8 and 1.25). Only heroes listed under \"checked\" are used: the \"draft\" list is a starting guess for you to check. Move a hero id into \"checked\" once its sub-role looks right to you; heroes not listed use the plain role benchmark. Multi-role note: 1057 (Deadpool) maps to Vanguard/dive, Duelist/dive, and Strategist/flex (a draft value can be {role: sub-role} for a hero with one version per role).",
+  "factors": {
+    "Vanguard/dive":      {"k": 1.1, "d": 1.1, "tk": 0.85},
+    "Vanguard/brawl":     {},
+    "Vanguard/anchor":    {"k": 0.9, "a": 1.1, "tk": 1.15},
+    "Duelist/hitscan":    {"dmg": 1.1, "fh": 1.05, "d": 0.9},
+    "Duelist/dive":       {"k": 1.05, "d": 1.15, "dmg": 0.9},
+    "Duelist/brawl":      {"tk": 1.2},
+    "Strategist/main":    {"heal": 1.15, "k": 0.85, "dmg": 0.8},
+    "Strategist/flex":    {"heal": 0.85, "k": 1.15, "dmg": 1.25, "a": 1.1}
+  },
+  "draft": {
+    "1011": "dive", "1018": "anchor", "1022": "dive", "1027": "anchor", "1035": "dive", "1037": "anchor", "1039": "brawl",
+    "1042": "anchor", "1051": "brawl", "1053": "brawl", "1055": "dive", "1062": "brawl", "1065": "anchor", "1066": "brawl",
+    "1071": "brawl",
+    "1014": "hitscan", "1015": "hitscan", "1017": "hitscan", "1021": "hitscan", "1024": "hitscan", "1030": "hitscan",
+    "1032": "hitscan", "1033": "hitscan", "1034": "hitscan", "1038": "hitscan", "1040": "brawl", "1041": "hitscan",
+    "1045": "hitscan", "1054": "hitscan", "1059": "hitscan", "1063": "hitscan",
+    "1026": "dive", "1029": "dive", "1036": "dive", "1043": "dive", "1048": "dive", "1052": "dive", "1056": "dive",
+    "1061": "dive", "1067": "dive",
+    "1044": "brawl", "1049": "brawl",
+    "1016": "flex", "1020": "flex", "1023": "main", "1025": "main", "1028": "flex", "1031": "main", "1046": "flex",
+    "1047": "main", "1050": "main", "1058": "flex", "1060": "flex", "1064": "flex", "1068": "flex",
+    "1057": {"Vanguard": "dive", "Duelist": "dive", "Strategist": "flex"}
+  },
+  "checked": [
+    "1011", "1018", "1022", "1027", "1035", "1037", "1039", "1051", "1053",
+    "1014", "1021", "1024", "1026", "1029", "1033", "1036", "1041", "1043", "1044", "1048", "1049", "1052",
+    "1020", "1023", "1025", "1028", "1031", "1046", "1047", "1050",
+    "1059", "1057"
+  ]
+}

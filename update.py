@@ -488,10 +488,13 @@ def fetch_my_match_stats(pid, log, limit=6):
     # a page that loaded but couldn't be read (half-loaded, briefly changed, your line missing) is tried again on later runs;
     # only a 404 or 3 such misses mark a match as gone for good (QC 1.6.0)
     retry = lambda u: u not in have or (isinstance(have[u], dict) and 'miss' in have[u] and have[u]['miss'] < 3)
+    # 1.6.8: games where you switched hero and the saved line has no hero list yet are read once more (your own match page only)
+    swap_todo = lambda it: (((it.get('player') or {}).get('performance') or {}).get('switched') is True and isinstance(have.get(it.get('match_uid')), dict)
+                            and isinstance(have[it['match_uid']].get('me'), dict) and 'heroes' not in have[it['match_uid']]['me'])
     try:
         todo = [it['match_uid'] for it in sorted([i for i in items if isinstance(i, dict)],
                                                   key=lambda i: -(i.get('played_at') if isinstance(i.get('played_at'), (int, float)) else 0))
-                if re.fullmatch(r'[0-9_]{8,80}', str(it.get('match_uid') or '')) and retry(it['match_uid'])
+                if re.fullmatch(r'[0-9_]{8,80}', str(it.get('match_uid') or '')) and (retry(it['match_uid']) or swap_todo(it))
                 and isinstance(it.get('duration_seconds'), (int, float)) and it['duration_seconds'] >= 60][:limit]
     except Exception as e:
         log(f'skip match stats: {e}'); return
@@ -527,7 +530,9 @@ def fetch_my_match_stats(pid, log, limit=6):
             if not isinstance(p, dict) or not isinstance(p.get('stats'), dict): continue
             if str(p.get('uid')) == pid:
                 me = dict(line(p), hero=str(p.get('hero') or ''), role=(p.get('hero_entity') or {}).get('role') or '',
-                          perf=(p.get('performance') or {}).get('score'), camp=p.get('camp'))
+                          perf=(p.get('performance') or {}).get('score'), camp=p.get('camp'),
+                          # 1.6.8: the heroes YOU played in this game (ids only, your own line), for hero swaps
+                          heroes=[str(x.get('id'))[:4] for x in (p.get('heroes') or []) if isinstance(x, dict) and re.fullmatch(r'\d{4}', str(x.get('id'))[:4])][:3])
                 continue
             role = (p.get('hero_entity') or {}).get('role') or ''
             if not role or dur < 60: continue

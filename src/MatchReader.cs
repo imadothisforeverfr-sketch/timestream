@@ -34,6 +34,25 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.8", "2026-12-17", "Party tags you can trust",
+                "MATCH: a tag you set is CONFIRMED (solid chip). Guessed or carried tags show as SOLO? / DUO? / STACK? with a dashed border, and the first click confirms them. After that a click goes solo > duo > stack > solo; right-click clears a tag.",
+                "The party-size guess is now off by default (on 11 real games it caught 1 of 10 duos). New in Settings > MATCH: carry your last confirmed tag to your next games within 90 minutes, shown as unconfirmed until you click.",
+                "YOUR RECENT MATCHES: SHOW MORE lists all 25 recent games. A short note says which game a click tagged.",
+                "MATCH, laid out again: live status and this session, LAST GAME, then YOUR RECENT MATCHES and SAVED REPLAYS as their own cards, then reading a scoreboard off your screen. Each game shows its Impact Score and what you logged on it (⏱ notes, ☠ deaths, ⚡ events, ▶ video); COPY / SAVE / SCOREBOARD are smaller and sit right after the game; the filters sit under the title.",
+                "COUNTERS > COUNTER PICK always opens on the small hero strip with BEST SWAP right below. SHOW BIG LIST ▼ opens the full list when you want it.",
+                "Your own end-of-match screen now comes first for your own numbers in the Impact Score and grades; RivalsVision's match page only fills in what the screen doesn't show. Sub-roles: Elsa Bloodstone, and Deadpool by version (tank, DPS or healer), are measured too.",
+                "STATS: the SOLO / DUO / STACK card counts confirmed tags only and shows unconfirmed ones apart.",
+                "MATCH: ✎ next to a game's hero fixes it: the main hero, a hero you swapped to and how much of the game each was played. Games where you switched hero show both. STATS (your ledger, Impact by hero, targets, last game) uses your fix and catches up within seconds, without downloading anything.",
+                "PLAN THIS MATCH no longer assumes the hero from a game more than 3 hours old.",
+                "MATCH: ⏱ next to a game opens a quick note box: a time (3:40 or 1:02:03) and what happened. Adding a note saves the replay to your list.",
+                "Times in your replay notes are links. Attach your own recording of the game (▶ ATTACH MY VIDEO, a file you pick) and a time plays it from there; without one, a time copies \"3:40 · Replay ID …\" for the in-game replay. Only the file's path is kept, never the video, and files in game or launcher folders are refused.",
+                "Impact Score: ranked games are now measured against your ranked lobbies and Quick Play against Quick Play. A game where you swapped hero is measured against each role by its share, and STATS' Impact by hero counts each hero by its share too.",
+                "Impact Score: a CONFIDENCE badge (High / Medium / Low) on each game, from how complete its data is (match page, end-of-match screen or only K/D/A; hero confirmed; your notes) and how many games back it up. Hover it for the reasons.",
+                "Sub-role benchmarks (dive, anchor, hitscan, main healer…): subroles.json next to Timestream.exe has a draft. Only heroes you move into \"checked\" are used.",
+                "Death causes, your own: tag a death on a ⏱ note (or with + MOMENT): picked first, staggered, traded, enemy ult, out of position, caught alone, no escape left. Each moves the Impact Score a little, and STATS > HOW YOU DIE shows your most common cause after 3 tagged games, with a tip.",
+                "Your own moments now replace RivalsVision's review moments in the Impact Score; theirs count only on games where you logged none.",
+                "Replay events: in the ⏱ box, PASTE EVENTS takes a list you type or paste from watching your replay, one per line (04:12 First pick on enemy healer). Each line becomes a moment with an estimated win swing, counts in that game's Impact Score, and shows as a breakdown with its time as a link.",
+                "Settings > SHARE / IMPORT: save your map markers, your coaching cues (pinned focus + one-game habit) or a snapshot of your own numbers to a file you move yourself, and import one. Nothing is uploaded or synced. An import is checked first, shows a preview, and a merge only adds what you don't have."),
             new PatchNote("1.6.7", "2026-12-17", "Solo, duo or stack",
                 "MATCH: each of your games gets a SOLO / DUO / STACK chip (also on LAST GAME and your saved replays). Click it to tag the game: solo > duo > stack > none. New Solo, Duo and Stack pills filter YOUR RECENT MATCHES by it.",
                 "With the live tracker on, Timestream guesses the tag from your own public party size (Settings > MATCH turns the guess off). A guessed chip looks lighter, and a tag you set is never overwritten. Only the size is kept, never who was in your party.",
@@ -942,8 +961,14 @@ namespace RivalsCompanion
         FrameworkElement MatchPage()
         {
             var sp = new StackPanel();
-            sp.Children.Add(LiveCard());   // LIVE MATCH: your status, replay codes, scoreboards (LiveMatch.cs)
+            // 1.6.8 overhaul: live status + this session, LAST GAME, then RECENT MATCHES and SAVED REPLAYS as their own cards,
+            // then reading a scoreboard off your screen and your saved scoreboards
+            liveRecentHost = new Border { Tag = "match:recentcard" }; liveSavedHost = new Border { Tag = "match:savedcard" };
+            var liveC = LiveCard();   // LIVE MATCH: your status, this session, plan (LiveMatch.cs); fills the two hosts
+            sp.Children.Add(liveC);
             var lastG = Safe("last game", () => MatchLastGameCard()); if (lastG != null) sp.Children.Add(lastG);   // 1.6.0: last game's Impact Score (Impact.cs)
+            sp.Children.Add(U.Card(liveRecentHost));
+            sp.Children.Add(U.Card(liveSavedHost));
             // header card
             var top = new StackPanel();
             top.Children.Add(U.Section("Read the end-of-match screen"));

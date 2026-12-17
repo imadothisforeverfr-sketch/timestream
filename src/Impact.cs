@@ -88,6 +88,7 @@ namespace RivalsCompanion
             var hw = U.Wrap(); hw.Margin = new Thickness(0, 2, 0, 4);
             foreach (var e in J.A(ie, "heroes")) { var h = Get(J.S(e, "id")); if (h == null) continue; hw.Children.Add(U.Chip(h.Name + " " + sc(J.N(e, "v")) + " (" + J.N(e, "g") + ")", IeBrush(J.N(e, "v")), P.Panel2, null, 11.5)); }
             sp.Children.Add(hw);
+            var bench = IeBenchLine(J.G(ie, "bench")); if (bench != null) sp.Children.Add(bench);   // 1.6.8 Phase 4
             sp.Children.Add(InfoLine("Timestream scores each Quick Play and Competitive game itself: your kills, deaths and assists per 10 minutes, and, for the " + sN + " of these games whose public match page it has read, final hits, damage, damage taken and healing too. "
                 + "Each is compared with what players of the same role did in your own games' lobbies; dealing lots of damage with few final hits costs extra. 50 is typical, 75+ is a big game, under 25 a rough one. "
                 + "The game has no official formula, so the score is checked against RivalsVision's own numbers (CHECK: 1.00 = always agrees, 0 = unrelated). Fights, setups and saves only show in replays, which Timestream doesn't read: it stays on public pages and your own synced stats.",
@@ -228,7 +229,7 @@ namespace RivalsCompanion
             if (hero != null) { var av = U.Avatar(hero, 34); av.Margin = new Thickness(0, 0, 10, 0); top.Children.Add(av); }
             top.Children.Add(U.Col(U.H((won ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant()) + (hero != null ? " · " + hero.Name : "") + "   " + F1(J.N(r, "k")) + "/" + F1(J.N(r, "d")) + "/" + F1(J.N(r, "a")), 17, won ? P.Green : P.Red),
                 U.T(J.S(r, "mode") + " · " + J.S(r, "map") + " · " + Math.Round(J.N(r, "dur") / 60) + " min · " + WhenOf(J.N(r, "t")), 12, P.Dim)));
-            if (J.S(g, "uid") != "") { var pc = PartyChip(J.S(g, "uid"), () => Show("match")); pc.VerticalAlignment = VerticalAlignment.Top; pc.Margin = new Thickness(12, 4, 0, 0); top.Children.Add(pc); }   // 1.6.7
+            if (J.S(g, "uid") != "") { var pc = PartyChip(J.S(g, "uid"), J.S(r, "map"), J.N(r, "t"), () => Show("match")); pc.VerticalAlignment = VerticalAlignment.Top; pc.Margin = new Thickness(12, 4, 0, 0); top.Children.Add(pc); }   // 1.6.7
             s.Children.Add(top);
             s.Children.Add(ImpactGameBlock(g, true));
             s.Children.Add(IeTierRow(g));                                   // 1.6.5: which tier and source made this score
@@ -247,26 +248,67 @@ namespace RivalsCompanion
         // ---- 1.6.5 ImpactEngine, two tiers (build.py ocr_lines / moment_adjust) ----
         internal static readonly string[][] MomentKinds = {
             new[] {"pick", "Opening pick", "3"}, new[] {"ult_win", "Ult won the fight", "3"}, new[] {"fight_win", "Fight won", "2"}, new[] {"save", "Saved a teammate", "2"},
-            new[] {"fight_loss", "Fight lost", "-1"}, new[] {"ult_waste", "Ult got nothing", "-2"}, new[] {"first_death", "Died first in a fight", "-3"}, new[] {"note", "Note only", "0"} };
+            new[] {"fight_loss", "Fight lost", "-1"}, new[] {"ult_waste", "Ult got nothing", "-2"}, new[] {"first_death", "Death: picked first in a fight", "-3"},
+            // 1.6.8 Phase 5: your own death causes (same keys and points as build.py MOMENT_W / DEATH_KINDS)
+            new[] {"dc_staggered", "Death: staggered (came back alone)", "-2"}, new[] {"dc_traded", "Death: traded (took one with me)", "0"}, new[] {"dc_ult", "Death: forced by an enemy ult", "-1"},
+            new[] {"dc_position", "Death: out of position", "-2"}, new[] {"dc_caught", "Death: caught alone / flanked", "-2"}, new[] {"dc_cooldowns", "Death: no escape left", "-1"},
+            new[] {"note", "Note only", "0"} };
+        internal static readonly string[] DeathKinds = { "first_death", "dc_staggered", "dc_traded", "dc_ult", "dc_position", "dc_caught", "dc_cooldowns" };
+        internal static string MomentLabel(string k) { var e = MomentKinds.FirstOrDefault(x => x[0] == k); return e == null ? k : e[1]; }
+        static readonly Dictionary<string, string> DeathTips = new Dictionary<string, string> {
+            { "first_death", "Let your tank take the first contact; peek only after their cooldowns show." }, { "dc_staggered", "After you die, wait and walk back with the team instead of joining a fight alone." },
+            { "dc_traded", "Trades are fine; keep taking them only when your side has the numbers after." }, { "dc_ult", "When their ult charges, hold your escape for it and stand near cover." },
+            { "dc_position", "Pick a spot your healer can see and that has cover to back off to." }, { "dc_caught", "Move with a teammate; check the flank route before you rotate." },
+            { "dc_cooldowns", "Keep one escape for the way out before you commit." } };
         internal const int MomentCap = 12;
         bool momentOpen;
-        string MomentsPath { get { return System.IO.Path.Combine(root, "data", "moments.json"); } }
+        internal string momentsPathTest = null;   // self-test only: a temp file (none yet; the self-test then writes nothing)
+        string MomentsPath { get { return momentsPathTest ?? System.IO.Path.Combine(root, "data", "moments.json"); } }
         Dictionary<string, object> LoadMoments() { try { return System.IO.File.Exists(MomentsPath) ? (ReadJson(MomentsPath) ?? new Dictionary<string, object>()) : new Dictionary<string, object>(); } catch { return new Dictionary<string, object>(); } }
         internal static int MomentPoints(string k) { var e = MomentKinds.FirstOrDefault(x => x[0] == k); return e == null ? 0 : int.Parse(e[2]); }
         // points the moments add: yours (from moments.json now, so an edit shows at once) + RivalsVision's review moments (from the build), capped
         internal static int MomentDelta(IEnumerable<object> mine, IEnumerable<object> rvList)
         {
-            int d = (mine ?? new object[0]).Sum(x => MomentPoints(J.S(x, "k"))) + (rvList ?? new object[0]).Where(x => J.S(x, "src") == "rv").Sum(x => (int)J.N(x, "p"));
+            var my = (mine ?? new object[0]).ToList();   // 1.6.8 Phase 5: your own moments replace RivalsVision's (theirs count only when you logged none)
+            int d = my.Sum(x => MomentPoints(J.S(x, "k"))) + (my.Count > 0 ? 0 : (rvList ?? new object[0]).Where(x => J.S(x, "src") == "rv").Sum(x => (int)J.N(x, "p")));
             return Math.Max(-MomentCap, Math.Min(MomentCap, d));
+        }
+        // 1.6.8 Phase 4: how far to trust this game's score (build.py ie_conf: data completeness + sample size) and what it was measured against
+        internal FrameworkElement IeConfBadge(object g)
+        {
+            string c = J.S(g, "conf"); if (c != "high" && c != "medium" && c != "low") return null;
+            var b = U.Chip("CONFIDENCE · " + c.ToUpperInvariant(), c == "high" ? (Brush)P.Green : c == "medium" ? P.Yellow : P.Dim, P.Panel2, P.Line, 11.5);
+            b.Tag = "impact:conf";
+            var why = J.A(g, "confWhy").Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).Where(x => x != "").ToList();
+            var bm = J.A(g, "bm").ToList(); string mode = J.S(g, "bmMode");
+            string vs = (mode == "Competitive" ? "Measured against your ranked games' lobbies (your rank). " : mode == "Quick Play" ? "Measured against your Quick Play lobbies. " : "")
+                + (bm.Count > 1 ? "Hero swap: each role counts by its share (" + string.Join(", ", bm.Select(e => J.S(e, "r") + (J.S(e, "sub") != "" ? " " + J.S(e, "sub") : "") + " " + Math.Round(J.N(e, "w") * 100) + "%")) + "). "
+                   : bm.Count == 1 && J.S(bm[0], "sub") != "" ? "Sub-role: " + J.S(bm[0], "sub") + " (you checked it in subroles.json). " : "");
+            b.ToolTip = "How much to trust this score: " + (why.Count > 0 ? string.Join("; ", why) : "") + ". " + vs + "Confirming the hero (✎ on MATCH), a read match page or end-of-match screen, and your own notes raise it.";
+            return b;
+        }
+        UIElement IeBenchLine(object bench)
+        {
+            if (bench == null) return null;
+            var md = J.G(bench, "modes"); var cf = J.G(bench, "conf");
+            Func<string, int> n = k => { double v = 0; foreach (var r in new[] { "Duelist", "Vanguard", "Strategist" }) { double x = J.N(J.G(md, k), r); if (!double.IsNaN(x)) v += x; } return (int)v; };
+            int sub = (int)Math.Max(0, J.N(bench, "sub")), draft = (int)Math.Max(0, J.N(bench, "subDraft"));
+            Func<string, int> c = k => { double x = J.N(cf, k); return double.IsNaN(x) ? 0 : (int)x; };
+            var t = U.T("Benchmarks: ranked games against your ranked lobbies (" + n("Competitive") + " players), Quick Play against Quick Play (" + n("Quick Play") + "). Sub-roles: "
+                + (sub > 0 ? sub + " checked heroes" : "none checked yet (" + draft + " drafted in subroles.json)") + ". Confidence: " + c("high") + " high · " + c("medium") + " medium · " + c("low") + " low.", 11.5, P.Dim2);
+            t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 0, 4); t.Tag = "impact:bench";
+            t.ToolTip = "A hero you played part of a game counts by its share (fix swaps with ✎ on MATCH). Sub-role factors (dive, anchor, hitscan, main healer…) are used only for heroes you move into \"checked\" in subroles.json, next to Timestream.exe.";
+            return t;
         }
         UIElement IeTierRow(object g)
         {
             string src = J.S(g, "src");
             var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0); w.Tag = "impact:tier";
-            string t1 = src == "stats" ? "TIER 1 · match page · high confidence" : src == "ocr" ? "TIER 1 · your end-of-match screen · medium confidence" : "TIER 1 · kills, deaths, assists only · low confidence";
+            string t1 = src == "stats" ? "TIER 1 · match page" : src == "ocr" ? "TIER 1 · your end-of-match screen" : "TIER 1 · kills, deaths, assists only";   // 1.6.8: confidence has its own badge
             var c1 = U.Chip(t1, src == "stats" ? (Brush)P.Green : src == "ocr" ? P.Yellow : P.Dim, P.Panel2, P.Line, 11.5);
             c1.ToolTip = "Per-10-minute stats against your role in your own games' lobbies. Fewer deaths per 10 minutes = a higher score. " + (src == "kda" ? "Read your end-of-match screen (below) or let UPDATE read the match page for the full stat line." : "");
             w.Children.Add(c1);
+            var cb = IeConfBadge(g); if (cb != null) w.Children.Add(cb);
             var mom = J.G(g, "mom");
             if (mom != null) { var c2 = U.Chip("TIER 2 · " + J.S(mom, "n") + " moments", P.HotV, P.Panel2, P.Line, 11.5); c2.ToolTip = "Moments you typed and RivalsVision's review of this game, worth a few points each (at most ±" + MomentCap + ")."; w.Children.Add(c2); }
             return w;
@@ -294,6 +336,34 @@ namespace RivalsCompanion
                 + " · " + Math.Round(J.N(r, "dur") / 60) + " min · Impact " + J.S(g, "s") + "/100" + (J.G(g, "sm") != null ? " (with moments " + J.S(g, "sm") + ")" : "")
                 + (drv.Length > 0 ? " · " + string.Join(", ", drv) : "") + " — Timestream";
         }
+        // 1.6.8 Phase 5: HOW YOU DIE, from your own tags only (build.py death_causes: moments + death causes on your replay notes)
+        UIElement DeathsCard(object mi)
+        {
+            var dz = J.G(mi, "deaths");
+            var sp = new StackPanel(); sp.Children.Add(U.H("HOW YOU DIE · YOUR OWN TAGS", 15, P.Text));
+            int g = (int)Math.Max(0, J.N(dz, "g")), min = (int)Math.Max(3, J.N(dz, "min"));
+            var causes = J.A(dz, "causes").ToList();
+            if (causes.Count == 0)
+            {
+                var t = U.T("Tag a death on any game: ⏱ on MATCH (pick a death cause with the note) or + MOMENT on LAST GAME. Causes: picked first, staggered, traded, enemy ult, out of position, caught alone, no escape left. Optional, and nothing is read from the game.", 12.5, P.Dim);
+                t.TextWrapping = TextWrapping.Wrap; t.Tag = "deaths:empty"; sp.Children.Add(t);
+            }
+            else
+            {
+                foreach (var c in causes.Take(5))
+                {
+                    double pct = J.N(c, "pct");
+                    var row = U.Row(U.T(MomentLabel(J.S(c, "k")).Replace("Death: ", ""), 12.5, P.Text), U.T("   " + J.N(c, "c") + " (" + pct + "%)", 12.5, P.Dim));
+                    row.Tag = "deaths:row:" + J.S(c, "k"); sp.Children.Add(row); sp.Children.Add(U.Bar(Math.Max(0, Math.Min(1, pct / 100)), P.Red, 4));
+                }
+                string top = J.S(dz, "top"), tip;
+                var foot = U.T(top != "" && DeathTips.TryGetValue(top, out tip) ? "Most often: " + MomentLabel(top).Replace("Death: ", "") + ". " + tip
+                    : g + (g == 1 ? " game" : " games") + " tagged, need " + (min - g) + " more before Timestream names your most common cause.", 12.5, top != "" ? P.Yellow : P.Dim);
+                foot.TextWrapping = TextWrapping.Wrap; foot.Margin = new Thickness(0, 6, 0, 0); foot.Tag = "deaths:foot"; sp.Children.Add(foot);
+                sp.Children.Add(U.T(J.N(dz, "n") + " deaths tagged in " + g + (g == 1 ? " game" : " games") + ". Your tags replace RivalsVision's review moments in the Impact Score.", 11.5, P.Dim2));
+            }
+            var card = U.Card(sp); card.Tag = "mine:deaths"; return card;
+        }
         UIElement MomentsBlock(string uid, object g)
         {
             var box = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Tag = "impact:moments" };
@@ -308,14 +378,15 @@ namespace RivalsCompanion
                 {
                     var x = mineList[i]; int idx = i; string k = J.S(x, "k"); int pts = MomentPoints(k);
                     var lbl = MomentKinds.FirstOrDefault(e => e[0] == k);
-                    var row = U.Row(U.T((J.S(x, "at") != "" ? J.S(x, "at") + "  " : "") + (lbl != null ? lbl[1] : k) + (J.S(x, "n") != "" ? " · " + J.S(x, "n") : "") + "  " + (pts > 0 ? "+" + pts : pts < 0 ? "−" + (-pts) : "0"), 12.5, P.Text));
+                    var row = U.Row(U.T((J.S(x, "at") != "" ? J.S(x, "at") + "  " : "") + (lbl != null ? lbl[1] : k) + (J.S(x, "n") != "" ? " · " + J.S(x, "n") : "") + "  " + (pts > 0 ? "+" + pts : pts < 0 ? "−" + (-pts) : "0")
+                        + (EventSwing.ContainsKey(k) && EventSwing[k] != 0 ? "  · " + SwingText(k) : ""), 12.5, P.Text));   // 1.6.8 Phase 6: estimated win swing
                     var del = U.T("  ✕ remove", 11.5, P.Dim2); Link(del, "Remove this moment", () => SaveMoment(uid, null, idx)); row.Children.Add(del);
                     box.Children.Add(row);
                 }
                 foreach (var x in rv)
                 {
                     double pts = J.N(x, "p");
-                    box.Children.Add(U.T((J.S(x, "at") != "" ? J.S(x, "at") + "  " : "") + J.S(x, "n") + "  " + (pts > 0 ? "+" + pts : pts < 0 ? "−" + (-pts) : "0") + "  (RivalsVision review)", 12.5, P.Dim));
+                    box.Children.Add(U.T((J.S(x, "at") != "" ? J.S(x, "at") + "  " : "") + J.S(x, "n") + "  " + (mineList.Count > 0 ? "(RivalsVision review, not counted: yours replace it)" : (pts > 0 ? "+" + pts : pts < 0 ? "−" + (-pts) : "0") + "  (RivalsVision review)"), 12.5, P.Dim));
                 }
             }
             if (momentOpen)
@@ -344,6 +415,7 @@ namespace RivalsCompanion
                 var list = J.A(all, uid).ToList();
                 if (add != null) list.Add(add); else if (removeAt >= 0 && removeAt < list.Count) list.RemoveAt(removeAt);
                 if (list.Count > 0) all[uid] = list.ToArray(); else all.Remove(uid);
+                if (SelfTest && momentsPathTest == null) { Show("match"); return; }   // 1.6.8: the self-test never writes your moments
                 WriteJsonFile(MomentsPath, all, badFiles.Contains(MomentsPath), true);
                 SetLiveNote(add != null ? "Moment saved. The Impact Score with moments updates here now, and in STATS after the next refresh." : "Moment removed.", P.Green);
             }
