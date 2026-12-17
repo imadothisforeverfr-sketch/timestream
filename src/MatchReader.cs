@@ -34,6 +34,10 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.6", "2026-12-16", "Right skin pictures, best swap by role, clearer maps",
+                "HOME and HEROES: a skin tile never shows another hero any more (a trailer's picture is only used when it is the costume; Nightcrawler and Gorr now show their own art), and a tile waiting for its picture says so instead of \"no official picture yet\".",
+                "COUNTER PICK: BEST SWAP is split into Vanguard, Duelist and Strategist. Your own heroes that counter the lineup come first (your pool, or a hero your ledger rates STRONG), then the best others, each with its counter rating, how many enemies it beats and its win rate at your rank.",
+                "MAPS: a ranked map with no public layout picture yet (Museum of Contemplation, Lower Manhattan) shows its mode and phases as tags and keeps your pathing notes. In Every map, 18v18, arcade and event modes sit in their own NOT RANKED block."),
             new PatchNote("1.6.5", "2026-12-16", "Impact in two tiers, a sharper MATCH tab and your own ledger",
                 "Impact Score now uses your own end-of-match screen when a game has no match page, shows how sure it is (TIER 1 badge), and during a match shows a labelled provisional score from your usual. Add moments to a game (MATCH > LAST GAME > + MOMENT) to fine-tune it (TIER 2).",
                 "MATCH: a THIS SESSION strip, filters on your recent matches, stat pills, SCOREBOARD and COPY RECAP on the last game, a tidier screen reader (low-confidence cells in orange) and a search over saved scoreboards.",

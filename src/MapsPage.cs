@@ -288,6 +288,10 @@ namespace RivalsCompanion
 
         // ---- 1.6.5 tactical pathing / rotations per phase. Timestream ships no map plans (no allowed source publishes them, and none are
         // made up): each phase has a box for YOUR route and rotation, kept in data\my-markers.json under "_notes" -> map -> phase.
+        internal static string NoLayoutText(string map) { return "No public layout picture for " + map + " yet: marvelrivals.gg hasn't published one, and no other allowed source has it. It appears here on the first UPDATE after it does. Your pathing notes for each phase work already."; }
+        // 1.6.6: modes that are never ranked (18v18, arcade, events): labelled as such in "Every map", in their own block after the ranked modes
+        internal static bool RankedMode(string mode) { return mode == "Domination" || mode == "Convoy" || mode == "Convergence"; }
+        internal static string ModeLabel(string mode) { return (mode ?? "").ToUpperInvariant().Replace(" 18 VS 18", " · 18v18"); }
         internal static string[] MapPhases(string slug)
         {
             if (slug.EndsWith("-convoy")) return new[] { "Attack: to checkpoint A", "Attack: A to B", "Attack: final push", "Defense: first hold", "Defense: fall back and retake" };
@@ -851,8 +855,16 @@ namespace RivalsCompanion
                 else if (anyPics)
                 {   // 1.6.5: no allowed source has this map's layout yet: say so plainly (no blank box, no stitched picture), keep your pathing notes
                     var nb = new Border { Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 14, 16, 14), Tag = "maps:nolayout" };
-                    var nt = U.T("No public layout picture for " + MapName(n) + " yet. marvelrivals.gg hasn't published one; it appears here on the UPDATE after it does.", 13, P.Dim); nt.TextWrapping = TextWrapping.Wrap;
-                    nb.Child = nt; viewBox.Children.Add(nb);
+                    string md0 = J.S(ordered.FirstOrDefault(x => J.S(x, "n") == n), "mode");
+                    var nbx = new StackPanel();
+                    var tags = U.Wrap();   // 1.6.6: mode and phase tags, so the card says what kind of map it is even with no picture
+                    Action<string, Brush> tag = (t0, col0) => { var ch = U.Chip(t0, col0, P.B("#1E2135", 0.8), col0, 10.5); ch.Margin = new Thickness(0, 0, 6, 6); tags.Children.Add(ch); };
+                    tag("RANKED", P.Yellow);
+                    if (md0 != "") tag(md0.ToUpperInvariant(), ModeBrush(md0));
+                    foreach (var ph in MapPhases(MapSlug(n) + "-" + md0.ToLowerInvariant())) tag(ph.ToUpperInvariant(), P.Dim);
+                    nbx.Children.Add(tags);
+                    var nt = U.T(NoLayoutText(MapName(n)), 13, P.Dim); nt.TextWrapping = TextWrapping.Wrap;
+                    nbx.Children.Add(nt); nb.Child = nbx; viewBox.Children.Add(nb);
                     viewBox.Children.Add(MapPathNotes(MapSlug(n) + "-" + J.S(ordered.FirstOrDefault(x => J.S(x, "n") == n), "mode").ToLowerInvariant()));
                 }
                 var left = new StackPanel { Margin = new Thickness(0, 12, narrow ? 0 : 28, 0) };
@@ -1024,7 +1036,7 @@ namespace RivalsCompanion
                     var nm0 = Map2DName(f); var body = new StackPanel();
                     body.Children.Add(U.T(nm0[1].ToUpperInvariant(), 11, ModeBrush(nm0[1]), FontWeights.Bold));
                     body.Children.Add(U.H(nm0[0], 26, P.Text));
-                    var note = U.T(nm0[1] == "Domination" ? "A round of a Domination map. Ranked Domination maps play three of these rounds." : "Not in this season's ranked pool.", 13, P.Dim2);
+                    var note = U.T(nm0[1] == "Domination" ? "A round of a Domination map. Ranked Domination maps play three of these rounds." : RankedMode(nm0[1]) ? "Not in this season's ranked pool." : "Not a ranked mode (" + nm0[1] + "): Quick Play, arcade or event only.", 13, P.Dim2);
                     body.Children.Add(note);
                     var v = MapViewer(f, nm0[0], narrow ? 360 : 500); if (v != null) { v.Margin = new Thickness(0, 16, 0, 0); body.Children.Add(v); }
                     detail.Child = U.Card(body);
@@ -1035,9 +1047,16 @@ namespace RivalsCompanion
                 mt.TextWrapping = TextWrapping.Wrap; mt.Margin = new Thickness(0, 0, 0, 6); more.Children.Add(mt);
                 var groups = allPics.Select(f => new { f, nm = Map2DName(f) }).GroupBy(x => x.nm[1])
                     .OrderBy(g => g.Key == "Domination" ? 0 : g.Key == "Convoy" ? 1 : g.Key == "Convergence" ? 2 : 3).ThenBy(g => g.Key);
-                foreach (var g in groups)
+                bool nrShown = false;
+                foreach (var g in groups.OrderBy(g => RankedMode(g.Key) ? 0 : 1))
                 {
-                    var gh = U.Row(U.T(g.Key.Replace(" 18 vs 18", "").ToUpperInvariant(), 12.5, ModeBrush(g.Key), FontWeights.Bold), U.T("  " + g.Count(), 12, P.Dim));
+                    if (!RankedMode(g.Key) && !nrShown)
+                    {
+                        nrShown = true;
+                        var nr = U.Row(U.Chip("NOT RANKED", P.Dim, P.B("#1E2135", 0.8), P.Dim, 11), U.T("   Quick Play, arcade and event modes (18v18 included). Never in the ranked pool.", 12, P.Dim));
+                        nr.Margin = new Thickness(0, 18, 0, 0); ((FrameworkElement)nr).Tag = "maps:notranked"; more.Children.Add(nr);
+                    }
+                    var gh = U.Row(U.T(ModeLabel(g.Key), 12.5, RankedMode(g.Key) ? ModeBrush(g.Key) : P.Dim2, FontWeights.Bold), U.T("  " + g.Count(), 12, P.Dim));
                     gh.Margin = new Thickness(0, 12, 0, 6); more.Children.Add(gh);
                     var w2 = U.Wrap();
                     foreach (var x in g.OrderBy(x => rankedOf.ContainsKey(x.f) ? 0 : 1).ThenBy(x => x.nm[0]))
@@ -1047,7 +1066,7 @@ namespace RivalsCompanion
                         bool ranked = rankedOf.ContainsKey(x.f);
                         var t = new StackPanel();
                         t.Children.Add(U.H(x.nm[0], 15, P.Text));
-                        t.Children.Add(U.T(ranked ? "RANKED" : "", 10.5, P.Yellow, FontWeights.Bold));
+                        t.Children.Add(U.T(ranked ? "RANKED" : RankedMode(x.nm[1]) ? "" : "NOT RANKED", 10.5, ranked ? P.Yellow : P.Dim, FontWeights.Bold));
                         t.Children.Add(new Border { Height = 86, Margin = new Thickness(0, 4, 0, 0), CornerRadius = new CornerRadius(6), Background = new ImageBrush(bmp) { Stretch = Stretch.Uniform } });
                         var card = new Border { Child = t, Width = tw, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(10, 8, 10, 10), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1.5), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = ranked ? "Open " + rankedOf[x.f] : "Open this layout in the viewer" };
                         string ff = x.f;

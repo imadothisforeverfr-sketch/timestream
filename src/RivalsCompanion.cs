@@ -2990,33 +2990,8 @@ namespace RivalsCompanion
                 counterResults.Children.Add(U.Card(t));
                 return;
             }
-            // BEST SWAP: the answer in one line (best overall, and best from your pool if that's a different hero)
-            {
-                var ranked = heroes.Select(c => { int h; double sc = Logic.Score(c, en, out h); return new { c, sc, h }; }).OrderByDescending(x => x.sc).ToList();
-                var bestAll = ranked.FirstOrDefault(); var bestPool = ranked.FirstOrDefault(x => pool.Contains(x.c.Id));
-                if (bestAll != null)
-                {
-                    var bw = U.Wrap();
-                    Action<string, Hero, int> add = (label, c, h) =>
-                    {
-                        var l = U.T(label, 11.5, P.Dim, FontWeights.Bold); l.VerticalAlignment = VerticalAlignment.Center; l.Margin = new Thickness(0, 0, 10, 0); bw.Children.Add(l);
-                        var chip = (Panel)U.Row(U.Avatar(c, 34), U.H("  " + c.Name.ToUpperInvariant(), 18, P.Text),
-                            U.T("   " + (!double.IsNaN(Logic.RatingSum(c, en)) ? "counter rating " + Logic.Signed1(Logic.RatingSum(c, en)) + " (above 0 = wins the matchup) · beats " + h + " of " + en.Count + (en.Count == 1 ? " enemy" : " enemies") : h > 0 ? "answers " + h + " of " + en.Count + (en.Count == 1 ? " enemy" : " enemies") : "no hard counter, best win rate") + (double.IsNaN(c.Wr) ? "" : " · wins " + Pct(c.Wr) + " at your rank"), 12.5, h > 0 && h * 2 >= en.Count ? P.Green : P.Dim, FontWeights.SemiBold));
-                        if (narrow)   // 1.6.0 polish (QC: cut at 860): the detail wraps under the name
-                        {
-                            var kids = chip.Children.Cast<UIElement>().ToList(); chip.Children.Clear();
-                            var det = kids.Count > 2 ? kids[2] as TextBlock : null; if (det != null) { det.Text = det.Text.TrimStart(); det.TextWrapping = TextWrapping.Wrap; det.Margin = new Thickness(40, 2, 0, 0); }
-                            chip = U.Col(U.Row(kids[0], kids[1]), det);
-                        }
-                        chip.Margin = new Thickness(0, 0, 28, 0); string cid = c.Id; U.Click(chip, () => SelectHero(cid)); chip.ToolTip = RatingTip(c, en);
-                        bw.Children.Add(chip);
-                    };
-                    add("BEST SWAP", bestAll.c, bestAll.h);
-                    if (bestPool != null && bestPool.c.Id != bestAll.c.Id) add("FROM YOUR POOL", bestPool.c, bestPool.h);
-                    else if (bestPool != null) { var y = U.T("(it's in your pool)", 12, P.Yellow); y.VerticalAlignment = VerticalAlignment.Center; bw.Children.Add(y); }
-                    var bc = U.Card(bw, 14); counterResults.Children.Add(bc);
-                }
-            }
+            // 1.6.6: BEST SWAP by role: yours first (pool / ledger STRONG), then the best others, with counter rating, enemies beaten, rank win rate
+            counterResults.Children.Add(BestSwapByRole(en));
             { var nc = NaturalCountersCard(en); if (nc != null) counterResults.Children.Add(nc); }
             var top = U.Cols(2, 1);
             // best answers
@@ -6354,7 +6329,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.5";                 // release.py bumps this
+        public const string AppVer = "1.6.6";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -8727,6 +8702,27 @@ namespace RivalsCompanion
                 if (BoardMatches(d(new object[] { "result", "Defeat", "players", new object[0] }), "", "Victory", id => "")) throw new Exception("board result filter");
                 if (MainWindow.LayerOf("hg") != "high" || MainWindow.LayerOf("f") != "flank" || MainWindow.LayerOf("H") != "hp" || MainWindow.LayerOf("ks") != "obj" || MainWindow.LayerOf("m") != "main") throw new Exception("map layers");
                 if (MapPhases("arakko-convoy").Length != 5 || MapPhases("krakoa-domination")[0] != "Opening: who gets there first") throw new Exception("map phases");
+            });
+            step("1.6.6 skin pictures, best swap by role, map labels", () =>
+            {
+                if (SkinPicTag(true, false) != "reveal picture not loaded yet" || SkinPicTag(false, true) != "trailer: hero art shown" || SkinPicTag(false, false) != "no official picture yet") throw new Exception("skin picture tag");
+                if (!RankedMode("Convoy") || RankedMode("Bounty Annihilation 18 vs 18") || ModeLabel("Bounty Annihilation 18 vs 18") != "BOUNTY ANNIHILATION · 18v18") throw new Exception("mode labels");
+                if (!NoLayoutText("Lower Manhattan").StartsWith("No public layout picture for Lower Manhattan yet")) throw new Exception("no-layout text");
+                if (heroes.Count < 6) return;
+                var en = heroes.Where(h => h.Is("Duelist")).Take(2).Concat(heroes.Where(h => h.Is("Vanguard")).Take(1)).ToList();
+                foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+                {
+                    var all = RoleSwaps(heroes, en, role, new List<string>(), 3);
+                    if (all.Count == 0 || all.Any(x => !x.H.Is(role) || en.Contains(x.H) || x.Mine)) throw new Exception("role swaps " + role);
+                    var ctr = all.Concat(RoleSwaps(heroes, en, role, new List<string>(), 40)).FirstOrDefault(x => x.Beats > 0 || (!double.IsNaN(x.Rating) && x.Rating > 0) );
+                    if (ctr == null) continue;
+                    var withMine = RoleSwaps(heroes, en, role, new List<string> { ctr.H.Id }, 3);
+                    if (withMine[0].H.Id != ctr.H.Id || !withMine[0].Mine || withMine.Count < 2) throw new Exception("your hero first: " + role);
+                    if (!SwapStatText(ctr, en.Count, "All ranks").Contains("beats " + ctr.Beats + "/" + en.Count)) throw new Exception("swap stat text");
+                }
+                var card = BestSwapByRole(en); int cols = 0;
+                Action<DependencyObject> walk = null; walk = el => { var fe = el as FrameworkElement; if (fe != null && fe.Tag is string && ((string)fe.Tag).StartsWith("counter:swap:")) cols++; foreach (var ch in LogicalTreeHelper.GetChildren(el).OfType<DependencyObject>()) walk(ch); };
+                walk(card); if (cols != 3) throw new Exception("best swap columns: " + cols);
             });
             step("1.6.5 ImpactEngine tiers: provisional text, moment points, recap", () =>
             {

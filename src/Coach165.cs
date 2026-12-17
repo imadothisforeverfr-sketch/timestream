@@ -345,5 +345,73 @@ namespace RivalsCompanion
             }
             catch (Exception ex) { HookError("restore", ex); Notice("Restore failed", ex.Message, "OK", null); }
         }
+
+        // ------------------------------------------------------------ 1.6.6 BEST SWAP by role (COUNTERS > COUNTER PICK)
+        // Per role: your own heroes that counter this lineup first (your pool, or a hero your ledger rates STRONG), then the best
+        // other answers. "Counters" = beats at least one enemy, or a counter rating above 0. Numbers only: counter rating (sum over
+        // the enemies that have one), how many enemies it beats, and the hero's win rate at the rank picked on TIER & META.
+        internal class SwapPick { public Hero H; public double Score, Rating; public int Beats; public bool Mine; }
+        internal static List<SwapPick> RoleSwaps(IEnumerable<Hero> all, List<Hero> en, string role, ICollection<string> mine, int n)
+        {
+            var rs = new List<SwapPick>();
+            if (en == null || en.Count == 0) return rs;
+            foreach (var c in all.Where(c => c.Is(role) && !en.Any(e => e.Id == c.Id)))
+            {
+                int hits; double sc = Logic.Score(c, en, out hits);
+                rs.Add(new SwapPick { H = c, Score = sc, Beats = hits, Rating = Logic.RatingSum(c, en), Mine = mine != null && mine.Contains(c.Id) });
+            }
+            Func<SwapPick, bool> counters = x => x.Beats > 0 || (!double.IsNaN(x.Rating) && x.Rating > 0);
+            var yours = rs.Where(x => x.Mine && counters(x)).OrderByDescending(x => x.Score).Take(n).ToList();
+            var others = rs.Where(x => !yours.Contains(x)).OrderByDescending(x => x.Score).Take(Math.Max(1, n - yours.Count)).ToList();
+            return yours.Concat(others).Take(Math.Max(n, yours.Count + 1)).ToList();
+        }
+        internal static string SwapStatText(SwapPick x, int enemies, string rankLabel)
+        {
+            var parts = new List<string>();
+            if (!double.IsNaN(x.Rating)) parts.Add("counter " + Logic.Signed1(x.Rating));
+            parts.Add("beats " + x.Beats + "/" + enemies);
+            if (!double.IsNaN(x.H.Wr)) parts.Add(x.H.Wr.ToString("0.#", CultureInfo.InvariantCulture) + "% win · " + rankLabel);
+            return string.Join("  ·  ", parts);
+        }
+        // your heroes for the swap list: the pool, plus heroes your ledger calls STRONG
+        HashSet<string> MySwapHeroes()
+        {
+            var m = new HashSet<string>(pool);
+            foreach (var x in J.A(J.G(J.G(D, "player"), "ledger"), "heroes")) if (J.S(x, "v") == "strong" && J.S(x, "h") != "") m.Add(J.S(x, "h"));
+            return m;
+        }
+        UIElement BestSwapByRole(List<Hero> en)
+        {
+            var mine = MySwapHeroes(); string rl = RankLabel(statRank);
+            var box = new StackPanel();
+            var hd = U.Row(U.T("BEST SWAP", 11.5, P.Dim, FontWeights.Bold), U.T("   by role · yours first, then the best other answers · tap a hero for its page", 11.5, P.Dim));
+            box.Children.Add(hd);
+            var g = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            int cols = narrow ? 1 : 3;
+            for (int i = 0; i < cols; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
+            int k = 0;
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var col = new StackPanel { Margin = new Thickness(0, 0, 14, narrow ? 10 : 0), Tag = "counter:swap:" + role.ToLowerInvariant() };
+                col.Children.Add(U.H(role.ToUpperInvariant(), 13.5, P.RoleB(role)));
+                var picks = RoleSwaps(heroes, en, role, mine, 3);
+                if (picks.Count == 0) col.Children.Add(U.T("no hero of this role rated yet", 12, P.Dim));
+                foreach (var x in picks)
+                {
+                    var nm = U.Row(U.Avatar(x.H, 30), U.T("  " + x.H.Name, 14.5, x.Mine ? P.Yellow : P.Text, FontWeights.SemiBold));
+                    if (x.Mine) { var b = U.Chip("YOURS", P.Black, P.Yellow, P.Yellow, 10); b.Margin = new Thickness(8, 0, 0, 0); b.VerticalAlignment = VerticalAlignment.Center; nm.Children.Add(b); }
+                    var st = U.T(SwapStatText(x, en.Count, rl), 11.5, x.Beats > 0 ? P.Green : P.Dim); st.TextWrapping = TextWrapping.Wrap; st.Margin = new Thickness(38, 0, 0, 0);
+                    var row = new StackPanel { Margin = new Thickness(0, 5, 0, 0), Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand };
+                    row.Children.Add(nm); row.Children.Add(st);
+                    string id = x.H.Id; U.Click(row, () => SelectHero(id)); row.ToolTip = x.H.Name + (x.Mine ? " (yours)" : "") + "\n" + RatingTip(x.H, en);
+                    col.Children.Add(row);
+                }
+                Grid.SetColumn(col, narrow ? 0 : k); Grid.SetRow(col, narrow ? k : 0);
+                if (narrow) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                g.Children.Add(col); k++;
+            }
+            box.Children.Add(g);
+            var c = U.Card(box, 14); ((FrameworkElement)c).Tag = "counter:bestswap"; return c;
+        }
     }
 }

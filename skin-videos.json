@@ -29,5 +29,10 @@
   "hero": "Moon Knight",
   "title": "Break every record in the lobby! | New Moon Knight Costume Reveal",
   "t": "2026-11-24T00:00:00Z"
- }
+ },
+ "_no_pic_about": "Video ids whose thumbnail shows a different hero than the skin (checked by eye, 2026-12-16): og9xYMgQg7E Nightcrawler's Doomsday trailer opens on Cyclops; BTiW9YHoaxE Gorr's Merry Winter Night event video shows another hero. The tile uses the hero's own art for these.",
+ "_no_pic": [
+  "og9xYMgQg7E",
+  "BTiW9YHoaxE"
+ ]
 }

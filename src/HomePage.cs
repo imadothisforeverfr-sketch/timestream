@@ -314,7 +314,7 @@ namespace RivalsCompanion
         // announced themselves go in; the video is linked, never copied. Skins whose date has passed by more than 2 days drop off.
         // heroName null: HOME (all of them); else only that hero's (hero page). Returns null when there is nothing to show.
         bool skinsAll;   // HOME: show every skin available now, not just the first 8
-        class SkinRow { public string Hero, Name, How, Source, Link, Video, VideoTitle; public DateTime? From, Until; }
+        class SkinRow { public string Hero, Name, How, Source, Link, Video, VideoTitle; public DateTime? From, Until; public bool NoVideoPic; }   // 1.6.6: NoVideoPic = the video's thumbnail is not this costume
         UIElement SkinsCard(DateTime nowUtc, string heroName)
         {
             var rows = SkinRows(nowUtc);
@@ -378,7 +378,7 @@ namespace RivalsCompanion
                 if (J.S(x, "hero") == "" || !seen.Add((J.S(x, "hero") + "|" + J.S(x, "name") + "|" + J.S(x, "video")).ToLowerInvariant())) continue;
                 string v = J.S(x, "video");
                 rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = SeasonDate(x, "from"), Until = SeasonDate(x, "until"), How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "url"),
-                    Video = System.Text.RegularExpressions.Regex.IsMatch(v, @"^[\w-]{11}$") ? v : "", VideoTitle = J.S(x, "videoTitle") });
+                    Video = System.Text.RegularExpressions.Regex.IsMatch(v, @"^[\w-]{11}$") ? v : "", VideoTitle = J.S(x, "videoTitle"), NoVideoPic = J.S(x, "videoPic") == "False" });
             }
             foreach (var x in J.A(SeasonInfo(), "skins"))
             {
@@ -644,6 +644,7 @@ namespace RivalsCompanion
             string rel = "art/skins/short-" + video + ".png";
             var b = U.Bmp(rel, 0);
             string path = System.IO.Path.Combine(root, "data", rel.Replace('/', '\\')), no = System.IO.Path.ChangeExtension(path, ".no");
+            if (b == null && File.Exists(path) && !SelfTest) { try { File.Delete(path); } catch { } }   // 1.6.6: a saved picture that no longer opens is fetched again, not shown as a broken tile
             if (b != null || SelfTest || artTrying.Contains(rel) || File.Exists(no)) return b;
             artTrying.Add(rel);
             new System.Threading.Thread(() =>
@@ -675,6 +676,8 @@ namespace RivalsCompanion
             }) { IsBackground = true }.Start();
             return null;
         }
+        // 1.6.6: the small tag on a tile that shows the hero's own art: never "no official picture" while one is still downloading
+        internal static string SkinPicTag(bool pending, bool trailerOnly) { return pending ? "reveal picture not loaded yet" : trailerOnly ? "trailer: hero art shown" : "no official picture yet"; }
         // The 16:9 band of a tall picture from 10% down (checked on 5 reveal Shorts: face and upper body sit at 15-40%), scaled to 720 wide.
         // Null for a picture that isn't tall (not a Short's 9:16 frame).
         static System.Windows.Media.Imaging.BitmapSource ShortBand(System.Windows.Media.Imaging.BitmapSource fr)
@@ -695,8 +698,10 @@ namespace RivalsCompanion
             Func<DateTime, string> day = t => t.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture).ToUpperInvariant();
             double ih = Math.Round(w * 9 / 16);
             var pic = new Grid { Height = ih, ClipToBounds = true };
-            System.Windows.Media.Imaging.BitmapSource img = r.Video != "" ? ShortPic(r.Video) : null;   // a Short's sharp vertical picture, cut to the costume
-            if (img == null && r.Video != "") img = SeasonArt(new Dictionary<string, object> { { "art", "https://i.ytimg.com/vi/" + r.Video + "/mqdefault.jpg" } });
+            bool usePic = r.Video != "" && !r.NoVideoPic;   // 1.6.6: a trailer's thumbnail can be another hero: never used as the costume's picture
+            System.Windows.Media.Imaging.BitmapSource img = usePic ? ShortPic(r.Video) : null;   // a Short's sharp vertical picture, cut to the costume
+            if (img == null && usePic) img = SeasonArt(new Dictionary<string, object> { { "art", "https://i.ytimg.com/vi/" + r.Video + "/mqdefault.jpg" } });
+            bool picPending = img == null && usePic;   // the reveal has a picture; it just isn't on this PC yet
             string post = J.S(J.G(SkinPics(), r.Hero + "|" + r.Name), "post");
             bool cutOut = false;
             if (img == null && r.Name != "") { img = SkinPic(r.Hero, r.Name); cutOut = img != null; }   // no video: the costume cut from an official Marvel Rivals image
@@ -711,7 +716,7 @@ namespace RivalsCompanion
                 pic.Children.Add(new Border { Background = P.Halftone(0.08) });
                 if (img != null) pic.Children.Add(new Image { Source = img, Stretch = Stretch.UniformToFill, Width = Math.Round(ih * 0.9), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 18, 0) });
                 var tagNo = new Border { Background = P.B("#000000", 0.55), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 8),
-                    Child = U.T("no official picture yet", 10.5, P.B("#FFFFFF", 0.85)) };
+                    Child = U.T(SkinPicTag(picPending, r.Video != "" && r.NoVideoPic), 10.5, P.B("#FFFFFF", 0.85)) };
                 pic.Children.Add(tagNo);
             }
             else pic.Children.Add(new Border { Background = img != null ? (Brush)new ImageBrush(img) { Stretch = Stretch.UniformToFill, AlignmentY = cutOut ? AlignmentY.Top : AlignmentY.Center } : P.Panel2 });

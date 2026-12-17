@@ -2155,6 +2155,12 @@ def add_reveals(skins):
     except Exception:
         pass
     allrev = dict(seedv); allrev.update(hist['reveals'])
+    # 1.6.6: a trailer's thumbnail is often another hero (the Doomsday event trailer for Nightcrawler opens on Cyclops), so only a
+    # costume REVEAL's thumbnail is used as the skin's picture; a trailer keeps its video link and the tile shows the hero's own art.
+    # skin-videos.json "_no_pic": video ids whose picture was checked by eye and is wrong.
+    try: _nopic = set(json.load(open(os.path.join(HERE, 'skin-videos.json'), encoding='utf-8')).get('_no_pic') or [])
+    except Exception: _nopic = set()
+    pic_ok = lambda vid, title: vid not in _nopic and not re.search(r'\btrailer\b', title or '', re.I)
     used = set()
     prio = {'store': 0, 'event': 1, 'Pop & Win': 2, 'Twitch drops': 3, 'rank reward': 4}
     for s0 in sorted(skins, key=lambda v: prio.get(v.get('how'), 5)):   # one video per skin; a bundle gets it before a rank reward
@@ -2163,11 +2169,11 @@ def add_reveals(skins):
         for vid, r in sorted(allrev.items(), key=lambda kv: kv[1]['t'], reverse=True):
             t = datetime.strptime(r['t'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
             if vid not in used and r['hero'] == s0['hero'] and f0 - timedelta(days=14) <= t <= f0 + timedelta(days=3):
-                s0['video'] = vid; s0['videoTitle'] = r['title']; used.add(vid); break
+                s0['video'] = vid; s0['videoTitle'] = r['title']; s0['videoPic'] = pic_ok(vid, r['title']); used.add(vid); break
     new10 = (datetime.now(timezone.utc) - timedelta(days=10)).strftime('%Y-%m-%dT%H:%M:%SZ')
     for vid, r in hist['reveals'].items():
         if vid in used or r['t'] < new10: continue   # a reveal with no patch-notes skin yet = coming soon; older ones are just unmatched
-        skins.append({'hero': r['hero'], 'name': '', 'from': None, 'until': None, 'how': 'revealed', 'video': vid, 'videoTitle': r['title'],
+        skins.append({'hero': r['hero'], 'name': '', 'from': None, 'until': None, 'how': 'revealed', 'video': vid, 'videoTitle': r['title'], 'videoPic': pic_ok(vid, r['title']),
                       'source': 'Marvel Rivals on YouTube, ' + r['t'][:10], 'url': f'https://www.youtube.com/watch?v={vid}'})
     return skins
 
