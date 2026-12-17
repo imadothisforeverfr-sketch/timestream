@@ -58,7 +58,7 @@ namespace RivalsCompanion
             }
             if (double.IsNaN(sN)) sN = 0;
             bool fewIe = n < 10;
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             tiles.Children.Add(LinkTile("Open your last game's Impact on the MATCH tab", () => ShowAt("match", "impact:last"), Tile("YOUR IMPACT", sc(avg), IeBrush(avg), (fewIe ? "of 100 · only " + n + (n == 1 ? " game" : " games") + " so far: it settles from 10" : "of 100 · your last " + n + " games, Quick Play + Competitive, any season"), double.IsNaN(avg) ? 0 : avg / 100, IeBar(double.IsNaN(avg) ? 50 : avg))));
             tiles.Children.Add(LinkTile("Open your last game's Impact on the MATCH tab", () => ShowAt("match", "impact:last"), Tile("IN WINS", sc(J.N(ie, "win")), IeBrush(J.N(ie, "win")), double.IsNaN(J.N(ie, "win")) ? "no wins in these games yet" : "", double.NaN, null)));
             tiles.Children.Add(LinkTile("Open your last game's Impact on the MATCH tab", () => ShowAt("match", "impact:last"), Tile("IN LOSSES", sc(J.N(ie, "loss")), IeBrush(J.N(ie, "loss")), double.IsNaN(J.N(ie, "loss")) ? "no losses in these games yet" : "", double.NaN, null)));
@@ -230,8 +230,124 @@ namespace RivalsCompanion
                 U.T(J.S(r, "mode") + " · " + J.S(r, "map") + " · " + Math.Round(J.N(r, "dur") / 60) + " min · " + WhenOf(J.N(r, "t")), 12, P.Dim)));
             s.Children.Add(top);
             s.Children.Add(ImpactGameBlock(g, true));
-            s.Children.Add(SrcLine("Timestream's Impact Score from your saved match" + (J.S(g, "src") == "stats" ? " and its public RivalsVision match page" : "") + "; STATS has the details"));
+            s.Children.Add(IeTierRow(g));                                   // 1.6.5: which tier and source made this score
+            s.Children.Add(LastGamePills(r, g));                            // 1.6.5: quick stat pills
+            string uid = J.S(g, "uid");
+            var acts = U.Row(); acts.Margin = new Thickness(-5, 8, 0, 0);
+            if (uid != "") acts.Children.Add(U.Button("▸ SCOREBOARD", () => { LoadBoard(uid, true); ShowAt("match", "live:recent"); }));
+            acts.Children.Add(U.Button("COPY RECAP", () => { try { Clipboard.SetText(LastGameRecapText(r, g, hero)); SetLiveNote("Recap copied.", P.Green); RenderLive(); } catch (Exception ex) { HookError("recap copy", ex); } }));
+            if (uid != "") acts.Children.Add(U.Button(momentOpen ? "▾ + MOMENT" : "+ MOMENT", () => { momentOpen = !momentOpen; Show("match"); }));
+            s.Children.Add(acts);
+            if (uid != "") s.Children.Add(MomentsBlock(uid, g));             // 1.6.5 Tier 2
+            s.Children.Add(SrcLine("Timestream's Impact Score from your saved match" + (J.S(g, "src") == "stats" ? " and its public RivalsVision match page" : J.S(g, "src") == "ocr" ? " and your own end-of-match screen" : "") + "; STATS has the details"));
             var c = U.Card(s); c.Tag = "impact:last"; return c;
+        }
+
+        // ---- 1.6.5 ImpactEngine, two tiers (build.py ocr_lines / moment_adjust) ----
+        internal static readonly string[][] MomentKinds = {
+            new[] {"pick", "Opening pick", "3"}, new[] {"ult_win", "Ult won the fight", "3"}, new[] {"fight_win", "Fight won", "2"}, new[] {"save", "Saved a teammate", "2"},
+            new[] {"fight_loss", "Fight lost", "-1"}, new[] {"ult_waste", "Ult got nothing", "-2"}, new[] {"first_death", "Died first in a fight", "-3"}, new[] {"note", "Note only", "0"} };
+        internal const int MomentCap = 12;
+        bool momentOpen;
+        string MomentsPath { get { return System.IO.Path.Combine(root, "data", "moments.json"); } }
+        Dictionary<string, object> LoadMoments() { try { return System.IO.File.Exists(MomentsPath) ? (ReadJson(MomentsPath) ?? new Dictionary<string, object>()) : new Dictionary<string, object>(); } catch { return new Dictionary<string, object>(); } }
+        internal static int MomentPoints(string k) { var e = MomentKinds.FirstOrDefault(x => x[0] == k); return e == null ? 0 : int.Parse(e[2]); }
+        // points the moments add: yours (from moments.json now, so an edit shows at once) + RivalsVision's review moments (from the build), capped
+        internal static int MomentDelta(IEnumerable<object> mine, IEnumerable<object> rvList)
+        {
+            int d = (mine ?? new object[0]).Sum(x => MomentPoints(J.S(x, "k"))) + (rvList ?? new object[0]).Where(x => J.S(x, "src") == "rv").Sum(x => (int)J.N(x, "p"));
+            return Math.Max(-MomentCap, Math.Min(MomentCap, d));
+        }
+        UIElement IeTierRow(object g)
+        {
+            string src = J.S(g, "src");
+            var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0); w.Tag = "impact:tier";
+            string t1 = src == "stats" ? "TIER 1 · match page · high confidence" : src == "ocr" ? "TIER 1 · your end-of-match screen · medium confidence" : "TIER 1 · kills, deaths, assists only · low confidence";
+            var c1 = U.Chip(t1, src == "stats" ? (Brush)P.Green : src == "ocr" ? P.Yellow : P.Dim, P.Panel2, P.Line, 11.5);
+            c1.ToolTip = "Per-10-minute stats against your role in your own games' lobbies. Fewer deaths per 10 minutes = a higher score. " + (src == "kda" ? "Read your end-of-match screen (below) or let UPDATE read the match page for the full stat line." : "");
+            w.Children.Add(c1);
+            var mom = J.G(g, "mom");
+            if (mom != null) { var c2 = U.Chip("TIER 2 · " + J.S(mom, "n") + " moments", P.HotV, P.Panel2, P.Line, 11.5); c2.ToolTip = "Moments you typed and RivalsVision's review of this game, worth a few points each (at most ±" + MomentCap + ")."; w.Children.Add(c2); }
+            return w;
+        }
+        UIElement LastGamePills(object r, object g)
+        {
+            double dur = J.N(r, "dur"), k = J.N(r, "k"), d = J.N(r, "d"), a = J.N(r, "a");
+            var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0); w.Tag = "impact:statpills";
+            if (double.IsNaN(dur) || dur < 60) return w;
+            double t10 = dur / 600;
+            Action<string> add = t => w.Children.Add(U.Chip(t, P.Text, P.Panel2, null, 11.5));
+            add("K/D " + (d > 0 ? (k / d).ToString("0.0", CultureInfo.InvariantCulture) : F1s(k)));
+            add(F1s(Math.Round(k / t10, 1)) + " kills / 10 min");
+            add(F1s(Math.Round(d / t10, 1)) + " deaths / 10 min");
+            add(F1s(Math.Round(a / t10, 1)) + " assists / 10 min");
+            foreach (var dv in J.A(g, "drv").Where(x => J.S(x, "k") == "dmg" || J.S(x, "k") == "heal").Take(2))
+                add((J.N(dv, "x") >= 1000 ? (J.N(dv, "x") / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k" : F1s(J.N(dv, "x"))) + (J.S(dv, "k") == "dmg" ? " damage" : " healing") + " / 10 min");
+            return w;
+        }
+        internal static string LastGameRecapText(object r, object g, Hero hero)
+        {
+            string res = J.S(r, "win") == "True" ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant();
+            var drv = J.A(g, "drv").Take(3).Select(x => (J.N(x, "p") >= 0 ? "▲ " : "▼ ") + J.S(x, "k")).ToArray();
+            return res + (hero != null ? " · " + hero.Name : "") + " · " + F1s(J.N(r, "k")) + "/" + F1s(J.N(r, "d")) + "/" + F1s(J.N(r, "a")) + " · " + J.S(r, "map") + " · " + J.S(r, "mode")
+                + " · " + Math.Round(J.N(r, "dur") / 60) + " min · Impact " + J.S(g, "s") + "/100" + (J.G(g, "sm") != null ? " (with moments " + J.S(g, "sm") + ")" : "")
+                + (drv.Length > 0 ? " · " + string.Join(", ", drv) : "") + " — Timestream";
+        }
+        UIElement MomentsBlock(string uid, object g)
+        {
+            var box = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Tag = "impact:moments" };
+            var mineList = J.A(LoadMoments(), uid).ToList();
+            var rv = J.A(J.G(g, "mom"), "list").Where(x => J.S(x, "src") == "rv").ToList();
+            if (mineList.Count + rv.Count > 0)
+            {
+                int dlt = MomentDelta(mineList, rv); double s0 = J.N(g, "s");
+                var head = U.T("With moments: " + Math.Max(0, Math.Min(100, s0 + dlt)) + " / 100 (" + (dlt >= 0 ? "+" : "−") + Math.Abs(dlt) + " from " + (mineList.Count + rv.Count) + (mineList.Count + rv.Count == 1 ? " moment" : " moments") + ", capped at ±" + MomentCap + ")", 13, dlt >= 0 ? P.Green : P.Red, FontWeights.SemiBold);
+                box.Children.Add(head);
+                for (int i = 0; i < mineList.Count; i++)
+                {
+                    var x = mineList[i]; int idx = i; string k = J.S(x, "k"); int pts = MomentPoints(k);
+                    var lbl = MomentKinds.FirstOrDefault(e => e[0] == k);
+                    var row = U.Row(U.T((J.S(x, "at") != "" ? J.S(x, "at") + "  " : "") + (lbl != null ? lbl[1] : k) + (J.S(x, "n") != "" ? " · " + J.S(x, "n") : "") + "  " + (pts > 0 ? "+" + pts : pts < 0 ? "−" + (-pts) : "0"), 12.5, P.Text));
+                    var del = U.T("  ✕ remove", 11.5, P.Dim2); Link(del, "Remove this moment", () => SaveMoment(uid, null, idx)); row.Children.Add(del);
+                    box.Children.Add(row);
+                }
+                foreach (var x in rv)
+                {
+                    double pts = J.N(x, "p");
+                    box.Children.Add(U.T((J.S(x, "at") != "" ? J.S(x, "at") + "  " : "") + J.S(x, "n") + "  " + (pts > 0 ? "+" + pts : pts < 0 ? "−" + (-pts) : "0") + "  (RivalsVision review)", 12.5, P.Dim));
+                }
+            }
+            if (momentOpen)
+            {
+                var at = new TextBox { Width = 70, FontSize = 13, ToolTip = "When in the match, like 3:40 (optional)" };
+                var kind = new ComboBox { Width = 190, FontSize = 13 }; foreach (var e in MomentKinds) kind.Items.Add(e[1] + " (" + (e[2].StartsWith("-") ? "−" + e[2].Substring(1) : e[2] == "0" ? "0" : "+" + e[2]) + ")"); kind.SelectedIndex = 0;
+                var note = new TextBox { Width = 260, FontSize = 13, ToolTip = "A short note (optional)" };
+                var add = U.Button("ADD", () =>
+                {
+                    var m = new Dictionary<string, object> { { "at", at.Text.Trim() }, { "k", MomentKinds[Math.Max(0, kind.SelectedIndex)][0] }, { "n", note.Text.Trim() } };
+                    SaveMoment(uid, m, -1);
+                });
+                var form = U.Wrap(); form.Margin = new Thickness(0, 6, 0, 0); form.Tag = "impact:momentform";
+                foreach (var el in new UIElement[] { U.Field(at), kind, U.Field(note), add }) { ((FrameworkElement)el).Margin = new Thickness(0, 0, 8, 4); form.Children.Add(el); }
+                box.Children.Add(form);
+                var help = U.T("You type these from what you remember or saw in the replay; Timestream never reads the game or the replay file. Each adds or takes a few points (shown in brackets), at most ±" + MomentCap + " a game.", 11.5, P.Dim2);
+                help.TextWrapping = TextWrapping.Wrap; box.Children.Add(help);
+            }
+            return box;
+        }
+        void SaveMoment(string uid, Dictionary<string, object> add, int removeAt)
+        {
+            try
+            {
+                var all = LoadMoments();
+                var list = J.A(all, uid).ToList();
+                if (add != null) list.Add(add); else if (removeAt >= 0 && removeAt < list.Count) list.RemoveAt(removeAt);
+                if (list.Count > 0) all[uid] = list.ToArray(); else all.Remove(uid);
+                WriteJsonFile(MomentsPath, all, badFiles.Contains(MomentsPath), true);
+                SetLiveNote(add != null ? "Moment saved. The Impact Score with moments updates here now, and in STATS after the next refresh." : "Moment removed.", P.Green);
+            }
+            catch (Exception ex) { HookError("moments.json save", ex); SetLiveNote("Couldn't save the moment: " + ex.Message, P.Red); }
+            Show("match");
         }
     }
 }

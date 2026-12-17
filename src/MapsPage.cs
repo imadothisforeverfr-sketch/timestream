@@ -153,7 +153,7 @@ namespace RivalsCompanion
         // Lanes are drawn by Timestream from each layout's floor plan; other markers are placed in the MAPS marker editor.
         // A map with nothing in map-markers.json shows the plain layout.
         
-        static readonly Dictionary<string, bool> mapLayers = new Dictionary<string, bool> { { "lanes", true }, { "spawn", true }, { "route", true }, { "obj", true }, { "hp", true }, { "spots", true }, { "kill", true } };
+        static readonly Dictionary<string, bool> mapLayers = new Dictionary<string, bool> { { "main", true }, { "flank", true }, { "high", true }, { "hp", true }, { "obj", true }, { "custom", true } };   // 1.6.5 layers
         static double Dn(object v) { try { return Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture); } catch { return double.NaN; } }
         // Timestream's OWN markers: map-markers.json next to the exe, placed in the marker editor. They ship with the
         // app, so every PC sees the same markers.
@@ -228,23 +228,36 @@ namespace RivalsCompanion
             var sk = SpotKind(k); if (sk != null) return sk[1];
             var t = MarkerTools.FirstOrDefault(x => x[0] == k); return t != null ? t[1].Replace(" (line)", "") : k;
         }
+        // 1.6.5 (user): six layers. Main = main lane, spawns and the routes out of them; Flank = off lanes and off angles;
+        // High Ground = high ground and jump pads/portals; Health/Utility = health packs and breakable walls; Objective/Hazard =
+        // the objective, payload route, chokes and pull-off spots; Custom = the markers YOU placed with EDIT MARKERS (data\my-markers.json).
         static readonly string[][] MapLayerInfo = {
-            new[] { "lanes", "Main and off lanes", "#7FDBFF", "#C9A2FF" },
-            new[] { "spawn", "Spawns", "#3E8EF7", "#E5484D" },
-            new[] { "obj", "Objective", "#FFC83D", "#FF9F1C" },
-            new[] { "route", "Routes from spawn", "#FFFFFF", "" },
-            new[] { "hp", "Health packs", "#46C46E", "" },
-            new[] { "spots", "Fight spots", "#FF9F1C", "" },
-            new[] { "kill", "Pull-off spots", "#FF3D5A", "" },
+            new[] { "main", "Main", "#7FDBFF", "#BFEFFF" },
+            new[] { "flank", "Flank", "#C9A2FF", "" },
+            new[] { "high", "High ground", "#4FC3F7", "" },
+            new[] { "hp", "Health / utility", "#46C46E", "" },
+            new[] { "obj", "Objective / hazard", "#FFC83D", "#FF9F1C" },
+            new[] { "custom", "Custom (yours)", "#FFD23F", "" },
         };
+        internal static string LayerOf(string k)
+        {
+            switch (k)
+            {
+                case "m": case "B": case "R": case "P": case "b": case "r": case "w": return "main";
+                case "f": case "oa": return "flank";
+                case "hg": case "jp": return "high";
+                case "H": case "bw": return "hp";
+                default: return "obj";   // S, K*, C*, o (payload route), ch (choke), ks (pull-off)
+            }
+        }
         // 1.4.2 marker kinds (map review item): code, name, colour, glyph, layer, what it means (tooltip)
         static readonly string[][] SpotKinds = {
-            new[] { "oa", "Off angle", "#FF9F1C", "∠", "spots", "Off angle: hit the point or payload from the side, out of the main fight's line of fire." },
-            new[] { "hg", "High ground", "#4FC3F7", "▲", "spots", "High ground: see and shoot down onto the fight; harder to reach for ground heroes." },
-            new[] { "ch", "Choke", "#FF6B70", "⋈", "spots", "Choke: a narrow way in. Area damage and crowd control are strongest here." },
-            new[] { "jp", "Jump pad / portal", "#B388FF", "↑", "spots", "Jump pad or portal: a fast way up or across." },
-            new[] { "bw", "Breakable wall", "#BCAAA4", "▦", "spots", "Breakable wall: shoot it to open a new path or sightline." },
-            new[] { "ks", "Pull-off spot", "#FF3D5A", "☠", "kill", "Pull-off spot: a ledge or pit where a grab, pull or knockback throws someone off the map for an instant kill." } };
+            new[] { "oa", "Off angle", "#FF9F1C", "∠", "flank", "Off angle: hit the point or payload from the side, out of the main fight's line of fire." },
+            new[] { "hg", "High ground", "#4FC3F7", "▲", "high", "High ground: see and shoot down onto the fight; harder to reach for ground heroes." },
+            new[] { "ch", "Choke", "#FF6B70", "⋈", "obj", "Choke: a narrow way in. Area damage and crowd control are strongest here." },
+            new[] { "jp", "Jump pad / portal", "#B388FF", "↑", "high", "Jump pad or portal: a fast way up or across." },
+            new[] { "bw", "Breakable wall", "#BCAAA4", "▦", "hp", "Breakable wall: shoot it to open a new path or sightline." },
+            new[] { "ks", "Pull-off spot", "#FF3D5A", "☠", "obj", "Pull-off spot: a ledge or pit where a grab, pull or knockback throws someone off the map for an instant kill." } };
         static string[] SpotKind(string code) { return SpotKinds.FirstOrDefault(x => x[0] == code); }
         static string mapHero = "";   // viewer filter for pull-off spots: "" = every hero
         static Brush Hex(string c, byte a = 255) { var col = (Color)ColorConverter.ConvertFromString(c); col.A = a; var b = new SolidColorBrush(col); b.Freeze(); return b; }
@@ -272,6 +285,52 @@ namespace RivalsCompanion
             new[] { "oa", "Off angle" }, new[] { "hg", "High ground" }, new[] { "ch", "Choke" }, new[] { "jp", "Jump pad / portal" }, new[] { "bw", "Breakable wall" }, new[] { "ks", "Pull-off spot" },
             new[] { "m", "Main lane (line)" }, new[] { "f", "Off lane (line)" }, new[] { "o", "Payload route (line)" }, new[] { "b", "Blue spawn route (line)" }, new[] { "r", "Red spawn route (line)" }, new[] { "x", "Erase" } };
         static string markerTool = "H";
+
+        // ---- 1.6.5 tactical pathing / rotations per phase. Timestream ships no map plans (no allowed source publishes them, and none are
+        // made up): each phase has a box for YOUR route and rotation, kept in data\my-markers.json under "_notes" -> map -> phase.
+        internal static string[] MapPhases(string slug)
+        {
+            if (slug.EndsWith("-convoy")) return new[] { "Attack: to checkpoint A", "Attack: A to B", "Attack: final push", "Defense: first hold", "Defense: fall back and retake" };
+            if (slug.EndsWith("-convergence")) return new[] { "Attack: take the point", "Attack: escort the payload", "Defense: hold the point", "Defense: stop the payload" };
+            if (slug.EndsWith("-domination")) return new[] { "Opening: who gets there first", "Holding the point", "Retaking the point", "Between rounds: what changes" };
+            return new[] { "Opening", "Mid-fight rotation", "Retake" };
+        }
+        bool pathOpen;
+        UIElement MapPathNotes(string slug)
+        {
+            var box = new StackPanel { Margin = new Thickness(0, 8, 0, 0), Tag = "maps:pathing" };
+            var notes = J.G(J.G(MyMarks(), "_notes"), slug);
+            int filled = MapPhases(slug).Count(ph => J.S(notes, ph) != "");
+            var hdr = U.Row(U.T((pathOpen ? "▾" : "▸") + " PATHING & ROTATIONS", 12.5, P.Orange, FontWeights.Bold), U.T("   " + (filled > 0 ? filled + " of " + MapPhases(slug).Length + " phases planned" : "your route for each phase, in your own words"), 11.5, P.Dim2));
+            box.Children.Add(hdr);
+            U.Click(hdr, () => { pathOpen = !pathOpen; var parent = box.Parent as Panel; if (parent != null) { int i = parent.Children.IndexOf(box); parent.Children.RemoveAt(i); parent.Children.Insert(i, MapPathNotes(slug)); } });
+            if (!pathOpen) return box;
+            foreach (var ph in MapPhases(slug))
+            {
+                string phase = ph;
+                var lab = U.T(phase, 12, P.Dim, FontWeights.SemiBold); lab.Margin = new Thickness(0, 8, 0, 2); box.Children.Add(lab);
+                var tb = new TextBox { Text = J.S(notes, phase), FontSize = 13, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 44, ToolTip = "Where you walk, where you fight from, when you rotate. Saved when you leave the box." };
+                tb.LostKeyboardFocus += (o, e) => SaveMapNote(slug, phase, tb.Text);
+                box.Children.Add(U.Field(tb));
+            }
+            var hn = U.T("Only on this PC. Timestream doesn't write these for you: they're your plan, from your own games and reviews.", 11.5, P.Dim2); hn.TextWrapping = TextWrapping.Wrap; hn.Margin = new Thickness(0, 6, 0, 0); box.Children.Add(hn);
+            return box;
+        }
+        void SaveMapNote(string slug, string phase, string text)
+        {
+            try
+            {
+                var all = MyMarks();
+                object nObj; if (!all.TryGetValue("_notes", out nObj) || !(nObj is Dictionary<string, object>)) { nObj = new Dictionary<string, object>(); all["_notes"] = nObj; }
+                var byMap = (Dictionary<string, object>)nObj;
+                object mObj; if (!byMap.TryGetValue(slug, out mObj) || !(mObj is Dictionary<string, object>)) { mObj = new Dictionary<string, object>(); byMap[slug] = mObj; }
+                var m = (Dictionary<string, object>)mObj;
+                string t = (text ?? "").Trim(); if (J.S(m, phase) == t) return;
+                if (t == "") m.Remove(phase); else m[phase] = t;
+                SaveMyMarks();
+            }
+            catch (Exception ex) { HookError("map note save", ex); }
+        }
         static string killHeroes = "Angela, Spider-Man, Wolverine";
 
         void MapViewerInto(StackPanel outer, string file, string name, double height, bool editing)
@@ -310,8 +369,26 @@ namespace RivalsCompanion
                     lines.Add(Tuple.Create(Convert.ToString(a[0]), ps));
                 }
             }
-            Func<string, string> layerOf = k => SpotKind(k) != null ? SpotKind(k)[4] : k == "m" || k == "f" ? "lanes" : k == "H" ? "hp" : (k == "B" || k == "R" || k == "P") ? "spawn" : (k == "b" || k == "r" || k == "w") ? "route" : "obj";
-            var present = new HashSet<string>(pts.Select(x => layerOf(x.Item1)).Concat(lines.Select(x => layerOf(x.Item1))));
+            Func<string, string> layerOf = LayerOf;
+            // 1.6.5 Custom layer: the markers in YOUR my-markers.json that Timestream's own set doesn't have (any player, no review needed to see them)
+            var customPts = new HashSet<Tuple<string, double, double>>(); var customLines = new HashSet<Tuple<string, List<Point>>>();
+            object myOv;
+            if (!editing && MyMarks().TryGetValue(slug, out myOv) && myOv is Dictionary<string, object>)
+            {
+                var m2 = J.G(myOv, "m") as Dictionary<string, object>;
+                if (m2 != null) foreach (var kv in m2) foreach (var p in J.Arr(kv.Value)) { var a = J.Arr(p); if (a.Length < 2) continue; var t = Tuple.Create(kv.Key, Dn(a[0]), Dn(a[1])); if (!pts.Contains(t)) { pts.Add(t); customPts.Add(t); } }
+                foreach (var l in J.A(myOv, "L"))
+                {
+                    var a = J.Arr(l); if (a.Length < 5) continue;
+                    var ps = new List<Point>(); for (int i = 1; i + 1 < a.Length; i += 2) ps.Add(new Point(Dn(a[i]), Dn(a[i + 1])));
+                    if (lines.Any(x => x.Item1 == Convert.ToString(a[0]) && x.Item2.SequenceEqual(ps))) continue;
+                    var tl = Tuple.Create(Convert.ToString(a[0]), ps); lines.Add(tl); customLines.Add(tl);
+                }
+            }
+            Func<Tuple<string, double, double>, string> layP = q => customPts.Contains(q) ? "custom" : layerOf(q.Item1);
+            Func<Tuple<string, List<Point>>, string> layL = q => customLines.Contains(q) ? "custom" : layerOf(q.Item1);
+            var present = new HashSet<string>(pts.Select(layP).Concat(lines.Select(layL)));
+            var callout = U.T("", 12.5, P.Text); callout.TextWrapping = TextWrapping.Wrap; callout.Tag = "maps:callout";
 
             Func<Tuple<string, double, double>, bool> forHero = q => { if (q.Item1 != "ks" || mapHero == "" || editing) return true; string n0; return !ptNote.TryGetValue(q, out n0) || n0.IndexOf(mapHero, StringComparison.OrdinalIgnoreCase) >= 0; };
             List<Point> curLine = null; string curCol = null;
@@ -347,7 +424,7 @@ namespace RivalsCompanion
                 // lanes under everything: the main lane is a soft band as wide as a corridor (it grows with the zoom), off lanes a dashed path
                 foreach (var ln in lines.Where(l => l.Item1 == "m" || l.Item1 == "f").OrderBy(l => l.Item1 == "m" ? 0 : 1))
                 {
-                    bool on; if (!editing && (!mapLayers.TryGetValue("lanes", out on) || !on)) continue;
+                    bool on; if (!editing && (!mapLayers.TryGetValue(layL(ln), out on) || !on)) continue;
                     var pc = new PointCollection(ln.Item2.Select(p => at(p.X, p.Y)));
                     if (ln.Item1 == "m")
                     {
@@ -363,7 +440,7 @@ namespace RivalsCompanion
                 }
                 foreach (var ln in lines.Where(l => l.Item1 != "m" && l.Item1 != "f"))
                 {
-                    string lay = layerOf(ln.Item1); bool on; if (!editing && (!mapLayers.TryGetValue(lay, out on) || !on)) continue;
+                    string lay = layL(ln); bool on; if (!editing && (!mapLayers.TryGetValue(lay, out on) || !on)) continue;
                     var pc = new PointCollection(ln.Item2.Select(p => at(p.X, p.Y)));
                     if (ln.Item1 == "o")
                     {
@@ -386,7 +463,7 @@ namespace RivalsCompanion
                 // health packs first, objectives on top
                 foreach (var p in pts.OrderBy(x => x.Item1 == "H" ? 0 : SpotKind(x.Item1) != null ? 1 : x.Item1 == "B" || x.Item1 == "R" || x.Item1 == "P" ? 2 : 3))
                 {
-                    string kd = p.Item1, lay = layerOf(kd); bool on; if (!editing && (!mapLayers.TryGetValue(lay, out on) || !on)) continue;
+                    string kd = p.Item1, lay = layP(p); bool on; if (!editing && (!mapLayers.TryGetValue(lay, out on) || !on)) continue;
                     if (!forHero(p)) continue;
                     var c = at(p.Item2, p.Item3); FrameworkElement el; string tip;
                     var sk = SpotKind(kd);
@@ -430,7 +507,14 @@ namespace RivalsCompanion
                         else g.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8 * k, Height = 8 * k, Fill = Hex("#0C111A") });
                         el = g; tip = kd.StartsWith("K") ? "Checkpoint " + letter : letter != "" ? "Capture point " + letter : "Capture point";
                     }
+                    if (lay == "custom") tip += " (yours)";
                     el.ToolTip = tip;
+                    if (!editing)
+                    {   // 1.6.5 clickable callouts: the marker's meaning stays under the map
+                        string tipC = tip, layName = (MapLayerInfo.FirstOrDefault(x => x[0] == lay) ?? new[] { "", lay })[1];
+                        el.Cursor = System.Windows.Input.Cursors.Hand;
+                        el.MouseLeftButtonUp += (o, e) => { callout.Text = "● " + layName.ToUpperInvariant() + ":  " + tipC.Replace("\n", "  ·  "); e.Handled = true; };
+                    }
                     Canvas.SetLeft(el, c.X - el.Width / 2); Canvas.SetTop(el, c.Y - el.Height / 2);
                     marks.Children.Add(el);
                 }
@@ -598,8 +682,8 @@ namespace RivalsCompanion
                     if (lay == "hp") { var g = new Grid { Width = 14, Height = 14 }; g.Children.Add(new System.Windows.Shapes.Ellipse { Stroke = Hex(li[2]), StrokeThickness = 1.5, Fill = Hex("#0C111A") }); g.Children.Add(new TextBlock { Text = "+", Foreground = Hex("#5BE08A"), FontSize = 11, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -2, 0, 0) }); sw = g; }
                     else if (lay == "spawn") { var g = new StackPanel { Orientation = Orientation.Horizontal }; g.Children.Add(HexShape(7, Hex("#0C111A"), Hex(li[2]), 1.5)); var h2 = HexShape(7, Hex("#0C111A"), Hex(li[3]), 1.5); h2.Margin = new Thickness(2, 0, 0, 0); g.Children.Add(h2); sw = g; }
                     else if (lay == "obj") { var g = new StackPanel { Orientation = Orientation.Horizontal }; g.Children.Add(HexShape(7, Hex(li[2]), Hex("#0C111A"), 1)); if (lines.Any(x => x.Item1 == "o")) g.Children.Add(new Border { Width = 16, Height = 3, CornerRadius = new CornerRadius(2), Background = Hex(li[3]), Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }); sw = g; }
-                    else if (lay == "lanes") { var g = new StackPanel { Orientation = Orientation.Horizontal }; g.Children.Add(new Border { Width = 18, Height = 8, CornerRadius = new CornerRadius(4), Background = Hex(li[2], 0x60), BorderBrush = Hex("#BFEFFF"), BorderThickness = new Thickness(0, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }); g.Children.Add(new System.Windows.Shapes.Line { X1 = 0, Y1 = 7, X2 = 16, Y2 = 7, Stroke = Hex(li[3]), StrokeThickness = 2.5, StrokeDashArray = new DoubleCollection { 3, 2 }, Width = 16, Height = 14, Margin = new Thickness(4, 0, 0, 0) }); sw = g; }
-                    else if (lay == "spots" || lay == "kill")
+                    else if (lay == "main") { var g = new StackPanel { Orientation = Orientation.Horizontal }; g.Children.Add(new Border { Width = 18, Height = 8, CornerRadius = new CornerRadius(4), Background = Hex(li[2], 0x60), BorderBrush = Hex("#BFEFFF"), BorderThickness = new Thickness(0, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }); g.Children.Add(new System.Windows.Shapes.Line { X1 = 0, Y1 = 7, X2 = 16, Y2 = 7, Stroke = Hex(li[3]), StrokeThickness = 2.5, StrokeDashArray = new DoubleCollection { 3, 2 }, Width = 16, Height = 14, Margin = new Thickness(4, 0, 0, 0) }); sw = g; }
+                    else if (lay == "high")
                     {
                         var g = new StackPanel { Orientation = Orientation.Horizontal };
                         foreach (var kd2 in SpotKinds.Where(x => x[4] == lay && pts.Any(q => q.Item1 == x[0])))
@@ -613,7 +697,7 @@ namespace RivalsCompanion
                     }
                     else sw = new System.Windows.Shapes.Line { X1 = 0, Y1 = 7, X2 = 18, Y2 = 7, Stroke = Hex(li[2]), StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 3, 2 }, Width = 18, Height = 14 };
                     sw.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(sw);
-                    string label = lay == "obj" ? (pts.Any(x => x.Item1.StartsWith("K")) || lines.Any(x => x.Item1 == "o") ? "Payload route and checkpoints" : "Capture points") : li[1];
+                    string label = li[1];
                     int cnt = lay == "hp" ? pts.Count(x => x.Item1 == "H") : 0;
                     var lt = U.T(label + (cnt > 0 ? "  " + cnt : ""), 12, P.Text, FontWeights.SemiBold); lt.Margin = new Thickness(7, 0, 0, 0); lt.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(lt);
                     var chip = new Border { Child = row, Padding = new Thickness(10, 5, 12, 5), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Cursor = System.Windows.Input.Cursors.Hand };
@@ -650,13 +734,14 @@ namespace RivalsCompanion
                 outer.Children.Add(lw);
             }
             outer.Children.Add(frame);
+            if (!editing) { callout.Margin = new Thickness(0, 6, 0, 0); callout.Text = present.Count > 0 ? "Click a marker for what it means." : ""; outer.Children.Add(callout); }
             bool onlyLanes = pts.Count == 0 && lines.All(l => l.Item1 == "m" || l.Item1 == "f");
             string credit = present.Count == 0 ? "Layout: marvelrivals.gg." : onlyLanes ? "Layout: marvelrivals.gg. Lanes: Timestream." : "Layout: marvelrivals.gg. Lanes and markers: Timestream.";
             var capRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             if (!editing)
             {
-                var eb = MarkerEditor ? U.Button("✎ EDIT MARKERS", () => MapViewerInto(outer, file, name, height, true)) : U.Button("✎ SUGGEST MARKERS", () => MapViewerInto(outer, file, name, height, true));
-                eb.ToolTip = MarkerEditor ? "Place Timestream's own markers on this layout (map-markers.json)" : "Place health packs, spawns, chokes and more yourself, then send them to us to check for the next update";
+                var eb = U.Button("✎ EDIT MARKERS", () => MapViewerInto(outer, file, name, height, true));
+                eb.ToolTip = MarkerEditor ? "Place Timestream's own markers on this layout (map-markers.json)" : "Place your own markers (saved on this PC in data\\my-markers.json; they show as the Custom layer). SEND FOR REVIEW offers them for everyone.";
                 eb.Tag = "markers:edit"; eb.Margin = new Thickness(8, 0, 0, 0);
                 DockPanel.SetDock(eb, Dock.Right); capRow.Children.Add(eb);
                 var fb = U.Button("⚑ SOMETHING'S OFF?", () => ShowMapFeedback(name, null, null, "")); fb.ToolTip = "Tell us what's wrong on this map (or right-click the spot on the map)"; fb.Tag = "maps:feedback"; fb.Margin = new Thickness(8, 0, 0, 0);
@@ -665,6 +750,7 @@ namespace RivalsCompanion
             var cap = U.T(editing ? "Editing: click to place, drag to move the map, Ctrl + scroll to zoom." : credit + " Drag to move, double-click or Ctrl + scroll to zoom" + (present.Count > 0 && !onlyLanes ? ", hover a marker for its name" : "") + ". Right-click a spot to report it.", 11.5, P.Dim2);
             cap.TextWrapping = TextWrapping.Wrap; cap.VerticalAlignment = VerticalAlignment.Center; capRow.Children.Add(cap);
             outer.Children.Add(capRow);
+            if (!editing) outer.Children.Add(MapPathNotes(slug));   // 1.6.5 tactical pathing / rotation, per phase, in your words
             outer.Tag = "mapviewer:" + pts.Count + ":" + lines.Count;
         }
 
@@ -761,6 +847,13 @@ namespace RivalsCompanion
                     }
                     viewBox.Children.Add(holder);
                     showView(0);
+                }
+                else if (anyPics)
+                {   // 1.6.5: no allowed source has this map's layout yet: say so plainly (no blank box, no stitched picture), keep your pathing notes
+                    var nb = new Border { Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 14, 16, 14), Tag = "maps:nolayout" };
+                    var nt = U.T("No public layout picture for " + MapName(n) + " yet. marvelrivals.gg hasn't published one; it appears here on the UPDATE after it does.", 13, P.Dim); nt.TextWrapping = TextWrapping.Wrap;
+                    nb.Child = nt; viewBox.Children.Add(nb);
+                    viewBox.Children.Add(MapPathNotes(MapSlug(n) + "-" + J.S(ordered.FirstOrDefault(x => J.S(x, "n") == n), "mode").ToLowerInvariant()));
                 }
                 var left = new StackPanel { Margin = new Thickness(0, 12, narrow ? 0 : 28, 0) };
                 // numbers under the picture
@@ -974,6 +1067,7 @@ namespace RivalsCompanion
                     : ordered.Select(x => J.S(x, "n")).OrderByDescending(x => { object r; return mine.TryGetValue(x, out r) ? J.N(r, "g") : 0; }).First();
                 select(first);
             }
+            { var lc = Safe("ledger maps", () => LedgerCard("maps")); if (lc != null) sp.Children.Add(lc); }   // 1.6.5 personal ledger
             return U.Scroll(sp);
         }
     }

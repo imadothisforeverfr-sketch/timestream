@@ -34,6 +34,12 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.5", "2026-12-16", "Impact in two tiers, a sharper MATCH tab and your own ledger",
+                "Impact Score now uses your own end-of-match screen when a game has no match page, shows how sure it is (TIER 1 badge), and during a match shows a labelled provisional score from your usual. Add moments to a game (MATCH > LAST GAME > + MOMENT) to fine-tune it (TIER 2).",
+                "MATCH: a THIS SESSION strip, filters on your recent matches, stat pills, SCOREBOARD and COPY RECAP on the last game, a tidier screen reader (low-confidence cells in orange) and a search over saved scoreboards.",
+                "RANKED PLAN: the checklist is now a GAMEPLAY BRIEFING (FIX FIRST, LEAKS ONLY, PIN AS FOCUS), plus your 7 areas graded from your own games next to RivalsVision's and a one-game habit tracker.",
+                "MAPS: six layers including your own markers, click a marker for what it means, EDIT MARKERS for everyone, and a pathing plan for each phase. MY POOL, COUNTERS and MAPS show your own ledger; TIER & META shows what changed; MY TEAM suggests bans and spots missing utility.",
+                "Settings > MORE can back up and restore your own files. HOME: names in any script show properly, and the season hero's art opens their page."),
             new PatchNote("1.6.4", "2026-12-16", "Your hidden MMR, estimated",
                 "RANKED PLAN: a Hidden MMR (estimate) card. Marvel Rivals never shows the rating it matches you by, but when your wins give more points than your losses cost, it rates you above your rank. Timestream works it out from your own saved ranked games: estimated MMR with a range, how sure it is, your streaks and the trend of your last 10 games.",
                 "It also says how many games to the next division at your ranked win rate, or that you're not climbing yet. Nothing is read from the game; the GUIDE explains the formula."),
@@ -935,28 +941,65 @@ namespace RivalsCompanion
             top.Children.Add(U.Section("Read the end-of-match screen"));
             var intro = U.T("After a game, open the scoreboard in Marvel Rivals and press " + MatchHotkeyText() + ". " + AppName() + " reads all 12 players from a picture of your screen, you fix anything it got wrong, then save it. Play in Borderless mode so the screen can be copied. It only reads pixels: nothing from the game's memory or files, nothing drawn over the game, nothing sent anywhere.", 13, P.Text);
             intro.TextWrapping = TextWrapping.Wrap; top.Children.Add(intro);
-            var btns = U.Wrap(); btns.Margin = new Thickness(0, 12, 0, 0);
+            var btns = U.Wrap(); btns.Margin = new Thickness(0, 12, 0, 0); btns.Tag = "match:controlbar";   // 1.6.5: one control bar
             var readBtn = U.Button("READ MY SCREEN NOW  (" + MatchHotkeyText() + ")", ReadScreenNow, true); readBtn.Margin = new Thickness(0, 0, 8, 6);
             btns.Children.Add(readBtn);
             var openBtn = U.Button("OPEN A SCREENSHOT…", OpenScreenshotFile); openBtn.Margin = new Thickness(0, 0, 8, 6); btns.Children.Add(openBtn);
+            var auto = U.Toggle(new CheckBox { IsChecked = MatchAutoOn, Margin = new Thickness(5, 0, 8, 6), VerticalAlignment = VerticalAlignment.Center, Content = new TextBlock { Text = "AUTO", Foreground = P.Text, FontSize = 13, FontWeight = FontWeights.SemiBold } });
+            auto.ToolTip = "Read the end-of-match screen automatically";
+            btns.Children.Add(auto);
             top.Children.Add(btns);
             top.Children.Add(GameScreenPicker());
-            var auto = U.Toggle(new CheckBox { IsChecked = MatchAutoOn, Margin = new Thickness(0, 8, 0, 2), Content = new TextBlock { Text = "Read the end-of-match screen automatically", Foreground = P.Text, FontSize = 13 } });
             auto.Checked += (s, e) => SetMatchAuto(true); auto.Unchecked += (s, e) => SetMatchAuto(false);
-            top.Children.Add(auto);
             var autoNote = U.T("Off by default. When on, while Marvel Rivals is the window in front, a small picture of the screen is checked every few seconds for the scoreboard's \"Medals\" and \"Final Hits\" headings and thrown away. Only when both are there is the scoreboard read, and you get a tray note to check and save it. Words it looks for: " + string.Join(" + ", AutoMarkers()) + ".", 12, P.Dim);
-            autoNote.TextWrapping = TextWrapping.Wrap; autoNote.Margin = new Thickness(52, 0, 0, 4); top.Children.Add(autoNote);
+            autoNote.TextWrapping = TextWrapping.Wrap; autoNote.Margin = new Thickness(0, 6, 0, 4); autoNote.FontSize = 11.5; autoNote.Foreground = P.Dim2; top.Children.Add(autoNote);
             matchMsgBlock = U.T(matchMsg, 13, matchMsgBrush ?? P.Dim, FontWeights.SemiBold); matchMsgBlock.TextWrapping = TextWrapping.Wrap; matchMsgBlock.Margin = new Thickness(0, 8, 0, 0);
             top.Children.Add(matchMsgBlock);
             sp.Children.Add(U.Card(top));
 
-            if (curRows != null && curRows.Count > 0) sp.Children.Add(U.Card(PreviewTable()));
+            if (curRows != null && curRows.Count > 0)
+            {
+                int lowN = curRows.Sum(x => x.Low.Count);
+                if (lowN > 0) { var lw = U.T("⚠ " + lowN + (lowN == 1 ? " cell" : " cells") + " read with low confidence: they're highlighted orange below. Check them against your screen before saving.", 13, P.Orange, FontWeights.SemiBold); lw.TextWrapping = TextWrapping.Wrap; lw.Tag = "match:lowconf"; top.Children.Add(lw); }
+                sp.Children.Add(U.Card(PreviewTable()));
+            }
 
             // history
             var hist = LoadHistory();
             var hc = new StackPanel(); hc.Children.Add(U.Section("Your saved scoreboards"));
             if (hist.Count == 0) { var t = U.T("Nothing saved yet. Your first read will show up here once you press SAVE.", 13, P.Dim); hc.Children.Add(t); }
-            foreach (var m in hist.Take(30))
+            else
+            {   // 1.6.5: scan and filter: a search over names and heroes, and the result
+                var bar = U.Wrap(); bar.Margin = new Thickness(0, 0, 0, 6); bar.Tag = "match:boardfilter";
+                var q = new TextBox { Width = 220, FontSize = 13, Text = boardQuery, ToolTip = "Search a player name, hero or date" };
+                q.TextChanged += (o, e) => { boardQuery = q.Text; if (boardListHost != null) boardListHost.Child = SavedBoardList(LoadHistory()); };
+                var qf = U.Field(q); qf.Margin = new Thickness(0, 0, 10, 4); bar.Children.Add(qf);
+                foreach (var f in new[] { "All", "Victory", "Defeat" })
+                {
+                    string ff = f; bool on = boardResult == f;
+                    var pill = U.SubTab(f, on, () => { boardResult = ff; Show("match"); }, 11); pill.Margin = new Thickness(0, 0, 6, 4); bar.Children.Add(pill);   // CBI 6
+                }
+                hc.Children.Add(bar);
+            }
+            boardListHost = new Border { Child = SavedBoardList(hist) }; hc.Children.Add(boardListHost);
+            sp.Children.Add(U.Card(hc));
+            return U.Scroll(sp);
+        }
+
+        string boardQuery = "", boardResult = "All"; Border boardListHost;
+        internal static bool BoardMatches(object m, string query, string result, Func<string, string> heroName)
+        {
+            if (result != "All" && J.S(m, "result") != result) return false;
+            string q = (query ?? "").Trim(); if (q == "") return true;
+            if (J.S(m, "at").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return J.A(m, "players").Any(p => J.S(p, "name").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || (heroName(J.S(p, "hero")) ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+        UIElement SavedBoardList(List<object> hist)
+        {
+            var hc = new StackPanel();
+            var shown = hist.Where(m => BoardMatches(m, boardQuery, boardResult, id => { var h = Get(id); return h == null ? "" : h.Name; })).ToList();
+            if (hist.Count > 0 && shown.Count == 0) hc.Children.Add(U.T("No saved scoreboard matches that.", 13, P.Dim));
+            foreach (var m in shown.Take(30))
             {
                 var mm = m; var ps = J.A(mm, "players");
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
@@ -966,8 +1009,7 @@ namespace RivalsCompanion
                 row.Children.Add(U.Row(U.T(J.S(mm, "at"), 13, P.Text), U.T("   " + (res == "" ? "result not set" : res) + "   ·   " + ps.Length + " players", 13, rb)));
                 hc.Children.Add(row);
             }
-            sp.Children.Add(U.Card(hc));
-            return U.Scroll(sp);
+            return hc;
         }
 
         void SetMatchAuto(bool on)
@@ -1021,7 +1063,7 @@ namespace RivalsCompanion
                 Action<int, string, string, Action<string>> cell = (col, key, text, set) =>
                 {
                     var tb = new TextBox { Text = text, FontSize = 13 }; var f = U.Field(tb); f.Margin = new Thickness(3, 0, 3, 0); tb.Padding = new Thickness(6, 4, 6, 4);
-                    Action paint = () => f.BorderBrush = pr.Low.Contains(key) ? P.Orange : P.Line;
+                    Action paint = () => { bool lo = pr.Low.Contains(key); f.BorderBrush = lo ? P.Orange : P.Line; f.Background = lo ? P.B("#FF9F1C", 0.14) : null; tb.ToolTip = lo ? "Low confidence: check this against your screen" : null; };   // 1.6.5: low-confidence cells stand out
                     paint(); tb.LostKeyboardFocus += (s, e) => paint();
                     tb.TextChanged += (s, e) => { if (tb.IsKeyboardFocusWithin) { pr.Low.Remove(key); set(tb.Text); } };
                     Grid.SetColumn(f, col); g.Children.Add(f);

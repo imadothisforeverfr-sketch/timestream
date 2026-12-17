@@ -303,6 +303,24 @@ namespace RivalsCompanion
             return sp;
         }
 
+        // 1.6.5 CBI 5: ONE rule for the narrow (stacked) layout, used at start-up and on every resize: a tall window, or under
+        // 1250 px of content width at the current text scale.
+        public static bool NarrowFor(double width, double height, double scale) { return height > width * 1.15 || (width - 40) / Math.Max(0.1, scale) < 1250; }
+        // and the tile grids: 2 columns when narrow, else the page's own count
+        public static int GridCols(bool narrow, int wide) { return narrow ? 2 : wide; }
+        // 1.6.5 CBI 6: ONE look for sub-tabs and filter pills. Calm look: a flat rounded pill; classic look: the slanted pill.
+        // The one that is on is yellow; the others are quiet until clicked.
+        public static Border SubTab(string text, bool on, Action click, double size = 12)
+        {
+            Border b;
+            if (Calm) b = new Border { Child = H(text, size, on ? P.Black : P.Dim), Background = on ? (Brush)P.Yellow : P.Panel2, BorderBrush = on ? (Brush)P.Yellow : P.Line,
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 3) };
+            else b = Slant(H(text, size, on ? P.Black : P.Dim), on ? (Brush)P.Yellow : P.Panel2, new Thickness(14, 4, 14, 4), -14);
+            b.Margin = new Thickness(0, 0, 6, 0); b.VerticalAlignment = VerticalAlignment.Center;
+            if (click != null && !on) { Click(b, click); b.Cursor = System.Windows.Input.Cursors.Hand; }
+            System.Windows.Automation.AutomationProperties.SetName(b, text + (on ? " (selected)" : ""));
+            return b;
+        }
         public static Border Chip(string text, Brush fg, Brush bg, Brush border = null, double size = 12.5)
         {
             var t = T(text, size, fg, FontWeights.SemiBold);
@@ -772,7 +790,7 @@ namespace RivalsCompanion
                 else { StartRefreshTimer(); Dispatcher.BeginInvoke(new Action(MaybeWhatsNew), DispatcherPriority.ApplicationIdle); }
                 StartMatchAuto();
             };
-            narrow = Width / scale < 1250 || Height > Width * 1.15;
+            narrow = U.NarrowFor(Width, Height, scale);   // CBI 5
             var relayout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
             relayout.Tick += (s, e) => { relayout.Stop(); CheckNarrow(); };
             SizeChanged += (s, e) => { relayout.Stop(); relayout.Start(); };
@@ -1475,10 +1493,7 @@ namespace RivalsCompanion
             foreach (var t in TabGroups[g])
             {
                 bool on = t[0] == p; string k = t[0];
-                var pill = U.Slant(U.H(t[1], 14, on ? P.Black : P.Dim), on ? (Brush)P.Yellow : P.Panel2, new Thickness(16, 5, 16, 5), -14);
-                pill.Margin = new Thickness(0, 0, 6, 0);
-                if (!on) U.Click(pill, () => Show(k));
-                bar.Children.Add(pill);
+                bar.Children.Add(U.SubTab(t[1], on, () => Show(k), 14));   // CBI 6
             }
             var dp = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); dp.Children.Add(bar); dp.Children.Add(el);
             return dp;
@@ -1806,7 +1821,7 @@ namespace RivalsCompanion
             new[] { "WHAT'S LOSING GAMES", "match", "", "Open MATCH: the games these come from" },
             new[] { "WHY YOU DIED", "match", "", "Open MATCH: the games these come from" },
             new[] { "VS PLAYERS AT YOUR RANK", "meta", "", "Open TIER & META: what's strong at your rank" },
-            new[] { "YOUR CHECKLIST", "match", "", "Open MATCH: check the list against your last game" },
+            new[] { "GAMEPLAY BRIEFING", "match", "", "Open MATCH: check the briefing against your last game" },
             new[] { "WHAT THE NUMBERS SAY ABOUT MAPS", "maps", "", "Open MAPS" },
             new[] { "YOUR SAVED SCOREBOARDS", "stats", "", "Open STATS: the numbers these scoreboards add up to" },
         };
@@ -2592,6 +2607,7 @@ namespace RivalsCompanion
             counterResults = new StackPanel();
             sp.Children.Add(counterResults);
             FillCounterResults();
+            { var lc = Safe("ledger enemies", () => LedgerCard("enemies")); if (lc != null) sp.Children.Add(lc); }   // 1.6.5 personal ledger
             return U.Scroll(sp);
         }
 
@@ -3118,6 +3134,7 @@ namespace RivalsCompanion
             var tl = new StackPanel();
             tl.Children.Add(U.Section("Tier list"));
             tl.Children.Add(U.T("Tier list from RivalsVision, updated " + J.S(D, "tierUpdated") + ". Click a hero to open it.", 12, P.Dim));
+            { var md = Safe("meta diff", () => MetaDiffCard()); if (md != null) { ((FrameworkElement)md).Margin = new Thickness(0, 10, 0, 0); tl.Children.Add(md); } }   // 1.6.5
             foreach (var t in J.A(D, "tiers"))
             {
                 var name = J.S(t, "t");
@@ -3343,7 +3360,7 @@ namespace RivalsCompanion
                 sp.Children.Add(U.Card(only));
                 return U.Scroll(sp);
             }
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one, with the fights in each", () => Show("match"), Tile("OPENING KILL → FIGHT WON", Pct(100 * okw / ok), P.Green, okw + " of " + ok + " fights", okw / ok, P.G(0, "#1FAF73", "#3DDC97"))));
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one, with where you died", () => Show("match"), Tile("AVOIDABLE DEATHS", mistake.ToString(), P.Red, "of " + total + " deaths", mistake / total, P.G(0, "#C2187A", "#FF4D5E"))));
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("ULTS THAT GOT NOTHING", nothing + " / " + used, P.Orange, full + " deaths holding a full ult", nothing / used, P.Hot)));
@@ -3354,19 +3371,7 @@ namespace RivalsCompanion
             string vs = J.S(p, "vs");
             var two = U.Cols(3, 2);
             var cl = new StackPanel();
-            cl.Children.Add(U.Section("Your checklist"));
-            var basis = U.T("Built from RivalsVision's replay review of your last " + (J.S(p, "games") != "" ? J.S(p, "games") + " " : "") + "games" + (vs != "" ? ", compared with " + vs + " players" : "") + ". Most important first. Changes as you play.", 12, P.Dim);
-            basis.TextWrapping = TextWrapping.Wrap; basis.Margin = new Thickness(0, 0, 0, 8); cl.Children.Add(basis);
-            for (int i = 0; i < steps.Length; i++)
-            {
-                var row = U.Cols(-50, 1);
-                row.Children.Add(U.At(U.Slant(U.H((i + 1).ToString(), 20, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -12), 0));
-                U.Kid<FrameworkElement>(row, 0, k => k.HorizontalAlignment = HorizontalAlignment.Left); U.Kid<FrameworkElement>(row, 0, k => k.VerticalAlignment = VerticalAlignment.Top);
-                var tx = U.T(steps[i][1], 13.5, P.Dim); tx.TextWrapping = TextWrapping.Wrap;
-                bool good = steps[i].Length > 2 && steps[i][2] == "good";
-                row.Children.Add(U.At(U.Col(U.H(steps[i][0].ToUpperInvariant(), 17, good ? P.Green : P.Text), tx), 1));
-                cl.Children.Add(new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 3, 0, 3) });
-            }
+            BriefingInto(cl, steps, p, vs);   // 1.6.5: GAMEPLAY BRIEFING (was YOUR CHECKLIST)
             two.Children.Add(U.At(U.Card(cl), 0));
             var dc = new StackPanel();
             dc.Children.Add(U.Section("Why you died", P.G(90, "#FF3D5A", "#C2187A")));
@@ -3454,6 +3459,11 @@ namespace RivalsCompanion
             }
             sw.Children.Add(U.At(U.Card(ar), 2));
             sp.Children.Add(R(sw));
+            {   // 1.6.5: local 7-area grader next to RivalsVision's areas, and the one-game habit
+                var gc = Safe("grades", () => GradesCard()); var dc2 = Safe("drill", () => DrillCard());
+                var gr2 = U.Cols(3, 2); if (gc != null) gr2.Children.Add(U.At(gc, 0)); if (dc2 != null) gr2.Children.Add(U.At(dc2, gc != null ? 1 : 0));
+                if (gr2.Children.Count > 0) sp.Children.Add(R(gr2));
+            }
             return U.Scroll(sp);
         }
 
@@ -3601,6 +3611,7 @@ namespace RivalsCompanion
                 rg.Children.Add(U.At(U.Card(col), ri++));
             }
             sp.Children.Add(R(rg));
+            { var lc = Safe("ledger heroes", () => LedgerCard("heroes")); if (lc != null) sp.Children.Add(lc); }   // 1.6.5 personal ledger
             return U.Scroll(sp);
         }
 
@@ -3990,7 +4001,7 @@ namespace RivalsCompanion
             var sp = new StackPanel();
             sp.Children.Add(U.Section("Impact (beta)"));
             double n = J.N(im, "n"), avg = J.N(im, "avg"), rvA = J.N(im, "rvAvg"), off = J.N(im, "off");
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             tiles.Children.Add(LinkTile("Open your last game's Impact on the MATCH tab", () => ShowAt("match", "impact:last"), Tile("YOUR IMPACT", sg(avg), cl(avg), n > 0 ? "a game, last " + n + " ranked saved" : "no ranked games saved yet", double.IsNaN(avg) ? 0 : Math.Min(1, Math.Abs(avg) / 1.5), bar(double.IsNaN(avg) ? 0 : avg))));
             tiles.Children.Add(LinkTile("Open your last game's Impact on the MATCH tab", () => ShowAt("match", "impact:last"), Tile("IN WINS", sg(J.N(im, "win")), cl(J.N(im, "win")), "", 0, P.Dim)));
             tiles.Children.Add(LinkTile("Open your last game's Impact on the MATCH tab", () => ShowAt("match", "impact:last"), Tile("IN LOSSES", sg(J.N(im, "loss")), cl(J.N(im, "loss")), "", 0, P.Dim)));
@@ -4060,7 +4071,7 @@ namespace RivalsCompanion
             var ac = J.G(se, "acct"); var an = J.G(ac, "an");
             bool all = J.S(se, "scope") == "all";
             var sp = new StackPanel(); sp.Children.Add(U.Section(J.S(se, "name") + (qpMode ? " · quick play" : " · ranked")));
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             if (!qpMode)
             {
                 double m = J.N(ac, "matches"), w = J.N(ac, "wins"), l = J.N(ac, "losses");
@@ -4213,6 +4224,13 @@ namespace RivalsCompanion
             if (tr != null) s += J.S(tr, "dir") == "up" ? " Trend: your MMR looks to be rising (wins pay relatively more lately)." : J.S(tr, "dir") == "down" ? " Trend: your MMR looks to be slipping (losses cost relatively more lately)." : " Trend: steady.";
             return s;
         }
+        // 1.6.5 fresh-download readiness: the threshold with where you are on it
+        internal static string MmrNeedText(int w, int l)
+        {
+            string rule = "Needs 3 ranked wins + 3 ranked losses this season, saved with their rank points";
+            if (w < 0 || l < 0) return rule + ". It fills in as you play Competitive.";
+            return rule + ": you have " + Math.Min(w, 3) + " of 3 wins and " + Math.Min(l, 3) + " of 3 losses" + (w >= 3 && l >= 3 ? "." : ". It fills in as you play Competitive.");
+        }
         FrameworkElement MmrCard(object mi)
         {
             var m = J.G(mi, "mmr");
@@ -4220,11 +4238,12 @@ namespace RivalsCompanion
             s.Children.Add(U.Section("Hidden MMR (estimate)"));
             if (m == null)
             {
-                var none = U.T("Needs at least 3 ranked wins and 3 ranked losses this season, saved with their rank points. It fills in as you play Competitive.", 13, P.Dim); none.TextWrapping = TextWrapping.Wrap; s.Children.Add(none);
+                var nd = J.G(mi, "mmrNeed");
+                var none = U.T(MmrNeedText(nd == null ? -1 : (int)J.N(nd, "w"), nd == null ? -1 : (int)J.N(nd, "l")), 13, P.Dim); none.TextWrapping = TextWrapping.Wrap; none.Tag = "mine:mmr:need"; s.Children.Add(none);
                 var c0 = U.Card(s); c0.Tag = "mine:mmr"; return c0;
             }
             string lean = J.S(m, "lean");
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             tiles.Children.Add(LinkTile("Your rank over the season (chart above)", () => ShowAt("plan", "mine:rank"), Tile("ESTIMATED MMR", J.S(m, "estRank"), lean == "above" ? P.Green : lean == "below" ? P.Red : P.Text, J.S(m, "loRank") + " to " + J.S(m, "hiRank") + " · " + J.S(m, "sure"), double.NaN, null)));
             tiles.Children.Add(LinkTile("Your rank over the season (chart above)", () => ShowAt("plan", "mine:rank"), Tile("YOUR RANK", J.S(m, "rank"), P.Text, J.S(m, "score") + " points", double.NaN, null)));
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("PER WIN / LOSS", "+" + J.S(m, "gain") + " / −" + J.S(m, "loss"), lean == "above" ? P.Green : lean == "below" ? P.Red : P.Text, "ratio " + J.S(m, "ratio") + " (1.0 = level)", double.NaN, null)));
@@ -4506,7 +4525,7 @@ namespace RivalsCompanion
                 if (stt != null)
                 {
                     double gms = J.N(stt, "g"), w = J.N(stt, "w"), l = J.N(stt, "l"), wr = gms > 0 ? 100 * w / gms : 0, pt = J.N(stt, "pt"), top = J.N(stt, "top");
-                    var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+                    var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
                     tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("GAMES", gms.ToString(), P.Text, w + " won · " + l + " lost", Math.Min(1, gms / 50), P.G(0, "#4FA3FF", "#A06BFF"))));
                     tiles.Children.Add(LinkTile("Open TIER & META: how this hero does for everyone", () => Show("meta"), Tile("WIN RATE", Math.Round(wr) + "%", wr >= 50 ? P.Green : P.Red, (qpMode ? "quick play, " : "ranked, ") + (scopeName != "" ? scopeName : "this season"), wr / 100, wr >= 50 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"))));
                     tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("KDA", J.N(stt, "kda").ToString("0.0", CultureInfo.InvariantCulture), P.Yellow, double.IsNaN(J.N(stt, "k")) ? "(kills + assists) ÷ deaths" : J.S(stt, "k") + " kills · " + J.S(stt, "d") + " deaths · " + J.S(stt, "a") + " assists a game", Math.Min(1, J.N(stt, "kda") / 6), P.HotV)));
@@ -4797,7 +4816,7 @@ namespace RivalsCompanion
                 reset.VerticalAlignment = VerticalAlignment.Center; grid.Children.Add(reset);
                 sp.Children.Add(grid);
             }
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 3 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 3) };
             tiles.Children.Add(LinkTile("Open this hero's page", () => SelectHero(hero.Id), Tile("NOW", "LV " + level, ProfColor(tierName), tierName + (ptsNow > 0 ? " · " + ptsNow + " / " + cur.Xp : ""), (double)level / 70, P.G(0, "#A855F7", "#EC4899"))));
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("TO " + goal.N.ToUpperInvariant(), needTotal.ToString("N0"), P.Yellow, togo + " level" + (togo == 1 ? "" : "s") + " · points needed", 0, P.HotV)));
             if (ok && minutes > 0)
@@ -4999,7 +5018,7 @@ namespace RivalsCompanion
             double left = Math.Max(0, goalScore - score);
             var road = Road(score, goal);
             double nextAt = 3000 + level * 100;
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             tiles.Children.Add(LinkTile("Your rank over the season (chart below)", () => ShowAt("plan", "mine:rank"), Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null)));
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("POINTS TO GO", left <= 0 ? "DONE" : Math.Ceiling(left).ToString(), left <= 0 ? (Brush)P.Green : P.HotV, (goal - level) + " divisions to " + goalName, double.NaN, null)));
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("WINS NEEDED", left <= 0 ? "0" : "≈ " + road.WinsToGo, P.Yellow, left <= 0 ? "goal reached" : RoadGames(road, null) != "" ? RoadGames(road, null) : "if every game is a win", double.NaN, null)));
@@ -5497,7 +5516,7 @@ namespace RivalsCompanion
             scale = Math.Round((tall ? scaleTall : scaleWide) * auto, 3);
             if (zoom != null && Math.Abs(zoom.ScaleX - scale) > 0.001) zoom.ScaleX = zoom.ScaleY = scale;
             double w = ActualWidth - 40;
-            bool n = tall || w / scale < 1250;
+            bool n = U.NarrowFor(ActualWidth, ActualHeight, scale);   // CBI 5: the same rule as at start-up
             bool cb = n || w / scale < 1850;   // compact top bar: icon-only tools, short search box (keeps all tabs on one row at ~1600 px)
             if (n != narrow || cb != compactBar) { bool redraw = n != narrow; narrow = n; compactBar = cb; if (shell != null) BuildShell(); if (redraw || shell != null) Show(page); }
         }
@@ -6335,7 +6354,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.4";                 // release.py bumps this
+        public const string AppVer = "1.6.5";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -6651,6 +6670,8 @@ namespace RivalsCompanion
             Action<Border> addMore = b => { b.Margin = new Thickness(0, 0, 6, 6); more.Children.Add(b); };
             addMore(U.Button("👤 PLAYER AND RANK GOAL", () => { leave = true; w.Close(); ShowSetup(false); }));
             addMore(U.Button("OPEN DATA FOLDER", () => Open(System.IO.Path.Combine(root, "data"))));
+            addMore(U.Button("BACK UP MY FILES…", () => ExportBackup()));   // 1.6.5: data\ and notes\ as a zip, on this PC
+            addMore(U.Button("RESTORE A BACKUP…", () => ImportBackup()));
             bool installed = root.TrimEnd('\\').Equals(InstallDir, StringComparison.OrdinalIgnoreCase);
             if (installed) addMore(U.Button("UNINSTALL…", () => Open("ms-settings:appsfeatures")));
             addMore(U.Button("RESET TO DEFAULTS", () =>
@@ -6946,7 +6967,7 @@ namespace RivalsCompanion
             var mainH = MainRankedHero();
             string on = mainH != null ? "On " + mainH.Name + ": " : "";
             var items = new List<Tuple<double, string, string[]>>(); // score, topic (one item per topic), item
-            Action<double, string, string, string> add = (score, topic, title, text) => { if (!items.Any(x => x.Item2 == topic)) items.Add(Tuple.Create(score, topic, new[] { title, text })); };
+            Action<double, string, string, string> add = (score, topic, title, text) => { if (!items.Any(x => x.Item2 == topic)) items.Add(Tuple.Create(score, topic, new[] { title, text, "leak", score.ToString("0.00", CultureInfo.InvariantCulture), topic })); };
 
             // 1. areas RivalsVision rates below typical for their group
             foreach (var w in J.A(p, "worst"))
@@ -6991,12 +7012,83 @@ namespace RivalsCompanion
 
             var list = items.OrderByDescending(x => x.Item1).Take(5).Select(x => x.Item3).ToList();
             // pool first: what to play
-            list.Insert(0, new[] { "Your heroes", PoolAdvice() });
+            list.Insert(0, new[] { "Your heroes", PoolAdvice(), "pool", "", "pool" });
             // last: their biggest strength, so they keep it
             var best = J.A(p, "best").OrderByDescending(b => J.N(b, "rt")).FirstOrDefault();
             if (best != null && J.N(best, "rt") > 0.3)
-                list.Add(new[] { "Keep doing: " + (J.S(best, "ph") != "" ? Regex.Replace(J.S(best, "ph"), @"\btheir\b", "your") : J.S(best, "l").ToLowerInvariant()), PlainNums(best, vs) + "\nYour best area: keep it up.", "good" });
+                list.Add(new[] { "Keep doing: " + (J.S(best, "ph") != "" ? Regex.Replace(J.S(best, "ph"), @"\btheir\b", "your") : J.S(best, "l").ToLowerInvariant()), PlainNums(best, vs) + "\nYour best area: keep it up.", "good", "", "best" });
             return list;
+        }
+
+        // ---- 1.6.5 GAMEPLAY BRIEFING: numbered directives, FIX FIRST on the biggest leak, a gap badge on each leak, LOCKED IN on your
+        // strength, ALL / LEAKS ONLY, PIN AS FOCUS (kept in config.json "focus_directive"), and a jump link to where you can work on it.
+        bool briefLeaksOnly;
+        internal static string GapBadge(string kind, double score, bool first)
+        {
+            if (kind == "good") return "LOCKED IN";
+            if (kind != "leak") return "";
+            if (first) return "FIX FIRST";
+            return double.IsNaN(score) ? "GAP" : score >= 1.5 ? "BIG GAP" : score >= 0.7 ? "GAP" : "SMALL GAP";
+        }
+        internal static string[] BriefingJump(string topic)   // {label, page, tag}
+        {
+            switch (topic)
+            {
+                case "pool": return new[] { "MY POOL →", "pool", "" };
+                case "aim": case "speed": return new[] { "SENS →", "sens", "" };
+                case "ult": case "ultdeath": case "lost": case "swings": return new[] { "LAST GAME →", "match", "impact:last" };
+                case "best": return new[] { "STATS →", "stats", "" };
+                default: return new[] { "LAST GAME →", "match", "impact:last" };
+            }
+        }
+        void BriefingInto(StackPanel cl, string[][] steps, object p, string vs)
+        {
+            var hd = new DockPanel(); hd.Tag = "plan:briefing";
+            var tg = U.Row(); DockPanel.SetDock(tg, Dock.Right); hd.Children.Add(tg);
+            foreach (var f in new[] { "ALL", "LEAKS ONLY" })
+            {
+                bool on = (f == "LEAKS ONLY") == briefLeaksOnly; string ff = f;
+                var pill = U.SubTab(f, on, () => { briefLeaksOnly = ff == "LEAKS ONLY"; Show("plan"); }, 11); pill.Margin = new Thickness(6, 0, 0, 0); pill.Tag = "plan:briefing:" + f; tg.Children.Add(pill);
+            }
+            hd.Children.Add(U.Section("Gameplay briefing"));
+            cl.Children.Add(hd);
+            var basis = U.T("Directives from RivalsVision's replay review of your last " + (J.S(p, "games") != "" ? J.S(p, "games") + " " : "") + "games" + (vs != "" ? ", compared with " + vs + " players" : "") + ". Biggest leak first. Changes as you play.", 12, P.Dim);
+            basis.TextWrapping = TextWrapping.Wrap; basis.Margin = new Thickness(0, 0, 0, 8); cl.Children.Add(basis);
+            string pinned = J.S(cfg, "focus_directive");
+            if (pinned != "")
+            {
+                var pf = U.Row(U.T("📌 FOCUS: ", 12.5, P.Yellow, FontWeights.Bold), U.T(pinned, 12.5, P.Text, FontWeights.SemiBold));
+                var un = U.T("   unpin", 11.5, P.Dim2); Link(un, "Stop focusing on this", () => { cfg.Remove("focus_directive"); try { WriteCfg(); } catch { } Show("plan"); }); pf.Children.Add(un);
+                pf.Margin = new Thickness(0, 0, 0, 6); pf.Tag = "plan:focus"; cl.Children.Add(pf);
+            }
+            int n = 0; bool firstLeak = true;
+            foreach (var st in steps)
+            {
+                string kind = st.Length > 2 ? st[2] : "leak"; double sc; if (!double.TryParse(st.Length > 3 ? st[3] : "", NumberStyles.Float, CultureInfo.InvariantCulture, out sc)) sc = double.NaN;
+                string badge = GapBadge(kind, sc, kind == "leak" && firstLeak); if (kind == "leak") firstLeak = false;
+                n++;
+                if (briefLeaksOnly && kind != "leak") continue;
+                var row = U.Cols(-50, 1);
+                row.Children.Add(U.At(U.Slant(U.H(n.ToString(), 20, P.Black), kind == "good" ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.Hot, new Thickness(10, 2, 10, 2), -12), 0));
+                U.Kid<FrameworkElement>(row, 0, k => k.HorizontalAlignment = HorizontalAlignment.Left); U.Kid<FrameworkElement>(row, 0, k => k.VerticalAlignment = VerticalAlignment.Top);
+                var tx = U.T(st[1], 13.5, P.Dim); tx.TextWrapping = TextWrapping.Wrap;
+                var title = U.Wrap();
+                title.Children.Add(U.H(st[0].ToUpperInvariant(), 17, kind == "good" ? P.Green : P.Text));
+                if (badge != "")
+                {
+                    var bc = U.Chip(badge, badge == "LOCKED IN" ? (Brush)P.Green : badge == "FIX FIRST" ? P.Red : P.Orange, P.Panel2, null, 10.5); bc.Margin = new Thickness(8, 2, 0, 0); bc.VerticalAlignment = VerticalAlignment.Center;
+                    if (!double.IsNaN(sc) && kind == "leak") bc.ToolTip = "How far this sits from typical, Timestream's weighting: " + sc.ToString("0.0", CultureInfo.InvariantCulture);
+                    title.Children.Add(bc);
+                }
+                var acts = U.Row(); acts.Margin = new Thickness(-5, 6, 0, 0);
+                string ttl = st[0]; bool isPinned = pinned == ttl;
+                acts.Children.Add(U.Button(isPinned ? "📌 PINNED" : "PIN AS FOCUS", () => { if (isPinned) cfg.Remove("focus_directive"); else cfg["focus_directive"] = ttl; try { WriteCfg(); } catch { } Show("plan"); }));
+                var jp = BriefingJump(st.Length > 4 ? st[4] : ""); string pg = jp[1], tag2 = jp[2];
+                acts.Children.Add(U.Button(jp[0], () => { if (tag2 != "") ShowAt(pg, tag2); else Show(pg); }));
+                row.Children.Add(U.At(U.Col(title, tx, acts), 1));
+                cl.Children.Add(new Border { Child = row, Background = P.B("#1E2135", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 3, 0, 3),
+                    BorderBrush = isPinned ? P.Yellow : null, BorderThickness = new Thickness(isPinned ? 1 : 0), Tag = "plan:directive:" + kind });
+            }
         }
 
         // the hero they've played most in ranked this season (from their pool data)
@@ -7578,11 +7670,11 @@ namespace RivalsCompanion
                             throw new Exception("round tab or 'show on map' link missing (" + links + " links)");
                         if (count("Main lane") > 0)
                         {
-                            var chip = all(viewer).OfType<Border>().FirstOrDefault(b => (b.ToolTip as string ?? "").StartsWith("Hide main and off lanes"));
+                            var chip = all(viewer).OfType<Border>().FirstOrDefault(b => (b.ToolTip as string ?? "").StartsWith("Hide main"));
                             if (chip == null) throw new Exception("no lane switch");
                             chip.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
                             try { if (count("Main lane") != 0) throw new Exception("lanes still drawn after switching them off"); }
-                            finally { mapLayers["lanes"] = true; }
+                            finally { mapLayers["main"] = true; }
                         }
                     }
                     finally { mapSel = was; }
@@ -8078,7 +8170,7 @@ namespace RivalsCompanion
                         if (!all((DependencyObject)Content).OfType<Border>().Any(b => b.Tag as string == "live:ingame")) throw new Exception("no THIS MATCH panel while in a match");
                         if (!tx.Contains("IN A MATCH  ·  7 min  ·  party of 6")) throw new Exception("status line has no match time");
                         if (pl != null && !tx.Any(t => t.EndsWith(":  28.5+ kills  ·  under 4.1 deaths  ·  4.4+ assists"))) throw new Exception("targets not shown");
-                        if (!tx.Any(t => t.Contains("every 60 seconds while Marvel Rivals is running"))) throw new Exception("tracker timing not explained");
+                        if (!all((DependencyObject)Content).OfType<FrameworkElement>().Any(x => (x.ToolTip as string ?? "").Contains("every 60 seconds while Marvel Rivals is running"))) throw new Exception("tracker timing not explained");   // 1.6.5: in the header line's tooltip
                         // post-game: an old recap waits (retry in 3 min), the new one gives the summary
                         if (dd != null)
                         {
@@ -8605,6 +8697,52 @@ namespace RivalsCompanion
                 bool h2 = false; ChromeHook(hw, 0x00A0, new IntPtr(2), IntPtr.Zero, ref h2);   // over the caption (not the button): left to WPF / Windows (drag works)
                 if (h2) throw new Exception("NC mouse move over the caption was swallowed");
                 UpdateLayout(); var fh = statusLeft.ActualHeight; if (fh > 24) throw new Exception("footer is " + fh + " px tall (wrapped)");
+            });
+            step("1.6.5 fresh-download readiness: curated files, thresholds, grader / ledger / briefing / backup texts", () =>
+            {
+                Func<object[], Dictionary<string, object>> d = kv => { var x = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) x[(string)kv[i]] = kv[i + 1]; return x; };
+                // every curated file that ships is an object (a missing one is fine: each loader has a default)
+                foreach (var f in new[] { "pro-sens.json", "movement-tech.json", "creator-combos.json", "skin-pictures.json", "skin-videos.json", "map-markers.json", "kit-counters.json", "data\\season.json", "data\\creators.json" })
+                {
+                    var p = System.IO.Path.Combine(root, f); if (!System.IO.File.Exists(p)) continue;
+                    if (!(js.DeserializeObject(System.IO.File.ReadAllText(p)) is Dictionary<string, object>)) throw new Exception(f + " is not a JSON object");
+                }
+                using (var st = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("season.json"))
+                using (var rd = new System.IO.StreamReader(st)) if (!(js.DeserializeObject(rd.ReadToEnd()) as Dictionary<string, object>).ContainsKey("current")) throw new Exception("built-in season.json has no current season");
+                if (MmrNeedText(2, 1) != "Needs 3 ranked wins + 3 ranked losses this season, saved with their rank points: you have 2 of 3 wins and 1 of 3 losses. It fills in as you play Competitive.") throw new Exception("mmr need: " + MmrNeedText(2, 1));
+                if (!MmrNeedText(-1, -1).StartsWith("Needs 3 ranked wins + 3 ranked losses")) throw new Exception("mmr need without data");
+                if (!GradeLine(d(new object[] { "l", "Aim", "n", 2.0 })).Contains("not graded yet (2 of 5 games")) throw new Exception("grade gate: " + GradeLine(d(new object[] { "l", "Aim", "n", 2.0 })));
+                if (GradeLine(d(new object[] { "l", "Survival", "score", 89, "grade", "A", "n", 42 })) != "Survival: A (89/100, last 10 of 42 games)") throw new Exception("grade line");
+                if (LedgerVerdict(d(new object[] { "g", 2.0, "v", "" }), 3) != "needs 3 games" || LedgerVerdict(d(new object[] { "g", 9.0, "v", "weak" }), 3) != "WEAK") throw new Exception("ledger gate");
+                if (GapBadge("leak", 2.0, true) != "FIX FIRST" || GapBadge("leak", 1.6, false) != "BIG GAP" || GapBadge("leak", 0.2, false) != "SMALL GAP" || GapBadge("good", double.NaN, false) != "LOCKED IN" || GapBadge("pool", 1, false) != "") throw new Exception("gap badges");
+                if (BriefingJump("ult")[1] != "match" || BriefingJump("pool")[1] != "pool" || BriefingJump("aim")[1] != "sens") throw new Exception("briefing jumps");
+                if (DrillStatsText(new object[] { d(new object[] { "done", true }), d(new object[] { "done", true }), d(new object[] { "done", false }) }) != "Done in 2 of 3 games · 2 in a row") throw new Exception("drill stats");
+                if (string.Join(",", UtilityGaps(new[] { new[] { "stun", "heal" }, new[] { "shield" } })) != "burst damage,anti-heal,a cleanse") throw new Exception("utility gaps");
+                var bans = BanPicks(d(new object[] { "1", d(new object[] { "wr", 56.0, "pr", 20.0 }), "2", d(new object[] { "wr", 58.0, "pr", 1.0 }), "3", d(new object[] { "wr", 54.0, "pr", 9.0 }), "4", d(new object[] { "wr", 60.0, "pr", 30.0 }) }), new HashSet<string> { "4" }, 2);
+                if (string.Join(",", bans.Select(b => b.Item1)) != "1,3") throw new Exception("ban picks");
+                if (NormalizeStamp("3:40") != "3:40" || NormalizeStamp("3.5") != "3:05" || NormalizeStamp("220") != "3:40" || NormalizeStamp("x") != "") throw new Exception("stamps");
+                if (!BackupAllowed("data/history.json") || !BackupAllowed("notes/a.md") || BackupAllowed("../x.json") || BackupAllowed("Timestream.exe") || BackupAllowed("data/raw/x.html") || BackupAllowed("C:/x")) throw new Exception("backup whitelist");
+                if (SessionStripText(2, 1, 30, 10, 12, 31.6) != "3 games  ·  2W 1L  ·  30/10/12 (K/D 3.0)  ·  32 min played" || SessionStripText(0, 0, 0, 0, 0, 0) != "") throw new Exception("session strip");
+                if (!BoardMatches(d(new object[] { "result", "Victory", "at", "2026-12-16 20:00", "players", new object[] { d(new object[] { "name", "Ana", "hero", "1011" }) } }), "hulk", "All", id => id == "1011" ? "Hulk" : "")) throw new Exception("board search by hero");
+                if (BoardMatches(d(new object[] { "result", "Defeat", "players", new object[0] }), "", "Victory", id => "")) throw new Exception("board result filter");
+                if (MainWindow.LayerOf("hg") != "high" || MainWindow.LayerOf("f") != "flank" || MainWindow.LayerOf("H") != "hp" || MainWindow.LayerOf("ks") != "obj" || MainWindow.LayerOf("m") != "main") throw new Exception("map layers");
+                if (MapPhases("arakko-convoy").Length != 5 || MapPhases("krakoa-domination")[0] != "Opening: who gets there first") throw new Exception("map phases");
+            });
+            step("1.6.5 ImpactEngine tiers: provisional text, moment points, recap", () =>
+            {
+                Func<object[], Dictionary<string, object>> d = kv => { var x = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) x[(string)kv[i]] = kv[i + 1]; return x; };
+                string pv = ProvisionalText(63.4, 12, 57, 30, "Hela");
+                if (pv != "Impact so far: about 63 (PROVISIONAL · your usual on Hela over 12 games · low confidence). The real score comes with the game's stats after it ends.") throw new Exception("provisional: " + pv);
+                if (!ProvisionalText(70, 2, 57, 30, "Hela").Contains("about 57 (PROVISIONAL · your usual over 30 games · medium")) throw new Exception("provisional falls back to overall");
+                if (ProvisionalText(double.NaN, 0, double.NaN, 0, "") != null) throw new Exception("provisional with no games");
+                if (MomentPoints("pick") != 3 || MomentPoints("first_death") != -3 || MomentPoints("nope") != 0) throw new Exception("moment points");
+                var mine = new object[] { d(new object[] { "k", "pick" }), d(new object[] { "k", "first_death" }) };
+                var rv = new object[] { d(new object[] { "src", "rv", "p", -2.0 }), d(new object[] { "src", "you", "p", 3.0 }) };
+                if (MomentDelta(mine, rv) != -2) throw new Exception("moment delta: " + MomentDelta(mine, rv));
+                if (MomentDelta(Enumerable.Repeat((object)d(new object[] { "k", "pick" }), 9), null) != MomentCap) throw new Exception("moment cap");
+                string rc = LastGameRecapText(d(new object[] { "win", true, "k", 16.0, "d", 3.0, "a", 2.0, "map", "Tokyo 2099", "mode", "Ranked", "dur", 316.0 }),
+                    d(new object[] { "s", 76, "drv", new object[] { d(new object[] { "k", "k", "p", 12.0 }), d(new object[] { "k", "d", "p", -3.0 }) } }), null);
+                if (rc != "WIN · 16/3/2 · Tokyo 2099 · Ranked · 5 min · Impact 76/100 · ▲ k, ▼ d — Timestream") throw new Exception("recap: " + rc);
             });
             step("1.6.4 hidden MMR estimate: texts and the RANKED PLAN card", () =>
             {

@@ -221,6 +221,7 @@ namespace RivalsCompanion
             }
             cols.Children.Add(U.At(right, 1));
             s.Children.Add(R(cols));
+            AddDraftHelper(s, team);   // 1.6.5: team-ups one away, utility gaps, ban ideas (Coach165.cs)
             if (TuSource() != "") s.Children.Add(SrcLine(TuSource().TrimEnd('.')));
             into.Children.Add(U.Card(s));
         }

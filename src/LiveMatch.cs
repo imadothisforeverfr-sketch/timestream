@@ -369,6 +369,7 @@ namespace RivalsCompanion
             int w = sess.Count(r => r.Out == "win"), l = sess.Count(r => r.Out == "loss");
             line.Add(w + l == 0 ? "first game since you opened " + AppName() : "this session " + w + " won, " + l + " lost");
             box.Children.Add(U.T(string.Join("  ·  ", line), 13, P.Text));
+            var pv = LiveProvisionalLine(); if (pv != null) box.Children.Add(pv);   // 1.6.5 ImpactEngine Tier 1: provisional, from your baseline
             var tg = J.A(J.G(D, "player"), "targets");
             if (tg.Length > 0)
             {
@@ -388,6 +389,28 @@ namespace RivalsCompanion
             }
             var b = new Border { Child = box, Tag = "live:ingame", Background = P.B("#3DDC97", 0.06), BorderBrush = P.B("#3DDC97", 0.3), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 8) };
             sp.Children.Add(b);
+        }
+
+        // 1.6.5: while you're in a match no stats arrive (the public status only says "in a match"), so the live Impact is a labelled
+        // projection: your usual score on this hero (or overall), with the confidence of how many games it rests on. It is replaced by
+        // the real score once the game is listed (LAST GAME).
+        internal static string ProvisionalText(double heroAvg, int heroGames, double allAvg, int allGames, string heroName)
+        {
+            bool useHero = !double.IsNaN(heroAvg) && heroGames >= 3;
+            double v = useHero ? heroAvg : allAvg; int n = useHero ? heroGames : allGames;
+            if (double.IsNaN(v) || n < 1) return null;
+            string conf = n >= 20 ? "medium" : n >= 8 ? "low" : "rough";
+            return "Impact so far: about " + Math.Round(v) + " (PROVISIONAL · your usual" + (useHero ? " on " + heroName : "") + " over " + n + (n == 1 ? " game" : " games") + " · " + conf + " confidence). The real score comes with the game's stats after it ends.";
+        }
+        UIElement LiveProvisionalLine()
+        {
+            var ie = J.G(J.G(D, "player"), "ie"); if (ie == null) return null;
+            var h = meGuessed ? Get(meId) : null;
+            var he = h == null ? null : J.A(ie, "heroes").FirstOrDefault(x => J.S(x, "id") == SafeHero(h.Id));
+            string t = ProvisionalText(he == null ? double.NaN : J.N(he, "v"), he == null ? 0 : (int)J.N(he, "g"), J.N(ie, "avg"), (int)J.N(ie, "n"), h == null ? "" : h.Name);
+            if (t == null) return null;
+            var tb = U.T(t, 12.5, P.Yellow); tb.TextWrapping = TextWrapping.Wrap; tb.Margin = new Thickness(0, 4, 0, 0); tb.Tag = "impact:provisional";
+            return tb;
         }
 
         // ---------------------------------------------------------------- UI
@@ -463,10 +486,13 @@ namespace RivalsCompanion
             var when = U.T(liveChecked == DateTime.MinValue ? "" : "   checked " + AgoText((DateTime.Now - liveChecked).TotalSeconds), 11.5, P.Dim2); when.VerticalAlignment = VerticalAlignment.Center;
             stRow.Children.Add(U.Row(dotEl, stText, when));
             sp.Children.Add(stRow);
-            var how = U.T(LiveTrackerOn ? "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise (Settings > MATCH turns this off)."
-                : "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. The automatic tracker is off (Settings > MATCH): it checks only while this tab is open and Timestream is in front, at most every 10 minutes.", 11.5, P.Dim2);
-            how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 8); sp.Children.Add(how);
+            string howFull = LiveTrackerOn ? "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. Checks every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise (Settings > MATCH turns this off)."
+                : "From your public RivalsVision profile, the same page Timestream already reads. Nothing is read from the game. The automatic tracker is off (Settings > MATCH): it checks only while this tab is open and Timestream is in front, at most every 10 minutes.";
+            var how = U.T("ⓘ Public profile only, nothing read from the game · " + (LiveTrackerOn ? "every 60 s while Marvel Rivals runs" : "tracker off: checks while this tab is open"), 11.5, P.Dim2);
+            how.ToolTip = howFull; how.Cursor = System.Windows.Input.Cursors.Help; how.Tag = "live:how";
+            how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 6); sp.Children.Add(how);
             if (liveNote != "") { var nt = U.T(liveNote, 12.5, liveNoteBrush ?? P.Dim, FontWeights.SemiBold); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(nt); }
+            LiveSessionStrip(sp);   // 1.6.5: this session at a glance
             if (st == "in_game" && liveErr == "") LiveInGamePanel(sp);
 
             PlanSection(sp); HowToSection(sp);
@@ -476,12 +502,49 @@ namespace RivalsCompanion
 
             // recent matches
             var list = LiveList();
-            var rh = U.T("YOUR RECENT MATCHES", 12, P.Dim, FontWeights.Bold); rh.Margin = new Thickness(0, 10, 0, 4); sp.Children.Add(rh);
+            var rhd = new DockPanel { Margin = new Thickness(0, 10, 0, 4), Tag = "live:recent" };
+            var rh = U.T("YOUR RECENT MATCHES", 12, P.Dim, FontWeights.Bold); rh.VerticalAlignment = VerticalAlignment.Center;
+            var pills = U.Row(); DockPanel.SetDock(pills, Dock.Right); rhd.Children.Add(pills); rhd.Children.Add(rh);
+            foreach (var f in new[] { "All", "Ranked", "Quick Play", "Saved" })
+            {
+                string ff = f; bool on = liveFilter == f;
+                var pill = U.SubTab(f + "  " + LiveFilterRows(list, f).Count, on, () => { liveFilter = ff; RenderLive(); }, 11);   // CBI 6
+                pill.Margin = new Thickness(6, 0, 0, 0); pill.Tag = "live:filter:" + f; pills.Children.Add(pill);
+            }
+            sp.Children.Add(rhd);
+            var shown = LiveFilterRows(list, liveFilter);
             if (list.Count == 0) sp.Children.Add(U.T(liveBusy ? "Loading your matches…" : "No matches yet. Press ⟳ CHECK NOW after a game.", 13, P.Dim));
-            foreach (var r in list.Take(10)) sp.Children.Add(LiveRow(r, false));
+            else if (shown.Count == 0) sp.Children.Add(U.T("None of your recent matches are " + (liveFilter == "Saved" ? "saved (☆ SAVE keeps one)." : liveFilter + "."), 13, P.Dim));
+            foreach (var r in shown.Take(10)) sp.Children.Add(LiveRow(r, false));
             var pn = U.T("Replay codes and scoreboards come from RivalsVision's public match pages. Only your own matches' codes are saved (data\\replays.json); other players' names and numbers are shown, never stored.", 11, P.Dim2);
             pn.TextWrapping = TextWrapping.Wrap; pn.Margin = new Thickness(0, 8, 0, 0); sp.Children.Add(pn);
             liveHost.Child = sp;
+        }
+
+        // ---- 1.6.5 MATCH tab: filter pills over YOUR RECENT MATCHES, and this session's strip
+        string liveFilter = "All";
+        List<LiveMatchRow> LiveFilterRows(List<LiveMatchRow> all, string f)
+        {
+            if (f == "Ranked") return all.Where(r => r.Mode.IndexOf("ranked", StringComparison.OrdinalIgnoreCase) >= 0 || r.Mode.IndexOf("competitive", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            if (f == "Quick Play") return all.Where(r => r.Mode.IndexOf("quick", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            if (f == "Saved") return all.Where(r => ReplaySaved.ContainsKey(r.Id)).ToList();
+            return all;
+        }
+        internal static string SessionStripText(int w, int l, int k, int d, int a, double mins)
+        {
+            int n = w + l; if (n == 0) return "";
+            return n + (n == 1 ? " game" : " games") + "  ·  " + w + "W " + l + "L" + "  ·  " + k + "/" + d + "/" + a + " (K/D " + (d > 0 ? ((double)k / d).ToString("0.0", CultureInfo.InvariantCulture) : k.ToString(CultureInfo.InvariantCulture)) + ")"
+                + (mins >= 1 ? "  ·  " + Math.Round(mins) + " min played" : "");
+        }
+        void LiveSessionStrip(StackPanel sp)
+        {
+            double s0 = ToUnix(liveSessionStart) - 5 * 60;
+            var sess = (liveRows ?? new List<LiveMatchRow>()).Where(r => r.T >= s0).ToList();
+            string t = SessionStripText(sess.Count(r => r.Out == "win"), sess.Count(r => r.Out == "loss"), sess.Sum(r => r.K), sess.Sum(r => r.D), sess.Sum(r => r.A), sess.Sum(r => double.IsNaN(r.Dur) ? 0 : r.Dur) / 60);
+            if (t == "") return;
+            var strip = new Border { Background = P.Panel2, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 0, 8), Tag = "live:session",
+                Child = U.Row(U.T("THIS SESSION  ", 11.5, P.Dim, FontWeights.Bold), U.T(t, 12.5, P.Text)) };
+            sp.Children.Add(strip);
         }
 
         // ---- replay bookmarks (roadmap 4): each ☆ SAVE'd code can carry tags and a short note, kept with it in data\replays.json
@@ -538,6 +601,7 @@ namespace RivalsCompanion
                 var eb = U.Button(editing ? "DONE" : (tags.Count + note.Length == 0 ? "+ TAGS / NOTE" : "EDIT"), () => { replayEdit = editing ? "" : id; RenderLive(); });
                 line.Children.Add(eb);
                 sp.Children.Add(line);
+                VaultMarksInto(sp, id, replayEdit == id);   // 1.6.5 timestamped notes
                 if (editing)
                 {
                     var ed = new StackPanel { Margin = new Thickness(34, 0, 0, 8), Tag = "replays:editor" };
@@ -569,7 +633,7 @@ namespace RivalsCompanion
             var right = U.Row();
             if (code != "")
             {
-                var ct = U.T(code, 14, P.Yellow, FontWeights.Bold); ct.VerticalAlignment = VerticalAlignment.Center; ct.Margin = new Thickness(0, 0, 4, 0);
+                var ct = U.T(code, 12, P.Dim, FontWeights.SemiBold); ct.FontFamily = P.Mono; ct.VerticalAlignment = VerticalAlignment.Center; ct.Margin = new Thickness(0, 0, 4, 0);
                 ct.ToolTip = "Replay code. In Marvel Rivals: Career → Replays → enter the code."; right.Children.Add(ct);
                 right.Children.Add(U.Button("COPY", () => CopyCode(code)));
             }
@@ -587,6 +651,11 @@ namespace RivalsCompanion
                 U.Row(U.T(r.Out == "win" ? "WIN" : r.Out == "loss" ? "LOSS" : r.Out == "" ? "—" : r.Out.ToUpperInvariant(), 12.5, oc, FontWeights.Bold),
                       U.T(h == null && r.K + r.D + r.A == 0 ? "   stats still processing" : "   " + (h != null ? h.Name : "?") + "   " + r.K + "/" + r.D + "/" + r.A, 12.5, h == null && r.K + r.D + r.A == 0 ? P.Dim : P.Text)),
                 U.T((r.Map != "" ? r.Map : "Unknown map") + (r.Mode != "" ? "  ·  " + r.Mode : "") + (r.T > 0 ? "  ·  " + LiveAgo(r.T) : ""), 11.5, P.Dim));
+            if (saved && !savedList)
+            {
+                var sv = J.G(ReplaySaved, r.Id); var tg = ReplayTags(sv); string nt = J.S(sv, "note");
+                if (tg.Count > 0 || nt != "") { var tl = U.T((tg.Count > 0 ? "🏷 " + string.Join(", ", tg) : "") + (nt != "" ? (tg.Count > 0 ? "  ·  " : "") + "“" + nt + "”" : ""), 11.5, P.Yellow); tl.TextTrimming = TextTrimming.CharacterEllipsis; info.Children.Add(tl); }
+            }
             left.Children.Add(info);
             row.Children.Add(left);
             col.Children.Add(row);

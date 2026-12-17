@@ -31,8 +31,9 @@ namespace RivalsCompanion
             {
                 var f = System.IO.Path.Combine(root, "data", "season.json");
                 if (File.Exists(f)) seasonCache = js.DeserializeObject(File.ReadAllText(f)) as Dictionary<string, object>;
+                if (seasonCache != null && !seasonCache.ContainsKey("current")) { HookError("season.json", new Exception("no \"current\" season: using the copy built into the exe")); seasonCache = null; }   // 1.6.5 clean default
             }
-            catch { }
+            catch (Exception ex) { HookError("season.json read", ex); seasonCache = null; }
             if (seasonCache == null)
                 try
                 {
@@ -207,7 +208,14 @@ namespace RivalsCompanion
                 var img = new Image { Source = heroArt, Height = 300, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -6, 26, -60) };
                 img.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Black, 0), new GradientStop(Colors.Black, 0.62), new GradientStop(Colors.Transparent, 0.92) }, 90);
                 img.Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 0, Opacity = 0.7, Color = Color.FromRgb(255, 77, 94) };
-                img.ToolTip = curHero.Name + ", new this season (art © Marvel / NetEase)";
+                img.ToolTip = curHero.Name + ", new this season: click to open their HEROES page (art © Marvel / NetEase)";
+                // 1.6.5: the art opens that hero's page; on hover it brightens and the glow grows
+                string fid = curHero.Id; img.Cursor = Cursors.Hand; img.Tag = "home:heroart";
+                var glow = (DropShadowEffect)img.Effect;
+                img.MouseEnter += (o, e) => { img.Opacity = 1; glow.BlurRadius = 44; glow.Opacity = 0.95; };
+                img.MouseLeave += (o, e) => { img.Opacity = 0.93; glow.BlurRadius = 30; glow.Opacity = 0.7; };
+                img.Opacity = 0.93;
+                img.MouseLeftButtonUp += (o, e) => { e.Handled = true; SelectHero(fid); };
                 Grid.SetColumn(img, 2); bg.Children.Add(img);
             }
             var accent = new Rectangle { Height = 3, VerticalAlignment = VerticalAlignment.Bottom, Fill = P.G(0, "#FFD23F", "#FF4D5E", "#8E2DE2") }; layer(accent);
@@ -215,6 +223,7 @@ namespace RivalsCompanion
             var bl = new StackPanel { Margin = new Thickness(32, 26, 20, 20), VerticalAlignment = VerticalAlignment.Center };
             var tag = U.Slant(U.H(hasUid ? "WELCOME BACK" : "WELCOME", 13, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -14); tag.HorizontalAlignment = HorizontalAlignment.Left; bl.Children.Add(tag);
             var title = U.H(name != "" ? name : (hasUid ? "AGENT" : AppName().ToUpperInvariant()), 54, Brushes.White);
+            title.FontFamily = NameFont; title.Tag = "home:name";   // 1.6.5: names in other scripts (한국어, 日本語, 中文, ...) fall back to a font that has them
             title.RenderTransform = new SkewTransform(-8, 0); title.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6 };
             title.TextTrimming = TextTrimming.CharacterEllipsis; title.Margin = new Thickness(0, 2, 0, 6); bl.Children.Add(title);
             string sub; FrameworkElement crest = null;
@@ -892,6 +901,10 @@ namespace RivalsCompanion
             }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
         // a card or tile that opens somewhere: hand cursor, hover fade, a tooltip saying where
+        // 1.6.5: the game's own heading face first; WPF falls back glyph by glyph along this list, so a name in Korean, Japanese,
+        // Chinese, Cyrillic, Thai, Arabic or with symbols shows its real characters instead of boxes.
+        internal static readonly FontFamily NameFont = new FontFamily("Bahnschrift, Segoe UI, Malgun Gothic, Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI, Leelawadee UI, Nirmala UI, Segoe UI Symbol, Segoe UI Emoji");
+
         static void Link(FrameworkElement el, string tip, Action go)
         {
             U.Click(el, go); el.ToolTip = tip;
@@ -905,7 +918,7 @@ namespace RivalsCompanion
         {
             var c = new StackPanel();
             c.Children.Add(U.Section("Your season")); c.Children.Add(SourceAge(true));   // 1.6.0: account / replay analysis / proficiency freshness, same line as every page
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             var cp = J.G(p, "comp"); double score = J.N(cp, "score");
             int goal = RankLevel(GoalName());
             if (!double.IsNaN(score) && goal > 0 && CurLevel() < TopLevel)

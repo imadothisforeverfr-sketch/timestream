@@ -37,7 +37,7 @@ namespace RivalsCompanion
             var md = J.G(w, "modes");
             string modes = "Quick Play " + n0(J.N(J.G(md, "Quick Play"), "g")) + " · Competitive " + n0(J.N(J.G(md, "Competitive"), "g"));
             var st = J.G(w, "streak");
-            var tiles = new UniformGrid { Columns = narrow ? 2 : 4 };
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("GAMES", n0(g), P.Text, n0(wins) + " won · " + n0(losses) + " lost · " + (double.IsNaN(wr) ? "—" : wr.ToString("0.#", CultureInfo.InvariantCulture) + "%"), double.IsNaN(wr) ? 0 : wr / 100, wr >= 50 ? (Brush)P.Green : P.Red)));
             tiles.Children.Add(LinkTile("Open PROFICIENCY: hours per hero", () => Show("prof"), Tile("TIME PLAYED", hrs.ToString("0.#", CultureInfo.InvariantCulture) + " h", P.Text, modes, double.NaN, null)));
             tiles.Children.Add(LinkTile("Open RANKED PLAN: streaks and how you play after a losing run", () => ShowAt("plan", "mine:tilt"), Tile("BEST STREAK", n0(J.N(st, "w")) + " wins", P.Green, J.N(st, "w") > 0 ? "in a row, ended " + WrDate(J.N(st, "wAt")) + " · worst: " + n0(J.N(st, "l")) + " losses" : "", double.NaN, null)));
