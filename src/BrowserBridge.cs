@@ -346,7 +346,7 @@ namespace RivalsCompanion
             Action<string, Action, bool> btn = (t, a, hot) => { var b = U.Button(t, a, hot); b.Margin = new Thickness(0, 0, 8, 6); br.Children.Add(b); };
             btn("INSTALL BROWSER HELPER", () => { if (!uidOk.IsMatch(J.S(cfg, "player_id"))) { SetStatus("Set your player ID first (PLAYER in the top bar)."); return; } if (bridge == null) StartBridge(); Open(BridgeScriptUrl); }, true);
             btn("GET TAMPERMONKEY ↗", () => Open("https://www.tampermonkey.net/"), false);
-            btn("OPEN MY RIVALSVISION PROFILE ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all"), false);
+            if (WebOn) btn("OPEN MY RIVALSVISION PROFILE ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all"), false);
             btn("OPEN IMPORTS FOLDER", () => { try { Directory.CreateDirectory(ImportsDir); Process.Start("explorer.exe", "\"" + ImportsDir + "\""); } catch { } }, false);
             box.Children.Add(br);
             string got = bridgeLast == DateTime.MinValue ? "Nothing passed on from your browser since Timestream started." : "Last data from your browser: " + AgoText((DateTime.Now - bridgeLast).TotalSeconds) + ".";

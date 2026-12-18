@@ -276,6 +276,8 @@ namespace RivalsCompanion
                 { "sequence", MarkerSequence(rec).Select(f => (object)new Dictionary<string, object> { { "fight", f.N }, { "round", f.Round > 0 ? (object)f.Round : null }, { "start", CoachsRead.Clock(f.Start) }, { "end", CoachsRead.Clock(f.End) },
                     { "summary", Scrub(FightLine(f), names) }, { "events", f.Ev.Select(e => (object)new Dictionary<string, object> { { "at", CoachsRead.Clock(e.At) }, { "kind", EvKind(e) }, { "note", Scrub(e.Data, names) } }).ToArray() } }).ToArray() },
                 { "analytics", CoachDimensions(rec).Select(d => (object)new Dictionary<string, object> { { "name", d.Name }, { "value", d.Value }, { "confidence", d.Conf }, { "sample", d.Sample } }).ToArray() },
+                { "phases", PhaseNotes(rec).ToArray() },   // 2.0.1: the game in thirds
+                { "diagnostics", CoachDiagnostics(rec).Select(L => (object)new Dictionary<string, object> { { "layer", L.Key }, { "title", L.Title }, { "value", L.Gap ? null : Scrub(L.Value, names) }, { "read", Scrub(L.Read, names) }, { "next", L.Next == "" ? null : Scrub(L.Next, names) }, { "confidence", L.Gap ? null : L.Conf }, { "sample", L.Sample == "" ? null : L.Sample } }).ToArray() },
                 { "notCapturedLocally", new[] { "healingReceived", "damageBoostReceived", "abilities", "whoKilledWhom", "ultChargeLog" } } };
             string json = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(o);
             string prompt = "You are reviewing one Marvel Rivals match of mine with my own recording open. Use only the data below; when something isn't in it, say so instead of guessing. "
@@ -284,7 +286,8 @@ namespace RivalsCompanion
                 + "   \"sequence\" groups my markers into fights (markers under " + (int)FightGap + " s apart, split by round): walk the video fight by fight and say what decided each one.\r\n"
                 + "2. Name the 3 most important things to fix, each tied to a marker time when there is one.\r\n"
                 + "3. Compare my numbers with roleBaseline and say which one matters most for my role" + (rec.Role != "" ? " (" + rec.Role + (rec.SubRole != "" ? ", " + rec.SubRole : "") + ")" : "") + ".\r\n"
-                + "4. Finish with one concrete thing to try next game.\r\n\r\nDATA (JSON):\r\n";
+                + "4. Use \"phases\" (opening / mid / late) to say how the game turned, and \"diagnostics\" (fight openings, damage to final hits, survival vs engagement, ult windows) to check each layer against the video; layers with value null need markers, say so.\r\n"
+                + "5. Finish with one concrete thing to try next game.\r\n\r\nDATA (JSON):\r\n";
             return Scrub(prompt + json, names);
         }
         static object NullIfNaN(double v) { return double.IsNaN(v) ? null : (object)Math.Round(v, 2); }

@@ -34,9 +34,21 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("2.0.1", "2026-12-18", "Local-first fixes: proficiency on your PC, 18v18 tracking, deeper COACH'S READ",
+                "PROFICIENCY keeps your levels on this PC: each hero says LOCAL ONLY, OCR (READ MY SCREEN) or MANUAL, and manual levels live in their own file. The refresh and paste-from-tracker buttons are gone, and your UID is no longer in the header.",
+                "New 18v18 scope on PROFICIENCY and STATS for Lord grinding: log sessions by hand (games, minutes, a note). 18v18 never counts toward Tilt Guard, Ranked Read, Impact or your Quick Play and ranked numbers. ALL MODES shows everything together.",
+                "STATS: sort YOUR HEROES by most played, highest Impact, proficiency level or win rate. Clicking a hero glides to that hero instead of jumping to the top. SEASON WRAPPED now splits each hero's games into Quick Play and ranked, so its counts match YOUR HEROES.",
+                "RANKED PLAN > NOT ON THIS PC splits what your markers and OCR can estimate from what isn't available locally, with buttons to add markers, attach your video, open the inbox folder or read the ingest contract. Sample sizes read the same everywhere (\"last 10 of N games\").",
+                "MATCH puts the game breakdown and COACH'S READ before your sessions. COACH'S READ adds diagnostics: fight openings, damage to final hits, survival vs engagement, ult holds and a next-game or swap pick. COPY AI VOD PROMPT includes phase notes and those diagnostics.",
+                "2D map replay: PREV / NEXT steps through your markers, rings show where each fight happened, and a fight list jumps to each one. Every map has a built-in layout, so there is nothing to set up, and markers fill in by themselves from READ MY SCREEN / collector files in your inbox. Adjusting a marker on the map by hand is optional.",
+                "Wording: empty RANKED PLAN tiles now say \"Not captured locally\", and the rank card is called Local SR / recent-window trend (worked out only from your own rank-score changes; nothing is looked up).",
+                "Outside tracker links were removed from the player menu, hero pages, TIER & META and MATCH.",
+                "New WEB switch (Settings > WEB, and asked in the first-run setup): reading public pages is now opt-in for new installs (web_updates is off by default). Off: UPDATE rebuilds from your saved games only, and live match and the RivalsVision links are hidden. Existing installs keep working as before.",
+                "Tilt Guard reads two ways on purpose: STATS counts your Quick Play and ranked games together, while RANKED PLAN counts ranked games only (so it can say \"too few to judge\" when STATS has plenty).",
+                "Collector inbox: accepts source.kind \"ocr\" (with optional confidence / needs_review), \"external_adapter\" (an outside tool's opt-in lookup of your own match history; Timestream itself calls no API) and mode \"18v18\" (or Other + modeName \"18 vs 18\"), which goes to your 18v18 log only. The first file for a game wins; the exact allowed values are in docs\\INGEST_CONTRACT.md. With the inbox on, COACH'S READ can SEND OCR SNAPSHOT TO INBOX from a confirmed YOUR LINE."),
             new PatchNote("2.0.0", "2026-12-18", "Local first: your own data drives RANKED PLAN, COACH'S READ and a 2D map replay",
-                "RANKED PLAN runs on what's saved on your PC: tiles for opening kills, avoidable deaths, ult markers and Tilt Guard; a GAMEPLAY BRIEFING and WHY YOU DIED from your own games and the death causes you tag; STRENGTHS and WHAT'S LOSING GAMES from your local grades. Anything your PC can't see says \"Needs collector / OCR capture\" instead of borrowing another site's numbers.",
-                "New RANKED READ card: one line that puts your rank score trend, your streak (with Tilt Guard) and the hidden MMR estimate together, so they never tell you different things.",
+                "RANKED PLAN runs on what's saved on your PC: tiles for opening kills, avoidable deaths, ult markers and Tilt Guard; a GAMEPLAY BRIEFING and WHY YOU DIED from your own games and the death causes you tag; STRENGTHS and WHAT'S LOSING GAMES from your local grades. Anything your PC can't see says \"Not captured locally\" instead of borrowing another site's numbers.",
+                "New RANKED READ card: one line that puts your rank score trend, your streak (with Tilt Guard) and the local SR / recent-window estimate together, so they never tell you different things.",
                 "MATCH > COACH'S READ: a verdict with a confidence level, COPY STRUCTURED SUMMARY and COPY AI VOD PROMPT on top, then a TIMELINE bar (rounds, fights, your markers; click a mark to play your video from there or copy the time), then local analytics, matchup, Impact factors and your replay side by side.",
                 "2D MAP REPLAY on COACH'S READ: the map's lanes and points with your markers on it. Pin a marker where it happened, filter by fight, play or scrub through the game; clicks stay in sync with the timeline and your video. Only your own markers are placed, never other players.",
                 "Map packs: drop a map-layout.v1 file (your own or CC-licensed) in assets\\maps to use your own layout; maps without one get a clean schematic from their mode. The format is in docs/MAP_LAYOUT_PACKS.md.",
@@ -198,7 +210,7 @@ namespace RivalsCompanion
                 "Counters: natural counters that come from the heroes' kits now count, whatever the win rates say. Hitscan into tanks with no shield (The Thing, Venom, Thor, Peni), hitscan, lock-on beams and anti-air abilities into flyers, long-range poke into short-range heroes, divers into supports who can't escape, splash damage into summoners (Gorr, Loki, Namor, Peni), shields into Black Widow and Psylocke, anti-heal into lifesteal, Wolverine and Gorr into every tank. Each one says why, like \"The Thing has no shield: hitscan always lands\".",
                 "Counters: abilities are called what players call them, like \"charge\" and \"ground slam\" instead of \"Yancy Street Charge\" and \"Clobberin' Time\". Launches are now called knock-ups.",
                 "Counters: RivalsVision's matchup notes were shown as \"KNOWN COUNTER\", but they are tips for playing one hero into another, not verdicts. Who Counters Me now shows them as their plan against you and no longer ranks heroes by them.",
-                "Every hero has a sub-role (Brawl tank, Dive tank, Shield tank, Hitscan, Flyer, Main healer...) and a HOW THEY PLAY card on their page: goal, how to play, strengths, weaknesses, and who naturally beats them and who they beat. Counter Pick's enemy cards show each enemy's weakness.",
+                "Every hero has a sub-role (Dive off-tank, Shield main tank, Hitscan, Anti-dive, Flyer, Main healer...) and a HOW THEY PLAY card on their page: goal, how to play, strengths, weaknesses, and who naturally beats them and who they beat. Counter Pick's enemy cards show each enemy's weakness.",
                 "Fixed: The Thing, Magneto, Hulk, Rogue and Emma Frost were missing CC that stops them (stuns, freezes and roots on The Thing; hooks and grabs on Magneto).",
                 "Counter Pick: a new NATURAL COUNTERS card for each enemy, grouped by why (\"The Thing has no shield: hitscan always lands\" -> Punisher, Hood, Phoenix...), best win rate first, with each hitscan hero's damage per second and your pool marked at the top.",
                 "New MAPS tab (under GUIDE): main lane, off lanes, off angles, high ground, chokes and health packs; where each role stands; how Domination, Convoy and Convergence play, with your record in each; which heroes open or tight maps favour; and the ranked map pool with your record on every map.",
@@ -993,8 +1005,8 @@ namespace RivalsCompanion
             var liveC = LiveCard();   // LIVE MATCH: your status, this session, plan (LiveMatch.cs); fills the hosts
             sp.Children.Add(liveC);
             var lastG = Safe("last game", () => MatchLastGameCard()); if (lastG != null) sp.Children.Add(lastG);   // 1.6.0: last game's Impact Score (Impact.cs)
+            sp.Children.Add(U.Card(liveInspectHost));   // 2.0.1: LAST GAME → BREAKDOWN / COACH'S READ → SESSIONS / RECENT
             { var ss = Safe("your sessions", SessionsCard); if (ss != null) sp.Children.Add(ss); }   // 1.6.9 grouped roster
-            sp.Children.Add(U.Card(liveInspectHost));
             sp.Children.Add(U.Card(liveRecentHost));
             sp.Children.Add(U.Card(liveSavedHost));
             { var nc = Safe("your notes", NotesCard); if (nc != null) sp.Children.Add(nc); }   // 1.6.9 your notes, read in the app
@@ -1197,7 +1209,6 @@ namespace RivalsCompanion
                 var fill = U.Button(rvFillBusy ? "FILLING…" : "FILL FROM RIVALSVISION", FillFromRv); fill.ToolTip = "Finds this game in your RivalsVision match list (by its Replay ID or time) and fills heroes, names and numbers from its public match page. Only when live match is on.";
                 bar.Children.Add(fill);
             }
-            var rv = U.Button("RIVALSVISION ↗", () => { Open("https://rivalsvision.com/"); }); bar.Children.Add(rv);
             var names = U.Button("COPY ALL NAMES", () => { try { Clipboard.SetText(string.Join("\r\n", curRows.Select(x => x.Name))); SetMatchMsg("Names copied: paste them one at a time into RivalsVision's search.", P.Dim); } catch { } }); bar.Children.Add(names);
             c.Children.Add(bar);
             return c;

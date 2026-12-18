@@ -314,7 +314,7 @@ namespace RivalsCompanion
             if (inspectTab == "scoreboard") sp.Children.Add(InspectScoreboard(id, row, bd));
             else if (inspectTab == "notes") sp.Children.Add(InspectNotes(id));
             else if (inspectTab == "coach") sp.Children.Add(Safe("coach's read", () => InspectCoach(id, mode, map, outc)));   // v1.7 (Engine17.cs)
-            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h)); sp.Children.Add(LobbyInsights(id, row, bd)); }
+            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h)); { var dg = Safe("diagnostics", () => DiagnosticsBlock(CoachRecord(id, mode, map, outc), true)); if (dg != null) { ((FrameworkElement)dg).Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(dg); } } sp.Children.Add(LobbyInsights(id, row, bd)); }   // 2.0.1 diagnostics
             return sp;
         }
         UIElement InspectScoreboard(string id, LiveMatchRow row, LiveBoard bd)

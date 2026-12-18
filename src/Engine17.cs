@@ -388,7 +388,7 @@ namespace RivalsCompanion
             var rec = CoachRecord(id, mode, map, outc); var finds = CoachsRead.Findings(rec); var lines = CoachsRead.Lines(rec);
             // 1.7.0-local hierarchy: which game, then VERDICT + CONFIDENCE + export actions, then the timeline bar, then the detail columns
             var hdr = U.T((rec.Result == "win" ? "WIN" : rec.Result == "loss" ? "LOSS" : "—") + " · " + (rec.Map != "" ? rec.Map : "—") + " · " + (rec.Mode != "" ? CoachModeLabel(rec.Mode) : "—") + (rec.HeroName != "" ? " · " + rec.HeroName : ""), 12, P.Dim);
-            hdr.Tag = "coach:match"; hdr.TextWrapping = TextWrapping.Wrap; s.Children.Add(hdr);
+            hdr.Tag = "coach:match"; hdr.TextWrapping = TextWrapping.Wrap; hdr.Visibility = Visibility.Collapsed; s.Children.Add(hdr);   // 2.0.1: the strip above already says it
 
             int bad = finds.Count(f => !f.Good), good = finds.Count(f => f.Good);
             string verdict = finds.Count == 0 ? (rec.Me.Count == 0 && double.IsNaN(rec.Impact) ? "Not enough saved data yet" : "Nothing stood out")
@@ -421,7 +421,16 @@ namespace RivalsCompanion
             vod.Tag = "inspect:coach:vod";
             vod.ToolTip = "Copies a prompt for an AI to review your recording: this game's numbers, your markers grouped into fights, and your role's baseline. Other players' names, your name and ids are taken out.";
             var cr2 = U.Wrap(); cr2.Margin = new Thickness(-5, 6, 0, 0);
-            foreach (var el in new FrameworkElement[] { cp, vod, done }) cr2.Children.Add(el);
+            var els2 = new List<FrameworkElement> { cp, vod };
+            if (J.S(cfg, "external_ingest") == "True")   // 2.0.1: READ MY SCREEN -> collector inbox (source.kind "ocr")
+            {
+                var ocr = U.Button("SEND OCR SNAPSHOT TO INBOX", () => { string err = ExportOcrSnapshot(id); if (err == "") { done.Text = "Sent to inbox ✓"; } else SetStatus(err); });
+                ocr.Tag = "inspect:coach:ocr";
+                ocr.ToolTip = "Writes this game's confirmed YOUR LINE (from READ MY SCREEN) to %AppData%\\Timestream\\inbox as a match-ingest.v1 file with source.kind \"ocr\": your own numbers and UID only.";
+                els2.Add(ocr);
+            }
+            els2.Add(done);
+            foreach (var el in els2) cr2.Children.Add(el);
             vb.Children.Add(cr2);
             var vbox = new Border { Child = vb, Background = P.B("#FFFFFF", 0.035), BorderBrush = P.B("#FFFFFF", 0.08), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 6), Margin = new Thickness(0, 6, 0, 0), Tag = "coach:top" };
             // 2.0: zone 1 = verdict (+ the read's moments), copy actions, timeline bar, 2D map replay
@@ -434,6 +443,7 @@ namespace RivalsCompanion
             vb.Children.Add(ReplayTimelineBar(id, rec));   // rounds, fights, marker ticks; click = seek / copy (Local17.cs)
             vb.Children.Add(Safe("2d map replay", () => MapReplay(id, rec)) ?? new StackPanel());   // Local20.cs
             s.Children.Add(vbox);
+            { var dg = Safe("diagnostics", () => DiagnosticsBlock(rec, false)); if (dg != null) s.Children.Add(Zone((FrameworkElement)dg, "coach:card:diag")); }   // 2.0.1 (Coach201.cs)
 
             // zone 2: two balanced columns of cards
             Func<string, FrameworkElement, FrameworkElement> card = (tag, el) => Zone(el, tag);

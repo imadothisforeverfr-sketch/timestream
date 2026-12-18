@@ -260,7 +260,7 @@ namespace RivalsCompanion
         // config ships it false. "rivalsvision": "off" still stops every RivalsVision page (see HANDOFF).
         // Your build: jump to the MATCH tab when a match starts (config "match_snap", on unless set false). Only with live match on.
         bool SnapOn { get { return RvLiveOn && J.G(cfg, "match_snap") as bool? != false; } }
-        bool RvLiveOn { get { var v = J.G(cfg, "rivalsvision_live"); return !(v is bool && !(bool)v) && J.S(cfg, "rivalsvision").ToLowerInvariant() != "off"; } }
+        bool RvLiveOn { get { var v = J.G(cfg, "rivalsvision_live"); return WebOn && !(v is bool && !(bool)v) && J.S(cfg, "rivalsvision").ToLowerInvariant() != "off"; } }
 
         // 1.6.0 live tracker (user, 2026-12-15: on for everyone, Settings > MATCH turns it off): checks your own public profile every
         // 60 s while Marvel Rivals is running (process name only) and every 10 minutes otherwise, from any tab, minimized or not. Only your own profile page, one

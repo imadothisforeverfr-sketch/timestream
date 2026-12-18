@@ -52,7 +52,8 @@ namespace RivalsCompanion
             {
                 var h = Get(J.S(e, "id")); if (h == null) continue;
                 double ie = J.N(e, "ie");
-                var line = U.T(games(J.N(e, "g")) + " · " + J.N(e, "h").ToString("0.#", CultureInfo.InvariantCulture) + " h · " + n0(J.N(e, "wr")) + "% won" + (double.IsNaN(ie) ? "" : " · Impact " + n0(ie)), 12, P.Dim);
+                double eq = J.N(e, "q"), er = J.N(e, "r");
+                var line = U.T(games(J.N(e, "g")) + (double.IsNaN(eq) || double.IsNaN(er) ? "" : " (" + n0(eq) + " QP + " + n0(er) + " ranked)") + " · " + J.N(e, "h").ToString("0.#", CultureInfo.InvariantCulture) + " h · " + n0(J.N(e, "wr")) + "% won" + (double.IsNaN(ie) ? "" : " · Impact " + n0(ie)), 12, P.Dim);
                 var row = U.Row(U.Avatar(h, 30), U.Col(U.T(h.Name, 14, P.Text, FontWeights.SemiBold), line));
                 U.Kid<FrameworkElement>(row, 1, k => k.Margin = new Thickness(8, 0, 0, 0)); row.Margin = new Thickness(0, 6, 0, 0);
                 left.Children.Add(row);

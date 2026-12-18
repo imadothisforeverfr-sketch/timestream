@@ -314,7 +314,7 @@ namespace RivalsCompanion
         // announced themselves go in; the video is linked, never copied. Skins whose date has passed by more than 2 days drop off.
         // heroName null: HOME (all of them); else only that hero's (hero page). Returns null when there is nothing to show.
         bool skinsAll;   // HOME: show every skin available now, not just the first 8
-        class SkinRow { public string Hero, Name, How, Source, Link, Video, VideoTitle; public DateTime? From, Until; public bool NoVideoPic; }   // 1.6.6: NoVideoPic = the video's thumbnail is not this costume
+        class SkinRow { public string Hero, Name, How, Source, Link, Video, VideoTitle; public DateTime? From, Until; public bool NoVideoPic; public List<string> Channels = new List<string>(); public bool Drop { get { return (How ?? "").IndexOf("drop", StringComparison.OrdinalIgnoreCase) >= 0 || (VideoTitle ?? "").IndexOf("Twitch", StringComparison.OrdinalIgnoreCase) >= 0; } } }   // 1.6.6: NoVideoPic = the video's thumbnail is not this costume
         UIElement SkinsCard(DateTime nowUtc, string heroName)
         {
             var rows = SkinRows(nowUtc);
@@ -387,7 +387,18 @@ namespace RivalsCompanion
                 // the roadmap names a skin by its collection; once the patch notes list the real one (same hero, within 3 days), that one wins
                 if (d != null && rows.Any(r => r.Hero == J.S(x, "hero") && r.From != null && Math.Abs((r.From.Value - d.Value).TotalDays) <= 3)) continue;
                 string v = System.Text.RegularExpressions.Regex.Match(J.S(x, "video"), @"[?&]v=([\w-]{11})").Groups[1].Value;
-                rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = d, How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "video"), Video = v });
+                rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = d, How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "video"), Video = v,
+                    Channels = J.SL(x, "channels").Where(u => u.StartsWith("https://www.twitch.tv/", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://www.tiktok.com/", StringComparison.OrdinalIgnoreCase)).ToList() });
+            }
+            // 2.0.1 (user, HOME note: "we got the mag skin twice"): two official reveal videos for the same costume (no name yet) made two
+            // tiles. A nameless reveal is one per hero (the newest video wins), and it joins that hero's named skin when one exists.
+            var reveals = rows.Where(r => r.Name == "" && r.How == "revealed").ToList();
+            foreach (var g in reveals.GroupBy(r => r.Hero.ToLowerInvariant()))
+            {
+                var keep = g.Last();
+                foreach (var r in g) if (r != keep) rows.Remove(r);
+                var named = rows.FirstOrDefault(r => r != keep && r.Name != "" && r.Hero.Equals(keep.Hero, StringComparison.OrdinalIgnoreCase) && r.Video == "" && (r.Until == null || r.Until.Value > nowUtc));
+                if (named != null) { named.Video = keep.Video; named.VideoTitle = keep.VideoTitle; named.NoVideoPic = keep.NoVideoPic; rows.Remove(keep); }
             }
             return rows.Where(r => r.Until == null || r.Until.Value > nowUtc).ToList();   // 1.4.21: gone at its end date (was 2 days later)
         }
@@ -755,6 +766,22 @@ namespace RivalsCompanion
                 : r.Until != null ? (r.How == "store" ? "in store until " : "until ") + r.Until.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) : r.How == "store" ? "in store now" : "out now";
             if (r.How == "store" && r.From != null && r.From.Value <= nowUtc) { how = ""; when = Cap(when); }   // 1.4.21: "In store until Fri Jan 8"
             var sub = U.T((how != "" ? how + "  ·  " : "") + when, 12, P.Dim); sub.TextTrimming = TextTrimming.CharacterEllipsis; txt.Children.Add(sub);
+            if (r.Drop)
+            {
+                // 2.0.1 (user, HOME note): a drop skin links to the streams that give it. Channels named in season.json "channels" first;
+                // otherwise Twitch's own list of Marvel Rivals streams with drops turned on.
+                var dl = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap }; dl.Tag = "skin:drops";
+                Action<string, string> add = (label, url) =>
+                {
+                    if (dl.Inlines.Count > 0) dl.Inlines.Add(new System.Windows.Documents.Run("  ·  ") { Foreground = P.Dim2 });
+                    var hl = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(label)) { Foreground = P.Purple }; string u0 = url;
+                    hl.PreviewMouseLeftButtonUp += (s, e) => { Open(u0); e.Handled = true; };
+                    dl.Inlines.Add(hl);
+                };
+                foreach (var ch in r.Channels.Take(3)) add("▶ " + ch.TrimEnd('/').Split('/').Last() + " ↗", ch);
+                add(r.Channels.Count > 0 ? "all drops streams ↗" : "▶ WATCH A DROPS STREAM ↗", "https://www.twitch.tv/directory/category/marvel-rivals?filter=drops");
+                txt.Children.Add(dl);
+            }
             var tile = new Border { Width = w, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), ClipToBounds = true };
             tile.Child = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = U.Col(pic, txt) };
             // click: the official reveal video; no video known yet: a search for this costume on Marvel Rivals' own YouTube channel.

@@ -18,5 +18,6 @@
   "feedback_form": "https://docs.google.com/forms/d/e/1FAIpQLSdhV_5H0WnBlgSG_WIO5ZNc_As1_woC3WgYHDZyxgUe2AkeWQ/viewform",
   "player_id": "",
   "my_pool": [],
-  "rank_goal": ""
+  "rank_goal": "",
+  "web_updates": false
 }

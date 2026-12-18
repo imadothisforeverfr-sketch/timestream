@@ -54,7 +54,7 @@ namespace RivalsCompanion
                 var nm = U.Col(U.T(J.S(a, "l"), 13.5, P.Text, FontWeights.SemiBold), U.Bar(double.IsNaN(sc) ? 0 : sc / 100, col, 5));
                 nm.Margin = new Thickness(6, 0, 10, 0); nm.ToolTip = GradeLine(a); row.Children.Add(U.At(nm, 1));
                 double gn = J.N(a, "n");
-                string rt = rvOnly ? NeedsCapture : double.IsNaN(sc) ? "not graded yet" : (double.IsNaN(gn) ? "" : gn + " games");
+                string rt = rvOnly ? NeedsCapture : double.IsNaN(sc) ? "not graded yet" : (double.IsNaN(gn) ? "" : SampleLabel(gn));   // 2.0.1: the same sample label as STRENGTHS / BRIEFING
                 var rtb = U.T(rt, 11.5, rvOnly || double.IsNaN(sc) ? P.Dim2 : P.Dim, FontWeights.SemiBold); rtb.VerticalAlignment = VerticalAlignment.Center; rtb.TextWrapping = TextWrapping.Wrap; rtb.Tag = rvOnly ? "plan:grades:needs" : "plan:grades:n";
                 rtb.ToolTip = GradeLine(a);
                 row.Children.Add(U.At(rtb, 2));
@@ -332,7 +332,7 @@ namespace RivalsCompanion
         }
 
         // ---------------------------------------------------------------- backup / restore (local only)
-        internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/screen-matches.json", "data/prof-readings.json",
+        internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/screen-matches.json", "data/prof-readings.json", "data/manual-proficiency.json", "data/grind-18v18.json",
             "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json", "data/party.json", "data/my-matches.json" };
         internal static bool BackupAllowed(string entry)
         {

@@ -506,29 +506,29 @@
  ],
  "subroles": {
   "_about": "Community sub-roles, picked by hand from each hero's RivalsVision overview line (2026-12-12). The game itself only has Vanguard / Duelist / Strategist.",
-  "Captain America": "Dive tank",
-  "Hulk": "Dive tank",
-  "Venom": "Dive tank",
-  "Angela": "Dive tank (flyer)",
-  "The Thing": "Brawl tank",
-  "Thor": "Brawl tank",
-  "Dracula": "Brawl tank",
-  "Devil Dinosaur": "Brawl tank",
-  "Rogue": "Brawl tank",
-  "The Hood": "Brawl tank (guns)",
-  "Doctor Strange": "Shield tank",
-  "Magneto": "Shield tank",
-  "Groot": "Wall tank",
-  "Emma Frost": "Shield tank",
-  "Peni Parker": "Zone tank",
-  "Black Widow": "Hitscan sniper",
+  "Captain America": "Dive off-tank",
+  "Hulk": "Dive off-tank",
+  "Venom": "Dive off-tank",
+  "Angela": "Dive off-tank (flyer)",
+  "The Thing": "Brawl off-tank",
+  "Thor": "Brawl off-tank",
+  "Dracula": "Brawl off-tank",
+  "Devil Dinosaur": "Bubble main tank",
+  "Rogue": "Brawl off-tank",
+  "The Hood": "Brawl off-tank (guns)",
+  "Doctor Strange": "Shield main tank",
+  "Magneto": "Shield main tank",
+  "Groot": "Wall main tank",
+  "Emma Frost": "Shield main tank",
+  "Peni Parker": "Zone off-tank",
+  "Black Widow": "Hitscan dive",
   "Hela": "Hitscan",
   "Cyclops": "Hitscan",
   "Phoenix": "Hitscan",
   "The Punisher": "Hitscan",
   "Star-Lord": "Hitscan flanker",
   "Hawkeye": "Projectile sniper",
-  "Namor": "Projectile",
+  "Namor": "Anti-dive (projectile)",
   "Squirrel Girl": "Projectile spam",
   "Moon Knight": "Projectile",
   "Scarlet Witch": "Lock-on beam",
@@ -539,11 +539,11 @@
   "Black Panther": "Dive",
   "Psylocke": "Dive",
   "Daredevil": "Dive",
-  "Iron Fist": "Dive",
+  "Iron Fist": "Dive (anti-air)",
   "Black Cat": "Dive",
   "Wolverine": "Dive (tank shredder)",
-  "Elsa Bloodstone": "Dive (shotgun)",
-  "Magik": "Brawler",
+  "Elsa Bloodstone": "Anti-dive (shotgun)",
+  "Magik": "Brawler dive",
   "Blade": "Brawler",
   "Winter Soldier": "Brawler",
   "Mister Fantastic": "Brawler",
@@ -872,5 +872,22 @@
   "Dracula": [
    "Wolverine"
   ]
+ },
+ "play_notes_about": "Hand-written lines added to a hero's HOW THEY PLAY card (user tab notes). play = extra HOW TO PLAY, dont = WHAT NOT TO DO.",
+ "play_notes": {
+  "Jubilee": {"play": "Play behind your tanks: heal and build marks from there, and let them take the first hits.", "dont": "Playing in front of your team. You get focused and the team loses its healer."}
+ },
+ "tank_types_about": "Main tank vs off-tank (user, 2026-12-17). Main tanks can protect the whole team at once; off-tanks can't. Shown on every Vanguard page.",
+ "tank_types": {
+  "main": "Main tank: you can protect the whole team at once (Doctor Strange's shield, Devil Dinosaur's bubble, Magneto's bubble, Emma Frost's shield, Groot's walls). Hold the front and keep that cover up for the team's push.",
+  "off": "Off-tank: you have no way to protect the whole team at once (main tanks do: Doctor Strange's shield, Devil Dinosaur's bubble, Magneto's bubble, Emma Frost's shield, Groot's walls). Take space, pressure backlines or peel, and pair with a main tank who holds the front."
+ },
+ "role_play_about": "Per-role pages for a multi-role hero (user, 2026-12-18: Deadpool tank = off-dive, DPS = dive, healer = flex). Written from his own kit in data.json (abilities per role and RivalsVision's combos). upgrades = what an upgrade changes, only where the kit data says so.",
+ "role_play": {
+  "Deadpool": {
+   "Vanguard": {"sub": "Dive off-tank", "goal": "Take off-angles and disrupt with 500 HP. You can't shield the team, so pair with a main tank who holds the front.", "play": "Open with Magical Unicorn Shield! on yourself, dive in with Deadpool In Your Area and keep the Dual Desert Eagles at head height. Mark a low enemy with The Ban Hammer to force them to fight you.", "dont": "Holding the front alone like a main tank: your 300 HP shield only covers you, not the team.", "tips": ["Magical Unicorn Shield! (300 HP, 4 s) is for your own dive. Pop it as you go in, not after you've taken the damage.", "Deadpool In Your Area turns your pistols into about 3.5 shots/s. Use it when you are already on a target, not to travel.", "Hazardous Hijinks heals you on hit. Land it to stay in, miss it and back off."], "upgrades": ["Dual Desert Eagles: 36 damage a shot, 40 once upgraded."]},
+   "Duelist": {"sub": "Dive", "goal": "Hunt close-range kills with 275 HP and chain dashes to keep moving.", "play": "Loop Hazardous Hijinks, Deadpool In Your Area and Bunny Hop stomps: every dash hit refunds the next dash and every stomp resets your jump. Swap between pistols and katanas to touch as many moves as you can.", "dont": "Diving with no dash left and Healing Factor on cooldown: one miss and you drop fast.", "tips": ["Headshot! through three enemies fills most of Pop Quiz!. Line it up before you throw.", "Skill Issue marks for 8 s at 30 m: mark the target you are about to dive.", "Your ult fills from mixing abilities, not raw damage. Rotate moves instead of repeating one."], "upgrades": []},
+   "Strategist": {"sub": "Flex healer", "goal": "Heal through the fight up close and add damage when the team is stable.", "play": "Drop Bouncing Bobblehead at the tank's feet and shoot him with Dual Desert Eagles (45 HP a shot) for about 160 HP/s on one target. In a brawl, Healing Hijinks into the enemy tank and Deadpool In Your Area heal everyone near you.", "dont": "Taking off-angles like the Vanguard version: your heals reach 5 to 6 m, so far from the team you heal nobody.", "tips": ["Deadpool In Your Area heals 60 HP/s within 6 m. Use it where your team is stacked.", "Final Exam needs seven hits. Hold it for the big fight, then dash between allies.", "Your dashes don't chain until upgraded, so don't count on a second one to escape."], "upgrades": ["Healing Hijinks: dashes only chain once upgraded.", "Final Exam: upgraded, it gives 120 HP/s for 8 s plus 300 bonus HP to everyone within 8 m."]}
+  }
  }
 }

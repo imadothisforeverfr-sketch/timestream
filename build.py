@@ -822,6 +822,31 @@ if s:
         else:
             rec['lv'] = lv
 save_hist()
+# 2.0.1: 18v18 ("Lord farming") games count for proficiency (above) but are set aside from every other number below:
+# Tilt Guard, Ranked Read, Impact, Quick Play stats and season totals never see them. They go back in before the last save.
+GRIND_RE = re.compile(r'18\s*v(?:s\.?)?\s*18', re.I)
+def is_grind(m):
+    return bool(GRIND_RE.search(str(m.get('mode') or '')) or GRIND_RE.search(str(m.get('mm') or '')))
+_grind = {u: m for u, m in (hist.get('matches') or {}).items() if is_grind(m)}
+for _u in _grind: del hist['matches'][_u]
+def grind_summary(ms):
+    """Pure: per hero {g, w, l, pt (seconds), k, d, a (per game), kda} for 18v18 games, plus totals."""
+    out = {}
+    for m in ms:
+        e = out.setdefault(str(m.get('hero') or '')[:4], {'g': 0, 'w': 0, 'l': 0, 'pt': 0, 'k': 0, 'd': 0, 'a': 0})
+        e['g'] += 1; e['w'] += 1 if m.get('win') else 0; e['l'] += 0 if m.get('win') else 1
+        e['pt'] += m.get('dur') or 0; e['k'] += m.get('k') or 0; e['d'] += m.get('d') or 0; e['a'] += m.get('a') or 0
+    for e in out.values():
+        g = max(1, e['g']); e['kda'] = round((e['k'] + e['a']) / max(1, e['d']), 2)
+        e['k'], e['d'], e['a'] = round(e['k'] / g, 1), round(e['d'] / g, 1), round(e['a'] / g, 1)
+    return {'heroes': out, 'g': sum(e['g'] for e in out.values()), 'pt': sum(e['pt'] for e in out.values())}
+if player is not None: player['grind18'] = grind_summary(_grind.values())
+def _check_grind():
+    assert is_grind({'mode': '18v18'}) and is_grind({'mode': 'Lord Farm 18 vs 18'}) and is_grind({'mode': 'x', 'mm': '18V18'})
+    assert not is_grind({'mode': 'Quick Play'}) and not is_grind({'mode': 'Competitive'}) and not is_grind({'mode': '1v1'})
+    r = grind_summary([{'hero': '1059001', 'win': True, 'dur': 600, 'k': 30, 'd': 10, 'a': 5}, {'hero': '1059001', 'win': False, 'dur': 300, 'k': 10, 'd': 10, 'a': 5}])
+    assert r['g'] == 2 and r['pt'] == 900 and r['heroes']['1059'] == {'g': 2, 'w': 1, 'l': 1, 'pt': 900, 'k': 20.0, 'd': 10.0, 'a': 5.0, 'kda': 2.5}, r
+_check_grind()
 if player is not None:
     pace = {}
     for hid, rec in hist['prof'].items():
@@ -1354,7 +1379,7 @@ _check_rank_mmr()
 mine = None
 try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
     if player is not None and hist['matches']:
-        SRC_M = 'Timestream: your saved matches (data/history.json, from RivalsVision\'s public match list)'
+        SRC_M = 'Timestream: your saved matches (data/history.json)'
         ms = sorted(hist['matches'].values(), key=lambda m: m.get('t') or 0)  # oldest first
         lost = lambda m: m.get('out') == 'loss' or (m.get('out') == '' and not m.get('win'))
         wrp = lambda w, g: round(100.0 * w / g) if g else None
@@ -1427,7 +1452,7 @@ try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
         roles = sorted([{'r': r_, 'min': round(v / 60, 1), 'pct': round(100.0 * v / tot_t) if tot_t else 0} for r_, v in rt.items()], key=lambda x: -x['min'])
         mine = {'n': len(ms), 'since': time.strftime('%Y-%m-%d', time.localtime(ms[0].get('t') or 0)), 'src': SRC_M,
                 'recap': recap, 'mmr': _mmr, 'mmrNeed': _mmrNeed, 'rankGraph': graph, 'rankStart': next((m.get('rsb') for m in rsc if m.get('scope') == cur_rs), None), 'rankScope': hist['names'].get(cur_rs, cur_rs or ''),
-                'streak': cs, 'rankedStreak': streak(rk), 'tilt': tilt, 'streakModes': list(STREAK_MODES), 'streakN': len(sq),
+                'streak': cs, 'rankedStreak': streak(rk), 'qpStreak': streak([m for m in ms if m.get('mode') == 'Quick Play']), 'tilt': tilt, 'streakModes': list(STREAK_MODES), 'streakN': len(sq),
                 'maps': by('map'), 'mapModes': by('mm'), 'queues': by('mode'),
                 'roles': roles, 'rolesN': len(l20)}
         _party = load_json(os.path.join(HERE, 'data', 'party.json'), {})   # 1.6.7: solo / duo / stack (Impact added below once scored)
@@ -1464,7 +1489,8 @@ def season_wrapped(matches, scored, scope, name):
     for hid, gs in byh.items():
         sc = [scored[u]['s'] for u, _ in gs if u in scored]
         heroes.append({'id': hid, 'g': len(gs), 'w': sum(1 for _, m in gs if won(m)), 'wr': pct(sum(1 for _, m in gs if won(m)), len(gs)),
-                       'ie': avg(sc), 'ieN': len(sc), 'h': round(sum((m.get('dur') or 0) for _, m in gs) / 3600.0, 1)})
+                       'ie': avg(sc), 'ieN': len(sc), 'h': round(sum((m.get('dur') or 0) for _, m in gs) / 3600.0, 1),
+                       'q': sum(1 for _, m in gs if m.get('mode') == 'Quick Play'), 'r': sum(1 for _, m in gs if m.get('mode') == 'Competitive')})   # 2.0.1: split, so STATS' counts add up
     out['heroes'] = sorted([e for e in heroes if e['id'] and e['g'] >= 3], key=lambda e: (-e['g'], -(e['ie'] or 0)))[:3]   # 3+ games to count as a top hero
     cand = [e for e in heroes if e['ieN'] >= 5 and e['ie'] is not None]
     out['best'] = max(cand, key=lambda e: e['ie']) if cand else None
@@ -2772,6 +2798,7 @@ data = {'teamUps': team_ups, 'sources': sources, 'sections': sections, 'skins': 
         'player': player, 'built': time.strftime('%Y-%m-%d %H:%M'), 'maps': _maps, 'mapStats': _map_stats, 'diff': _diff}
 _bad = [n for n, v in sections.items() if not v['ok']]
 if _bad: print('sections on last good / empty data:', ', '.join(_bad))
+hist.setdefault('matches', {}).update(_grind)   # 18v18 games back in, so history keeps them
 save_hist()  # again: season totals added above
 save_json(OUT, data, ensure_ascii=False)
 print('built', len(heroes), 'heroes ->', OUT)

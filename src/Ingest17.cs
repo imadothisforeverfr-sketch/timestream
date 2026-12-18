@@ -23,6 +23,8 @@ namespace RivalsCompanion
         public Dictionary<string, object> Match, Me;
         public int Events, Lobby;
         public object[] EventList;
+        public bool Grind;          // 2.0.1: an 18v18 (Lord grind) game: kept out of ranked, Tilt Guard and Impact
+        public string Kind = "";    // source.kind
     }
 
     public sealed class ExternalIngestSource : IDisposable
@@ -108,8 +110,12 @@ namespace RivalsCompanion
         }
 
         // ---- the contract's checks (docs/INGEST_CONTRACT.md, "Validation")
-        static readonly string[] Kinds = { "screen-capture", "manual", "replay-review", "other" };
-        static readonly string[] Modes = { "Quick Play", "Competitive", "Other" };
+        // 2.0.1: "ocr" (Windows OCR of your own end-of-match / proficiency screen) and "18v18" (Lord grind) added
+        // 2.0.1 (user, 2026-12-18): "external_adapter" = an outside tool's opt-in REST lookup of YOUR OWN post-match history.
+        // Timestream itself never calls any API: it only checks the file like any other (own UID, nullable fields).
+        public static readonly string[] Kinds = { "screen-capture", "ocr", "manual", "replay-review", "external_adapter", "other" };
+        public static readonly string[] Modes = { "Quick Play", "Competitive", "18v18", "Other" };
+        public static readonly System.Text.RegularExpressions.Regex GrindName = new System.Text.RegularExpressions.Regex(@"18\s*v(?:s\.?)?\s*18", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly string[] Results = { "win", "loss", "draw" };
         static readonly string[] MeInts = { "kills", "deaths", "assists", "finalHits", "damageDealt", "damageTaken", "damageBlocked", "healingGiven", "healingReceived", "damageBoostReceived", "rankPointsDelta" };
 
@@ -127,13 +133,17 @@ namespace RivalsCompanion
             string sname = Str(src, "name");
             if (sname.Length < 1 || sname.Length > 40) { r.Why = "source.name is missing (1-40 characters)"; return r; }
             if (!Kinds.Contains(Str(src, "kind"))) { r.Why = "source.kind must be one of " + string.Join(", ", Kinds); return r; }
-            r.Source = sname;
+            r.Source = sname; r.Kind = Str(src, "kind");
+            // optional capture metadata: confidence (0-1) and needs_review are read by nobody yet, so they never reject a file
             var m = root.ContainsKey("match") ? root["match"] as Dictionary<string, object> : null;
             if (m == null) { r.Why = "match is missing"; return r; }
             DateTimeOffset ended;
             if (!DateTimeOffset.TryParse(Str(m, "endedAt"), CultureInfo.InvariantCulture, DateTimeStyles.None, out ended)) { r.Why = "match.endedAt is missing or not ISO 8601"; return r; }
             if (ended > DateTimeOffset.Now.AddMinutes(10) || ended < new DateTimeOffset(2024, 12, 1, 0, 0, 0, TimeSpan.Zero)) { r.Why = "match.endedAt is out of range"; return r; }
-            if (!Modes.Contains(Str(m, "mode"))) { r.Why = "match.mode must be Quick Play, Competitive or Other"; return r; }
+            if (!Modes.Contains(Str(m, "mode"))) { r.Why = "match.mode must be Quick Play, Competitive, 18v18 or Other"; return r; }
+            string mname = Str(m, "modeName");
+            if (m.ContainsKey("modeName") && m["modeName"] != null && (!(m["modeName"] is string) || mname.Length > 40)) { r.Why = "match.modeName must be text, up to 40 characters"; return r; }
+            r.Grind = Str(m, "mode") == "18v18" || (Str(m, "mode") == "Other" && GrindName.IsMatch(mname));
             if (!Results.Contains(Str(m, "result"))) { r.Why = "match.result must be win, loss or draw"; return r; }
             if (m.ContainsKey("durationSec") && m["durationSec"] != null) { double d; if (!Num(m["durationSec"], out d) || d < 0) { r.Why = "match.durationSec must be a number ≥ 0"; return r; } }
             var me = root.ContainsKey("me") ? root["me"] as Dictionary<string, object> : null;
@@ -146,7 +156,7 @@ namespace RivalsCompanion
             foreach (var kv in me)
             {
                 string mk = kv.Key.ToLowerInvariant();
-                if ((mk == "uid" || mk == "playerid" || mk == "player_id") && kv.Value != null && kv.Value.ToString() != "" && !string.IsNullOrEmpty(ownUid) && kv.Value.ToString().Trim() != ownUid.Trim())
+                if (IsUidKey(mk) && kv.Value != null && kv.Value.ToString() != "" && !string.IsNullOrEmpty(ownUid) && kv.Value.ToString().Trim() != ownUid.Trim())
                 { r.Why = "me." + kv.Key + " isn't your player ID (files about other accounts aren't accepted)"; return r; }
             }
             string uidAt = FindUid(root, "", true);
@@ -172,6 +182,8 @@ namespace RivalsCompanion
             r.Ok = true; r.Match = m; r.Me = me; r.EventList = ev; r.Events = ev != null ? ev.Length : 0; r.Lobby = lobby != null ? lobby.Length : 0;
             return r;
         }
+        // uid, playerId, player_id and 2.0.1: anything ending in "uid" (player_uid, mvp_uid, svp_uid ...)
+        static bool IsUidKey(string k) { k = k.ToLowerInvariant(); return k == "playerid" || k == "player_id" || k.EndsWith("uid"); }
         static string FindUid(object o, string path, bool top)
         {
             var d = o as Dictionary<string, object>;
@@ -180,7 +192,7 @@ namespace RivalsCompanion
                 {
                     if (top && kv.Key == "me") continue;
                     string k = kv.Key.ToLowerInvariant();
-                    if ((k == "uid" || k == "playerid" || k == "player_id") && kv.Value != null && kv.Value.ToString() != "") return (path == "" ? "" : path + ".") + kv.Key;
+                    if (IsUidKey(k) && kv.Value != null && kv.Value.ToString() != "") return (path == "" ? "" : path + ".") + kv.Key;
                     string f = FindUid(kv.Value, (path == "" ? "" : path + ".") + kv.Key, false); if (f != "") return f;
                 }
             var a = o as object[];
@@ -362,14 +374,14 @@ namespace RivalsCompanion
             try
             {
                 ingest = new ExternalIngestSource(ExternalIngestSource.DefaultInbox, r => Dispatcher.BeginInvoke(new Action(() =>
-                    SetLiveNote(r.Ok ? "Match file from " + r.Source + " received (" + r.File + "). Saving these arrives in v1.7." : "Match file " + r.File + " was rejected: " + r.Why + " (inbox\\rejected)", r.Ok ? (System.Windows.Media.Brush)P.Green : P.Orange))));
+                    SetLiveNote(r.Ok && r.Grind ? IngestGrind(r) : r.Ok ? "Match file from " + r.Source + " received (" + r.File + ")" + IngestMarkNote(r) + "." : "Match file " + r.File + " was rejected: " + r.Why + " (inbox\\rejected)", r.Ok ? (System.Windows.Media.Brush)P.Green : P.Orange))));
                 ingest.OwnUid = () => J.S(cfg, "player_id");
                 ingest.Start();
             }
             catch (Exception ex) { HookError("external ingest", ex); ingest = null; }
         }
 
-        public const string FreshConfigText = "{\r\n  \"player_id\": \"\"\r\n}\r\n";   // what a fresh install writes
+        public const string FreshConfigText = "{\r\n  \"player_id\": \"\",\r\n  \"web_updates\": false\r\n}\r\n";   // 2.0.1: web pages are opt-in   // what a fresh install writes
         void Ingest17SelfTests(Action<string, Action> step)
         {
             step("1.7 ingest stub: contract checks, temp inbox watcher (done / rejected), off by default", () =>
@@ -393,6 +405,25 @@ namespace RivalsCompanion
                     ok.Replace(endIso, DateTimeOffset.Now.AddDays(2).ToString("o")),
                     "not json" })
                     if (ExternalIngestSource.Validate(bad).Ok) throw new Exception("a bad file was accepted: " + bad.Substring(0, Math.Min(60, bad.Length)));
+                // 2.0.1: 18v18 (explicit, or Other + modeName) and source.kind "ocr" with confidence / needs_review are accepted
+                string g18 = ok.Replace("\"kind\":\"manual\"", "\"kind\":\"ocr\",\"confidence\":0.72,\"needs_review\":true").Replace("\"mode\":\"Quick Play\"", "\"mode\":\"18v18\"");
+                var vg = ExternalIngestSource.Validate(g18); if (!vg.Ok || !vg.Grind || vg.Kind != "ocr") throw new Exception("18v18 + ocr refused: " + vg.Why);
+                var vo = ExternalIngestSource.Validate(ok.Replace("\"mode\":\"Quick Play\"", "\"mode\":\"Other\",\"modeName\":\"Lord farm 18 vs 18\""));
+                if (!vo.Ok || !vo.Grind) throw new Exception("Other + modeName 18 vs 18 not routed to 18v18: " + vo.Why);
+                var va = ExternalIngestSource.Validate(ok.Replace("\"mode\":\"Quick Play\"", "\"mode\":\"Other\",\"modeName\":\"Arcade\""));
+                if (!va.Ok || va.Grind) throw new Exception("Other + Arcade");
+                if (ExternalIngestSource.Validate(ok).Grind) throw new Exception("Quick Play read as 18v18");
+                // 2.0.1: an outside tool's opt-in API lookup of your own history: accepted with null v2 fields, own player_uid only
+                string ext = ok.Replace("\"kind\":\"manual\"", "\"kind\":\"external_adapter\"").Replace("\"durationSec\":600}", "\"durationSec\":600,\"replayId\":null}")
+                    .Replace("\"heroIds\":[\"1036\"]", "\"player_uid\":\"1111111111\",\"heroIds\":[\"1036\"],\"finalHits\":null,\"damageBlocked\":null");
+                var ve = ExternalIngestSource.Validate(ext, "1111111111"); if (!ve.Ok || ve.Kind != "external_adapter") throw new Exception("external_adapter refused: " + ve.Why);
+                if (ExternalIngestSource.Validate(ext, "2222222222").Ok) throw new Exception("external_adapter for another account accepted (player_uid)");
+                var vx = ExternalIngestSource.Validate(ext.Replace("\"mode\":\"Quick Play\"", "\"mode\":\"Other\",\"modeName\":\"18v18\""), "1111111111"); if (!vx.Ok || !vx.Grind) throw new Exception("external_adapter 18v18 not routed");
+                var rx = LocalTimelineRecord.FromIngest(ve); string sx = rx.Summary(CoachsRead.Lines(rx));
+                if (!double.IsNaN(rx.MeNum("finalHits")) || !double.IsNaN(rx.MeNum("damageBlocked")) || sx.Contains("NaN")) throw new Exception("null v2 fields not kept as unknown: " + sx);
+                if (ExternalIngestSource.Validate(ok.Replace("\"events\":[", "\"mvp_uid\":\"123456789\",\"events\":[")).Ok) throw new Exception("an mvp_uid (another player) was accepted");
+                foreach (var bad in new[] { ok.Replace("\"kind\":\"manual\"", "\"kind\":\"memory\""), ok.Replace("\"mode\":\"Quick Play\"", "\"mode\":\"Other\",\"modeName\":18"), ok.Replace("\"mode\":\"Quick Play\"", "\"mode\":\"18v6\"") })
+                    if (ExternalIngestSource.Validate(bad).Ok) throw new Exception("a bad mode / kind was accepted");
                 // your own ID in "me" is fine; someone else's is not (made-up numbers, never a real UID)
                 string withMe = ok.Replace("\"heroIds\":[\"1036\"]", "\"uid\":\"1111111111\",\"heroIds\":[\"1036\"]");
                 if (!ExternalIngestSource.Validate(withMe, "1111111111").Ok) throw new Exception("your own uid in me was refused");
@@ -400,18 +431,25 @@ namespace RivalsCompanion
                 // the watcher, in a temp inbox: one good file, one bad, one half-written .tmp that must be left alone
                 string tmp = Path.Combine(Path.GetTempPath(), "timestream-selftest-inbox-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 var got = new List<IngestResult>(); var done = new ManualResetEvent(false);
-                var src = new ExternalIngestSource(tmp, r => { lock (got) { got.Add(r); if (got.Count >= 2) done.Set(); } });
+                var src = new ExternalIngestSource(tmp, r => { lock (got) { got.Add(r); if (got.Count >= 4) done.Set(); } });
+                src.OwnUid = () => "1111111111";   // made-up
                 try
                 {
                     src.Start();
                     File.WriteAllText(Path.Combine(tmp, "a.json.tmp"), ok); File.Move(Path.Combine(tmp, "a.json.tmp"), Path.Combine(tmp, "a.json"));
                     File.WriteAllText(Path.Combine(tmp, "b.json"), "not json");
+                    string g18me = g18.Replace("\"heroIds\":[\"1036\"]", "\"uid\":\"1111111111\",\"heroIds\":[\"1036\"]");
+                    File.WriteAllText(Path.Combine(tmp, "d.json.tmp"), g18me); File.Move(Path.Combine(tmp, "d.json.tmp"), Path.Combine(tmp, "d.json"));
+                    File.WriteAllText(Path.Combine(tmp, "e.json"), g18me.Replace("1111111111", "2222222222"));
                     File.WriteAllText(Path.Combine(tmp, "c.json.tmp"), ok);
-                    if (!done.WaitOne(8000)) throw new Exception("the watcher didn't pick the files up within 8 s (" + got.Count + ")");
+                    if (!done.WaitOne(10000)) throw new Exception("the watcher didn't pick the files up within 10 s (" + got.Count + ")");
                     Thread.Sleep(300);
                     if (!File.Exists(Path.Combine(tmp, "done", "a.json"))) throw new Exception("good file not in done\\");
                     if (!File.Exists(Path.Combine(tmp, "rejected", "b.json")) || !File.Exists(Path.Combine(tmp, "rejected", "b.json.why.txt"))) throw new Exception("bad file not in rejected\\ with a reason");
                     if (!File.Exists(Path.Combine(tmp, "c.json.tmp"))) throw new Exception("a half-written .tmp file was touched");
+                    if (!File.Exists(Path.Combine(tmp, "done", "d.json"))) throw new Exception("18v18 ocr file (your own uid) not in done\\");
+                    if (!File.Exists(Path.Combine(tmp, "rejected", "e.json"))) throw new Exception("18v18 ocr file with another account's uid not in rejected\\");
+                    lock (got) if (!got.Any(x => x.File == "d.json" && x.Ok && x.Grind)) throw new Exception("d.json not flagged 18v18");
                 }
                 finally { src.Dispose(); try { Directory.Delete(tmp, true); } catch { } }
             });
