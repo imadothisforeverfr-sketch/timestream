@@ -34,6 +34,12 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("1.6.9", "2026-12-17", "Cleaner MY POOL, match breakdown, your notes in the app",
+                "MY POOL: roles with no games under the filter get a small card instead of a tall empty box, and the REFRESH buttons are no longer cut off. YOUR LEDGER lines up games, win rate, Impact and verdict in columns, highlights the row under the mouse, opens a hero's STATS on click, and HIDE FEW-GAME ROWS hides heroes with fewer than 3 games.",
+                "MATCH: YOUR SESSIONS groups your games into sessions with games, wins and losses, win rate and Impact against your usual, and the heroes you played on each game. Older sessions fold to one line.",
+                "MATCH BREAKDOWN: pick ▸ BREAKDOWN on any game for its result, K/D/A, KDA, map, length, Impact and Replay ID (with COPY), then SCOREBOARD, ANALYSIS (your damage, damage taken and healing against your role's lobby average, and a stat table) and NOTES. Numbers that aren't recorded show as —. With the match's scoreboard loaded, ANALYSIS also shows damage dealt and healing given for everyone in that match (shown, never saved).",
+                "In a match before it has an ID: a clear status line instead of empty rows, with COUNTER PICK, READ MY SCREEN and a note box. Notes you write there join the game once it is listed.",
+                "YOUR NOTES on MATCH lists every note you wrote: replay notes, timestamped notes, death causes, moments and pasted events. STATS shows your notes on the hero you're looking at."),
             new PatchNote("1.6.8", "2026-12-17", "Party tags you can trust",
                 "MATCH: a tag you set is CONFIRMED (solid chip). Guessed or carried tags show as SOLO? / DUO? / STACK? with a dashed border, and the first click confirms them. After that a click goes solo > duo > stack > solo; right-click clears a tag.",
                 "The party-size guess is now off by default (on 11 real games it caught 1 of 10 duos). New in Settings > MATCH: carry your last confirmed tag to your next games within 90 minutes, shown as unconfirmed until you click.",
@@ -964,11 +970,15 @@ namespace RivalsCompanion
             // 1.6.8 overhaul: live status + this session, LAST GAME, then RECENT MATCHES and SAVED REPLAYS as their own cards,
             // then reading a scoreboard off your screen and your saved scoreboards
             liveRecentHost = new Border { Tag = "match:recentcard" }; liveSavedHost = new Border { Tag = "match:savedcard" };
-            var liveC = LiveCard();   // LIVE MATCH: your status, this session, plan (LiveMatch.cs); fills the two hosts
+            liveInspectHost = new Border { Tag = "match:inspectcard" };   // 1.6.9 match breakdown (Polish169.cs)
+            var liveC = LiveCard();   // LIVE MATCH: your status, this session, plan (LiveMatch.cs); fills the hosts
             sp.Children.Add(liveC);
             var lastG = Safe("last game", () => MatchLastGameCard()); if (lastG != null) sp.Children.Add(lastG);   // 1.6.0: last game's Impact Score (Impact.cs)
+            { var ss = Safe("your sessions", SessionsCard); if (ss != null) sp.Children.Add(ss); }   // 1.6.9 grouped roster
+            sp.Children.Add(U.Card(liveInspectHost));
             sp.Children.Add(U.Card(liveRecentHost));
             sp.Children.Add(U.Card(liveSavedHost));
+            { var nc = Safe("your notes", NotesCard); if (nc != null) sp.Children.Add(nc); }   // 1.6.9 your notes, read in the app
             // header card
             var top = new StackPanel();
             top.Children.Add(U.Section("Read the end-of-match screen"));

@@ -71,6 +71,13 @@ namespace RivalsCompanion
             if (double.IsNaN(g) || g < min) return "needs " + min + " games";
             return v == "strong" ? "STRONG" : v == "weak" ? "WEAK" : "EVEN";
         }
+        // 1.6.9: hide ledger rows under the verdict gate (config "ledger_hide_few"; the self-test never writes config.json)
+        bool ledgerHideTest; bool ledgerHideSet;
+        bool LedgerHideFew
+        {
+            get { return SelfTest && ledgerHideSet ? ledgerHideTest : J.G(cfg, "ledger_hide_few") as bool? == true; }
+            set { if (SelfTest) { ledgerHideTest = value; ledgerHideSet = true; return; } cfg["ledger_hide_few"] = value; try { WriteCfg(); } catch { } }
+        }
         UIElement LedgerCard(string kind)   // heroes | maps | enemies
         {
             var L = J.G(J.G(D, "player"), "ledger"); if (L == null) return null;
@@ -89,28 +96,57 @@ namespace RivalsCompanion
                 return U.Card(s);
             }
             var hm = J.A(L, "heroMaps");
-            foreach (var r in rows.Take(kind == "maps" ? 18 : 12))
+            // 1.6.9: games / win rate / Impact in their own right-aligned columns under a header, the verdict as a badge, a hover
+            // highlight, and a toggle that hides the rows still under the games needed for a verdict
+            var few = rows.Where(r => LedgerVerdict(r, min).StartsWith("needs")).ToList();
+            if (few.Count > 0)
             {
-                var row = U.Cols(-34, 1, -96, -110); row.Margin = new Thickness(0, 2, 0, 2);
+                var tg = U.SubTab(LedgerHideFew ? "✓ HIDING FEW-GAME ROWS" : "HIDE FEW-GAME ROWS", LedgerHideFew, null, 11);
+                tg.Tag = "ledger:hidefew"; tg.Cursor = System.Windows.Input.Cursors.Hand; tg.HorizontalAlignment = HorizontalAlignment.Left; tg.Margin = new Thickness(0, 0, 0, 8);
+                tg.ToolTip = "Hide the rows with fewer than " + min + " games (they show \"needs " + min + " games\"). Click again to show them.";
+                U.Click(tg, () => { LedgerHideFew = !LedgerHideFew; Show(page); });
+                s.Children.Add(tg);
+            }
+            Func<Grid> newRow = () => U.Cols(-34, 1, -62, -62, -66, -128);
+            var hg = newRow(); int hi = 2;
+            foreach (var x in new[] { "GAMES", "WIN %", "IMPACT", "VERDICT" })
+            { var t = U.T(x, 10, P.Dim2, FontWeights.Bold); t.HorizontalAlignment = HorizontalAlignment.Right; hg.Children.Add(U.At(t, hi++)); }
+            hg.Margin = new Thickness(0, 0, 0, 2); s.Children.Add(hg);
+            int shown = 0;
+            foreach (var r in rows)
+            {
+                if (shown >= (kind == "maps" ? 18 : 12)) break;
+                string vd = LedgerVerdict(r, min); bool isFew = vd.StartsWith("needs");
+                if (isFew && LedgerHideFew) continue;
+                shown++;
+                var row = newRow();
                 Hero h = kind != "maps" ? Get(J.S(r, "h")) : null;
                 if (h != null) row.Children.Add(U.At(U.Avatar(h, 26), 0));
                 string name = kind == "maps" ? MapName(J.S(r, "m")) : h != null ? h.Name : J.S(r, "h");
-                var nm = U.T(name, 13, P.Text, FontWeights.SemiBold); nm.Margin = new Thickness(kind == "maps" ? 0 : 6, 0, 8, 0); nm.VerticalAlignment = VerticalAlignment.Center;
+                var nm = U.T(name, 13, P.Text, FontWeights.SemiBold); nm.Margin = new Thickness(kind == "maps" ? 0 : 6, 0, 8, 0); nm.VerticalAlignment = VerticalAlignment.Center; nm.TextTrimming = TextTrimming.CharacterEllipsis;
                 if (kind == "maps")
                 {   // best and worst hero on this map, gated
                     var on = hm.Where(x => J.S(x, "m") == J.S(r, "m") && J.N(x, "g") >= min).OrderByDescending(x => J.N(x, "wr")).ToList();
                     if (on.Count > 0) { var hb = Get(J.S(on[0], "h")); if (hb != null) nm.ToolTip = "Best here: " + hb.Name + " (" + J.S(on[0], "g") + " games, " + J.S(on[0], "wr") + "% won)"; }
                 }
                 row.Children.Add(U.At(nm, 1));
-                double ie = J.N(r, "ie");
-                var nums = U.T(J.S(r, "g") + "g · " + J.S(r, "wr") + "%" + (double.IsNaN(ie) ? "" : " · " + ie), 12, P.Dim); nums.VerticalAlignment = VerticalAlignment.Center;
-                nums.ToolTip = J.S(r, "g") + " games, " + J.S(r, "w") + " won" + (double.IsNaN(ie) ? "" : ", average Impact Score " + ie);
-                row.Children.Add(U.At(nums, 2));
-                string vd = LedgerVerdict(r, min);
-                var vb = U.T(vd, vd.StartsWith("needs") ? 11 : 12, vd == "STRONG" ? P.Green : vd == "WEAK" ? P.Red : vd == "EVEN" ? P.Text : P.Dim2, FontWeights.Bold);
-                vb.VerticalAlignment = VerticalAlignment.Center; vb.HorizontalAlignment = HorizontalAlignment.Right; row.Children.Add(U.At(vb, 3));
-                s.Children.Add(row);
+                double ie = J.N(r, "ie"), wr = J.N(r, "wr");
+                Func<string, Brush, int, TextBlock> cell = (t, fg, c) => { var tb = U.T(t, 12.5, fg, FontWeights.SemiBold); tb.HorizontalAlignment = HorizontalAlignment.Right; tb.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(U.At(tb, c)); return tb; };
+                cell(J.S(r, "g"), P.Text, 2);
+                cell(double.IsNaN(wr) ? "—" : wr + "%", isFew ? P.Dim : wr >= 50 ? (Brush)P.Green : P.Red, 3);
+                cell(double.IsNaN(ie) ? "—" : ie.ToString(CultureInfo.InvariantCulture), isFew ? P.Dim : IeBrush(ie), 4);
+                row.ToolTip = J.S(r, "g") + " games, " + J.S(r, "w") + " won" + (double.IsNaN(ie) ? "" : ", average Impact Score " + ie);
+                FrameworkElement vb;
+                if (isFew) { var t = U.T(vd, 11, P.Dim2, FontWeights.SemiBold); t.FontStyle = FontStyles.Italic; vb = t; }
+                else vb = U.Chip(vd, vd == "EVEN" ? P.Text : P.Black, vd == "STRONG" ? (Brush)P.Green : vd == "WEAK" ? (Brush)P.Red : P.Panel2, vd == "EVEN" ? P.Line : null, 11);
+                vb.HorizontalAlignment = HorizontalAlignment.Right; vb.VerticalAlignment = VerticalAlignment.Center; vb.Margin = new Thickness(0);
+                row.Children.Add(U.At(vb, 5));
+                var hr = HoverRow(row); hr.Tag = isFew ? "ledger:few" : "ledger:row";
+                if (h != null && kind == "heroes") { string hid = h.Id; hr.ToolTip = row.ToolTip + ". Click for your " + h.Name + " stats."; U.Click(hr, () => { statsHero = hid; Show("stats"); }); }
+                s.Children.Add(hr);
             }
+            int hidden = LedgerHideFew ? few.Count : 0;
+            if (hidden > 0) { var hn = U.T(hidden + (hidden == 1 ? " row" : " rows") + " with fewer than " + min + " games hidden.", 11.5, P.Dim2); hn.Margin = new Thickness(0, 6, 0, 0); hn.Tag = "ledger:hiddennote"; s.Children.Add(hn); }
             return U.Card(s);
         }
 

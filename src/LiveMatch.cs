@@ -319,6 +319,7 @@ namespace RivalsCompanion
         // called after every data reload: if a post-game refresh is waiting, see whether the new game is in
         void LivePostGameLoaded()
         {
+            try { if (!SelfTest) AttachPendingNotes(); } catch (Exception ex) { HookError("pending notes", ex); }   // 1.6.9: notes typed during the match join the game
             if (!livePostWait) return;
             livePostWait = false;
             var r = J.G(J.G(D, "mine"), "recap"); double t = J.N(r, "t");
@@ -494,6 +495,7 @@ namespace RivalsCompanion
             how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(18, 0, 0, 6); sp.Children.Add(how);
             if (liveNote != "") { var nt = U.T(liveNote, 12.5, liveNoteBrush ?? P.Dim, FontWeights.SemiBold); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(nt); }
             LiveSessionStrip(sp);   // 1.6.5: this session at a glance
+            if (liveErr != "" || st == "in_game" || st == "in_game_old") LiveNoIdStrip(sp, st);   // 1.6.9: no live match ID yet: a status strip, never empty rows
             if (st == "in_game" && liveErr == "") LiveInGamePanel(sp);
 
             PlanSection(sp); HowToSection(sp);
@@ -514,6 +516,7 @@ namespace RivalsCompanion
             else if (liveRecentHost != null) { rsp.Children.Add(U.T("YOUR RECENT MATCHES", 12, P.Dim, FontWeights.Bold)); var e = U.T("Shown while live match is on (Settings > MATCH): they come from your public RivalsVision match pages. LAST GAME above and STATS use your saved games either way.", 12.5, P.Dim); e.TextWrapping = TextWrapping.Wrap; rsp.Children.Add(e); }
             if (liveRecentHost != null) liveRecentHost.Child = rsp;
             if (liveSavedHost != null) liveSavedHost.Child = ssp;
+            FillInspect();   // 1.6.9 match breakdown (local data, works with live match off too)
         }
         void RecentSection(StackPanel sp)
         {
@@ -666,6 +669,7 @@ namespace RivalsCompanion
             else right.Children.Add(RowAct(fetching ? "GETTING…" : "GET CODE", () => LoadBoard(r.Id, false)));
             var star = RowAct(saved ? "★ SAVED" : "☆ SAVE", () => ToggleSaved(r)); star.ToolTip = saved ? "Remove from your saved replays." : "Keep this replay code in your saved list."; right.Children.Add(star);
             right.Children.Add(RowAct(open ? "▾ SCOREBOARD" : "▸ SCOREBOARD", () => { if (open) { liveOpen = ""; RenderLive(); } else LoadBoard(r.Id, true); }));
+            { var bk = RowAct(inspectId == r.Id ? "● BREAKDOWN" : "▸ BREAKDOWN", () => InspectGame(r.Id, "analysis")); bk.Tag = "live:breakdown"; bk.ToolTip = "Open this game in MATCH BREAKDOWN: summary, your numbers against the lobby, and your notes."; right.Children.Add(bk); }
             // 1.6.8 overhaul: the code and its small buttons sit right after the game (no wide gap), or on their own line when narrow
 
             string hsrc; var segs = SegsOf(r.Id, r.Hero, out hsrc);   // 1.6.8: one hero rule for MATCH and STATS (MatchHeroes.cs)

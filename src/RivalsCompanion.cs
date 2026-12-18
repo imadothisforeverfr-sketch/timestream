@@ -1375,7 +1375,7 @@ namespace RivalsCompanion
             Grid.SetRow(content, 1);
             outer.Children.Add(content);
 
-            var status = new DockPanel { Margin = new Thickness(18, 4, 18, 8) };
+            var status = new DockPanel { Margin = new Thickness(18, 7, 18, 10) };   // 1.6.9: a little more room above and below
             progFill = new Border { Background = P.Hot, CornerRadius = new CornerRadius(2), RenderTransform = new ScaleTransform(progShown, 1) };
             progTrack = new Border { Height = 3, Background = P.Line, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 5), Child = progFill,
                 Visibility = updater != null && !updater.HasExited ? Visibility.Visible : Visibility.Collapsed };
@@ -3477,10 +3477,11 @@ namespace RivalsCompanion
             var pd = J.G(D, "pool");
             var seasons = J.A(pd, "seasons");
             var head = new StackPanel();
-            var poolTop = U.Cols(1, -140); poolTop.Children.Add(U.At(U.Section("My pool"), 0));
-            var prf = RefreshButton("your pool"); prf.HorizontalAlignment = HorizontalAlignment.Right; prf.VerticalAlignment = VerticalAlignment.Top; poolTop.Children.Add(U.At(prf, 1));
+            // 1.6.9: the refresh buttons dock right at their own width (a fixed 140 px column cut REFRESH ON RIVALSVISION off)
+            var poolTop = new DockPanel { Tag = "pool:refresh", LastChildFill = true };
+            var prf = RefreshButton("your pool"); prf.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(prf, Dock.Right); poolTop.Children.Add(prf);
+            var ptl = U.Col(U.Section("My pool"), SourceAge(false)); poolTop.Children.Add(ptl);
             head.Children.Add(poolTop);
-            head.Children.Add(SourceAge(false));
             var rule = U.T("A hero joins your pool once you have " + J.S(pd, "rule").Replace(" or ", ", or ") + " in " + J.S(pd, "from") + " ranked. Play these when you can; learn others when the pool runs out (bans, counters).", 13.5, P.Dim);
             rule.TextWrapping = TextWrapping.Wrap;
             rule.ToolTip = "Built from your own results and updated with every stats refresh. A hero joins when you have " + J.S(pd, "rule") + ". Your current pool comes from " + J.S(pd, "from") + " ranked, plus anything you pin in config.json (\"my_pool\", shown with a pin). Change the rule in Settings > YOUR POOL.";
@@ -3551,13 +3552,17 @@ namespace RivalsCompanion
                 }).ToArray();
             }
             if (list.Length == 0) { sp.Children.Add(U.Card(U.T("No " + (poolQp ? "quick play" : "ranked") + " games recorded for " + J.S(cur, "name") + " yet.", 14, P.Dim))); return U.Scroll(sp); }
-            var rg = U.Cols(1, 1, 1); int ri = 0;
-            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            // 1.6.9: a role with no games under this filter gets a narrow, short card (no tall blank box beside the full ones)
+            var roleNames = new[] { "Vanguard", "Duelist", "Strategist" };
+            var roleHas = roleNames.Select(rn => list.Any(e => J.S(e, "role") == rn)).ToArray();
+            bool anyHas = roleHas.Any(x => x);
+            var rg = narrow ? U.Cols(1, 1, 1) : U.Cols(roleNames.Select((rn, i) => anyHas && !roleHas[i] ? 0.55 : 1.0).ToArray()); int ri = 0;
+            foreach (var role in roleNames)
             {
                 var col = new StackPanel();
                 col.Children.Add(U.Section(role, P.G(90, P.RoleHex(role), P.RoleHex(role))));
                 var rows = list.Where(e => J.S(e, "role") == role).ToList();
-                if (rows.Count == 0) col.Children.Add(U.T("No games on " + role.ToLowerInvariant() + "s", 13, P.Dim2));
+                if (rows.Count == 0) { var nt0 = U.T("No " + (poolFav ? "favorites" : poolQp ? "quick play games" : "ranked games") + " on " + role.ToLowerInvariant() + "s here", 12.5, P.Dim2); nt0.TextWrapping = TextWrapping.Wrap; nt0.Margin = new Thickness(0, -4, 0, 0); col.Children.Add(nt0); }
                 foreach (var e in rows)
                 {
                     var h = Get(J.S(e, "id")); if (h == null) continue;
@@ -3584,7 +3589,8 @@ namespace RivalsCompanion
                     U.Click(rb, () => SelectHero(id));
                     col.Children.Add(rb);
                 }
-                rg.Children.Add(U.At(U.Card(col), ri++));
+                var rcard = U.Card(col, rows.Count == 0 ? 14 : 18); rcard.VerticalAlignment = VerticalAlignment.Top; rcard.Tag = "pool:rolecard";
+                rg.Children.Add(U.At(rcard, ri++));
             }
             sp.Children.Add(R(rg));
             { var lc = Safe("ledger heroes", () => LedgerCard("heroes")); if (lc != null) sp.Children.Add(lc); }   // 1.6.5 personal ledger
@@ -4570,6 +4576,7 @@ namespace RivalsCompanion
                         }
                 if (rows == 0) ss.Children.Add(U.T("No season records on " + hero.Name + " yet.", 13, P.Dim2));
                 return U.Card(ss); }));
+                { var hn = Safe("your notes", () => HeroNotesCard(hero.Id)); if (hn != null) right.Children.Add(hn); }   // 1.6.9: your notes on this hero
             }
             g.Children.Add(U.At(right, 1));
             sp.Children.Add(R(g));
@@ -6332,7 +6339,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "1.6.8";                 // release.py bumps this
+        public const string AppVer = "1.6.9";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -7476,6 +7483,8 @@ namespace RivalsCompanion
             shot("match-live-off", () => { var k = J.G(cfg, "rivalsvision_live"); cfg["rivalsvision_live"] = false; Show("match"); if (k == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = k; });
             shot("match-live", () => { LiveUseSample(); liveGameStart = DateTime.Now.AddMinutes(-7); Show("match"); });   // 1.6.0: THIS MATCH panel (time, session, targets)
             LiveClearSample();
+            shot("match-insights", () => { string mid = LiveUseSample(); liveStatus = "offline"; inspectId = mid; inspectTab = "analysis"; Show("match"); if (liveInspectHost != null) { UpdateLayout(); liveInspectHost.BringIntoView(); UpdateLayout(); } });   // 1.6.9 per-player bars (sample scoreboard)
+            inspectId = ""; LiveClearSample();
             shot("match-bookmarks", () => { string mid = LiveUseSample(); var r0 = LiveList().FirstOrDefault(r => r.Id == mid); if (r0 == null) return; ToggleSaved(r0); SetReplayTag(mid, "Clutch", true); SetReplayTag(mid, "Learn from it", true); SetReplayNote(mid, "watch the 2nd fight on point"); liveOpen = ""; replayEdit = mid; Show("match"); });
             LiveClearSample();
             shot("plan-tilt-guard", () => { var mi0 = J.G(D, "mine") as Dictionary<string, object>; var t0 = J.G(mi0, "tilt") as Dictionary<string, object>; if (t0 == null) return; var keep = new Dictionary<string, object>(t0); t0["warn"] = true; t0["ieDrop"] = true; t0["ieLast3"] = 33.0; try { Show("plan"); } finally { t0.Clear(); foreach (var kv in keep) t0[kv.Key] = kv.Value; } });
@@ -9384,6 +9393,7 @@ namespace RivalsCompanion
                 }
                 finally { enemies = keepE; pickerOpen = keepO; pickAllies = keepA; counterOne = keepOne; }
             });
+            Polish169SelfTests(step);   // 1.6.9 polish pass (Polish169.cs)
             step("1.6.8 MATCH overhaul: own RECENT MATCHES and SAVED REPLAYS cards, Impact box and small row actions", () =>
             {
                 Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
