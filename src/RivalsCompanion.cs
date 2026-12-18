@@ -1554,6 +1554,7 @@ namespace RivalsCompanion
             goingBack = true;
             try
             {
+                scrollIntent = true;   // BACK puts back its own spot
                 sel = b.Hero ?? sel; mapSel = b.Map; roleFilter = b.Role ?? roleFilter;
                 Show(b.Page);
                 var cur = content.Children.Count > 0 ? content.Children[content.Children.Count - 1] as FrameworkElement : null;
@@ -1579,6 +1580,7 @@ namespace RivalsCompanion
             var old = content.Children.Count > 0 ? content.Children[0] as FrameworkElement : null;
             // Counter Pick redraws after every pick: keep the scroll position so the open hero list stays under the mouse
             double keepY = -1; if (samePage && p == "counter") { var osv = FirstScroll(old); if (osv != null) keepY = osv.VerticalOffset; }
+            double sameY = -1; try { sameY = ScrollBefore(old, samePage); } catch (Exception ex) { HookError("scroll memory", ex); }   // 2.0.2 (Pass202.cs)
             FrameworkElement el;
             switch (p)
             {
@@ -1599,6 +1601,7 @@ namespace RivalsCompanion
             }
             try { LinkCards(el, p); } catch (Exception ex) { HookError("LinkCards " + p, ex); }
             el = WithGroupSwitch(p, el);
+            try { if (page == "counter") { shownKey = ScrollKey(page); scrollIntent = false; } else ScrollAfter(el, page, sameY); } catch (Exception ex) { HookError("scroll memory", ex); }
             if (keepY > 0) { var nsv = FirstScroll(el); if (nsv != null) { double y = keepY; RoutedEventHandler h = null; h = (s3, e3) => { nsv.Loaded -= h; nsv.ScrollToVerticalOffset(y); }; nsv.Loaded += h; } }
             // a redraw of the page you are already on (data refresh finished, skin picture arrived, window resized, a pick) swaps in place:
             // the old fade dipped the whole page to 55% over the dark background and back, which showed as a black flicker
@@ -3725,7 +3728,7 @@ namespace RivalsCompanion
                 w.TextWrapping = TextWrapping.Wrap; w.Margin = new Thickness(0, 0, 0, 6); sp.Children.Add(w);
             }
             var how = U.T("Or paste it yourself: click the box below and press Ctrl+V. Timestream never opens or downloads anything from RivalsData itself: your browser shows the page and you copy it. Nothing changes until you press APPLY. "
-                + "Levels higher than RivalsVision's are saved as manual levels (they drop on their own once RivalsVision catches up).", 11.5, P.Dim2);
+                + "Levels higher than your last profile reading are saved as manual levels (they drop on their own once a newer reading catches up).", 11.5, P.Dim2);
             how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(how);
             var box = new TextBox { AcceptsReturn = true, AcceptsTab = true, TextWrapping = TextWrapping.NoWrap, Height = 110, MaxLength = 200000, FontSize = 13,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Text = profPasteText };
@@ -3865,6 +3868,10 @@ namespace RivalsCompanion
             head.Children.Add(U.Section("Proficiency"));
             var intro = U.T("Your in-game hero levels, kept on this PC. Each level says where it comes from: LOCAL ONLY (your last saved profile reading), OCR (READ MY SCREEN on the game's proficiency screen) or MANUAL (typed here). Games and time are counted from the games saved on this PC.", 13.5, P.Dim);
             intro.TextWrapping = TextWrapping.Wrap; intro.Tag = "prof:intro"; head.Children.Add(intro);
+            // 2.0.2: where these come from, and why they're not the Impact Score
+            head.Children.Add(ProvChip("Levels: your last profile reading + READ MY SCREEN + data\\manual-proficiency.json (" + FileTimeText(ManualProfPath) + ") · games and time: " + BuiltText(), "prov:prof"));
+            var pdiff = U.T("A hero's level is the game's own mission points for that hero; the Impact Score (STATS) rates how your last 30 games went. They measure different things, so a high level with a low Impact (or the other way round) isn't an error.", 11.5, P.Dim2);
+            pdiff.TextWrapping = TextWrapping.Wrap; pdiff.Tag = "prof:why"; head.Children.Add(pdiff);
             head.Children.Add(ProfScopeRow());   // 2.0.1: ALL MODES / QP + RANKED / RANKED / 18v18
             var hint = U.T("Level out of date? Click − / + or the level to set it by hand, or READ MY SCREEN on the game's proficiency screen.", 11.5, P.Dim2);
             hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 4, 0, 0); head.Children.Add(hint);
@@ -4527,7 +4534,17 @@ namespace RivalsCompanion
             if (!qpMode && !allMode && (pastSeason ? J.S(selSeason, "name") == rankedScope : !rankedBehind)) modeNote.Text += RankedCover(p);
             modeNote.VerticalAlignment = VerticalAlignment.Center; modeNote.TextWrapping = TextWrapping.Wrap; modeNote.MaxWidth = 520; modeRow.Children.Add(modeNote);
             sp.Children.Add(modeRow);
-            if (J.S(cfg, "player_id") != "") { var sync = SourceAge(true); ((FrameworkElement)sync).Margin = new Thickness(10, 0, 0, 8); sp.Children.Add(sync); }   // 1.6.0 sync line
+            if (J.S(cfg, "player_id") != "" && WebOn) { var sync = SourceAge(true); ((FrameworkElement)sync).Margin = new Thickness(10, 0, 0, 8); sp.Children.Add(sync); }   // 1.6.0 sync line (2.0.2: only when web pages are read)
+            {   // 2.0.2: where the numbers come from + FORCE UPDATE + the collector inbox, in one row
+                var fr = U.Wrap(); fr.Margin = new Thickness(0, 0, 0, 8); fr.Tag = "stats:force";
+                var fb = U.Button("⟳ FORCE UPDATE", ForceUpdate); fb.Tag = "stats:forcebtn"; fb.Margin = new Thickness(0, 0, 8, 4);
+                fb.ToolTip = "Works every number out again from what's saved on this PC, re-reads the collector inbox and restarts the refresh timers (Ctrl+F5). Downloads nothing.";
+                fr.Children.Add(fb);
+                fr.Children.Add(ProvChip("Stats " + BuiltText() + (lastForce > DateTime.MinValue ? " · forced " + lastForce.ToString("HH:mm", CultureInfo.InvariantCulture) : ""), "prov:stats"));
+                sp.Children.Add(fr);
+                var ib = U.T(InboxStatus() + (lastForceInbox.Contains(",") ? " · last FORCE UPDATE: " + lastForceInbox : ""), 11.5, P.Dim2); ib.TextWrapping = TextWrapping.Wrap; ib.Margin = new Thickness(0, 0, 0, 8); ib.Tag = "stats:inbox"; ib.ToolTip = "Collector files are read when they land and re-checked every " + (ExternalIngestSource.PollMs / 1000) + " s."; sp.Children.Add(ib);
+                if (J.S(cfg, "external_ingest") == "True") { var cpc = Safe("capture paths", () => CapturePathsCard()); if (cpc != null) sp.Children.Add(cpc); }   // 2.0.2 (Capture202.cs)
+            }
             if (seasonList.Length > 0)
             {
                 var sr = U.Wrap(); sr.Margin = new Thickness(7, 0, 0, 10);
@@ -5483,6 +5500,7 @@ namespace RivalsCompanion
             // typing in a page's own box (a proficiency level, the paste box, points): digits, letters and Esc belong to that box
             if (Keyboard.FocusedElement is TextBox && !search.IsKeyboardFocused && !(ctrl && e.Key == Key.F) && e.Key != Key.F5 && !(ctrl && (e.Key == Key.OemPlus || e.Key == Key.Add || e.Key == Key.OemMinus || e.Key == Key.Subtract))) return;
             if (ctrl && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
+            else if (e.Key == Key.F5 && ctrl) { ForceUpdate(); e.Handled = true; }   // 2.0.2: FORCE UPDATE, local only
             else if (e.Key == Key.F5) { UpdateData(false); e.Handled = true; }
             else if (e.Key == Key.Escape)
             {
@@ -5746,6 +5764,8 @@ namespace RivalsCompanion
         FrameworkElement SourceAge(bool withProf, bool showManual = false)
         {
             int manN = showManual ? ManualCount() : 0;
+            // 2.0.2: with web updates off nothing is polled, so the line says where the numbers come from instead of "old / read 2 d ago"
+            if (!WebOn) return new TextBlock { FontSize = 11.5, Foreground = P.Dim2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Tag = "sync:local", Text = "From what's saved on this PC · " + BuiltText() };
             var st = SyncStates(withProf);
             if (st.Count == 0 && manN == 0) return new TextBlock { Height = 0 };
             var t = new TextBlock { FontSize = 11.5, Foreground = P.Dim2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Tag = "sync:line" };
@@ -6451,7 +6471,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "2.0.1";                 // release.py bumps this
+        public const string AppVer = "2.0.2";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -9525,6 +9545,8 @@ namespace RivalsCompanion
             Ingest17SelfTests(step);
             Engine17SelfTests(step);
             Fix201SelfTests(step);   // 2.0.1 (Fix201.cs + Coach201.cs)
+            Pass202SelfTests(step);  // 2.0.2 (Pass202.cs)
+            Capture202SelfTests(step);  // 2.0.2 capture paths (Capture202.cs)
             Local20SelfTests(step);
             Maps20SelfTests(step);   // 2.0 (Maps20.cs): map-layout.v1 packs, svg blueprints, schematic fallback, calibration   // 2.0 (Local20.cs): local RANKED PLAN, ranked read, 2D map replay, MATCH layout
             Local17SelfTests(step);    // v1.7 pass 2 (Local17.cs): markers, AI VOD prompt, cross-tab parity   // v1.7 engine slice (Engine17.cs): RANKED PLAN trend, Coach's Read, YOUR LINE   // v1.7 groundwork (Ingest17.cs): contract checks, temp inbox, off by default

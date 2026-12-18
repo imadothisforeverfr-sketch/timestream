@@ -161,6 +161,7 @@ namespace RivalsCompanion
             var s = new StackPanel { Tag = "grind:card" };
             var hd = U.Row(U.Section("18v18 Lord grind")); var bd = U.Slant(U.H("18v18 GRIND", 10, P.Black), P.Orange, new Thickness(6, 1, 6, 1), -12); bd.Margin = new Thickness(8, 0, 0, 0); bd.Tag = "grind:badge"; bd.VerticalAlignment = VerticalAlignment.Center; hd.Children.Add(bd);
             s.Children.Add(hd);
+            s.Children.Add(ProvChip("18v18 log: saved 18v18 games + collector files + sessions you logged (" + FileTimeText(GrindPath) + ") · " + BuiltText(), "prov:grind"));
             var gs = GrindHeroStats();
             double g = gs.Values.Sum(e => { var v = J.N(e, "g"); return double.IsNaN(v) ? 0 : v; }), pt = gs.Values.Sum(e => { var v = J.N(e, "pt"); return double.IsNaN(v) ? 0 : v; });
             var iso = U.T("Counts toward proficiency only. 18v18 games never go into Tilt Guard, Ranked Read, Impact or your Quick Play and ranked numbers.", 12, P.Dim2);
@@ -270,7 +271,7 @@ namespace RivalsCompanion
         }
         void OpenStatsHero(string id)
         {
-            statsHero = id; double keep = PageScroll(); Show("stats");
+            statsHero = id; double keep = PageScroll(); scrollIntent = true; Show("stats");
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 Func<DependencyObject, IEnumerable<DependencyObject>> all = null;

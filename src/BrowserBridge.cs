@@ -303,7 +303,7 @@ namespace RivalsCompanion
             line("• Collector inbox: a local collector drops match-ingest.v1 files into %AppData%\\Timestream\\inbox. Good files move to inbox\\done, bad ones (or files with another player's ID) to inbox\\rejected with a .why.txt. Turn it on with \"external_ingest\": true in config.json." + (ingest != null ? "  Inbox: ON." : "  Inbox: off."));
             line("• READ MY SCREEN NOW (MATCH, or the hotkey) reads your end-of-match screen on the game's monitor. Then confirm YOUR LINE so it counts as your stat line.");
             line("• Your recordings: ▶ ATTACH MY VIDEO on a saved game links your own clip; add markers (death, ult ready / used, round start, clip, note) on COACH'S READ, and every time seeks the video or copies the time + Replay ID.");
-            small("Healing received, damage boost, ability breakdown and who killed whom stay \"Not captured locally\": only the game's servers have them.");
+            small("Healing received, damage boost, ability breakdown and who killed whom stay \"Not captured locally\" here: a collector file of your own fills them (STATS > CAPTURE PATHS says how).");
 
             head("2. LIVE MATCH (works by itself)");
             line("• Set your player ID once: PLAYER in the top bar (the number on your RivalsVision profile address).");

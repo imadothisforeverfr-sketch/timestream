@@ -95,10 +95,12 @@ namespace RivalsCompanion
             var tl = J.G(J.G(mi, "tilt"), "ranked"); var st = J.G(mi, "rankedStreak"); bool warn = J.S(tl, "warn") == "True";
             var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) }; tiles.Tag = "plan:tiles:local";
             Action<string, Border, string> tile = (tip, b, tag) => { var lt = LinkTile(tip, () => Show("match"), b); lt.Tag = tag; tiles.Children.Add(lt); };
-            tile("Opening kills need a fight log: a collector file or a screen read that has one", Tile("OPENING KILL → FIGHT WON", "—", P.Dim2, NeedsCapture, double.NaN, null), "plan:tile:opening");
+            var opn = OpeningLocal();   // 2.0.2: from the kill / death (and fight) events of your collector files
+            tile(opn.Fights > 0 ? "From " + opn.Fights + " fights in your collector files (kill feed). " + CaptureTip("open", "fight") : "Opening kills need a fight log. " + CaptureTip("open", "fight"),
+                Tile("OPENING KILL → FIGHT WON", opn.Value, opn.Fights > 0 ? (Brush)P.Green : P.Dim2, opn.Sub, opn.Frac, null), "plan:tile:opening");
             tile("From the death causes you tagged (traded deaths don't count as avoidable)", tagged > 0 ? Tile("AVOIDABLE DEATHS", (tagged - traded).ToString(CultureInfo.InvariantCulture), P.Red, "of " + tagged + " deaths you tagged", (tagged - traded) / tagged, P.G(0, "#C2187A", "#FF4D5E"))
                 : Tile("AVOIDABLE DEATHS", "—", P.Dim2, NeedsCapture, double.NaN, null), "plan:tile:avoidable");
-            tile("Your Ult used markers on COACH'S READ; what an ult got is " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), Tile("ULT MARKERS", localUltMarks > 0 ? localUltMarks.ToString() : "—", localUltMarks > 0 ? (Brush)P.Yellow : P.Dim2, "ult value: " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), double.NaN, null), "plan:tile:ults");
+            tile("Your Ult used markers on COACH'S READ; what an ult got is " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), Tile("ULT MARKERS", localUltMarks > 0 ? localUltMarks.ToString() : "—", localUltMarks > 0 ? (Brush)P.Yellow : P.Dim2, UltValueLocal() != "" ? UltValueLocal() : "ult value: " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), double.NaN, null), "plan:tile:ults");
             int sn = (int)NZ(J.N(st, "n")); bool sw = J.S(st, "win") == "True";
             tile("Tilt Guard on your ranked games", Tile("TILT GUARD", warn || (!sw && sn >= 2) ? "PAUSE" : "OK", warn || (!sw && sn >= 2) ? (Brush)P.Orange : P.Green, sn >= 2 ? (sw ? "won " : "lost ") + sn + " ranked in a row" : "no ranked streak", double.NaN, null), "plan:tile:tilt");
             sp.Children.Add(tiles);

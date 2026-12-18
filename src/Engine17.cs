@@ -207,6 +207,7 @@ namespace RivalsCompanion
         LocalTimelineRecord CoachRecord(string id, string mode, string map, string outc)
         {
             var rec = BuildTimeline(id);
+            try { rec.Inbox = InboxEntryFor(rec); } catch { }   // 2.0.2: the collector's record for this game (Capture202.cs)
             if (!string.IsNullOrEmpty(mode)) rec.Mode = mode;
             if (!string.IsNullOrEmpty(map)) rec.Map = map;
             if (outc == "win" || outc == "loss" || outc == "draw") rec.Result = outc;
@@ -455,7 +456,7 @@ namespace RivalsCompanion
             right.Children.Add(card("coach:card:replay", CoachReplaySlot(id)));
             if (narrow) { s.Children.Add(left); s.Children.Add(right); }
             else { var cols = U.Cols(1, 1); cols.Margin = new Thickness(0, 2, 0, 0); left.Margin = new Thickness(0, 0, 10, 0); cols.Children.Add(U.At(left, 0)); cols.Children.Add(U.At(right, 1)); s.Children.Add(cols); }
-            var nc = U.T(NotCapturedLine, 11, P.Dim2); nc.TextWrapping = TextWrapping.Wrap; nc.Tag = "coach:server"; nc.Opacity = 0.85; s.Children.Add(nc);
+            var nc = ServerLine(NotCapturedLine, rec.Inbox, "coach:server", 11); nc.Opacity = 0.85; s.Children.Add(nc);   // 2.0.2: filled from the collector record
 
             // what the read used + the fixed-rules promise: quiet footer
             var meta = new List<string> { "Used: " + (rec.Sources.Count > 0 ? string.Join(", ", rec.Sources) : "nothing saved for this game yet") };
@@ -580,7 +581,7 @@ namespace RivalsCompanion
                     var tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
                     if (!tg.Contains("inspect:tab:coach") || !tg.Contains("inspect:coach") || !tg.Contains("inspect:coach:copy") || tg.Count(x => x == "coach:server") != 1 || tg.Count(x => x == "coach:line") < 1
                         || !tg.Contains("coach:factors") || !tg.Contains("coach:matchup") || !tg.Contains("coach:replay")) throw new Exception("tab parts missing");
-                    if (!els().OfType<TextBlock>().Any(x => Equals(x.Tag, "coach:server") && x.Text.EndsWith(LocalTimelineRecord.NotCaptured))) throw new Exception("server-only fields don't say Not captured locally");
+                    if (!els().OfType<TextBlock>().Any(x => Equals(x.Tag, "coach:server") && (x.Text.EndsWith(LocalTimelineRecord.NotCaptured) || x.Text.StartsWith("From your collector file:")) && (x.ToolTip as string ?? "").Contains("contract:"))) throw new Exception("server-only fields don't say Not captured locally");
                     if (tg.Count(x => x == "coach:moment") != CoachsRead.Findings(CoachRecord(id, null, null, null)).Count || tg.Count(x => x == "coach:next") != tg.Count(x => x == "coach:moment")) throw new Exception("one moment card + one next-game cue per finding");
                     var rs = els().OfType<TextBlock>().FirstOrDefault(x => Equals(x.Tag, "coach:replay:state"));
                     if (rs == null || (VideoOf(id) == "" && !rs.Text.StartsWith("Local replay attach only"))) throw new Exception("replay slot state");

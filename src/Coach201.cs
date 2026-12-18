@@ -164,7 +164,7 @@ namespace RivalsCompanion
                 if (!compact && L.Next != "") { var nx = U.T("→ " + L.Next, 12, P.Orange); nx.TextWrapping = TextWrapping.Wrap; nx.Tag = "coach:diag:todo"; row.Children.Add(nx); }
                 s.Children.Add(row);
             }
-            var nc = U.T("Kill matrix, per-ability damage, healing and damage boost received: " + LocalTimelineRecord.NotCaptured, 11, P.Dim2); nc.TextWrapping = TextWrapping.Wrap; nc.Margin = new Thickness(0, 4, 0, 0); nc.Tag = "coach:diag:server";
+            var nc = ServerLine("Kill matrix, per-ability damage, healing and damage boost received: " + LocalTimelineRecord.NotCaptured, rec != null ? rec.Inbox : null, "coach:diag:server", 11); nc.Margin = new Thickness(0, 4, 0, 0);
             if (compact) s.Children.Add(nc);
             return s;
         }

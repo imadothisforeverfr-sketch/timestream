@@ -314,7 +314,7 @@ namespace RivalsCompanion
             if (inspectTab == "scoreboard") sp.Children.Add(InspectScoreboard(id, row, bd));
             else if (inspectTab == "notes") sp.Children.Add(InspectNotes(id));
             else if (inspectTab == "coach") sp.Children.Add(Safe("coach's read", () => InspectCoach(id, mode, map, outc)));   // v1.7 (Engine17.cs)
-            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h)); { var dg = Safe("diagnostics", () => DiagnosticsBlock(CoachRecord(id, mode, map, outc), true)); if (dg != null) { ((FrameworkElement)dg).Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(dg); } } sp.Children.Add(LobbyInsights(id, row, bd)); }   // 2.0.1 diagnostics
+            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h, InboxEntryFor(id, h != null ? h.Id : "", double.NaN))); { var dg = Safe("diagnostics", () => DiagnosticsBlock(CoachRecord(id, mode, map, outc), true)); if (dg != null) { ((FrameworkElement)dg).Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(dg); } } sp.Children.Add(LobbyInsights(id, row, bd)); }   // 2.0.1 diagnostics
             return sp;
         }
         UIElement InspectScoreboard(string id, LiveMatchRow row, LiveBoard bd)
@@ -329,7 +329,7 @@ namespace RivalsCompanion
             return s;
         }
         // bars: your number per 10 minutes against the lobby average for your role (from the same match page), side by side
-        UIElement InspectAnalysis(object ms, object me, double dur, Hero h)
+        UIElement InspectAnalysis(object ms, object me, double dur, Hero h, object inboxEntry = null)
         {
             var s = new StackPanel { Tag = "inspect:analysis" };
             if (me == null)
@@ -347,9 +347,10 @@ namespace RivalsCompanion
             right.Children.Add(CompareBar("Damage taken", mine10("tk"), lob10("tk"), null));
             // v1.7: the two numbers only the game's servers have, as one line instead of two empty bars
             var nc = new DockPanel { Tag = "inspect:notcaptured", Margin = new Thickness(0, 2, 0, 8) };
-            var ncv = U.T(LocalTimelineRecord.NotCaptured, 12, P.Dim2); DockPanel.SetDock(ncv, Dock.Right); nc.Children.Add(ncv);
+            double hrv = J.N(J.G(inboxEntry, "ln"), "hr"), brv = J.N(J.G(inboxEntry, "ln"), "br");   // 2.0.2: from the collector record when it had them
+            var ncv = U.T(double.IsNaN(hrv) && double.IsNaN(brv) ? LocalTimelineRecord.NotCaptured : (double.IsNaN(hrv) ? "—" : N0(hrv)) + " · " + (double.IsNaN(brv) ? "—" : N0(brv)) + " (collector)", 12, P.Dim2); DockPanel.SetDock(ncv, Dock.Right); nc.Children.Add(ncv);
             nc.Children.Add(U.T("Healing received · Damage boost received", 12, P.Dim));
-            nc.ToolTip = "These two numbers are only on the game's own servers, which Timestream doesn't read.";
+            nc.ToolTip = "Not on any screen Timestream reads itself. How they get filled:\n" + CaptureTip("hr", "br");
             right.Children.Add(nc);
             if (narrow) { s.Children.Add(left); s.Children.Add(right); }
             else { cols.Children.Add(U.At(left, 0)); cols.Children.Add(U.At(right, 1)); s.Children.Add(cols); }

@@ -34,6 +34,14 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("2.0.2", "2026-12-18", "Collector games, Impact bar details, FORCE UPDATE and capture paths",
+                "Files from your own collector (the inbox, when it's on) now become your games: saved on this PC, merged with what's already saved (the same game is never counted twice, and a better record updates it in place). 18v18 games still go to the 18v18 log only.",
+                "Collector files keep more than K/D/A: damage, healing, blocked, final hits, and who you killed and who killed you by hero. COACH'S READ, ANALYSIS and RANKED PLAN (opening kills, what your ults got) use them when they're there.",
+                "Proficiency levels in a collector file are saved as readings on PROFICIENCY.",
+                "STATS > IMPACT SCORE: hover a bar to see that game: when, map, mode, hero, result, K/D/A and the score against 50.",
+                "FORCE UPDATE (STATS, or Ctrl+F5) works everything out again from what's saved on this PC and re-reads the inbox, with counts of new, updated and rejected files. Downloads nothing.",
+                "STATS > CAPTURE PATHS (inbox on): every number that says \"Not captured locally\" now lists what fills it and how many of your games have it. The same text is on each of those lines' hover.",
+                "Pages keep their scroll position across tabs, sorts, filters and refreshes."),
             new PatchNote("2.0.1", "2026-12-18", "Local-first fixes: proficiency on your PC, 18v18 tracking, deeper COACH'S READ",
                 "PROFICIENCY keeps your levels on this PC: each hero says LOCAL ONLY, OCR (READ MY SCREEN) or MANUAL, and manual levels live in their own file. The refresh and paste-from-tracker buttons are gone, and your UID is no longer in the header.",
                 "New 18v18 scope on PROFICIENCY and STATS for Lord grinding: log sessions by hand (games, minutes, a note). 18v18 never counts toward Tilt Guard, Ranked Read, Impact or your Quick Play and ranked numbers. ALL MODES shows everything together.",

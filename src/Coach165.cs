@@ -332,7 +332,7 @@ namespace RivalsCompanion
         }
 
         // ---------------------------------------------------------------- backup / restore (local only)
-        internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/screen-matches.json", "data/prof-readings.json", "data/manual-proficiency.json", "data/grind-18v18.json",
+        internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/screen-matches.json", "data/prof-readings.json", "data/manual-proficiency.json", "data/grind-18v18.json", "data/inbox-matches.json",
             "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json", "data/party.json", "data/my-matches.json" };
         internal static bool BackupAllowed(string entry)
         {

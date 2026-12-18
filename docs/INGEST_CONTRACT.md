@@ -1,7 +1,9 @@
 # Timestream ingest contract: `match-ingest.v1.json`
 
-Status: **draft for v1.7** (2026-12-18). Only the inbox folder watcher has a stub in the app (`src/Ingest17.cs`,
-off by default). The local endpoint is documented here and not built.
+Status: **live since 2.0.1, extended in 2.0.2** (2026-12-18). The inbox folder watcher is built (`src/Ingest17.cs`, off by
+default; `"external_ingest": true` in config.json turns it on). Accepted files are saved as your games (`src/Pass202.cs`,
+`data\inbox-matches.json`) and their extra parts feed COACH'S READ / ANALYSIS / RANKED PLAN (`src/Capture202.cs`). The local
+endpoint is documented here and not built.
 
 ## Why this exists
 
@@ -28,7 +30,7 @@ reaching into anything.
 |---|---|---|
 | `LocalCaptureSource` | **on** | READ MY SCREEN / AUTO: the end-of-match scoreboard read from screen pixels, which you confirm or edit before saving. |
 | Manual entry | **on** | You type or fix the numbers yourself (QUICK MARKS, notes, the scoreboard editor). |
-| `ExternalIngestSource` (inbox folder) | **off** | Files dropped into `%AppData%\Timestream\inbox\` by a tool you run. Turned on in Settings > MATCH (v1.7). |
+| `ExternalIngestSource` (inbox folder) | **off** | Files dropped into `%AppData%\Timestream\inbox\` by a tool you run. Turned on with `"external_ingest": true` in config.json. |
 | Local endpoint `127.0.0.1` | **off, not built** | The same JSON sent with an HTTP POST to the user's own PC only. See below. |
 
 When two sources describe the same match (same `matchId`, or same end time ±120 s with the same hero), the one higher
@@ -40,6 +42,8 @@ in this table wins field by field: a field that source left `null` is filled fro
   extensions and anything starting with `.` or `~` (a file still being written).
 - **Encoding:** UTF-8, with or without a BOM. At most 512 KB.
 - **Write it atomically:** write `name.json.tmp`, then rename it to `name.json`. The watcher only reacts to `.json`.
+- **When it's read:** as soon as it lands (file watcher), and every 30 s as a safety poll (a watcher can miss events), and
+  again on FORCE UPDATE (STATS, Ctrl+F5), which also reports new / updated / already saved / rejected counts.
 - **After reading:** a good file moves to `inbox\done\`, a bad one to `inbox\rejected\` with a `name.json.why.txt`
   next to it saying why. Nothing in the inbox is ever deleted.
 
@@ -68,6 +72,7 @@ in this table wins field by field: a field that source left `null` is filled fro
 | `me` | object | yes | Your own stat line. The only player data Timestream keeps. |
 | `lobby` | array | no | Up to 12 rows, shown for this match only and never stored. |
 | `events` | array | no | Timeline events. Optional; see below. |
+| `proficiency` | array | no | 2.0.2. Your own hero proficiency, read off the game's proficiency screen. See "Proficiency (2.0.2)". |
 
 ### `match`
 
@@ -97,10 +102,10 @@ source doesn't know", and the app shows `—`. Never send `0` for unknown.
 | `damageTaken` | int \| null | |
 | `damageBlocked` | int \| null | |
 | `healingGiven` | int \| null | |
-| `healingReceived` | int \| null | **Server-only.** No screen or page Timestream may read shows it. Send `null` unless your tool gets it from an allowed source; the app shows `—` either way. |
-| `damageBoostReceived` | int \| null | **Server-only**, same as above. |
+| `healingReceived` | int \| null | Not on any screen Timestream reads itself. Send it only when your tool reads **your own** value from an allowed source (your match detail screen, or the opt-in external adapter); otherwise `null`. 2.0.2: shown on ANALYSIS / COACH'S READ when present. |
+| `damageBoostReceived` | int \| null | Same as `healingReceived`. |
 | `accuracy` | number \| null | 0–100. |
-| `abilities` | array \| null | **Server-only.** `[{ "name": string, "uses": int\|null, "damage": int\|null, "healing": int\|null }]`. Kept, but MATCH BREAKDOWN leaves the ability table out until a source fills it. |
+| `abilities` | array \| null | `[{ "name": string, "uses": int\|null, "damage": int\|null, "healing": int\|null }]`, your own only. 2.0.2: kept (up to 24) and the top three show on COACH'S READ. `null` unless a source really has it. |
 | `rankPointsDelta` | int \| null | Competitive only. |
 
 ### `lobby[]` (optional, never stored)
@@ -122,6 +127,7 @@ Each event: `{ "at": number, "type": string, "data": object|null }`, where `at` 
 | `round` | `{ "n": int, "result": "win"\|"loss"\|null }` |
 | `objective` | `{ "text": string }` |
 | `note` | `{ "text": string }` (max 160 characters, like a ⏱ note) |
+| `fight` | 2.0.2. `{ "end": number, "result": "win" \| "loss" }`: a team fight from `at` to `end` (seconds) and who won it. Used for OPENING KILL → FIGHT WON. Without it, fights are grouped from your kill / death times (20 s apart = a new fight) with no result. |
 
 Optional on any event (Timestream 2.0): `"pos": { "x": number, "y": number }`, **your own** position at that moment, normalized
 to the map's layout (`x` from the left, `y` from the top, both 0..1). Add `"space": "minimap"` when it comes from the minimap crop (a map pack's `calibration.minimap` places it; see `MAP_LAYOUT_PACKS.md`). The 2D MAP REPLAY on COACH'S READ draws it. There is no field
@@ -136,6 +142,78 @@ and pins are never changed; pinning or editing by hand is an optional fix on top
 **First file wins.** Reconcile before writing to the inbox: once a game has markers from an inbox file, later files for
 that game add nothing, and an 18v18 game (same `matchId`, else same `endedAt`) is logged once.
 Unknown `type` values are kept but not shown.
+
+## What Timestream keeps from an accepted file (2.0.2)
+
+Saved in `data\inbox-matches.json` (never published, never written into history.json; build.py adds the games for each build):
+
+- The game: end time, mode, map, hero, result, K/D/A, length, matchId / replayId, source kind + name, a quality score.
+- `ln`: your stat line where the file has it: `damageDealt`, `healingGiven`, `damageTaken`, `damageBlocked`, `finalHits`,
+  `accuracy`, `healingReceived`, `damageBoostReceived`, `rankPointsDelta` (`null` stays out, `0` is kept). A line with damage or
+  healing gives that game a stat-line Impact Score (the same tier as a screen read; with final hits, a full line). Your own
+  confirmed screen read still wins over it.
+- `ab`: `me.abilities` (up to 24, `name` + `uses` / `damage` / `healing`).
+- `ev`: a digest of `events`: kills by enemy hero and deaths by enemy hero (hero IDs only, never names), fights, opening kills /
+  deaths, fight results (from `fight` events), ults used / ready, your kills in the 8 s after each Ult used, how many positions.
+
+Same game = same `matchId`, same `replayId`, or the same hero ending within 120 s (two different `matchId`s are two games). A
+better record (reviewed > needs_review, typed / looked-up > screen read, then confidence) replaces the saved one and keeps the
+parts only the old one had; an equal or weaker record only **adds parts the saved one lacks** (field by field) and changes
+nothing it has. Sample / test files (`source.name` containing `sample`, `selftest` or `smoke`) are never saved as games.
+
+## Proficiency (2.0.2)
+
+```json
+"proficiency": [ { "heroId": "1036", "level": 12, "points": 340, "pointsToNext": 60 } ]
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `heroId` | string | 4-digit hero ID. |
+| `level` | int | 1–999, the level the screen shows. |
+| `points` | int \| null | Points into the current level. |
+| `pointsToNext` | int \| null | Kept for display only. |
+
+Your own screen only. Each row becomes an OCR reading on PROFICIENCY (`data\prof-readings.json`: one per hero per 10 minutes,
+the same level and points twice is skipped). A row that doesn't fit (no 4-digit `heroId`, `level` outside 1–999 or not whole,
+negative `points`) is skipped; it never rejects the file. A file may carry only proficiency: `match` / `me` are still required,
+so send the last game's match with it.
+
+## Capture paths: what fills each "Not captured locally" (2.0.2)
+
+STATS > CAPTURE PATHS (inbox on) shows this table with how many saved collector games have each part; every
+"Not captured locally" line has the same text on hover.
+
+| What the app shows as missing | Contract field | How the collector captures it (own player only) | Without it |
+|---|---|---|---|
+| Position tracks (2D MAP REPLAY) | `events[].pos {x, y, space: "minimap"}` | Minimap crop (window capture) at each event; your own arrow only; normalized with the map pack's `calibration.minimap` (`MAP_LAYOUT_PACKS.md`). | Pinning a marker on the map by hand. |
+| Kill matrix (who you killed / who killed you) | `events[]` `kill {victimHeroId}`, `death {killerHeroId}` | Kill-feed region (top right), only rows that show your own name; hero portraits matched to hero IDs. No names kept. | Death causes you tag. |
+| Opening kills / deaths | derived from `kill` / `death` events | Worked out by Timestream: the first kill or death of each fight. | — |
+| Fight windows and results | `events[]` `fight {end, result}` | Kill-feed team colours over a fight window, or the round banner. | Fights grouped by time, no result. |
+| Ult markers and what an ult got | `events[]` `ult {state}` (+ `kill` events) | Ult charge ring (bottom centre): 100% = ready, drop to 0 = used. Kills within 8 s after = what it got. | Ult markers by hand. |
+| Per-ability damage / healing | `me.abilities` | Only from a screen of your own that lists it (the in-game match detail page, if it shows abilities) or the opt-in external adapter when its API returns your own ability numbers. | Stays empty. |
+| Healing received | `me.healingReceived` | Your own match detail page if it shows it, or the opt-in external adapter. Never guessed. | Stays empty. |
+| Damage boost received | `me.damageBoostReceived` | Same as healing received. | Stays empty. |
+| Damage / healing / blocked / final hits | `me.damageDealt`, `healingGiven`, `damageTaken`, `damageBlocked`, `finalHits`, `accuracy` | End-of-match scoreboard OCR (your row), or the external adapter. READ MY SCREEN does the same in the app. | K/D/A Impact Score. |
+| Proficiency level (and why it differs from Impact) | `proficiency[]` | The hero's proficiency screen OCR (level + points). | Typing it on PROFICIENCY. |
+| Rank points change | `me.rankPointsDelta` | Post-match rank screen. Saved with the game; not used in RANKED PLAN yet. | RANKED PLAN uses your saved rank history. |
+
+## Collector sync checklist (2.0.2, for Timestream-Collector)
+
+All additions are optional v1 fields: today's collector files keep working unchanged.
+
+1. `contract.py`: allow top-level `proficiency` (rows `{heroId, level, points, pointsToNext}`) and the `fight` event type
+   (`data: {end, result}`); keep the same "skip, don't reject" rule for bad proficiency rows.
+2. `contract.py`: `me.killMatrix` is not read by Timestream. Send who-killed-whom as `kill` / `death` events with
+   `victimHeroId` / `killerHeroId` (hero IDs only) instead; leave `killMatrix` out or `null`.
+3. `contract.py` / `SERVER_ONLY`: rename the idea to "only when your own source has it": `healingReceived`,
+   `damageBoostReceived` and `abilities` may be filled when your own match detail screen or the external adapter really
+   returns your own value; otherwise `null` (never `0`).
+4. `local_cv`: kill-feed crop → `kill` / `death` events with hero IDs (rows naming you only); ult ring → `ult` events;
+   minimap crop → `pos` with `space: "minimap"`; proficiency screen → `proficiency[]`; optional `fight` windows.
+5. Keep sample / test files' `source.name` containing `sample`, `selftest` or `smoke`: Timestream never saves those as games.
+6. Write `.json.tmp`, then rename; Timestream also re-checks the inbox every 30 s and on FORCE UPDATE.
+7. Never put `uid` keys outside `me`, other players' names in `events`, or another account's UID in `me`.
 
 ## Enum values (2.0.1; the exact strings, case-sensitive)
 
@@ -152,7 +230,7 @@ For a tool that reads **your own** end-of-match or proficiency screen with Windo
 - `source.confidence` (0–1) and `source.needs_review` are optional; low confidence never rejects a file.
 - Own player only: `me` is your row. Other rows of the scoreboard go in `lobby[]` (never stored) or nowhere, and never with
   a `uid`. A `uid` in `me` must be the player ID in this PC's config.json.
-- Server-only fields (`healingReceived`, `damageBoostReceived`, `abilities`) are `null`: no screen shows them.
+- `healingReceived`, `damageBoostReceived` and `abilities` are `null` unless the screen you read shows **your own** value.
 - A field the OCR couldn't read is `null`, never `0`.
 - Write `name.json.tmp`, then rename it to `name.json` (the inbox ignores `.tmp` files).
 

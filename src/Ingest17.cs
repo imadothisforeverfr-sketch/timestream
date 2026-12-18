@@ -25,7 +25,12 @@ namespace RivalsCompanion
         public object[] EventList;
         public bool Grind;          // 2.0.1: an 18v18 (Lord grind) game: kept out of ranked, Tilt Guard and Impact
         public string Kind = "";    // source.kind
+        public double Confidence = double.NaN; public bool NeedsReview;   // 2.0.2: source.confidence / source.needs_review (never a reason to reject)
+        // 2.0.2: optional top-level "proficiency": your own hero proficiency read off the game's proficiency screen.
+        // Rows that don't fit (no 4-digit heroId, level outside 1..999, negative points) are skipped, never a reason to reject.
+        public List<ProfRow> Proficiency = new List<ProfRow>(); public int ProfSkipped;
     }
+    public class ProfRow { public string HeroId = ""; public int Level; public double Points = double.NaN, ToNext = double.NaN; }
 
     public sealed class ExternalIngestSource : IDisposable
     {
@@ -34,6 +39,8 @@ namespace RivalsCompanion
         public readonly string Inbox;
         readonly Action<IngestResult> onFile;
         FileSystemWatcher watcher;
+        Timer poll;   // 2.0.2: a safety poll every 30 s (a watcher can miss events when its buffer overflows or the folder is replaced)
+        public const int PollMs = 30000;
         readonly object gate = new object();
         readonly HashSet<string> busy = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -55,10 +62,11 @@ namespace RivalsCompanion
             watcher.Created += (s, e) => Queue(e.FullPath);
             watcher.Renamed += (s, e) => Queue(e.FullPath);   // the contract: write name.json.tmp, then rename to name.json
             watcher.EnableRaisingEvents = true;
+            poll = new Timer(_ => { try { foreach (var f in Pending()) Queue(f); } catch { } }, null, PollMs, PollMs);
             ThreadPool.QueueUserWorkItem(_ => { foreach (var f in Pending()) Queue(f); });   // files that arrived while it was off
         }
 
-        public void Stop() { var w = watcher; watcher = null; if (w != null) { w.EnableRaisingEvents = false; w.Dispose(); } }
+        public void Stop() { var w = watcher; watcher = null; var t = poll; poll = null; if (t != null) t.Dispose(); if (w != null) { w.EnableRaisingEvents = false; w.Dispose(); } }
         public void Dispose() { Stop(); }
 
         public IEnumerable<string> Pending()
@@ -134,6 +142,7 @@ namespace RivalsCompanion
             if (sname.Length < 1 || sname.Length > 40) { r.Why = "source.name is missing (1-40 characters)"; return r; }
             if (!Kinds.Contains(Str(src, "kind"))) { r.Why = "source.kind must be one of " + string.Join(", ", Kinds); return r; }
             r.Source = sname; r.Kind = Str(src, "kind");
+            { object cv; double cd; if (src.TryGetValue("confidence", out cv) && cv != null && Num(cv, out cd) && cd >= 0 && cd <= 1) r.Confidence = cd; object nr; r.NeedsReview = src.TryGetValue("needs_review", out nr) && nr is bool && (bool)nr; }
             // optional capture metadata: confidence (0-1) and needs_review are read by nobody yet, so they never reject a file
             var m = root.ContainsKey("match") ? root["match"] as Dictionary<string, object> : null;
             if (m == null) { r.Why = "match is missing"; return r; }
@@ -179,6 +188,16 @@ namespace RivalsCompanion
                         string sp = Str(pd, "space"); if (sp != "" && sp != "picture" && sp != "minimap") { r.Why = "events[].pos.space must be \"picture\" or \"minimap\""; return r; }
                     }
                 }
+            var pr = root.ContainsKey("proficiency") ? root["proficiency"] as object[] : null;
+            if (pr != null) foreach (var o in pr.Take(60))
+                {
+                    var pd = o as Dictionary<string, object>; double lv, pts, nx; string hid = Str(pd, "heroId");
+                    if (pd == null || hid.Length != 4 || !hid.All(char.IsDigit) || !pd.ContainsKey("level") || !Num(pd["level"], out lv) || lv < 1 || lv > 999 || lv != Math.Floor(lv)) { r.ProfSkipped++; continue; }
+                    var row = new ProfRow { HeroId = hid, Level = (int)lv };
+                    if (pd.ContainsKey("points") && pd["points"] != null) { if (!Num(pd["points"], out pts) || pts < 0) { r.ProfSkipped++; continue; } row.Points = pts; }
+                    if (pd.ContainsKey("pointsToNext") && pd["pointsToNext"] != null && Num(pd["pointsToNext"], out nx) && nx >= 0) row.ToNext = nx;
+                    r.Proficiency.Add(row);
+                }
             r.Ok = true; r.Match = m; r.Me = me; r.EventList = ev; r.Events = ev != null ? ev.Length : 0; r.Lobby = lobby != null ? lobby.Length : 0;
             return r;
         }
@@ -223,6 +242,7 @@ namespace RivalsCompanion
         public double Impact = double.NaN, DurationSec = double.NaN;
         public int MapMarkers;
         public Dictionary<string, double> Ctx = new Dictionary<string, double>();
+        public object Inbox;   // 2.0.2: this game's saved collector record (data\inbox-matches.json), when there is one
         // fields only the game's servers know: shown as "Not captured locally" unless an ingest file filled them
         public static readonly string[] ServerOnly = { "healingReceived", "damageBoostReceived", "abilities" };
         public const string NotCaptured = "Not captured locally";
@@ -374,7 +394,7 @@ namespace RivalsCompanion
             try
             {
                 ingest = new ExternalIngestSource(ExternalIngestSource.DefaultInbox, r => Dispatcher.BeginInvoke(new Action(() =>
-                    SetLiveNote(r.Ok && r.Grind ? IngestGrind(r) : r.Ok ? "Match file from " + r.Source + " received (" + r.File + ")" + IngestMarkNote(r) + "." : "Match file " + r.File + " was rejected: " + r.Why + " (inbox\\rejected)", r.Ok ? (System.Windows.Media.Brush)P.Green : P.Orange))));
+                    SetLiveNote(r.Ok ? IngestAccepted(r) : "Match file " + r.File + " was rejected: " + r.Why + " (inbox\\rejected)", r.Ok ? (System.Windows.Media.Brush)P.Green : P.Orange))));
                 ingest.OwnUid = () => J.S(cfg, "player_id");
                 ingest.Start();
             }

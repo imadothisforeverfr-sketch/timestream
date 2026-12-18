@@ -926,6 +926,7 @@ namespace RivalsCompanion
         // 1.6.0 (user: "these clicks still arent taking me anywhere"): open a page and scroll to the card whose Tag is (or starts with) tag
         void ShowAt(string pg, string tag)
         {
+            if (!string.IsNullOrEmpty(tag)) scrollIntent = true;   // 2.0.2: a jump, not a return
             Show(pg);
             if (string.IsNullOrEmpty(tag)) return;
             Dispatcher.BeginInvoke(new Action(() =>

@@ -827,6 +827,82 @@ save_hist()
 GRIND_RE = re.compile(r'18\s*v(?:s\.?)?\s*18', re.I)
 def is_grind(m):
     return bool(GRIND_RE.search(str(m.get('mode') or '')) or GRIND_RE.search(str(m.get('mm') or '')))
+# 2.0.2 (user: "read that collector for all its info"): games a local tool (Timestream-Collector, READ MY SCREEN snapshot ...)
+# dropped in the inbox, saved by the app in data/inbox-matches.json (your own line only). They join your saved games for this
+# build only, never written into history.json, and only when no saved game already covers them (same id, or same hero
+# ending within 120 s): what's already saved wins. A game needs its kills, deaths, assists and length to count.
+def inbox_games(entries, matches, role_of):
+    out = {}
+    for key, e in (entries or {}).items():
+        if not isinstance(e, dict): continue
+        try:
+            t = int(e.get('t') or 0); dur = float(e.get('dur'))
+            k, d, a = int(e.get('k')), int(e.get('d')), int(e.get('a'))
+        except (TypeError, ValueError):
+            continue
+        h = str(e.get('hero') or '')[:4]
+        if t <= 0 or dur <= 0 or len(h) != 4: continue
+        mid = str(e.get('matchId') or '')
+        if (mid and mid in matches) or any(abs((m.get('t') or 0) - t) <= 120 and str(m.get('hero') or '')[:4] == h for m in matches.values() if isinstance(m, dict)):
+            continue
+        out_ = e.get('out') if e.get('out') in ('win', 'loss', 'draw') else 'loss'
+        # 2.0.2 fix: the full saved-game shape (season scope, segs, hero source), or later steps that read m['scope'] fail.
+        # Season = the one of your last saved game that ended before it ('' when it's older than everything saved: All seasons only).
+        prev = max((m for m in matches.values() if isinstance(m, dict) and (m.get('t') or 0) <= t and m.get('scope')), key=lambda m: m.get('t') or 0, default=None)
+        out['inbox:' + str(key)] = {'scope': prev['scope'] if prev else '', 'mode': e.get('mode') or 'Other', 'hero': h, 'role': role_of(h) or '', 'win': out_ == 'win', 'out': out_,
+                                    'k': k, 'd': d, 'a': a, 't': t, 'map': e.get('map') or '', 'dur': dur, 'aw': '', 'ts': 'inbox', 'src': 'inbox',
+                                    'segs': [{'id': h, 'w': 1.0}], 'heroSrc': 'listed', 'rvHero': h, 'rvRole': role_of(h) or '',
+                                    'srcKind': e.get('kind') or '', 'srcName': e.get('name') or ''}
+    return out
+def inbox_lines(entries, matches):
+    """2.0.2: the collector's own stat line ('ln' in data/inbox-matches.json) for each saved game it belongs to, in ocr_lines' shape:
+    {match uid: {'src': 'ocr' | 'stats', 'me': {k, d, a, dmg, heal, tk[, fh]}}}. 'stats' only with final hits (a full line).
+    Same game = the inbox game itself ('inbox:' + key), the same matchId, or the same hero ending within 120 s. A K/D/A-only
+    record gives no line (it stays a K/D/A score). Read only: history.json is never written."""
+    out = {}
+    for key, e in (entries or {}).items():
+        if not isinstance(e, dict) or not isinstance(e.get('ln'), dict): continue
+        ln = e['ln']
+        if not any(isinstance(ln.get(x), (int, float)) for x in ('dmg', 'heal')): continue
+        h = str(e.get('hero') or '')[:4]; t = e.get('t') or 0; mid = str(e.get('matchId') or '')
+        u = 'inbox:' + str(key) if 'inbox:' + str(key) in matches else mid if mid and mid in matches else next(
+            (u for u, m in matches.items() if isinstance(m, dict) and str(m.get('hero') or '')[:4] == h and abs((m.get('t') or 0) - t) <= 120), None)
+        if not u or u in out: continue
+        try: me = {'k': float(e['k']), 'd': float(e['d']), 'a': float(e['a'])}
+        except (KeyError, TypeError, ValueError): continue
+        for a, b in (('dmg', 'dmg'), ('heal', 'heal'), ('tk', 'tk'), ('fh', 'fh')):
+            if isinstance(ln.get(a), (int, float)): me[b] = float(ln[a])
+        out[u] = {'src': 'stats' if 'fh' in me and 'dmg' in me else 'ocr', 'me': me, 'via': 'inbox'}
+    return out
+def _check_inbox_lines():
+    ms = {'x': {'t': 1000, 'hero': '1036'}, 'inbox:b': {'t': 5000, 'hero': '1036'}, 'm7': {'t': 8000, 'hero': '1048'}}
+    got = inbox_lines({'a': {'t': 1060, 'hero': '1036', 'k': 5, 'd': 2, 'a': 1, 'ln': {'dmg': 9000, 'heal': 0, 'hr': 50}},      # same hero within 120 s: x
+                       'b': {'t': 5000, 'hero': '1036', 'k': 5, 'd': 2, 'a': 1, 'ln': {'dmg': 8000, 'fh': 6, 'tk': 4000}},   # the inbox game itself
+                       'c': {'t': 8000, 'hero': '1048', 'matchId': 'm7', 'k': 1, 'd': 2, 'a': 3, 'ln': {'acc': 40}},         # no damage / healing: no line
+                       'd': {'t': 9999, 'hero': '1036', 'k': 1, 'd': 1, 'a': 1, 'ln': {'dmg': 1}}}, ms)                    # no saved game: nothing
+    assert set(got) == {'x', 'inbox:b'}, got
+    assert got['x']['src'] == 'ocr' and got['x']['me'] == {'k': 5.0, 'd': 2.0, 'a': 1.0, 'dmg': 9000.0, 'heal': 0.0}, got['x']
+    assert got['inbox:b']['src'] == 'stats' and got['inbox:b']['me']['fh'] == 6.0 and got['inbox:b']['me']['tk'] == 4000.0
+_check_inbox_lines()
+def _check_inbox_games():
+    ms = {'x': {'t': 1000, 'hero': '1036', 'k': 1, 'd': 1, 'a': 1, 'scope': 'game-1-s5'}}
+    got = inbox_games({'a': {'t': 1050, 'hero': '1036', 'k': 5, 'd': 2, 'a': 1, 'dur': 600, 'out': 'win'},          # covered by x: skipped
+                       'b': {'t': 5000, 'hero': '1036', 'k': 5, 'd': 2, 'a': 1, 'dur': 600, 'out': 'win', 'mode': 'Quick Play'},
+                       'c': {'t': 9000, 'hero': '1036', 'k': None, 'd': 2, 'a': 1, 'dur': 600},                 # no kills: skipped
+                       'd': {'t': 9900, 'hero': '1036', 'k': 1, 'd': 2, 'a': 1, 'dur': 600, 'mode': '18v18'}}, ms, lambda h: 'Duelist')
+    assert set(got) == {'inbox:b', 'inbox:d'} and got['inbox:b']['win'] and got['inbox:b']['role'] == 'Duelist', got
+    assert got['inbox:b']['scope'] == 'game-1-s5' and got['inbox:b']['segs'] == [{'id': '1036', 'w': 1.0}] and 'heroSrc' in got['inbox:b']
+    assert inbox_games({'z': {'t': 10, 'hero': '1036', 'k': 1, 'd': 1, 'a': 1, 'dur': 600}}, ms, lambda h: '')['inbox:z']['scope'] == ''   # older than all saved
+    assert is_grind(got['inbox:d']) and not is_grind(got['inbox:b'])
+_INBOX_KEYS = []
+try:
+    _ig = inbox_games(load_json(os.path.join(HERE, 'data', 'inbox-matches.json'), {}), hist.get('matches') or {},
+                      lambda h: next((x.get('role') for x in heroes if x.get('id') == h), ''))
+    if _ig:
+        hist.setdefault('matches', {}).update(_ig); _INBOX_KEYS = list(_ig)
+        print('  inbox games added for this build:', len(_ig))
+except Exception as ex:
+    print('  inbox games skipped:', ex)
 _grind = {u: m for u, m in (hist.get('matches') or {}).items() if is_grind(m)}
 for _u in _grind: del hist['matches'][_u]
 def grind_summary(ms):
@@ -847,6 +923,7 @@ def _check_grind():
     r = grind_summary([{'hero': '1059001', 'win': True, 'dur': 600, 'k': 30, 'd': 10, 'a': 5}, {'hero': '1059001', 'win': False, 'dur': 300, 'k': 10, 'd': 10, 'a': 5}])
     assert r['g'] == 2 and r['pt'] == 900 and r['heroes']['1059'] == {'g': 2, 'w': 1, 'l': 1, 'pt': 900, 'k': 20.0, 'd': 10.0, 'a': 5.0, 'kda': 2.5}, r
 _check_grind()
+_check_inbox_games()
 if player is not None:
     pace = {}
     for hid, rec in hist['prof'].items():
@@ -1739,7 +1816,7 @@ def ie_pills(m, line, role, base):
         elif r <= 0.65: add(False, 'Bad trades', f"{f1(kpd)} kills + assists per death (typical {f1(bkpd)})", r)
     if line and line.get('me'):
         # final hits per damage: damage that finished enemies (Duelist / Vanguard)
-        if role in ('Duelist', 'Vanguard') and x.get('dmg', 0) > 0 and b.get('dmg') and b.get('fh'):
+        if role in ('Duelist', 'Vanguard') and x.get('dmg', 0) > 0 and 'fh' in x and b.get('dmg') and b.get('fh'):   # 2.0.2: a screen / collector line may have no final hits
             e, be = x['fh'] / x['dmg'] * 10000, b['fh'] / b['dmg'] * 10000
             r = e / be
             if r >= 1.3: add(True, 'Finished fights', f"{f1(e)} final hits per 10k damage (typical {f1(be)})", r, 'fh')
@@ -1844,6 +1921,11 @@ def _check_own_line():
     assert rv['me']['k'] == 10, 'the RivalsVision line was changed in place'
     assert own_line(rv, None) is rv and own_line(None, oc) is oc and own_line(None, None) is None
 _check_own_line()
+def _check_pills_no_fh():
+    # 2.0.2: a screen read / collector line with damage but no final hits must not break the pills (it did: KeyError 'fh')
+    b = {'Duelist': dict(IE_PRIOR['Duelist'], n=30)}
+    ie_pills({'dur': 600, 'k': 5, 'd': 2, 'a': 1}, {'src': 'ocr', 'me': {'k': 5, 'd': 2, 'a': 1, 'dmg': 30000, 'heal': 0}}, 'Duelist', b)
+_check_pills_no_fh()
 
 
 def moment_adjust(mine_, rv, marks=None):
@@ -2170,6 +2252,10 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
         # 1.6.5 Tier 1: your end-of-match screens fill in games with no match page read
         try: _ocr = ocr_lines(load_json(os.path.join(HERE, 'data', 'screen-matches.json'), {}), hist['matches'], player.get('name') or CFG.get('player_name') or '')
         except Exception as ex: print('  screen reads skipped:', ex); _ocr = {}
+        # 2.0.2: the collector's stat line fills games no screen read covers (the screen you confirmed still wins)
+        try:
+            for _u, _l in inbox_lines(load_json(os.path.join(HERE, 'data', 'inbox-matches.json'), {}), hist['matches']).items(): _ocr.setdefault(_u, _l)
+        except Exception as ex: print('  inbox lines skipped:', ex)
         # 1.6.5 Tier 2: moments you typed (data/moments.json) and RivalsVision's review moments of your own games
         _mom = load_json(os.path.join(HERE, 'data', 'moments.json'), {})
         if not isinstance(_mom, dict): _mom = {}
@@ -2210,6 +2296,11 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
             player['ie'] = {'n': len(_last), 'avg': _avg([g['s'] for _, g in _last]),
                             'win': _avg([g['s'] for _, g in _last if g['win']]), 'loss': _avg([g['s'] for _, g in _last if not g['win']]),
                             'seq': [g['s'] for _, g in reversed(_last)], 'statsN': sum(1 for _, g in _last if g['src'] == 'stats'),
+                            # 2.0.2: what each bar is (hover tooltip on STATS); display only, the scores above are unchanged
+                            'seqInfo': [{'id': u, 't': g['t'], 'h': g['h'], 'mode': g.get('mode') or '', 'map': (hist['matches'].get(u) or {}).get('map') or '',
+                                         'out': (hist['matches'].get(u) or {}).get('out') or ('win' if g['win'] else 'loss'),
+                                         'k': (hist['matches'].get(u) or {}).get('k'), 'd': (hist['matches'].get(u) or {}).get('d'), 'a': (hist['matches'].get(u) or {}).get('a'),
+                                         's': g['s']} for u, g in reversed(_last)],
                             'heroes': sorted([{'id': h, 'g': (lambda t: int(t) if float(t).is_integer() else t)(round(sum(w for _, w in v), 1)),
                                               'v': round(sum(s * w for s, w in v) / sum(w for _, w in v)) if sum(w for _, w in v) > 0 else None}
                                              for h, v in _byh.items() if sum(w for _, w in v) > 0], key=lambda e: -e['g']),
@@ -2799,6 +2890,7 @@ data = {'teamUps': team_ups, 'sources': sources, 'sections': sections, 'skins': 
 _bad = [n for n, v in sections.items() if not v['ok']]
 if _bad: print('sections on last good / empty data:', ', '.join(_bad))
 hist.setdefault('matches', {}).update(_grind)   # 18v18 games back in, so history keeps them
+for _u in _INBOX_KEYS: hist['matches'].pop(_u, None)   # 2.0.2: inbox games stay in data/inbox-matches.json only
 save_hist()  # again: season totals added above
 save_json(OUT, data, ensure_ascii=False)
 print('built', len(heroes), 'heroes ->', OUT)

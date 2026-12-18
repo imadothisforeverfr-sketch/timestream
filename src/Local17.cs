@@ -218,7 +218,10 @@ namespace RivalsCompanion
             // role-relative per-10 deltas (the factor strip's numbers, counted)
             int up = (int)rec.CtxOr("factorsUp"), down = (int)rec.CtxOr("factorsDown"), all = (int)rec.CtxOr("factorsN");
             if (all > 0) o.Add(new CoachDim { Name = "Against your role", Value = up + " of " + all + " stats clearly better, " + down + " clearly worse", Conf = lineConf, Sample = !double.IsNaN(lobbyN) ? "lobby: " + lobbyN + " players" : "Impact drivers" });
-            o.Add(new CoachDim { Name = "Replay matrices", Value = "Who killed whom, ability use, healing received, damage boost: " + LocalTimelineRecord.NotCaptured, Conf = "—", Sample = "server only" });
+            var capd = CapturedItems(rec.Inbox); var left = new[] { "who killed whom", "ability use", "healing received", "damage boost" }.Where(x => !capd.Contains(x)).ToList();
+            o.Add(new CoachDim { Name = "Replay matrices", Value = (capd.Count > 0 ? "From your collector file: " + string.Join(", ", capd) + (left.Count > 0 ? ". " : "") : "")
+                + (left.Count > 0 ? (capd.Count > 0 ? string.Join(", ", left) : "Who killed whom, ability use, healing received, damage boost") + ": " + LocalTimelineRecord.NotCaptured : ""),
+                Conf = capd.Count > 0 ? "MED" : "—", Sample = capd.Count > 0 ? "collector file" : "collector / match detail screen" });
             return o;
         }
         FrameworkElement CoachDimsBlock(LocalTimelineRecord rec)

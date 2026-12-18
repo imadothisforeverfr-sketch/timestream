@@ -46,6 +46,7 @@ namespace RivalsCompanion
         {
             var sp = new StackPanel();
             sp.Children.Add(U.Section("Impact Score"));
+            sp.Children.Add(ProvChip("Last " + (double.IsNaN(J.N(ie, "n")) ? 0 : J.N(ie, "n")) + " QP + Comp games saved on this PC · no 18v18 · " + BuiltText(), "prov:impact"));
             double n = J.N(ie, "n"), avg = J.N(ie, "avg"), sN = J.N(ie, "statsN");
             var ck = J.G(ie, "check"); double rvR = J.N(ck, "rvR"), pfR = J.N(ck, "perfR");
             Func<double, string> sc = v => double.IsNaN(v) ? "—" : Math.Round(v).ToString(CultureInfo.InvariantCulture);
@@ -70,11 +71,15 @@ namespace RivalsCompanion
             var seq = J.A(ie, "seq");
             if (seq.Length > 0)
             {
-                var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 2) };
+                var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 2), Tag = "impact:bars" };
+                var infos = J.A(ie, "seqInfo"); int bi = 0;   // 2.0.2: what each bar is, same order as seq (oldest first)
                 foreach (var o in seq)
                 {
                     double v = Convert.ToDouble(o, CultureInfo.InvariantCulture);
-                    var cg = new Grid { Width = 12, Height = 60, Margin = new Thickness(1, 0, 1, 0), ToolTip = sc(v) + " / 100" };
+                    var info = infos.Length == seq.Length ? infos[bi] : null; bi++;
+                    var cg = new Grid { Width = 12, Height = 60, Margin = new Thickness(1, 0, 1, 0), ToolTip = IeBarTip(info, v), Background = Brushes.Transparent, Tag = "impact:bar" };
+                    ToolTipService.SetInitialShowDelay(cg, 80); ToolTipService.SetShowDuration(cg, 30000);
+                    cg.MouseEnter += (s0, e0) => cg.Opacity = 0.7; cg.MouseLeave += (s0, e0) => cg.Opacity = 1;
                     cg.RowDefinitions.Add(new RowDefinition()); cg.RowDefinitions.Add(new RowDefinition());
                     var b = new Border { Background = IeBar(v), Height = Math.Max(2, 29 * Math.Min(1, Math.Abs(v - 50) / 50)), CornerRadius = new CornerRadius(2), VerticalAlignment = v >= 50 ? VerticalAlignment.Bottom : VerticalAlignment.Top };
                     Grid.SetRow(b, v >= 50 ? 0 : 1); cg.Children.Add(b); strip.Children.Add(cg);
@@ -212,7 +217,7 @@ namespace RivalsCompanion
             if (g == null)
             {
                 if (!wait && !uidOk.IsMatch(J.S(cfg, "player_id"))) return null;
-                var e = U.Col(U.Section("Last game"), U.T(wait ? LivePostWaitText() : "No game with an Impact Score saved yet. Your next game shows here once RivalsVision lists it (UPDATE refreshes now).", 13, wait ? P.Yellow : P.Dim));
+                var e = U.Col(U.Section("Last game"), U.T(wait ? LivePostWaitText() : "No game with an Impact Score saved yet. Your next game shows here once it's saved on this PC (READ MY SCREEN, a collector file in your inbox, or UPDATE with web updates on) (UPDATE refreshes now).", 13, wait ? P.Yellow : P.Dim));
                 U.Kid<TextBlock>(e, 1, k => k.TextWrapping = TextWrapping.Wrap);
                 var ec = U.Card(e); ec.Tag = wait ? "impact:last:waiting" : "impact:last:none"; return ec;
             }
