@@ -286,11 +286,11 @@ namespace RivalsCompanion
         }
 
         // ---- MATCH tab: "▸ HOW TO" drop-down, under PLAN THIS MATCH. Everything about live match and the browser helper, step by step.
-        bool howOpen;
+        bool howOpen, howRvOpen;
         void HowToSection(StackPanel sp)
         {
             var hdr = U.Row(U.T((howOpen ? "▾" : "▸") + " HOW TO", 12.5, P.Orange, FontWeights.Bold),
-                U.T("   live match, replay codes, and getting your full RivalsVision data in", 11.5, P.Dim2));
+                U.T("   your own data first; RivalsVision only as a fallback", 11.5, P.Dim2));
             hdr.Margin = new Thickness(0, 4, 0, 4); hdr.Tag = "match:howto"; U.Click(hdr, () => { howOpen = !howOpen; RenderLive(); });
             sp.Children.Add(hdr);
             if (!howOpen) return;
@@ -299,7 +299,13 @@ namespace RivalsCompanion
             Action<string> line = t => { var x = U.T(t, 12.5, P.Text); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 1, 0, 1); box.Children.Add(x); };
             Action<string> small = t => { var x = U.T(t, 11.5, P.Dim2); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 2, 0, 2); box.Children.Add(x); };
 
-            head("1. LIVE MATCH (works by itself)");
+            head("1. LOCAL FIRST (on this PC, nothing sent anywhere)");
+            line("• Collector inbox: a local collector drops match-ingest.v1 files into %AppData%\\Timestream\\inbox. Good files move to inbox\\done, bad ones (or files with another player's ID) to inbox\\rejected with a .why.txt. Turn it on with \"external_ingest\": true in config.json." + (ingest != null ? "  Inbox: ON." : "  Inbox: off."));
+            line("• READ MY SCREEN NOW (MATCH, or the hotkey) reads your end-of-match screen on the game's monitor. Then confirm YOUR LINE so it counts as your stat line.");
+            line("• Your recordings: ▶ ATTACH MY VIDEO on a saved game links your own clip; add markers (death, ult ready / used, round start, clip, note) on COACH'S READ, and every time seeks the video or copies the time + Replay ID.");
+            small("Healing received, damage boost, ability breakdown and who killed whom stay \"Not captured locally\": only the game's servers have them.");
+
+            head("2. LIVE MATCH (works by itself)");
             line("• Set your player ID once: PLAYER in the top bar (the number on your RivalsVision profile address).");
             line("• Live match is on by default. Settings > MATCH turns it off or on.");
             line("• Timestream checks your public RivalsVision page every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise, from any tab (CHECK NOW for right away).");
@@ -307,12 +313,16 @@ namespace RivalsCompanion
             line("• ▸ SCOREBOARD opens both teams, bans and K/D/A. ▸ PLAN THIS MATCH: click your hero and theirs for counters and swaps.");
             small("Your games, stats and win rates: press ⟳ REFRESH on STATS / MY POOL / RANKED PLAN. It re-reads everything RivalsVision shows publicly.");
 
-            head("2. WHY SOME THINGS GO OLD");
+            // 2.0: everything about RivalsVision's own data is an opt-in fallback, collapsed by default
+            var rvh = U.T((howRvOpen ? "▾" : "▸") + " RIVALSVISION FALLBACK (optional)", 12, P.Dim, FontWeights.Bold); rvh.Margin = new Thickness(0, 12, 0, 2); rvh.Tag = "match:howto:rv"; rvh.Cursor = System.Windows.Input.Cursors.Hand;
+            rvh.ToolTip = "Only if you also want RivalsVision's own numbers: the browser helper, the clipboard and network-log ways"; U.Click(rvh, () => { howRvOpen = !howRvOpen; RenderLive(); }); box.Children.Add(rvh);
+            if (!howRvOpen) { small("Collapsed: Timestream works without it. Open it only if you want RivalsVision's own numbers too."); sp.Children.Add(box); return; }
+            head("3. WHY SOME THINGS GO OLD (RivalsVision fallback)");
             line("• RivalsVision only re-reads your account when YOUR browser opens your profile on its site. Timestream can't ask it to.");
             line("• RivalsVision's replay analysis (impact, game reviews, how you died) is no longer on its public pages: its site loads it in your browser only.");
-            small("So for those, your browser hands the data to Timestream. Three ways, pick one; the first is set-and-forget.");
+            small("Only if you want RivalsVision's own numbers too: your browser can hand them to Timestream. Three ways, all optional; the local ways above don't need any of them.");
 
-            head("3. WAY A: THE BROWSER HELPER (recommended)");
+            head("4. FALLBACK A: THE BROWSER HELPER");
             line("1) Install the Tampermonkey extension in your browser (Chrome, Edge, Firefox or Opera).");
             line("2) With Timestream open, press INSTALL BROWSER HELPER below. Your browser opens it and Tampermonkey shows an Install button: press it.");
             small("Chrome / Edge: if Tampermonkey says userscripts are blocked, turn on Developer mode on the extensions page (or \"Allow User Scripts\" in Tampermonkey's details).");
@@ -320,12 +330,12 @@ namespace RivalsCompanion
             line("3) From now on, open your profile on RivalsVision (OPEN MY RIVALSVISION PROFILE). The page re-reads your account and loads your analysis, and the helper passes that same data to Timestream. The status bar says \"Got your … from RivalsVision in your browser ✔\".");
             small("It only passes on YOUR player data (your ID), only to this PC (127.0.0.1), with a secret key only your copy knows. It sends nothing to RivalsVision.");
 
-            head("4. WAY B: THE CLIPBOARD (backup, automatic)");
+            head("5. FALLBACK B: THE CLIPBOARD (automatic)");
             line("• If the helper can't reach Timestream (Timestream closed, or something blocked it), it copies your data to the clipboard instead.");
             line("• Or do it by hand: on your RivalsVision profile, click the Tampermonkey icon > \"Copy my data for Timestream\".");
             line("• Timestream notices it on the clipboard within 2 seconds and reads it in. Nothing else on your clipboard is ever read in.");
 
-            head("5. WAY C: A NETWORK LOG FILE (no extension needed)");
+            head("6. FALLBACK C: A NETWORK LOG FILE (no extension needed)");
             line("1) Open your profile on RivalsVision, press F12 and pick the Network tab.");
             line("2) Reload the page (F5) and wait until it has loaded (your stats and analysis show).");
             line("3) In the Network tab, the ⤓ (Export HAR) button, or right-click any row > Save all as HAR. Save it into Timestream's imports folder (OPEN IMPORTS FOLDER).");

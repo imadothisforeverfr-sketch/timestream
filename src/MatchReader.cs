@@ -34,6 +34,21 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("2.0.0", "2026-12-18", "Local first: your own data drives RANKED PLAN, COACH'S READ and a 2D map replay",
+                "RANKED PLAN runs on what's saved on your PC: tiles for opening kills, avoidable deaths, ult markers and Tilt Guard; a GAMEPLAY BRIEFING and WHY YOU DIED from your own games and the death causes you tag; STRENGTHS and WHAT'S LOSING GAMES from your local grades. Anything your PC can't see says \"Needs collector / OCR capture\" instead of borrowing another site's numbers.",
+                "New RANKED READ card: one line that puts your rank score trend, your streak (with Tilt Guard) and the hidden MMR estimate together, so they never tell you different things.",
+                "MATCH > COACH'S READ: a verdict with a confidence level, COPY STRUCTURED SUMMARY and COPY AI VOD PROMPT on top, then a TIMELINE bar (rounds, fights, your markers; click a mark to play your video from there or copy the time), then local analytics, matchup, Impact factors and your replay side by side.",
+                "2D MAP REPLAY on COACH'S READ: the map's lanes and points with your markers on it. Pin a marker where it happened, filter by fight, play or scrub through the game; clicks stay in sync with the timeline and your video. Only your own markers are placed, never other players.",
+                "Map packs: drop a map-layout.v1 file (your own or CC-licensed) in assets\\maps to use your own layout; maps without one get a clean schematic from their mode. The format is in docs/MAP_LAYOUT_PACKS.md.",
+                "Replay markers with kinds (death, ult ready / used, round start, clip, note), LOCAL ANALYTICS with confidence and sample size, and MY POOL with a QP + RANKED view.",
+                "Optional: a separate collector program can drop match files (match-ingest.v1) into an inbox folder; off unless you turn it on, and files about another account are refused.",
+                "MATCH > HOW TO starts with the local ways; RivalsVision is an optional fallback behind its own menu. The top tabs fit on one row at 1440 px."),
+            new PatchNote("1.6.10", "2026-12-18", "Works out of the box, clearer Tilt Guard, QP + RANKED on STATS",
+                "TILT GUARD: the long paragraph is now a short YOU / USUAL table (win rate and Impact Score) with one verdict line each. Rows with under 3 games say \"needs 3 games (2/3)\" instead of a percentage.",
+                "RANKED PLAN's Tilt Guard counts ranked games only. The Quick Play + ranked version stays on STATS.",
+                "STATS: a third scope, QP + RANKED, adds your Quick Play and ranked numbers together (QUICK PLAY / QP + RANKED / RANKED).",
+                "New players: every empty card says what to do next and has the button for it (ADD MY UID, ⟳ UPDATE, READ MY SCREEN, COUNTER PICK).",
+                "A missing config.json no longer stops Timestream from opening: it starts with the default settings."),
             new PatchNote("1.6.9", "2026-12-17", "Cleaner MY POOL, match breakdown, your notes in the app",
                 "MY POOL: roles with no games under the filter get a small card instead of a tall empty box, and the REFRESH buttons are no longer cut off. YOUR LEDGER lines up games, win rate, Impact and verdict in columns, highlights the row under the mouse, opens a hero's STATS on click, and HIDE FEW-GAME ROWS hides heroes with fewer than 3 games.",
                 "MATCH: YOUR SESSIONS groups your games into sessions with games, wins and losses, win rate and Impact against your usual, and the heroes you played on each game. Older sessions fold to one line.",
@@ -565,7 +580,7 @@ namespace RivalsCompanion
 
         void LoadRead(MatchRead r)
         {
-            ScreenReader.DisposeIcons(curRows); curRead = r; curRows = r.Rows; curResult = r.Result; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            ScreenReader.DisposeIcons(curRows); curRead = r; curRows = r.Rows; curResult = r.Result; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm"); GuessMyRow();
             string n = r.Rows.Count + " players read" + (r.Note != "" ? ". " + r.Note : ".") + (r.ReplayId != "" ? " Replay ID " + r.ReplayId + " (COPY is next to the result)." : "");
             int low = r.Rows.Sum(x => x.Low.Count), lowNames = r.Rows.Count(x => x.Low.Contains("name"));
             SetMatchMsg(n + (low > 0 ? " Orange boxes are the ones I'm not sure about: please check them." + (lowNames > 0 ? " " + lowNames + " name" + (lowNames == 1 ? "" : "s") + " to check: click a yellow ↺ suggestion under it, or just type over it." : "") :" Everything looks consistent, but have a quick look."), r.Rows.Count == 12 ? P.Green : P.Yellow);
@@ -622,7 +637,8 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ hero icons (learned from the matches you save)
         Dictionary<string, List<float[]>> iconTpl; Dictionary<string, double[]> assetSig; Dictionary<string, List<double[]>> learnedHist;
         string TplPath { get { return System.IO.Path.Combine(root, "data", "hero-icons.json"); } }
-        string HistPath { get { return System.IO.Path.Combine(root, "data", "screen-matches.json"); } }
+        string histPathTest;   // self-test only: a temp file, so data\screen-matches.json is never touched
+        string HistPath { get { return histPathTest ?? System.IO.Path.Combine(root, "data", "screen-matches.json"); } }
 
         // Type-ahead for the match table (user, 2026-12-12): a small list under a box that filters as you type. Up/Down + Enter or a click
         // picks; Esc closes. "list" gets the box's text and returns the suggestions, best first.
@@ -803,14 +819,17 @@ namespace RivalsCompanion
         string SaveCurrentId()
         {
             if (curRows == null) return null;
-            LearnIcons();
+            if (histPathTest == null) LearnIcons();
             var list = LoadHistory();
             var players = curRows.Select(r => (object)new Dictionary<string, object> { { "team", r.Team }, { "name", r.Name }, { "hero", r.HeroId }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "damage", r.Damage }, { "healing", r.Healing }, { "blocked", r.Blocked } }).ToArray();
             string newId = Guid.NewGuid().ToString("N");
-            list.Insert(0, new Dictionary<string, object> { { "id", newId }, { "at", curStamp }, { "result", curResult }, { "replay", curRead != null ? curRead.ReplayId : "" }, { "players", players } });
+            var entry = new Dictionary<string, object> { { "id", newId }, { "at", curStamp }, { "result", curResult }, { "replay", curRead != null ? curRead.ReplayId : "" }, { "players", players } };
+            // v1.7 YOUR LINE (Engine17.cs): only a row you confirmed counts as your stat line for that game
+            if (myRowConfirmed && myRowIdx >= 0 && myRowIdx < curRows.Count) { entry["me"] = myRowIdx; entry["meConfirmed"] = true; entry["myLine"] = MyLineOf(curRows[myRowIdx]); }
+            list.Insert(0, entry);
             try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); }
             catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return null; }
-            ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null;
+            ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; ResetMyRow();
             SetMatchMsg("Saved ✔ It is in your list below, and the hero icons were learned for next time.", P.Green);
             if (page == "match") Show("match");
             return newId;
@@ -1004,6 +1023,7 @@ namespace RivalsCompanion
             {
                 int lowN = curRows.Sum(x => x.Low.Count);
                 if (lowN > 0) { var lw = U.T("⚠ " + lowN + (lowN == 1 ? " cell" : " cells") + " read with low confidence: they're highlighted orange below. Check them against your screen before saving.", 13, P.Orange, FontWeights.SemiBold); lw.TextWrapping = TextWrapping.Wrap; lw.Tag = "match:lowconf"; top.Children.Add(lw); }
+                sp.Children.Add(MyLineCard());   // v1.7: confirm which row is you before it counts as your stat line
                 sp.Children.Add(U.Card(PreviewTable()));
             }
 
@@ -1171,7 +1191,7 @@ namespace RivalsCompanion
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 10, 0, 0); c.Children.Add(note);
             var bar = U.Wrap(); bar.Margin = new Thickness(0, 12, 0, 0);
             bar.Children.Add(U.Button("SAVE THIS GAME", SaveCurrent, true));
-            var d1 = U.Button("DISCARD", () => { ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; SetMatchMsg("", P.Dim); Show("match"); }); bar.Children.Add(d1);
+            var d1 = U.Button("DISCARD", () => { ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; ResetMyRow(); SetMatchMsg("", P.Dim); Show("match"); }); bar.Children.Add(d1);
             if (RvLiveOn && uidOk.IsMatch(J.S(cfg, "player_id")))
             {
                 var fill = U.Button(rvFillBusy ? "FILLING…" : "FILL FROM RIVALSVISION", FillFromRv); fill.ToolTip = "Finds this game in your RivalsVision match list (by its Replay ID or time) and fills heroes, names and numbers from its public match page. Only when live match is on.";

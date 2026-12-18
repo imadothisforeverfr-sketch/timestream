@@ -1,0 +1,493 @@
+// Timestream 2.0 local-first overhaul (user GO 2026-12-18). Local data only: no scraping, no unofficial NetEase endpoints, no Overwolf;
+// ImpactEngine, RankedImpact and subroles.json are only read.
+// - RANKED PLAN without RivalsVision's replay review: no area rating, no RV +/- rows. Tiles, WHY YOU DIED, STRENGTHS, the briefing
+//   come from your local grades (build.py local_grades: your role in your own lobbies + your own usual), Tilt Guard and the death causes
+//   you tagged; what has no local source says "Needs collector / OCR capture" or "Not captured locally".
+// - RANKED READ: one line the RANK SCORE trend, the streak / Tilt Guard banner and the Hidden MMR card all agree with.
+// - COACH'S READ as a 2-zone board (verdict, copy, timeline, 2D map on top; balanced cards below).
+// - 2D MAP REPLAY: your map's layout (normalized 0..1), your map markers, your timed markers; a dot only where YOU pinned a marker on
+//   the map or a collector file gave your own position. Otherwise "Position tracks: Not captured locally". Never other players.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Line = System.Windows.Shapes.Line;
+using Polyline = System.Windows.Shapes.Polyline;
+
+namespace RivalsCompanion
+{
+    public partial class MainWindow
+    {
+        internal const string NeedsCapture = "Needs collector / OCR capture";
+        internal const string NoTracks = "Position tracks: " + LocalTimelineRecord.NotCaptured;
+        static double NZ(double v) { return double.IsNaN(v) ? 0 : v; }
+
+        // ------------------------------------------------------------ RANKED READ (trend + streak + tilt + MMR in one voice)
+        internal class RankedRead { public string Head = "", Why = "", Tilt = ""; public bool Down, Losing, Warn; }
+        internal static RankedRead BuildRankedRead(object mi)
+        {
+            var r = new RankedRead(); if (mi == null) return r;
+            var tr = RankTrend(mi); var m = J.G(mi, "mmr"); var st = J.G(mi, "rankedStreak"); var tl = J.G(J.G(mi, "tilt"), "ranked");
+            int sn = (int)NZ(J.N(st, "n")); bool sw = J.S(st, "win") == "True";
+            r.Down = tr.State == "down"; r.Losing = !sw && sn >= 2; r.Warn = J.S(tl, "warn") == "True";
+            var parts = new List<string>();
+            parts.Add(tr.State == "few" ? "Not enough ranked games for a trend yet" : RankTrendText(tr));
+            if (sn >= 2) parts.Add((sw ? "won " : "lost ") + sn + " in a row");
+            if (m != null) parts.Add("MMR estimate " + J.S(m, "estRank") + " (" + J.S(m, "sure") + " confidence)");
+            r.Head = string.Join(" · ", parts);
+            string lean = J.S(m, "lean");
+            if (m == null) r.Why = "";
+            else if (lean == "above" && (r.Down || r.Losing))
+                r.Why = "Your wins still pay more than your losses cost, so the estimate leans above your rank, but " + (r.Down && r.Losing ? "your trend is down and you've lost " + sn + " in a row" : r.Down ? "your trend is down" : "you've lost " + sn + " in a row") + ": treat that lean as weak until that turns.";
+            else if (lean == "below" && tr.State == "up") r.Why = "Your trend is up, but losses still cost more than wins pay: the estimate stays below your rank until wins pay more.";
+            else r.Why = "The trend, the streak and the MMR estimate point the same way.";
+            if (r.Warn || r.Losing) r.Tilt = "Tilt Guard: after 2 ranked losses in a row, take 10 minutes before the next ranked game.";
+            return r;
+        }
+        // the MMR card's lean line with the same rule: never "keep playing" during a slide
+        internal static string MmrLeanTextFor(object m, object mi)
+        {
+            string t = MmrLeanText(m); var rr = BuildRankedRead(mi);
+            if (J.S(m, "lean") == "above" && (rr.Down || rr.Losing)) t = t.Replace(" Keep playing: your rank tends to catch up with your MMR.", " " + rr.Why);
+            return t;
+        }
+        FrameworkElement RankedReadCard(object mi)
+        {
+            var rr = BuildRankedRead(mi); var s = new StackPanel();
+            s.Children.Add(U.T("RANKED READ", 11, P.Dim2, FontWeights.Bold));
+            var h = U.T(rr.Head, 15, rr.Down || rr.Losing ? (Brush)P.Orange : P.Text, FontWeights.SemiBold); h.TextWrapping = TextWrapping.Wrap; h.Tag = "plan:ranked-read:head"; s.Children.Add(h);
+            if (rr.Why != "") { var w = U.T(rr.Why, 12.5, P.Dim); w.TextWrapping = TextWrapping.Wrap; w.Margin = new Thickness(0, 3, 0, 0); w.Tag = "plan:ranked-read:why"; s.Children.Add(w); }
+            if (rr.Tilt != "") { var t = U.T(rr.Tilt, 12.5, P.Yellow, FontWeights.SemiBold); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 3, 0, 0); t.Tag = "plan:ranked-read:tilt"; s.Children.Add(t); }
+            s.Children.Add(SrcLine("the trend is the RANK SCORE chart's own window (" + (J.S(mi, "rankScope") != "" ? J.S(mi, "rankScope") : "ranked") + "); the streak and Tilt Guard count ranked games only; the MMR estimate uses the saved ranked games still counting toward your rank"));
+            var c = U.Card(s); c.Tag = "plan:ranked-read"; return c;
+        }
+
+        // ------------------------------------------------------------ RANKED PLAN body, local only
+        static readonly Dictionary<string, string> AreaDirective = new Dictionary<string, string> {
+            { "aim", "Aim: fight at the range your hero hits best; skip long-range shots that rarely land." },
+            { "target", "Target priority: hit the player your team is already on, and the squishies before the tank in front." },
+            { "fights", "Fight contribution: be in range when your team engages; arrive with them, not after." },
+            { "utility", "Abilities and utility: spend a cooldown in every fight, and keep one escape for the way out." },
+            { "pos", "Positioning: stand where your healer can see you, with cover to back off to." },
+            { "survival", "Survival: back off at half health and let your tank take the first contact." } };
+        int localUltMarks, localDeathMarks;
+        void CountLocalMarks()
+        {
+            localUltMarks = 0; localDeathMarks = 0;
+            var all = ReplaySaved as IDictionary<string, object>; if (all == null) return;
+            foreach (var e in all.Values) foreach (var m in J.A(e, "marks")) { string k = MarkKindOf(m); if (k == "ult") localUltMarks++; if (k == "death") localDeathMarks++; }
+        }
+        internal static List<object> LocalAreas(object p)
+        {
+            return J.A(J.G(p, "grades"), "areas").Where(a => J.S(a, "src") == "local" && !double.IsNaN(J.N(a, "score"))).ToList();
+        }
+        void LocalPlanBody(StackPanel sp, object p, object mi)
+        {
+            var dt = J.G(mi, "deaths"); double tagged = NZ(J.N(dt, "n"));
+            var causes = J.A(dt, "causes");
+            double traded = causes.Where(c => J.S(c, "k") == "dc_traded").Sum(c => NZ(J.N(c, "c")));
+            CountLocalMarks();
+            var tl = J.G(J.G(mi, "tilt"), "ranked"); var st = J.G(mi, "rankedStreak"); bool warn = J.S(tl, "warn") == "True";
+            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) }; tiles.Tag = "plan:tiles:local";
+            Action<string, Border, string> tile = (tip, b, tag) => { var lt = LinkTile(tip, () => Show("match"), b); lt.Tag = tag; tiles.Children.Add(lt); };
+            tile("Opening kills need a fight log: a collector file or a screen read that has one", Tile("OPENING KILL → FIGHT WON", "—", P.Dim2, NeedsCapture, double.NaN, null), "plan:tile:opening");
+            tile("From the death causes you tagged (traded deaths don't count as avoidable)", tagged > 0 ? Tile("AVOIDABLE DEATHS", (tagged - traded).ToString(CultureInfo.InvariantCulture), P.Red, "of " + tagged + " deaths you tagged", (tagged - traded) / tagged, P.G(0, "#C2187A", "#FF4D5E"))
+                : Tile("AVOIDABLE DEATHS", "—", P.Dim2, NeedsCapture, double.NaN, null), "plan:tile:avoidable");
+            tile("Your Ult used markers on COACH'S READ; what an ult got is " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), Tile("ULT MARKERS", localUltMarks > 0 ? localUltMarks.ToString() : "—", localUltMarks > 0 ? (Brush)P.Yellow : P.Dim2, "ult value: " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), double.NaN, null), "plan:tile:ults");
+            int sn = (int)NZ(J.N(st, "n")); bool sw = J.S(st, "win") == "True";
+            tile("Tilt Guard on your ranked games", Tile("TILT GUARD", warn || (!sw && sn >= 2) ? "PAUSE" : "OK", warn || (!sw && sn >= 2) ? (Brush)P.Orange : P.Green, sn >= 2 ? (sw ? "won " : "lost ") + sn + " ranked in a row" : "no ranked streak", double.NaN, null), "plan:tile:tilt");
+            sp.Children.Add(tiles);
+
+            // briefing (local) + why you died (your tags) + ranked heroes
+            var areas = LocalAreas(p);
+            var two = U.Cols(3, 2);
+            var cl = new StackPanel(); cl.Tag = "plan:briefing:local";
+            cl.Children.Add(U.Section("Gameplay briefing"));
+            var basis = U.T("From your own saved games: your local areas (your role in your own lobbies and your own usual; sub-role baselines from subroles.json), Tilt Guard and the death causes you tagged. Weakest first.", 12, P.Dim);
+            basis.TextWrapping = TextWrapping.Wrap; basis.Margin = new Thickness(0, 0, 0, 8); cl.Children.Add(basis);
+            int n = 0;
+            Action<string, string, Brush> directive = (badge, text, b) =>
+            {
+                n++;
+                var row = U.Cols(-30, 1); row.Margin = new Thickness(0, 3, 0, 5); row.Tag = "plan:directive";
+                row.Children.Add(U.At(U.H(n + ".", 16, b), 0));
+                var col = new StackPanel();
+                if (badge != "") { var bd = U.T(badge, 10.5, b, FontWeights.Bold); col.Children.Add(bd); }
+                var tx = U.T(text, 13.5, P.Text); tx.TextWrapping = TextWrapping.Wrap; col.Children.Add(tx);
+                row.Children.Add(U.At(col, 1)); cl.Children.Add(row);
+            };
+            if (warn || (!sw && sn >= 2)) directive("TILT GUARD", "After 2 ranked losses in a row, take 10 minutes before the next ranked game.", P.Orange);
+            foreach (var a in areas.OrderBy(a => J.N(a, "score")).Where(a => J.N(a, "score") < 55).Take(3))
+            {
+                string dtx; if (!AreaDirective.TryGetValue(J.S(a, "k"), out dtx)) dtx = J.S(a, "l") + ": your weakest area right now.";
+                directive((n == 0 || (n == 1 && (warn || (!sw && sn >= 2))) ? "FIX FIRST · " : "") + J.S(a, "l").ToUpperInvariant() + " · " + J.S(a, "grade") + " (" + J.S(a, "score") + "/100)", dtx, J.N(a, "score") < 35 ? (Brush)P.Red : P.Yellow);
+            }
+            string top = J.S(dt, "top"); string dtip;
+            if (top != "" && DeathTips.TryGetValue(top, out dtip)) directive("YOUR MOST COMMON TAGGED DEATH · " + MomentLabel(top).Replace("Death: ", "").ToUpperInvariant(), dtip, P.Red);
+            if (n == 0)
+            {
+                var none = U.T(areas.Count == 0 ? NeedsCapture + ": the briefing needs 5 saved games with a full stat line (⟳ UPDATE, or READ MY SCREEN on MATCH)." : "Nothing below a C in your local areas, and no tilt: keep the same plan.", 13, areas.Count == 0 ? P.Yellow : P.Green);
+                none.TextWrapping = TextWrapping.Wrap; none.Tag = "plan:briefing:none"; cl.Children.Add(none);
+            }
+            two.Children.Add(U.At(U.Card(cl), 0));
+
+            var dc = new StackPanel(); dc.Tag = "plan:why";
+            dc.Children.Add(U.Section("Why you died", P.G(90, "#FF3D5A", "#C2187A")));
+            if (causes.Length == 0)
+            {
+                var e = U.T(NeedsCapture + ". Tag a death's cause on a ⏱ note or a Death marker (COACH'S READ), or with + MOMENT on LAST GAME; the causes you tag show here.", 13, P.Dim);
+                e.TextWrapping = TextWrapping.Wrap; e.Tag = "plan:why:empty"; dc.Children.Add(e);
+            }
+            else
+            {
+                double mx = causes.Max(c => NZ(J.N(c, "c"))); if (mx <= 0) mx = 1;
+                foreach (var c in causes.Take(6))
+                {
+                    dc.Children.Add(U.Row(U.H(J.S(c, "c"), 20, P.Red), U.T("   " + MomentLabel(J.S(c, "k")).Replace("Death: ", ""), 13.5, P.Text), U.T("  " + J.S(c, "pct") + "%", 12, P.Dim)));
+                    dc.Children.Add(U.Bar(NZ(J.N(c, "c")) / mx, P.G(0, "#C2187A", "#FF4D5E"), 6));
+                }
+                var src0 = U.T("From " + J.S(dt, "n") + " deaths you tagged in " + J.S(dt, "g") + " games.", 11.5, P.Dim2); src0.Margin = new Thickness(0, 4, 0, 0); dc.Children.Add(src0);
+            }
+            var hs = U.Section("Ranked heroes"); ((FrameworkElement)hs).Margin = new Thickness(0, 18, 0, 8); dc.Children.Add(hs);
+            foreach (var h in J.A(p, "heroes").Where(x => J.N(x, "g") > 0).Take(8))
+            {
+                double gms = J.N(h, "g"), w = J.N(h, "w"); double wr = gms > 0 ? 100 * w / gms : 0;
+                var hero = heroes.FirstOrDefault(x => string.Equals(x.Name, J.S(h, "n"), StringComparison.OrdinalIgnoreCase));
+                var row = U.Cols(-36, 1, -170);
+                if (hero != null) row.Children.Add(U.At(U.Avatar(hero, 28), 0));
+                bool few = gms < 3;
+                var nm = U.Col(U.T(hero != null ? hero.Name : J.S(h, "n"), 13.5, few ? P.Dim : P.Text, FontWeights.SemiBold), U.Bar(few ? 0 : wr / 100, wr >= 52 ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                nm.Margin = new Thickness(8, 0, 10, 0); row.Children.Add(U.At(nm, 1));
+                var wt = U.T(gms + (gms == 1 ? " game  " : " games  ") + (few ? "too few to say" : Math.Round(wr) + "% won"), 12.5, few ? P.Dim2 : wr >= 52 ? P.Green : wr < 48 ? P.Red : P.Dim, FontWeights.SemiBold);
+                if (few) { wt.ToolTip = "Win rate shows from 3 ranked games on this hero."; wt.Tag = "plan:hero-few"; }
+                row.Children.Add(U.At(wt, 2)); row.Margin = new Thickness(0, 3, 0, 3); dc.Children.Add(row);
+            }
+            two.Children.Add(U.At(U.Card(dc), 1));
+            sp.Children.Add(R(two));
+
+            // strengths / what's losing games from your local areas; one card for what has no local source
+            var sw3 = U.Cols(1, 1, 1);
+            Func<string, IEnumerable<object>, bool, string, FrameworkElement> areaCard = (title, list, good, empty) =>
+            {
+                var s = new StackPanel(); s.Tag = good ? "plan:strengths" : "plan:losing";
+                s.Children.Add(U.Section(title, good ? P.G(90, "#3DDC97", "#1FAF73") : P.G(90, "#FF3D5A", "#C2187A")));
+                var l = list.ToList();
+                if (l.Count == 0) { var e = U.T(areas.Count == 0 ? NeedsCapture + ": needs 5 saved games with a full stat line." : empty, 13, P.Dim); e.TextWrapping = TextWrapping.Wrap; s.Children.Add(e); }
+                foreach (var a in l)
+                {
+                    double sc = J.N(a, "score");
+                    s.Children.Add(U.Row(U.H(J.S(a, "grade"), 18, good ? P.Green : P.Red), U.T("   " + J.S(a, "l"), 13.5, P.Text, FontWeights.SemiBold), U.T("   " + sc + "/100 · last 10 of " + J.S(a, "n") + " games", 12, P.Dim)));
+                    s.Children.Add(U.Bar(sc / 100, good ? (Brush)P.G(0, "#1FAF73", "#3DDC97") : P.G(0, "#C2187A", "#FF4D5E"), 5));
+                    s.Children.Add(new Border { Height = 6 });
+                }
+                return U.Card(s);
+            };
+            sw3.Children.Add(U.At(areaCard("Strengths", areas.Where(a => J.N(a, "score") >= 60).OrderByDescending(a => J.N(a, "score")).Take(3), true, "No area at B or better yet."), 0));
+            sw3.Children.Add(U.At(areaCard("What's losing games", areas.Where(a => J.N(a, "score") < 45).OrderBy(a => J.N(a, "score")).Take(3), false, "No area under C: nothing is clearly losing games."), 1));
+            var nc = new StackPanel(); nc.Tag = "plan:notcaptured";
+            nc.Children.Add(U.Section("Not on this PC"));
+            foreach (var x in new[] { "Opening kills and fight outcomes", "What each ult got", "Who killed whom", "Per-ability damage", "Healing received, damage boost received" })
+            { var t = U.T("• " + x + ": " + LocalTimelineRecord.NotCaptured, 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 2, 0, 2); nc.Children.Add(t); }
+            var how = U.T("A collector that writes match-ingest.v1 files (inbox, MATCH > ▸ HOW TO) or your own markers fill what they can. Nothing here is copied from another site.", 11.5, P.Dim2); how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(0, 6, 0, 0); nc.Children.Add(how);
+            sw3.Children.Add(U.At(U.Card(nc), 2));
+            sp.Children.Add(R(sw3));
+            var gc = Safe("grades", () => GradesCard()); var dc2 = Safe("drill", () => DrillCard());
+            var gr2 = U.Cols(3, 2); if (gc != null) gr2.Children.Add(U.At(gc, 0)); if (dc2 != null) gr2.Children.Add(U.At(dc2, gc != null ? 1 : 0));
+            if (gr2.Children.Count > 0) sp.Children.Add(R(gr2));
+        }
+
+        // ------------------------------------------------------------ COACH'S READ, 2-zone board
+        Border Zone(FrameworkElement child, string tag)
+        {
+            return new Border { Child = child, Background = P.B("#FFFFFF", 0.03), BorderBrush = P.B("#FFFFFF", 0.07), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 10), Margin = new Thickness(0, 0, 0, 8), Tag = tag };
+        }
+
+        // ------------------------------------------------------------ 2D MAP REPLAY
+        internal int mapFight;            // 0 = all fights
+        internal double mapScrub = -1;    // seconds; -1 = whole game
+        internal string mapPinFor = "";   // "<game id>|<mark index>" waiting for a click on the map
+        System.Windows.Threading.DispatcherTimer mapPlay;
+
+        // a map's layout in normalized space: lanes / routes (polylines) and points, from map-markers.json and your my-markers.json
+        internal class MapLayout
+        {
+            public string Slug = "", Name = "", Source = "", Space = "picture", Note = "", Mode = ""; public double Aspect = 0.6; public string Picture; public int Unplaced;
+            public double[] FromPicture, Minimap;   // pack calibration: picture → layout [sx, sy, ox, oy]; minimap crop [x0, y0, x1, y1] in the layout
+            public List<double[]> Lines = new List<double[]>(); public List<string> LineKinds = new List<string>(); public List<Tuple<string, double, double>> Points = new List<Tuple<string, double, double>>();
+        }
+        static Brush LineBrush(string k) { return k == "m" ? P.B("#FFC72C", 0.55) : k == "f" ? P.B("#A3A9C2", 0.45) : k == "o" ? P.B("#3DDC97", 0.6) : k == "r" ? P.B("#FF4D5E", 0.5) : k == "b" ? P.B("#4FA3FF", 0.5) : P.B("#FFFFFF", 0.3); }
+
+        FrameworkElement MapReplay(string id, LocalTimelineRecord rec)
+        {
+            var s = new StackPanel { Tag = "coach:map2d", Margin = new Thickness(0, 8, 0, 0) };
+            D_ = D; var L = ResolveMapLayout(rec.Map);
+            var evs = rec.Events.Where(e => e.At >= 0).OrderBy(e => e.At).ToList();
+            var fights = MarkerSequence(rec);
+            if (mapFight > fights.Count) mapFight = 0;
+            double dur = !double.IsNaN(rec.DurationSec) && rec.DurationSec > 0 ? rec.DurationSec : evs.Count > 0 ? evs.Last().At + 30 : 600;
+            // header: title, fight filter
+            var head = U.Wrap();
+            var ht = U.T("2D MAP REPLAY" + (L.Name != "" ? " · " + L.Name : ""), 11, P.Dim2, FontWeights.Bold); ht.VerticalAlignment = VerticalAlignment.Center; ht.Margin = new Thickness(0, 0, 10, 0); head.Children.Add(ht);
+            Action<int, string> fchip = (n, label) =>
+            {
+                var c = U.SubTab(label, mapFight == n, () => { mapFight = n; mapScrub = n == 0 ? -1 : fights[n - 1].End; RenderLive(); }, 10.5);
+                c.Tag = "coach:map2d:fight:" + n; c.Margin = new Thickness(0, 0, 4, 2); head.Children.Add(c);
+            };
+            fchip(0, "ALL");
+            for (int i = 0; i < fights.Count && i < 10; i++) fchip(i + 1, "F" + (i + 1));
+            s.Children.Add(head);
+
+            // the canvas: 1000 wide, height by the layout's aspect; a Viewbox scales it to any width
+            double W = 1000, H = Math.Round(1000 * L.Aspect);
+            var cv = new Canvas { Width = W, Height = H, Background = P.B("#0E1020"), ClipToBounds = true, Tag = "coach:map2d:canvas" };
+            BitmapSourceSafe(cv, L.Picture, W, H);
+            if (L.Picture == null)
+            {   // schematic: a quiet grid so an unmapped map still reads as a map
+                for (int i = 1; i < 10; i++)
+                {
+                    cv.Children.Add(new Line { X1 = W * i / 10, X2 = W * i / 10, Y1 = 0, Y2 = H, Stroke = P.B("#FFFFFF", 0.04), StrokeThickness = 1 });
+                    cv.Children.Add(new Line { X1 = 0, X2 = W, Y1 = H * i / 10, Y2 = H * i / 10, Stroke = P.B("#FFFFFF", 0.04), StrokeThickness = 1 });
+                }
+            }
+            for (int i = 0; i < L.Lines.Count; i++)
+            {
+                var pl = new Polyline { Stroke = LineBrush(L.LineKinds[i]), StrokeThickness = L.LineKinds[i] == "m" ? 6 : 4, StrokeLineJoin = PenLineJoin.Round, Tag = "coach:map2d:lane" };
+                var a = L.Lines[i]; for (int j = 0; j + 1 < a.Length; j += 2) pl.Points.Add(new Point(a[j] * W, a[j + 1] * H));
+                cv.Children.Add(pl);
+            }
+            foreach (var pt in L.Points)
+            {
+                var d = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = P.B("#1E2135", 0.9), BorderBrush = P.B("#FFFFFF", 0.35), BorderThickness = new Thickness(1.5), Tag = "coach:map2d:point",
+                    Child = new TextBlock { Text = pt.Item1.Length > 2 ? pt.Item1.Substring(0, 2) : pt.Item1, FontSize = 10, Foreground = P.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                Canvas.SetLeft(d, pt.Item2 * W - 11); Canvas.SetTop(d, pt.Item3 * H - 11); cv.Children.Add(d);
+            }
+            // your markers with a position (pinned by you or from a collector file): dots, numbered in time order
+            var inFight = mapFight > 0 ? fights[mapFight - 1] : null;
+            // auto-projection: each position is in its own space (a pin on the layout picture, a collector's minimap); it's drawn only when it maps onto this layout
+            var withPos = evs.Where(e => !double.IsNaN(e.X) && !double.IsNaN(e.Y)).ToList();
+            var proj = new Dictionary<TimelineEvent, double[]>(); foreach (var e in withPos) { var pp = ProjectTo(L, e.X, e.Y, e.Space); if (pp != null) proj[e] = pp; }
+            int offMap = withPos.Count - proj.Count;
+            var placed = withPos.Where(e => proj.ContainsKey(e) && (inFight == null || (e.At >= inFight.Start && e.At <= inFight.End))).ToList();
+            var dots = new List<Tuple<FrameworkElement, double>>();
+            Point? prev = null;
+            foreach (var e in placed)
+            {
+                string k = EvKind(e), stamp = Clock(e.At); double at = e.At;
+                var p = new Point(proj[e][0] * W, proj[e][1] * H);
+                if (prev.HasValue) { var ln = new Line { X1 = prev.Value.X, Y1 = prev.Value.Y, X2 = p.X, Y2 = p.Y, Stroke = P.B("#FFFFFF", 0.25), StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 3, 3 }, Tag = "coach:map2d:trail" }; cv.Children.Add(ln); dots.Add(Tuple.Create((FrameworkElement)ln, at)); }
+                prev = p;
+                var dot = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Background = KindBrush(k), BorderBrush = Brushes.White, BorderThickness = new Thickness(2), Cursor = System.Windows.Input.Cursors.Hand, Tag = "coach:map2d:dot:" + k,
+                    ToolTip = stamp + "  " + MarkKindLabel(k) + (e.Data != "" && !e.Data.StartsWith("used") && !e.Data.StartsWith("ready") ? ": " + e.Data : "") + "\nClick: " + (VideoOf(id) != "" ? "play your video from " : "copy ") + stamp,
+                    Child = new TextBlock { Text = MarkIcon(k), FontSize = 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                Canvas.SetLeft(dot, p.X - 13); Canvas.SetTop(dot, p.Y - 13); cv.Children.Add(dot);
+                U.Click(dot, () => { mapScrub = at; ClickStamp(id, stamp); });
+                dots.Add(Tuple.Create((FrameworkElement)dot, at));
+            }
+            // pin mode: the next click on the map stores that marker's position (normalized) in replays.json
+            cv.MouseLeftButtonUp += (o0, e0) =>
+            {
+                if (mapPinFor == "" || !mapPinFor.StartsWith(id + "|")) return;
+                var pos = e0.GetPosition(cv); int idx; if (!int.TryParse(mapPinFor.Substring(id.Length + 1), out idx)) return;
+                string why = PinMarker(id, idx, pos.X / W, pos.Y / H, L.Space); mapPinFor = "";
+                if (why != "") SetLiveNote(why, P.Orange); RenderLive();
+            };
+            var vb = new Viewbox { Child = cv, Stretch = Stretch.Uniform, MaxHeight = narrow ? 240 : 300, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+            s.Children.Add(vb);
+            // play / scrub (time); dots after the scrub time fade out
+            Action<double> showAt = t => { foreach (var d in dots) d.Item1.Opacity = t < 0 || d.Item2 <= t ? 1 : 0.15; };
+            var bar = U.Cols(-70, 1, -60); bar.Margin = new Thickness(0, 4, 0, 0); bar.Tag = "coach:map2d:scrub";
+            var clock = U.T(mapScrub < 0 ? "all" : Clock(mapScrub), 11.5, P.Dim); clock.HorizontalAlignment = HorizontalAlignment.Right; clock.VerticalAlignment = VerticalAlignment.Center;
+            var sl = new Slider { Minimum = 0, Maximum = Math.Max(1, dur), Value = mapScrub < 0 ? dur : Math.Min(dur, mapScrub), VerticalAlignment = VerticalAlignment.Center, Tag = "coach:map2d:slider" };
+            sl.ValueChanged += (o0, e0) => { mapScrub = e0.NewValue; clock.Text = Clock(e0.NewValue); showAt(e0.NewValue); };
+            var play = U.Button("▶ PLAY", () =>
+            {
+                if (mapPlay != null) { mapPlay.Stop(); mapPlay = null; return; }
+                if (SelfTest) { sl.Value = Math.Min(sl.Maximum, (mapScrub < 0 || mapScrub >= dur ? 0 : mapScrub) + 30); return; }
+                if (mapScrub < 0 || mapScrub >= dur) sl.Value = inFight != null ? inFight.Start : 0;
+                mapPlay = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                mapPlay.Tick += (o1, e1) => { double nv = sl.Value + 2; if (nv >= sl.Maximum || (inFight != null && nv > inFight.End + 5)) { mapPlay.Stop(); mapPlay = null; } else sl.Value = nv; };
+                mapPlay.Start();
+            });
+            play.Tag = "coach:map2d:play"; play.Margin = new Thickness(-5, 0, 6, 0); play.ToolTip = "Play your markers on the map (20× speed); click again to stop";
+            bar.Children.Add(U.At(play, 0)); bar.Children.Add(U.At(sl, 1)); bar.Children.Add(U.At(clock, 2));
+            s.Children.Add(bar);
+            showAt(mapScrub);
+            // pin a marker, and the honest notes
+            var saved = J.A(J.G(ReplaySaved, id), "marks").Select((m, i) => new { m, i }).OrderBy(x => StampSec(J.S(x.m, "at"))).ToList();
+            if (saved.Count > 0)
+            {
+                var pr = U.Wrap(); pr.Margin = new Thickness(-3, 4, 0, 0);
+                var pt0 = U.T("PIN ON MAP:", 10.5, P.Dim2, FontWeights.Bold); pt0.VerticalAlignment = VerticalAlignment.Center; pt0.Margin = new Thickness(3, 0, 6, 0); pr.Children.Add(pt0);
+                foreach (var x in saved.Take(12))
+                {
+                    var mm = x.m; int idx = x.i; bool has = !double.IsNaN(J.N(mm, "x")); bool waiting = mapPinFor == id + "|" + idx;
+                    var c = U.Chip((waiting ? "◎ click the map · " : has ? "✓ " : "") + NormalizeStamp(J.S(mm, "at")) + " " + MarkIcon(MarkKindOf(mm)), waiting ? (Brush)P.Black : has ? P.Green : P.Text, waiting ? (Brush)P.Yellow : P.B("#1E2135", 0.7), P.B("#FFFFFF", 0.1), 10.5);
+                    c.Tag = "coach:map2d:pin"; c.Cursor = System.Windows.Input.Cursors.Hand; c.Margin = new Thickness(3, 0, 3, 3);
+                    c.ToolTip = waiting ? "Click where it happened on the map (click this again to cancel)" : (has ? "Pinned. Click to move it." : "Click, then click the map where it happened. Saved on this PC (replays.json), normalized to the map.");
+                    U.Click(c, () => { mapPinFor = waiting ? "" : id + "|" + idx; RenderLive(); });
+                    pr.Children.Add(c);
+                }
+                s.Children.Add(pr);
+            }
+            var notes = new List<string>();
+            if (placed.Count == 0) notes.Add(NoTracks + (saved.Count > 0 ? ": pin your markers on the map, or a collector file can add your own position." : "."));
+            if (CombinedMaps.ContainsKey(L.Slug)) notes.Add(L.Name + " has its own layout each round, so the lanes stand in for the picture.");
+            if (L.Source == "schematic") notes.Add(L.Name == "" ? "No map saved for this game: a plain grid stands in." : "Schematic " + (L.Mode != "" ? L.Mode.ToLowerInvariant() + " " : "") + "layout for " + L.Name + ": lanes drawn from its mode, not the real map. Drop a map-layout.v1 pack in assets\\maps to use a real one.");
+            else if (L.Source == "pack" || L.Source == "blueprint") notes.Add("Layout: your " + (L.Source == "pack" ? "map pack" : "blueprint") + " in assets\\maps.");
+            if (offMap > 0) notes.Add(offMap + (offMap == 1 ? " position is" : " positions are") + " in another map space and can't be placed here (pin again, or add calibration to the pack).");
+            if (L.Unplaced > 0) notes.Add(L.Unplaced + " of your map markers can't be placed on this pack (no calibration).");
+            if (L.Note != "") notes.Add(L.Note + ".");
+            notes.Add("Only your own markers and position; other players are never placed.");
+            var nt = U.T(string.Join(" ", notes), 11, P.Dim2); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 4, 0, 0); nt.Tag = placed.Count == 0 ? "coach:map2d:none" : "coach:map2d:note"; s.Children.Add(nt);
+            return s;
+        }
+        static void BitmapSourceSafe(Canvas cv, string path, double W, double H)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            try
+            {
+                var b = new System.Windows.Media.Imaging.BitmapImage(); b.BeginInit(); b.UriSource = new Uri(path); b.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; b.DecodePixelWidth = 1000; b.EndInit(); b.Freeze();
+                var img = new Image { Source = b, Width = W, Height = H, Stretch = Stretch.Uniform, Opacity = 0.85, Tag = "coach:map2d:picture" };
+                cv.Children.Insert(0, img);
+            }
+            catch { }
+        }
+        // stores a marker's position on the map (0..1 both ways) in replays.json; "" = ok
+        internal string PinMarker(string id, int index, double x, double y, string space = "picture")
+        {
+            if (double.IsNaN(x) || double.IsNaN(y) || x < 0 || x > 1 || y < 0 || y > 1) return "That spot is outside the map.";
+            var e = SavedEntry(id); if (e == null) return "That game isn't in your list.";
+            var l = J.A(e, "marks").ToList(); if (index < 0 || index >= l.Count) return "That marker is gone.";
+            var m = l[index] as Dictionary<string, object>; if (m == null) return "That marker can't be pinned.";
+            m["x"] = Math.Round(x, 4); m["y"] = Math.Round(y, 4);
+            if (!string.IsNullOrEmpty(space) && space != "picture") m["sp"] = space; else m.Remove("sp");   // the map space it was pinned in (a pack or schematic)
+            e["marks"] = l.ToArray();
+            return SaveReplays() ? "" : "Couldn't save replays.json.";
+        }
+
+        // ------------------------------------------------------------ self-tests (2.0)
+        void Local20SelfTests(Action<string, Action> step)
+        {
+            Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+            all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
+            Func<List<FrameworkElement>> els = () => all((DependencyObject)Content).OfType<FrameworkElement>().ToList();
+            Func<List<string>> tags = () => els().Select(x => x.Tag as string).Where(x => x != null).ToList();
+            Func<List<string>> texts = () => els().OfType<TextBlock>().Select(x => x.Text ?? "").ToList();
+            step("2.0 RANKED PLAN local only: no RivalsVision area rating or RV rows; local tiles, briefing, why, strengths; ranked read reconciles", () =>
+            {
+                var pl = J.G(D, "player") as Dictionary<string, object>;
+                object ka = null, ks = null; bool hadA = false, hadS = false;
+                if (pl != null) { hadA = pl.TryGetValue("areas", out ka); hadS = pl.TryGetValue("areasSrc", out ks); pl["areas"] = new object[] { new Dictionary<string, object> { { "l", "Aim" }, { "v", "+1.9" } } }; pl["areasSrc"] = new Dictionary<string, object> { { "src", "rv" }, { "grp", "Platinum" } }; }
+                try
+                {
+                    Show("plan"); var tg = tags(); var tx = texts();
+                    if (tg.Any(x => x.StartsWith("plan:areas-src") || x == "plan:vs-row")) throw new Exception("RivalsVision area rating still on RANKED PLAN");
+                    if (tx.Any(x => x.Contains("RIVALSVISION AREA RATING") || x.StartsWith("RV ") || x.StartsWith("RV:") || x.Contains("replay review"))) throw new Exception("RivalsVision wording on RANKED PLAN: " + tx.First(x => x.Contains("RIVALSVISION AREA RATING") || x.StartsWith("RV ") || x.StartsWith("RV:") || x.Contains("replay review")));
+                    if (pl != null && J.G(D, "mine") != null)
+                        foreach (var need in new[] { "plan:ranked-read", "plan:tiles:local", "plan:tile:opening", "plan:briefing:local", "plan:why", "plan:notcaptured", "plan:strengths", "plan:losing" })
+                            if (!tg.Contains(need)) throw new Exception("RANKED PLAN lacks " + need);
+                    if (pl != null && J.G(D, "mine") != null && !tx.Any(x => x.Contains(NeedsCapture))) throw new Exception("no \"" + NeedsCapture + "\" tag where there's no local source");
+                    Show("mystats"); tg = tags(); if (tg.Contains("rvr:card")) throw new Exception("STATS still shows RivalsVision's replay review card");
+                }
+                finally { if (pl != null) { if (hadA) pl["areas"] = ka; else pl.Remove("areas"); if (hadS) pl["areasSrc"] = ks; else pl.Remove("areasSrc"); } Show("home"); }
+                // one voice: a lean above during a losing streak never says "keep playing"
+                var mi = new Dictionary<string, object> {
+                    { "rankGraph", new object[] { new Dictionary<string, object> { { "rs", 4000.0 } }, new Dictionary<string, object> { { "rs", 3970.0 } }, new Dictionary<string, object> { { "rs", 3940.0 } } } },
+                    { "rankedStreak", new Dictionary<string, object> { { "n", 3.0 }, { "win", false } } },
+                    { "mmr", new Dictionary<string, object> { { "lean", "above" }, { "gain", 28.0 }, { "loss", 20.0 }, { "w", 5.0 }, { "l", 8.0 }, { "estRank", "Platinum III" }, { "sure", "low" } } } };
+                var rr = BuildRankedRead(mi);
+                if (!rr.Down || !rr.Losing || !rr.Why.Contains("treat that lean as weak") || !rr.Why.Contains("your trend is down and you've lost 3 in a row") || rr.Tilt == "" || !rr.Head.Contains("lost 3 in a row")) throw new Exception("ranked read: " + rr.Head + " | " + rr.Why);
+                if (MmrLeanTextFor(J.G(mi, "mmr"), mi).Contains("Keep playing")) throw new Exception("MMR card says keep playing during a slide");
+                if (BuildRankedRead(null).Head != "" || BuildRankedRead(new Dictionary<string, object>()).Head.Contains("NaN")) throw new Exception("ranked read with no data");
+            });
+            step("2.0 2D map replay: layouts normalized, schematic fallback, pins saved and drawn, fight filter, timeline sync, collector positions", () =>
+            {
+                var none = ResolveMapLayout(null); if (none.Source != "none" || none.Lines.Count != 0) throw new Exception("no map");
+                var nowhere = ResolveMapLayout("Nowhere Land 9"); if (nowhere.Source != "schematic" || nowhere.Picture != null) throw new Exception("unknown map isn't a schematic: " + nowhere.Source);
+                foreach (var k in OwnMarks().Keys.Where(x => !x.StartsWith("_")).Take(40))
+                {
+                    var L = ResolveMapLayout(k.Replace('-', ' '));
+                    if (L.Lines.Any(a => a.Any(v => v < 0 || v > 1)) || L.Points.Any(pt => pt.Item2 < 0 || pt.Item2 > 1 || pt.Item3 < 0 || pt.Item3 > 1)) throw new Exception(k + ": not normalized");
+                }
+                string tmp = Path.Combine(Path.GetTempPath(), "timestream-selftest-replays-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".json");
+                var keep = replays; var keepP = replaysPathTest; var keepI = inspectId; var keepT = inspectTab;
+                try
+                {
+                    replaysPathTest = tmp; replays = null;
+                    var g0 = J.A(J.G(D, "player"), "recent").FirstOrDefault(); string id = g0 != null ? J.S(g0, "id") : LiveUseSample();
+                    foreach (var m in new[] { new[] { "0:40", "death" }, new[] { "1:00", "round" }, new[] { "2:10", "ult" }, new[] { "6:00", "clip" } }) { string why = AddMarker(id, m[0], m[1], "", ""); if (why != "") throw new Exception(why); }
+                    mapFight = 0; mapScrub = -1; mapPinFor = ""; inspectId = id; inspectTab = "coach"; Show("match");
+                    var tg = tags();
+                    if (!tg.Contains("coach:map2d") || !tg.Contains("coach:map2d:canvas") || !tg.Contains("coach:map2d:none") || tg.Any(x => x.StartsWith("coach:map2d:dot:"))) throw new Exception("unpinned map: no canvas / no honest note / a made-up dot");
+                    if (!texts().Any(x => x.Contains(NoTracks))) throw new Exception("no \"" + NoTracks + "\"");
+                    if (PinMarker(id, 0, 1.5, 0.2) == "") throw new Exception("a pin outside the map was saved");
+                    if (PinMarker(id, 0, 0.25, 0.5) != "" || PinMarker(id, 2, 0.5, 0.4) != "" || PinMarker(id, 3, 0.8, 0.3) != "") throw new Exception("pin not saved");
+                    replays = null;   // reload from the temp file
+                    var rec = BuildTimeline(id);
+                    var d0 = rec.Events.First(e => e.Type == "death"); if (Math.Abs(d0.X - 0.25) > 1e-6 || Math.Abs(d0.Y - 0.5) > 1e-6) throw new Exception("pin not in the timeline");
+                    Show("match"); tg = tags();
+                    if (tg.Count(x => x.StartsWith("coach:map2d:dot:")) != 3 || tg.Contains("coach:map2d:none")) throw new Exception("pinned dots: " + tg.Count(x => x.StartsWith("coach:map2d:dot:")));
+                    // fight filter: fight 1 = the 0:40 death only
+                    var seq = MarkerSequence(rec); mapFight = 1; Show("match"); tg = tags();
+                    if (tg.Count(x => x.StartsWith("coach:map2d:dot:")) != 1 || !tg.Contains("coach:map2d:dot:death")) throw new Exception("fight filter");
+                    mapFight = 0; Show("match");
+                    // timeline tick → the map's scrub time
+                    var tick = els().FirstOrDefault(x => Equals(x.Tag, "coach:tick:ult")); mapScrub = -1;
+                    tick.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = tick });
+                    if (Math.Abs(mapScrub - 130) > 0.5) throw new Exception("timeline click didn't move the map to 2:10: " + mapScrub);
+                    var faded = els().Where(x => x.Tag is string && ((string)x.Tag).StartsWith("coach:map2d:dot:")).Count(x => x.Opacity < 0.5);
+                    if (faded != 1) throw new Exception("after 2:10 only the 6:00 clip should be faded: " + faded);
+                    var pb = els().FirstOrDefault(x => Equals(x.Tag, "coach:map2d:play")); if (pb == null) throw new Exception("no play button");
+                    // nothing other players: the VOD prompt still has no names / ids with pins in place
+                    string pr = CoachVodPrompt(id, null, null, null); if (System.Text.RegularExpressions.Regex.IsMatch(pr, @"\d{7,}")) throw new Exception("a long id in the prompt");
+                }
+                finally { replaysPathTest = keepP; replays = keep; inspectId = keepI; inspectTab = keepT; mapFight = 0; mapScrub = -1; mapPinFor = ""; try { File.Delete(tmp); } catch { } LiveClearSample(); Show("home"); }
+                // a record with no map and no events never throws
+                var empty = new LocalTimelineRecord(); var el = MapReplay("no-such-game", empty) as StackPanel;
+                if (el == null || !all(el).OfType<TextBlock>().Any(x => (x.Text ?? "").Contains(NoTracks))) throw new Exception("empty map replay");
+                // collector positions: own position 0..1 accepted and kept; anything else refused
+                string endIso = DateTimeOffset.Now.AddMinutes(-5).ToString("o");
+                string ok = "{\"schema\":\"match-ingest.v1\",\"source\":{\"name\":\"selftest\",\"kind\":\"manual\"},\"match\":{\"endedAt\":\"" + endIso + "\",\"mode\":\"Quick Play\",\"result\":\"win\",\"durationSec\":600},"
+                    + "\"me\":{\"heroIds\":[\"1036\"]},\"events\":[{\"at\":61,\"type\":\"death\",\"pos\":{\"x\":0.4,\"y\":0.6}}]}";
+                var vr = ExternalIngestSource.Validate(ok); if (!vr.Ok) throw new Exception("pos refused: " + vr.Why);
+                var ir = LocalTimelineRecord.FromIngest(vr); if (ir.Events.Count != 1 || Math.Abs(ir.Events[0].X - 0.4) > 1e-9 || ir.DurationSec != 600) throw new Exception("pos not kept");
+                if (ExternalIngestSource.Validate(ok.Replace("\"x\":0.4", "\"x\":1.4")).Ok || ExternalIngestSource.Validate(ok.Replace("{\"x\":0.4,\"y\":0.6}", "[1,2]")).Ok) throw new Exception("a bad pos was accepted");
+                var mr = MapReplay("collector", ir) as StackPanel; if (!all(mr).OfType<FrameworkElement>().Any(x => Equals(x.Tag, "coach:map2d:dot:death"))) throw new Exception("collector position not drawn");
+            });
+            step("2.0 MATCH copy and layout: HOW TO local first with RivalsVision collapsed, ATTACH without …, 2-zone COACH'S READ, nav on one row", () =>
+            {
+                var keepH = howOpen; var keepR = howRvOpen;
+                try
+                {
+                    howOpen = true; howRvOpen = false; Show("match"); var tx = texts();
+                    if (!tx.Contains("1. LOCAL FIRST (on this PC, nothing sent anywhere)") || !tx.Contains("▸ RIVALSVISION FALLBACK (optional)") || tx.Any(x => x.StartsWith("4. FALLBACK A"))) throw new Exception("HOW TO: RivalsVision ways not collapsed");
+                }
+                finally { howOpen = keepH; howRvOpen = keepR; }
+                if (els().OfType<TextBlock>().Any(x => (x.Text ?? "").Contains("ATTACH MY VIDEO…"))) throw new Exception("ATTACH label still has …");
+                var g0 = J.A(J.G(D, "player"), "recent").FirstOrDefault();
+                if (g0 != null)
+                {
+                    var keepI = inspectId; var keepT = inspectTab;
+                    try
+                    {
+                        inspectId = J.S(g0, "id"); inspectTab = "coach"; Show("match"); var tg = tags();
+                        int top = tg.IndexOf("coach:top"), bar = tg.IndexOf("coach:scrub"), map = tg.IndexOf("coach:map2d"), an = tg.IndexOf("coach:card:analytics"), mu = tg.IndexOf("coach:card:matchup"), im = tg.IndexOf("coach:card:impact"), rp = tg.IndexOf("coach:card:replay");
+                        if (top < 0 || bar < top || map < bar || an < map || mu < an || im < mu || rp < im || tg.Count(x => x == "coach:server") != 1) throw new Exception("board order: " + string.Join(",", new[] { top, bar, map, an, mu, im, rp }));
+                    }
+                    finally { inspectId = keepI; inspectTab = keepT; Show("home"); }
+                }
+                // the tab row at a standard desktop width: one row (GUIDE never wraps)
+                if (!narrow && ActualWidth >= 1400)
+                {
+                    UpdateLayout(); var tabs = nav.Children.OfType<FrameworkElement>().Where(x => x.IsVisible).ToList();
+                    if (tabs.Count > 1) { double y0 = tabs[0].TranslatePoint(new Point(0, 0), nav).Y; var off = tabs.FirstOrDefault(x => Math.Abs(x.TranslatePoint(new Point(0, 0), nav).Y - y0) > 4); if (off != null) throw new Exception("the tab row wraps at " + ActualWidth + " px"); }
+                }
+            });
+        }
+    }
+}

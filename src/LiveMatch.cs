@@ -49,7 +49,8 @@ namespace RivalsCompanion
         Border liveHost; DispatcherTimer liveTimer;
         static readonly object rvLock = new object(); static DateTime rvLast = DateTime.MinValue;
 
-        string ReplaysPath { get { return System.IO.Path.Combine(root, "data", "replays.json"); } }
+        string replaysPathTest;   // self-test only: a temp file (Local17.cs marker test), so data\replays.json is never touched
+        string ReplaysPath { get { return replaysPathTest ?? System.IO.Path.Combine(root, "data", "replays.json"); } }
         Dictionary<string, object> replays;
         Dictionary<string, object> Replays()
         {
@@ -62,7 +63,7 @@ namespace RivalsCompanion
         Dictionary<string, object> ReplaySaved { get { return (Dictionary<string, object>)Replays()["saved"]; } }
         bool SaveReplays()
         {
-            if (SelfTest) return true;   // the self-test never writes the user's files
+            if (SelfTest && replaysPathTest == null) return true;   // the self-test never writes the user's files
             try { WriteJsonFile(ReplaysPath, Replays(), badFiles.Contains(ReplaysPath), true); return true; }
             catch (Exception ex) { SetLiveNote("Couldn't save replays.json: " + ex.Message, P.Red); return false; }
         }
@@ -461,7 +462,7 @@ namespace RivalsCompanion
             string uid = J.S(cfg, "player_id");
             if (!uidOk.IsMatch(uid))
             {
-                var nu = U.T("Add your Marvel Rivals UID with 👤 PLAYER to see your live status, replay codes and scoreboards here.", 13, P.Dim); nu.TextWrapping = TextWrapping.Wrap; nu.Margin = new Thickness(0, 0, 0, 8);
+                var nu = EmptyState("Add your Marvel Rivals UID", "Your live status, replay codes and scoreboards show here once Timestream knows your UID. Before a game, COUNTER PICK works for everyone.", ActUid(), ActCounter()); nu.Margin = new Thickness(0, 0, 0, 8);
                 sp.Children.Add(nu); PlanSection(sp); HowToSection(sp);
                 liveHost.Child = sp; FillMatchLists(sp, false); return;
             }
@@ -744,15 +745,20 @@ namespace RivalsCompanion
                 }
             }
             sp.Children.Add(head);
-            double[] w = { 30, 190, 70, 80, 80, 150 };
+            // v1.7 (user): DAMAGE and HEALING use the free width with a thin bar each (scaled to the highest in this match); your row is highlighted.
+            // Numbers come only from this board (already loaded, memory only).
+            double[] w = { 30, 200, 80, -1, -1, 150 };
             string[] hd = { "", "PLAYER", "K/D/A", "DAMAGE", "HEALING", "RANK" };
-            Func<Grid> newRow = () => { var g = new Grid { Margin = new Thickness(0, 1, 0, 1) }; foreach (var x in w) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(x) }); return g; };
+            Func<Grid> newRow = () => { var g = new Grid { Margin = new Thickness(6, 1, 6, 1) }; foreach (var x in w) g.ColumnDefinitions.Add(new ColumnDefinition { Width = x < 0 ? new GridLength(-x, GridUnitType.Star) : new GridLength(x) }); return g; };
+            Func<string, double> maxOf = k => Math.Max(1, b.Players.Select(p => J.N(J.G(p, "stats"), k)).Where(v => !double.IsNaN(v)).DefaultIfEmpty(0).Max());
+            double maxDmg = maxOf("damage"), maxHeal = maxOf("healing");
             foreach (int camp in new[] { me, them })
             {
                 var ps = b.Players.Where(p => (int)Math.Max(-1, J.N(p, "camp")) == camp).ToList(); if (ps.Count == 0) continue;
                 var th = U.T((camp == me && b.MyCamp >= 0 ? "YOUR TEAM" : camp == me ? "TEAM 1" : "OTHER TEAM") + (b.Winner == camp ? "  ·  WON" : b.Winner >= 0 ? "  ·  LOST" : ""), 12, camp == me ? P.Blue : P.Red, FontWeights.Bold);
                 th.Margin = new Thickness(0, 8, 0, 2); sp.Children.Add(th);
-                var hg = newRow(); for (int i = 0; i < hd.Length; i++) { var t = U.T(hd[i], 10.5, P.Dim2, FontWeights.Bold); Grid.SetColumn(t, i); hg.Children.Add(t); } sp.Children.Add(hg);
+                var hg = newRow(); for (int i = 0; i < hd.Length; i++) { var t = U.T(hd[i], 10.5, P.Dim2, FontWeights.Bold); Grid.SetColumn(t, i); hg.Children.Add(t); }
+                sp.Children.Add(new Border { Child = hg, BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = Brushes.Transparent });
                 foreach (var p in ps)
                 {
                     var g = newRow(); var st = J.G(p, "stats");
@@ -765,16 +771,44 @@ namespace RivalsCompanion
                     Grid.SetColumn(nm, 1); g.Children.Add(nm);
                     Func<string, string> num = k => { double v = J.N(st, k); return double.IsNaN(v) ? "—" : v.ToString("#,0", CultureInfo.InvariantCulture); };
                     var cells = new[] { num("kills") + "/" + num("deaths") + "/" + num("assists"), num("damage"), num("healing"), J.S(J.G(p, "rank"), "name") };
-                    for (int i = 0; i < cells.Length; i++) { var t = U.T(cells[i], 12, i == 3 ? P.Dim : P.Text); t.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(t, i + 2); g.Children.Add(t); }
-                    sp.Children.Add(g);
+                    Brush barB = isMe ? (Brush)P.Yellow : camp == me && b.MyCamp >= 0 ? (Brush)P.Blue : P.Red;
+                    for (int i = 0; i < cells.Length; i++)
+                    {
+                        var t = U.T(cells[i], 12, i == 3 ? P.Dim : P.Text, isMe && i < 3 ? FontWeights.SemiBold : FontWeights.Normal); t.VerticalAlignment = VerticalAlignment.Center;
+                        FrameworkElement cell = t;
+                        if (i == 1 || i == 2)
+                        {
+                            double v = J.N(st, i == 1 ? "damage" : "healing");
+                            var cc = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0), Tag = "board:bar" }; cc.Children.Add(t);
+                            var bar = U.Bar(double.IsNaN(v) ? 0 : v / (i == 1 ? maxDmg : maxHeal), barB, 3); bar.Margin = new Thickness(0, 2, 0, 0); bar.Opacity = isMe ? 1 : 0.75; cc.Children.Add(bar);
+                            cell = cc;
+                        }
+                        Grid.SetColumn(cell, i + 2); g.Children.Add(cell);
+                    }
+                    // your row: a soft yellow band with a yellow edge; every row has the same border width, so the columns stay aligned
+                    var rowB = new Border { Child = g, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(0, 2, 0, 2),
+                        BorderBrush = isMe ? (Brush)P.Yellow : Brushes.Transparent, Background = isMe ? P.B("#FFD23F", 0.08) : Brushes.Transparent, Tag = isMe ? "board:me" : "board:row" };
+                    sp.Children.Add(rowB);
                 }
             }
             var bt = U.Row();
             if (b.Code != "") bt.Children.Add(U.Button("COPY REPLAY CODE", () => CopyCode(b.Code)));
-            bt.Children.Add(U.Button("OPEN ON RIVALSVISION ↗", () => Open(RvBase + "/match/" + id)));
+            // 1.7.0-local: your own data comes first; the website is an explicit fallback (opens your browser, nothing is fetched by Timestream)
+            // 2.0: the website link sits behind an opt-in "⋯" toggle (collapsed by default)
+            bool rvOpen = boardMoreOpen == id;
+            var more = U.Button(rvOpen ? "⋯ LESS" : "⋯", () => { boardMoreOpen = rvOpen ? "" : id; RenderLive(); }); more.Tag = "board:more"; more.Opacity = 0.7;
+            more.ToolTip = rvOpen ? "Hide the optional website link" : "More: an optional link to this match's public page (needs internet)";
+            bt.Children.Add(more);
+            if (rvOpen)
+            {
+                var rvb = U.Button("FALLBACK: VIEW ON RIVALSVISION ↗", () => Open(RvBase + "/match/" + id)); rvb.Opacity = 0.7; rvb.Tag = "board:rvfallback";
+                rvb.ToolTip = "Optional, needs internet: opens this match's public page in your browser. Everything above works offline from your own saved data.";
+                bt.Children.Add(rvb);
+            }
             bt.Margin = new Thickness(-5, 8, 0, 0); sp.Children.Add(bt);
             return sp;
         }
+        internal string boardMoreOpen = "";   // 2.0: which scoreboard shows its optional website link
         static string SafeHero(string id) { id = id ?? ""; return id.Length > 4 ? id.Substring(0, 4) : id; }
 
         // ---------------------------------------------------------------- PLAN THIS MATCH (typed in by you)

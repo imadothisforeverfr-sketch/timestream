@@ -2305,6 +2305,16 @@ try:   # 1.6.2: the Impact Score, targets and Tilt Guard numbers drop on their o
             # 1.6.2: long sessions (game 4 onwards vs games 1-3) and the game right after a win / a loss, from your own saved games
             mine['tilt']['fatigue'] = session_fatigue(sq, _sc_of)
             mine['tilt'].update(after_result(sq))
+            # 1.6.10: the same checks on ranked games only, for RANKED PLAN (which shows ranked and nothing else)
+            _rk_aft = [x for x in (_sc_of(m) for m in after_losses(rk)) if x is not None]
+            _rk_l3 = [x for x in (_sc_of(m) for m in rk[-3:]) if x is not None]
+            _rk_all = [x for x in (_sc_of(m) for m in rk) if x is not None]
+            _rt = {'ieAfter': _avg(_rk_aft), 'ieAfterN': len(_rk_aft), 'ieAll': _avg(_rk_all), 'ieLast3': _avg(_rk_l3) if len(_rk_l3) == 3 else None,
+                   'ieDrop': bool(len(_rk_l3) == 3 and _rk_all and _avg(_rk_l3) <= _avg(_rk_all) - 15), 'fatigue': session_fatigue(rk, _sc_of)}
+            _rt.update(after_result(rk))
+            _rs = mine.get('rankedStreak') or {}
+            _rt['warn'] = bool((_rs.get('n') or 0) >= 2 and not _rs.get('win'))
+            mine['tilt']['ranked'] = _rt
             _party = load_json(os.path.join(HERE, 'data', 'party.json'), {})
             mine['party'] = party_split(hist['matches'], _party if isinstance(_party, dict) else {}, {u: g['s'] for u, g in _scored.items()})
             mine['deaths'] = death_causes(_mom, _rsaved, hist['matches'])   # 1.6.8 Phase 5: how you die, your own tags only

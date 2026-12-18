@@ -27,12 +27,12 @@ namespace RivalsCompanion
         internal class RosterRow { public string Label, Sub, Right, RightTip; public Brush LabelBrush, RightBrush; public List<Hero> Heroes = new List<Hero>(); public Action Click; public string Tag; }
         internal class RosterGroup { public string Title, Sub; public List<Tuple<string, Brush, string>> Chips = new List<Tuple<string, Brush, string>>(); public List<RosterRow> Rows = new List<RosterRow>(); public bool Folded; public Action Toggle; }
 
-        UIElement RosterCard(string title, string tag, string intro, List<RosterGroup> groups, string empty)
+        UIElement RosterCard(string title, string tag, string intro, List<RosterGroup> groups, string empty, Func<FrameworkElement> emptyView = null)
         {
             var s = new StackPanel { Tag = tag };
             s.Children.Add(U.Section(title));
             if (intro != "") { var it = U.T(intro, 12, P.Dim); it.TextWrapping = TextWrapping.Wrap; it.Margin = new Thickness(0, -4, 0, 8); s.Children.Add(it); }
-            if (groups.Count == 0) { s.Children.Add(U.T(empty, 13, P.Dim)); return U.Card(s); }
+            if (groups.Count == 0) { s.Children.Add(emptyView != null ? emptyView() : U.T(empty, 13, P.Dim)); return U.Card(s); }
             foreach (var g in groups)
             {
                 var gb = new StackPanel();
@@ -139,14 +139,14 @@ namespace RivalsCompanion
                     {
                         Label = (o == "win" ? "WIN" : o == "loss" ? "LOSS" : "—") + "   " + (hs.Count > 0 ? string.Join(" → ", hs.Select(x => x.Name)) : "Unknown hero") + "   " + J.S(m, "k") + "/" + J.S(m, "d") + "/" + J.S(m, "a"),
                         LabelBrush = o == "win" ? (Brush)P.Green : o == "loss" ? (Brush)P.Red : P.Text,
-                        Sub = (J.S(m, "map") != "" ? J.S(m, "map") : "Unknown map") + "  ·  " + J.S(m, "mode") + "  ·  " + UnixToLocal(J.N(m, "t")).ToString("HH:mm", CultureInfo.InvariantCulture),
+                        Sub = (J.S(m, "map") != "" ? J.S(m, "map") : "Unknown map") + "  ·  " + J.S(m, "mode") + "  ·  " + UnixToLocal(J.N(m, "t")).ToString("HH:mm", CultureInfo.InvariantCulture) + (MarkerCount(id) > 0 ? "  ·  ⏱ " + MarkerCount(id) : ""),
                         Right = double.IsNaN(ie) ? "—" : Math.Round(ie).ToString(CultureInfo.InvariantCulture), RightBrush = IeBrush(ie), RightTip = double.IsNaN(ie) ? "No Impact Score for this game yet" : "Impact Score " + Math.Round(ie) + " / 100",
                         Heroes = hs, Tag = "sessions:row", Click = () => InspectGame(id, "analysis")
                     });
                 }
                 groups.Add(g);
             }
-            return RosterCard("Your sessions", "match:sessions", "Your saved games grouped into sessions (less than 45 minutes apart). Click a game for its breakdown.", groups, "No saved games yet. They show here after a refresh.");
+            return RosterCard("Your sessions", "match:sessions", "Your saved games grouped into sessions (less than 45 minutes apart). Click a game for its breakdown.", groups, "No saved games yet. They show here after a refresh.", () => GamesEmpty("Sessions"));
         }
         readonly HashSet<int> sessionsFolded = new HashSet<int>();   // flipped from the default (newest open, older folded)
         static DateTime UnixToLocal(double t) { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(double.IsNaN(t) ? 0 : t).ToLocalTime(); }
@@ -260,10 +260,10 @@ namespace RivalsCompanion
         {
             var sp = new StackPanel { Tag = "inspect:card" };
             var head = new DockPanel();
-            var pick = U.T("Pick ▸ BREAKDOWN on any game below", 11.5, P.Dim2); pick.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(pick, Dock.Right); head.Children.Add(pick);
+            if (id != "") { var pick = U.T("Pick ▸ BREAKDOWN on any game below", 11.5, P.Dim2); pick.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(pick, Dock.Right); head.Children.Add(pick); }
             head.Children.Add(U.Section("Match breakdown"));
             sp.Children.Add(head);
-            if (id == "") { sp.Children.Add(U.T("No games yet. Your games show here after a refresh.", 13, P.Dim)); return sp; }
+            if (id == "") { sp.Children.Add(GamesEmpty("Breakdowns (result, K/D/A, damage and healing against your lobby)")); return sp; }
             var row = LiveList().FirstOrDefault(r => r.Id == id);
             var sv = J.G(ReplaySaved, id); var rec = J.A(J.G(D, "player"), "recent").FirstOrDefault(x => J.S(x, "id") == id);
             var ms = J.G(MatchStats(), id); var me = J.G(ms, "me");
@@ -289,6 +289,11 @@ namespace RivalsCompanion
             strip.Children.Add(tile("MAP · MODE", (map != "" ? map : "—") + (mode != "" ? " · " + mode : ""), P.Text));
             strip.Children.Add(tile("LENGTH", double.IsNaN(dur) || dur <= 0 ? "—" : ((int)(dur / 60)) + ":" + ((int)(dur % 60)).ToString("00"), P.Text));
             double ie = J.N(rec, "ie"); strip.Children.Add(tile("IMPACT", double.IsNaN(ie) ? "—" : Math.Round(ie) + " / 100", IeBrush(ie)));
+            // v1.7 pass 2: how complete this game's data is, and your markers (same numbers as COACH'S READ)
+            var conf = tile("DATA", me != null ? "Full line" : (sv ?? rec) != null && !double.IsNaN(k) ? "K/D/A only" : "—", me != null ? (Brush)P.Green : P.Dim);
+            ((FrameworkElement)conf).Tag = "inspect:conf"; ((FrameworkElement)conf).ToolTip = me != null ? "Your stat line from your own match page or a scoreboard line you confirmed: HIGH confidence." : "Only kills, deaths and assists from the match list: LOW confidence.";
+            strip.Children.Add(conf);
+            if (MarkerCount(id) > 0) { var mt = tile("MARKERS", "⏱ " + MarkerCount(id), P.Yellow); ((FrameworkElement)mt).Tag = "inspect:markers"; strip.Children.Add(mt); }
             // codes fetched from public match pages show only while live match is on; a code you saved (★) is yours and always shows
             string code = RvLiveOn ? CodeFor(id) : ""; if (code == "") code = J.S(sv, "code");
             var idBox = U.Col(U.T("REPLAY ID", 10, P.Dim2, FontWeights.Bold));
@@ -301,13 +306,14 @@ namespace RivalsCompanion
 
             // tabs
             var tabs = U.Wrap(); tabs.Margin = new Thickness(0, 0, 0, 8); tabs.Tag = "inspect:tabs";
-            foreach (var t in new[] { new[] { "scoreboard", "SCOREBOARD" }, new[] { "analysis", "ANALYSIS" }, new[] { "notes", "NOTES (" + NotesFor(id).Count + ")" } })
+            foreach (var t in new[] { new[] { "scoreboard", "SCOREBOARD" }, new[] { "analysis", "ANALYSIS" }, new[] { "notes", "NOTES (" + NotesFor(id).Count + ")" }, new[] { "coach", "COACH'S READ" } })
             {
                 string key = t[0]; var tb = U.SubTab(t[1], inspectTab == key, () => { inspectTab = key; RenderLive(); }, 12); tb.Tag = "inspect:tab:" + key; tabs.Children.Add(tb);
             }
             sp.Children.Add(tabs);
             if (inspectTab == "scoreboard") sp.Children.Add(InspectScoreboard(id, row, bd));
             else if (inspectTab == "notes") sp.Children.Add(InspectNotes(id));
+            else if (inspectTab == "coach") sp.Children.Add(Safe("coach's read", () => InspectCoach(id, mode, map, outc)));   // v1.7 (Engine17.cs)
             else { sp.Children.Add(InspectAnalysis(ms, me, dur, h)); sp.Children.Add(LobbyInsights(id, row, bd)); }
             return sp;
         }
@@ -328,8 +334,7 @@ namespace RivalsCompanion
             var s = new StackPanel { Tag = "inspect:analysis" };
             if (me == null)
             {
-                var t = U.T("No stat line saved for this game yet. It comes with the next refresh (your own match page), or read the end-of-match scoreboard with READ MY SCREEN.", 12.5, P.Dim);
-                t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t); return s;
+                s.Children.Add(EmptyState("", "No stat line saved for this game yet. It comes with the next refresh (your own match page), or read the end-of-match scoreboard with READ MY SCREEN.", ActUpdate(), ActReadScreen())); return s;
             }
             string role = J.S(me, "role"); if (role == "" && h != null) role = h.Role;
             var lob = J.G(J.G(ms, "lobby"), role);
@@ -339,12 +344,16 @@ namespace RivalsCompanion
             var left = new StackPanel { Margin = new Thickness(0, 0, narrow ? 0 : 14, 0) }; var right = new StackPanel();
             left.Children.Add(CompareBar("Damage dealt", mine10("dmg"), lob10("dmg"), true));
             left.Children.Add(CompareBar("Healing given", mine10("heal"), lob10("heal"), true));
-            left.Children.Add(CompareBar("Damage boost received", double.NaN, double.NaN, true));
             right.Children.Add(CompareBar("Damage taken", mine10("tk"), lob10("tk"), null));
-            right.Children.Add(CompareBar("Healing received", double.NaN, double.NaN, true));
+            // v1.7: the two numbers only the game's servers have, as one line instead of two empty bars
+            var nc = new DockPanel { Tag = "inspect:notcaptured", Margin = new Thickness(0, 2, 0, 8) };
+            var ncv = U.T(LocalTimelineRecord.NotCaptured, 12, P.Dim2); DockPanel.SetDock(ncv, Dock.Right); nc.Children.Add(ncv);
+            nc.Children.Add(U.T("Healing received · Damage boost received", 12, P.Dim));
+            nc.ToolTip = "These two numbers are only on the game's own servers, which Timestream doesn't read.";
+            right.Children.Add(nc);
             if (narrow) { s.Children.Add(left); s.Children.Add(right); }
             else { cols.Children.Add(U.At(left, 0)); cols.Children.Add(U.At(right, 1)); s.Children.Add(cols); }
-            var lg = U.T("Per 10 minutes. The thin line is the lobby average for " + (role == "" ? "your role" : role.ToLowerInvariant() + "s") + " in this game. — means it isn't on your match page.", 11, P.Dim2);
+            var lg = U.T("Per 10 minutes. The thin line is the lobby average for " + (role == "" ? "your role" : role.ToLowerInvariant() + "s") + " in this game.", 11, P.Dim2);
             lg.TextWrapping = TextWrapping.Wrap; lg.Margin = new Thickness(0, 2, 0, 10); s.Children.Add(lg);
 
             // the stat table
@@ -528,7 +537,8 @@ namespace RivalsCompanion
             var games = GamesWithNotes();
             if (games.Count == 0 && pend.Count == 0)
             {
-                var t = U.T("Notes you write show here: ⏱ on a game, the note on a saved replay, moments and pasted events. Nothing yet.", 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
+                s.Children.Add(J.A(J.G(D, "player"), "recent").Length == 0 ? GamesEmpty("Notes")
+                    : EmptyState("No notes yet", "Notes you write show here: ⏱ on a game, the note on a saved replay, moments and pasted events, and notes typed during a match.", null));
                 return U.Card(s);
             }
             foreach (var id in games.Take(notesShowAll ? 40 : 6))
@@ -630,7 +640,7 @@ namespace RivalsCompanion
                         if (tab == "notes" && !tg.Contains("inspect:notes")) throw new Exception("notes tab empty");
                     }
                     var withStats = rows.FirstOrDefault(r => J.G(MatchStats(), r.Id) != null);
-                    if (withStats != null) { inspectId = withStats.Id; inspectTab = "analysis"; Show("match"); if (tags().Count(x => x == "inspect:bar") != 5) throw new Exception("expected 5 comparison bars"); }
+                    if (withStats != null) { inspectId = withStats.Id; inspectTab = "analysis"; Show("match"); if (tags().Count(x => x == "inspect:bar") != 3 || !tags().Contains("inspect:notcaptured")) throw new Exception("expected 3 comparison bars + the not-captured line"); }
                     // a game with no stat line at all: no error, no bars
                     inspectId = "no_such_game_1"; FillInspect(); if (inspectId == "no_such_game_1") throw new Exception("unknown game should fall back to the newest");
                     var el = MatchInspect("no_such_game_2"); if (el == null) throw new Exception("no view for a game without data");
@@ -679,6 +689,28 @@ namespace RivalsCompanion
                     if (keepP == null) Replays().Remove("pending"); else Replays()["pending"] = keepP;
                     inspectId = keepI; inspectTab = keepT;
                 }
+            });
+            step("1.6.10 tilt guard: lines instead of a paragraph; few games, missing and partial data", () =>
+            {
+                Func<List<FrameworkElement>, string, int> cnt = (l, tg) => l.Count(x => (x.Tag as string) == tg);
+                Func<List<FrameworkElement>, string> txt = l => string.Join("|", l.SelectMany(x => all(x)).OfType<TextBlock>().Select(x => x.Text ?? ""));
+                var none = TiltLines(new Dictionary<string, object>());
+                if (cnt(none, "tilt:none") != 1 || cnt(none, "tilt:row") != 0 || cnt(none, "tilt:verdict") != 0) throw new Exception("empty data: one 'no games yet' line, nothing else");
+                if (cnt(TiltLines(null), "tilt:none") != 1) throw new Exception("null data");
+                var few = TiltLines(new Dictionary<string, object> { { "g", 2 }, { "wr", 0 }, { "allWr", 55 }, { "ieAfterN", 0 }, { "ieAll", 50 } });
+                string ft = txt(few);
+                if (cnt(few, "tilt:row") != 1 || !ft.Contains("needs 3 games (2/3)") || cnt(few, "tilt:verdict") != 0) throw new Exception("few games: a row saying it needs 3 games, no verdict (" + ft + ")");
+                if (ft.Contains("NaN") || !ft.Contains("|—|55% · 50")) throw new Exception("few games: no number under 3 games (" + ft + ")");
+                var full = TiltLines(new Dictionary<string, object> { { "g", 16 }, { "wr", 69 }, { "allWr", 58 }, { "rg", 2 }, { "rwr", 50 }, { "rAllWr", 50 }, { "ieAfter", 42 }, { "ieAfterN", 16 }, { "ieAll", 51 },
+                    { "fatigue", new Dictionary<string, object> { { "early", 58 }, { "earlyN", 36 }, { "late", 58 }, { "lateN", 52 }, { "ieEarly", 55 }, { "ieLate", 48 }, { "from", 4 }, { "tired", false } } },
+                    { "afterWin", 59 }, { "afterWinN", 51 }, { "afterLoss", 56 }, { "afterLossN", 36 } });
+                string fu = txt(full);
+                if (cnt(full, "tilt:row") != 5 || cnt(full, "tilt:verdict") != 2) throw new Exception("full data: 5 rows, 2 verdicts (" + cnt(full, "tilt:row") + "/" + cnt(full, "tilt:verdict") + ")");
+                if (!fu.Contains("69% · 42|58% · 51") || !fu.Contains("Game 4+ of a session") || !fu.Contains("After a losing run you still win more, but your Impact Score drops (42 vs 51)") || fu.Contains("NaN")) throw new Exception("full data text: " + fu);
+                var part = TiltLines(new Dictionary<string, object> { { "g", 6 }, { "wr", 50 }, { "allWr", 50 }, { "fatigue", new Dictionary<string, object> { { "early", 60 }, { "earlyN", 3 }, { "late", 40 }, { "lateN", 9 } } }, { "afterWin", 60 }, { "afterWinN", 4 } });
+                string pt = txt(part);
+                if (cnt(part, "tilt:row") != 3 || !pt.Contains("Game 4+ of a session|3 games: too few to judge") || !pt.Contains("Right after a win|4 games: too few to judge") || pt.Contains("Right after a loss") || cnt(part, "tilt:verdict") != 1)
+                    throw new Exception("partial data: thin rows shown as too few, no session verdict (" + pt + ")");
             });
             step("1.6.9 notes: read in the app (MATCH card, breakdown, STATS)", () =>
             {

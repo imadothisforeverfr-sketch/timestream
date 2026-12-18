@@ -28,7 +28,7 @@ namespace RivalsCompanion
         {
             string l = J.S(a, "l"); double sc = J.N(a, "score"), n = J.N(a, "n");
             if (double.IsNaN(sc)) return l + ": not graded yet (" + (double.IsNaN(n) ? 0 : n) + " of " + 5 + " games with a full stat line)";
-            if (J.S(a, "src") == "rv") return l + ": " + sc + "% of your ults got something (RivalsVision's review; no local source records ults)";
+            if (J.S(a, "src") == "rv") return l + ": " + LocalTimelineRecord.NotCaptured + " (no local source records what an ult got; " + NeedsCapture.ToLowerInvariant() + ")";
             return l + ": " + J.S(a, "grade") + " (" + sc + "/100, last 10 of " + n + " games)";
         }
         UIElement GradesCard()
@@ -47,20 +47,20 @@ namespace RivalsCompanion
             foreach (var a in J.A(g, "areas"))
             {
                 var row = U.Cols(-46, 1, -150); row.Margin = new Thickness(0, 3, 0, 3);
-                double sc = J.N(a, "score"); string gr = J.S(a, "grade"); bool rvOnly = J.S(a, "src") == "rv";
+                bool rvOnly = J.S(a, "src") == "rv"; double sc = rvOnly ? double.NaN : J.N(a, "score"); string gr = J.S(a, "grade");   // 2.0: no RivalsVision number
                 Brush col = double.IsNaN(sc) ? P.Dim2 : sc >= 60 ? (Brush)P.Green : sc >= 45 ? P.Yellow : P.Red;
-                var badge = U.Slant(U.H(double.IsNaN(sc) ? "–" : rvOnly ? "RV" : gr, 15, P.Black), double.IsNaN(sc) ? (Brush)P.Panel2 : col, new Thickness(8, 1, 8, 1), -12);
+                var badge = U.Slant(U.H(double.IsNaN(sc) ? "–" : gr, 15, P.Black), double.IsNaN(sc) ? (Brush)P.Panel2 : col, new Thickness(8, 1, 8, 1), -12);
                 badge.HorizontalAlignment = HorizontalAlignment.Left; row.Children.Add(U.At(badge, 0));
                 var nm = U.Col(U.T(J.S(a, "l"), 13.5, P.Text, FontWeights.SemiBold), U.Bar(double.IsNaN(sc) ? 0 : sc / 100, col, 5));
                 nm.Margin = new Thickness(6, 0, 10, 0); nm.ToolTip = GradeLine(a); row.Children.Add(U.At(nm, 1));
-                double rv = J.N(a, "rv"); string ag = J.S(a, "agree");
-                string rt = double.IsNaN(rv) ? "RV: —" : "RV " + (rv >= 0 ? "+" : "−") + Math.Abs(rv).ToString("0.0", CultureInfo.InvariantCulture) + (ag == "True" ? "  ✓ agrees" : ag == "False" ? "  ≠ differs" : "");
-                var rtb = U.T(rt, 12, ag == "False" ? P.Orange : P.Dim, FontWeights.SemiBold); rtb.VerticalAlignment = VerticalAlignment.Center;
-                rtb.ToolTip = "RivalsVision's rating of this area against players of your rank and job (0 = typical). When they differ, RivalsVision's review sees fights Timestream's numbers can't.";
+                double gn = J.N(a, "n");
+                string rt = rvOnly ? NeedsCapture : double.IsNaN(sc) ? "not graded yet" : (double.IsNaN(gn) ? "" : gn + " games");
+                var rtb = U.T(rt, 11.5, rvOnly || double.IsNaN(sc) ? P.Dim2 : P.Dim, FontWeights.SemiBold); rtb.VerticalAlignment = VerticalAlignment.Center; rtb.TextWrapping = TextWrapping.Wrap; rtb.Tag = rvOnly ? "plan:grades:needs" : "plan:grades:n";
+                rtb.ToolTip = GradeLine(a);
                 row.Children.Add(U.At(rtb, 2));
                 s.Children.Add(row);
             }
-            s.Children.Add(SrcLine("Timestream's grade from data\\match-stats.json and your saved screens; the RV column is RivalsVision's area rating"));
+            s.Children.Add(SrcLine("Timestream's grade from data\\match-stats.json and your saved screens (your role in your own lobbies and your own usual)"));
             return U.Card(s);
         }
 

@@ -881,9 +881,17 @@ namespace RivalsCompanion
             double frac = Math.Min(1, Math.Max(0, (score - 3000) / Math.Max(1, goalScore - 3000)));
             var bar = U.Bar(frac, P.G(0, "#8E2DE2", "#FF4D5E", "#FFD23F"), 8); bar.Margin = new Thickness(0, 6, 0, 2); s.Children.Add(bar);
             var line = U.T(Math.Round(score) + " points  ·  " + Math.Ceiling(togo) + " to go  ·  +" + Math.Round(road.W) + " / −" + Math.Round(road.L), 11.5, P.B("#FFFFFF", 0.7));
-            line.ToolTip = "Points per ranked win and loss: " + RoadPts(road) + ". " + (RoadGames(road, left) != "" ? RoadGames(road, left) + "." : "");
+            line.ToolTip = "Points per ranked win and loss: " + RoadPts(road) + ".";
             s.Children.Add(line);
-            if (RoadGames(road, left) != "") s.Children.Add(U.T(RoadGames(road, left), 11.5, P.B("#FFFFFF", 0.7)));
+            // v1.7 (user, 2026-12-18): the same trend line as RANKED PLAN's WINS NEEDED, instead of the games estimate
+            if (togo > 0)
+            {
+                var trend = RankTrend(J.G(D, "mine"));
+                var tl = U.T(RankTrendText(trend), 11.5, RankTrendBrush(trend), FontWeights.SemiBold); tl.Tag = "home:trend"; tl.TextWrapping = TextWrapping.Wrap;
+                if (trend.State == "few") tl.Foreground = P.B("#FFFFFF", 0.7);
+                tl.ToolTip = "Rank score change over the ranked games in RANKED PLAN's RANK SCORE chart: more than +15 is trending toward your goal, ±15 holding steady, more than −15 down trending away.";
+                s.Children.Add(tl);
+            }
             s.Cursor = System.Windows.Input.Cursors.Hand; s.ToolTip = "Open your Ranked plan"; U.Click(s, () => Show("plan"));
             return s;
         }
@@ -918,6 +926,7 @@ namespace RivalsCompanion
         }
 
         static T LinkTile<T>(string tip, Action go, T el) where T : FrameworkElement { Link(el, tip, go); return el; }
+        static Border TrendTile(Border tile, RankTrendInfo t, double togo) { if (togo > 0) StyleTrendSub(tile, t, "home:trend"); return tile; }
 
         UIElement YourSeasonCard(object p, TimeSpan? left)
         {
@@ -931,9 +940,9 @@ namespace RivalsCompanion
                 int level = (int)Math.Floor((score - 3000) / 100) + 1;
                 double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
                 var road = Road(score, goal); double wins = road.WinsToGo;
-                string perDay = RoadGames(road, left);
+                var trend = RankTrend(J.G(D, "mine"));   // v1.7: same trend line as RANKED PLAN (no games estimate)
                 var yt = Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null); Link(yt, "Open RANKED PLAN: your rank, rank score over time and the countdown", () => ShowAt("plan", null)); tiles.Children.Add(yt);
-                tiles.Children.Add(LinkTile("Open RANKED PLAN's countdown: points to go, wins needed, change the goal", () => ShowAt("plan", null), Tile("TO " + GoalName().ToUpperInvariant(), togo <= 0 ? "DONE" : "≈ " + wins + " wins", togo <= 0 ? (Brush)P.Green : P.HotV, togo <= 0 ? "goal reached" : (perDay != "" ? perDay : Math.Ceiling(togo) + " points to go"), double.NaN, null)));
+                tiles.Children.Add(LinkTile("Open RANKED PLAN's countdown: points to go, wins needed, change the goal", () => ShowAt("plan", null), TrendTile(Tile("TO " + GoalName().ToUpperInvariant(), togo <= 0 ? "DONE" : "≈ " + wins + " wins", togo <= 0 ? (Brush)P.Green : P.HotV, togo <= 0 ? "goal reached" : RankTrendText(trend), double.NaN, null), trend, togo)));
             }
             else tiles.Children.Add(LinkTile("Open RANKED PLAN", () => ShowAt("plan", null), Tile("RANK", J.S(p, "rank") != "" ? J.S(p, "rank") : "Unranked", P.Text, "this season", double.NaN, null)));
 

@@ -141,7 +141,7 @@ namespace RivalsCompanion
             string vid = VideoOf(id);
             if (vid == "")
             {
-                var b = U.Button("▶ ATTACH MY VIDEO…", () => PickVideo(id)); b.Tag = "replay:attach";
+                var b = U.Button("▶ ATTACH MY VIDEO", () => PickVideo(id)); b.Tag = "replay:attach";
                 b.ToolTip = "Your own recording of this game (for example from your recorder or Windows Game Bar). Only its path is kept; Timestream never copies it or looks in folders.";
                 row.Children.Add(b);
             }
