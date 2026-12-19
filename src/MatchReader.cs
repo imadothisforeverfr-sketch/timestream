@@ -34,6 +34,15 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("2.0.4", "2026-12-18", "Coach's Read always has a read, pace bands, your rank first",
+                "COACH'S READ never says \"Nothing stood out\": it compares your deaths, kills + assists, damage, final hits or healing per 10 minutes with your usual and the lobby, adds MVP / SVP, losing runs and the collector's openings, fights and ults, and gives a headline, 2-3 next-game directives for the hero you played and a VOD checklist with clickable times.",
+                "Fix: COACH'S READ compared your deaths with a lobby number that had been converted to per 10 minutes twice (it was already per 10 minutes), which made the lobby look worse on short games.",
+                "2D MAP REPLAY: PACE bands cut the game into time slices coloured by your markers (click = jump there), your markers sit on a time lane on the map when no position was captured, and play is smoother.",
+                "MATCH > ANALYSIS fills from your collector file or your confirmed screen read when there is no match page, and says where the numbers came from.",
+                "RANKED PLAN: YOUR RANK comes from your rank points (100 a division) and leads the page; the local SR estimate is shown as calibration only, with its confidence weight.",
+                "PROFICIENCY says which saved games its counters include (collector, screen read); typed levels say MANUAL OVERRIDE.",
+                "TIER & META: YOUR POOL AGAINST THIS TIER LIST: comfort swaps, low samples, role gaps and team-up gaps from your own ranked, Quick Play and 18v18 games.",
+                "Ingest contract: a capture expansion audit for the collector (lossless own-row fallback, multi-crop passes, Tab-screen death times, award banner, replay menu, confidence hints). Window capture and OCR only."),
             new PatchNote("2.0.3", "2026-12-18", "Collector games show up in about 2 seconds",
                 "A game from your collector now reaches STATS, Impact, the 18v18 log and COACH'S READ about 2 seconds after the file lands (it waited over 4 s before). If a web update is running, it goes in as soon as that update finishes.",
                 "Pages that use your collector games (COACH'S READ on every game, RANKED PLAN tiles, STATS) read the saved games once per change instead of once per row, so they stay quick as the season fills up."),

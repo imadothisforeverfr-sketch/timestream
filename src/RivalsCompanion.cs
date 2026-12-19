@@ -3214,6 +3214,7 @@ namespace RivalsCompanion
             tl.Children.Add(U.Section("Tier list"));
             tl.Children.Add(U.T("Tier list from RivalsVision, updated " + J.S(D, "tierUpdated") + ". Click a hero to open it.", 12, P.Dim));
             { var md = Safe("meta diff", () => MetaDiffCard()); if (md != null) { ((FrameworkElement)md).Margin = new Thickness(0, 10, 0, 0); tl.Children.Add(md); } }   // 1.6.5
+            { var mx = Safe("pool vs meta", () => MetaCrossCard204()); if (mx != null) tl.Children.Add(mx); }   // 2.0.4 (Pass204.cs)
             foreach (var t in J.A(D, "tiers"))
             {
                 var name = J.S(t, "t");
@@ -3415,6 +3416,7 @@ namespace RivalsCompanion
             {
                 var cp = J.G(p, "comp"); double pk = J.N(cp, "peak");
                 string now = J.S(cp, "name") != "" ? J.S(cp, "name") : J.S(p, "rank");
+                { double sc0 = J.N(cp, "score"); string byPts = RankFromScore204(sc0); if (byPts != "") now = byPts + " · " + Math.Floor(sc0).ToString("0", CultureInfo.InvariantCulture); }   // 2.0.4: your points decide the division
                 sub = (now != "" ? "Now " + now : "Unranked this season") +
                       (!double.IsNaN(pk) && pk >= 3000 ? "  ·  season best " + RankName((int)Math.Floor((pk - 3000) / 100) + 1) : "") +
                       (J.S(J.G(D, "mine"), "n") != "" ? "  ·  from " + J.S(J.G(D, "mine"), "n") + " games saved on this PC" : "");
@@ -3869,7 +3871,7 @@ namespace RivalsCompanion
             var intro = U.T("Your in-game hero levels, kept on this PC. Each level says where it comes from: LOCAL ONLY (your last saved profile reading), OCR (READ MY SCREEN on the game's proficiency screen) or MANUAL (typed here). Games and time are counted from the games saved on this PC.", 13.5, P.Dim);
             intro.TextWrapping = TextWrapping.Wrap; intro.Tag = "prof:intro"; head.Children.Add(intro);
             // 2.0.2: where these come from, and why they're not the Impact Score
-            head.Children.Add(ProvChip("Levels: your last profile reading + READ MY SCREEN + data\\manual-proficiency.json (" + FileTimeText(ManualProfPath) + ") · games and time: " + BuiltText(), "prov:prof"));
+            head.Children.Add(ProvChip("Levels: your last profile reading + READ MY SCREEN + data\\manual-proficiency.json (MANUAL OVERRIDE, " + FileTimeText(ManualProfPath) + ") · games and time: every saved game" + ProfCountSources204() + " · " + BuiltText(), "prov:prof"));
             var pdiff = U.T("A hero's level is the game's own mission points for that hero; the Impact Score (STATS) rates how your last 30 games went. They measure different things, so a high level with a low Impact (or the other way round) isn't an error.", 11.5, P.Dim2);
             pdiff.TextWrapping = TextWrapping.Wrap; pdiff.Tag = "prof:why"; head.Children.Add(pdiff);
             head.Children.Add(ProfScopeRow());   // 2.0.1: ALL MODES / QP + RANKED / RANKED / 18v18
@@ -3932,7 +3934,7 @@ namespace RivalsCompanion
                     }
                     {   // 2.0.1: where the level comes from, and the games / time on this PC for the chosen scope
                         string bdg = ProfBadge(x);
-                        var mk = U.Slant(U.H(bdg, 10, P.Black), bdg == "MANUAL" ? (Brush)P.Orange : bdg == "OCR" ? P.Green : P.B("#A3A9C2"), new Thickness(6, 1, 6, 1), -12); mk.Margin = new Thickness(8, 0, 0, 0); mk.Tag = "prof:badge:" + bdg;
+                        var mk = U.Slant(U.H(bdg == "MANUAL" ? "MANUAL OVERRIDE" : bdg, 10, P.Black), bdg == "MANUAL" ? (Brush)P.Orange : bdg == "OCR" ? P.Green : P.B("#A3A9C2"), new Thickness(6, 1, 6, 1), -12); mk.Margin = new Thickness(8, 0, 0, 0); mk.Tag = "prof:badge:" + bdg;
                         mk.ToolTip = bdg == "MANUAL" ? "You typed this level" : bdg == "OCR" ? "Read off the game's proficiency screen (READ MY SCREEN)" : "Your last saved profile reading, kept on this PC";
                         nr.Children.Add(mk);
                         var use = LocalHeroUse(hid0, profScope ?? "all");
@@ -4280,7 +4282,7 @@ namespace RivalsCompanion
         {
             if (m == null) return "";
             string sure = J.S(m, "sure");
-            return "Local SR estimate: about " + J.S(m, "estRank") + " (" + J.S(m, "est") + " points; range " + J.S(m, "loRank") + " to " + J.S(m, "hiRank") + "). Your rank: " + J.S(m, "rank") + " (" + J.S(m, "score") + "). How sure: " + sure
+            return "Your rank: " + J.S(m, "rank") + " (" + J.S(m, "score") + "). Local SR estimate (calibration only, weight " + Math.Round(SureWeight204(sure) * 100) + "%): about " + J.S(m, "estRank") + " (" + J.S(m, "est") + " points; range " + J.S(m, "loRank") + " to " + J.S(m, "hiRank") + "). How sure: " + sure
                 + (sure == "rough" || sure == "low" ? ", from only " + J.S(m, "n") + " ranked games; it firms up from 20." : ".");
         }
         internal static string MmrForecastText(object m)
@@ -4320,8 +4322,8 @@ namespace RivalsCompanion
             }
             string lean = J.S(m, "lean");
             var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
-            tiles.Children.Add(LinkTile("Your rank over the season (chart above)", () => ShowAt("plan", "mine:rank"), Tile("LOCAL SR ESTIMATE", J.S(m, "estRank"), lean == "above" ? P.Green : lean == "below" ? P.Red : P.Text, J.S(m, "loRank") + " to " + J.S(m, "hiRank") + " · " + J.S(m, "sure"), double.NaN, null)));
             tiles.Children.Add(LinkTile("Your rank over the season (chart above)", () => ShowAt("plan", "mine:rank"), Tile("YOUR RANK", J.S(m, "rank"), P.Text, J.S(m, "score") + " points", double.NaN, null)));
+            tiles.Children.Add(LinkTile("Your rank over the season (chart above)", () => ShowAt("plan", "mine:rank"), Tile("LOCAL SR · CALIBRATION", J.S(m, "estRank"), P.Dim, J.S(m, "loRank") + " to " + J.S(m, "hiRank") + " · " + J.S(m, "sure"), double.NaN, null)));
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("PER WIN / LOSS", "+" + J.S(m, "gain") + " / −" + J.S(m, "loss"), lean == "above" ? P.Green : lean == "below" ? P.Red : P.Text, "ratio " + J.S(m, "ratio") + " (1.0 = level)", double.NaN, null)));
             double games = J.N(m, "games");
             tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("TO " + J.S(m, "next").ToUpperInvariant(), !double.IsNaN(games) && games > 0 ? "≈ " + games : "—", P.Yellow, J.S(m, "toNext") + " points · " + J.S(m, "ppg") + " a game", double.NaN, null)));
@@ -6471,7 +6473,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "2.0.3";                 // release.py bumps this
+        public const string AppVer = "2.0.4";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -8189,7 +8191,7 @@ namespace RivalsCompanion
                         var allT = new List<string>(); Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                         all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                         allT = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Inlines.Count > 0 && string.IsNullOrEmpty(t.Text) ? new System.Windows.Documents.TextRange(t.ContentStart, t.ContentEnd).Text : t.Text).ToList();   // the sync line is coloured runs
-                        if (!allT.Any(t => t == "MANUAL") || !allT.Any(t => t.StartsWith("↺ RESET")) || !allT.Any(t => t.Contains("manual levels in use")) || !allT.Any(t => t.Contains("Clear all manual levels"))) throw new Exception("manual markers missing on the page: MANUAL=" + allT.Any(t => t == "MANUAL") + " RESET=" + allT.Any(t => t.StartsWith("↺ RESET")) + " inuse=" + allT.Any(t => t.Contains("manual levels in use")) + " clear=" + allT.Any(t => t.Contains("Clear all manual levels")) + " sync=[" + string.Join("|", allT.Where(t => t.Contains("read ") || t.Contains("anual"))) + "]");
+                        if (!allT.Any(t => t == "MANUAL OVERRIDE") || !allT.Any(t => t.StartsWith("↺ RESET")) || !allT.Any(t => t.Contains("manual levels in use")) || !allT.Any(t => t.Contains("Clear all manual levels"))) throw new Exception("manual markers missing on the page: MANUAL=" + allT.Any(t => t == "MANUAL OVERRIDE") + " RESET=" + allT.Any(t => t.StartsWith("↺ RESET")) + " inuse=" + allT.Any(t => t.Contains("manual levels in use")) + " clear=" + allT.Any(t => t.Contains("Clear all manual levels")) + " sync=[" + string.Join("|", allT.Where(t => t.Contains("read ") || t.Contains("anual"))) + "]");
                         foreach (var pg in new[] { "pool", "stats", "plan" })
                         {
                             Show(pg);   // check only the newest child: the previous page is still fading out underneath
@@ -9371,7 +9373,7 @@ namespace RivalsCompanion
                     "streak", d(new object[] { "n", 2, "win", true, "bestW", 2, "bestL", 3 }) });
                 string a = MmrLeanText(m), b = MmrEstText(m), c = MmrForecastText(m), e = MmrStreakText(m);
                 if (!a.StartsWith("The game seems to rate you above your rank: your wins give +28.2 points and your losses cost −20.3")) throw new Exception("lean: " + a);
-                if (!b.StartsWith("Local SR estimate: about Platinum II (4025 points; range Platinum III to Platinum I). Your rank: Platinum III (3960). How sure: low, from only 10")) throw new Exception("estimate: " + b);
+                if (!b.StartsWith("Your rank: Platinum III (3960). Local SR estimate (calibration only, weight 25%): about Platinum II (4025 points; range Platinum III to Platinum I). How sure: low, from only 10")) throw new Exception("estimate: " + b);
                 if (c != "At your ranked win rate (50%) a game is worth +3.9 points on average: about 11 games to Platinum II (40 points).") throw new Exception("forecast: " + c);
                 if (!e.StartsWith("Now 2 wins in a row. Longest run: 2 wins, 3 losses.")) throw new Exception("streak: " + e);
                 m["ppg"] = -2.0; m.Remove("games");
@@ -9547,6 +9549,7 @@ namespace RivalsCompanion
             Fix201SelfTests(step);   // 2.0.1 (Fix201.cs + Coach201.cs)
             Pass202SelfTests(step);  // 2.0.2 (Pass202.cs)
             Capture202SelfTests(step);  // 2.0.2 capture paths (Capture202.cs)
+            Pass204SelfTests(step);     // 2.0.4 coach read, pace bands, rank headline, pool vs meta (Pass204.cs)
             Local20SelfTests(step);
             Maps20SelfTests(step);   // 2.0 (Maps20.cs): map-layout.v1 packs, svg blueprints, schematic fallback, calibration   // 2.0 (Local20.cs): local RANKED PLAN, ranked read, 2D map replay, MATCH layout
             Local17SelfTests(step);    // v1.7 pass 2 (Local17.cs): markers, AI VOD prompt, cross-tab parity   // v1.7 engine slice (Engine17.cs): RANKED PLAN trend, Coach's Read, YOUR LINE   // v1.7 groundwork (Ingest17.cs): contract checks, temp inbox, off by default

@@ -141,10 +141,10 @@ namespace RivalsCompanion
             var tg = J.A(p, "targets").FirstOrDefault(x => J.S(x, "id") == rec.HeroId);
             if (tg != null) { rec.Ctx["usualD10"] = J.N(tg, "d"); double tie = J.N(tg, "ie"); if (!double.IsNaN(tie)) rec.Ctx["ieUsual"] = tie; double tgn = J.N(tg, "g"); if (!double.IsNaN(tgn)) rec.Ctx["usualN"] = tgn; }
             if (!rec.Ctx.ContainsKey("ieUsual")) { double avg = J.N(J.G(p, "ie"), "avg"); if (!double.IsNaN(avg)) rec.Ctx["ieUsual"] = avg; }
-            // lobby numbers are per game; targets are per 10 min, so convert the lobby's with this game's length
-            double lob = J.N(J.G(J.G(ms, "lobby"), rec.Role), "d"); if (!double.IsNaN(lob) && !double.IsNaN(dur) && dur >= 120) rec.Ctx["lobbyD10"] = lob / (dur / 600.0);
+            // lobby numbers and targets are both per 10 minutes
+            double lob = J.N(J.G(J.G(ms, "lobby"), rec.Role), "d"); if (!double.IsNaN(lob)) rec.Ctx["lobbyD10"] = lob;   // 2.0.4 fix: update.py saves the lobby per 10 minutes already
             var lobR = J.G(J.G(ms, "lobby"), rec.Role); double lk = J.N(lobR, "k"), la = J.N(lobR, "a"), ln = J.N(lobR, "n");
-            if (!double.IsNaN(lk) && !double.IsNaN(la) && !double.IsNaN(dur) && dur >= 120) rec.Ctx["lobbyKA10"] = (lk + la) / (dur / 600.0);
+            if (!double.IsNaN(lk) && !double.IsNaN(la)) rec.Ctx["lobbyKA10"] = lk + la;
             if (!double.IsNaN(ln)) rec.Ctx["lobbyN"] = ln;
             var tilt = J.G(J.G(D, "mine"), "tilt");
             // the rolling last-3 check only belongs on your newest game (it describes now, not then)
@@ -208,6 +208,7 @@ namespace RivalsCompanion
         {
             var rec = BuildTimeline(id);
             try { rec.Inbox = InboxEntryFor(rec); } catch { }   // 2.0.2: the collector's record for this game (Capture202.cs)
+            try { Enrich204(rec, id); } catch { }   // 2.0.4: usual K/A, lobby damage / healing, award, collector line, hero tips (Pass204.cs)
             if (!string.IsNullOrEmpty(mode)) rec.Mode = mode;
             if (!string.IsNullOrEmpty(map)) rec.Map = map;
             if (outc == "win" || outc == "loss" || outc == "draw") rec.Result = outc;
@@ -392,13 +393,14 @@ namespace RivalsCompanion
             hdr.Tag = "coach:match"; hdr.TextWrapping = TextWrapping.Wrap; hdr.Visibility = Visibility.Collapsed; s.Children.Add(hdr);   // 2.0.1: the strip above already says it
 
             int bad = finds.Count(f => !f.Good), good = finds.Count(f => f.Good);
-            string verdict = finds.Count == 0 ? (rec.Me.Count == 0 && double.IsNaN(rec.Impact) ? "Not enough saved data yet" : "Nothing stood out")
+            var rd204 = CoachRead204.Build(rec);   // 2.0.4: multi-signal read (Pass204.cs)
+            string verdict = finds.Count == 0 ? rd204.Headline
                 : (bad > 0 ? bad + " to fix" : "") + (bad > 0 && good > 0 ? " · " : "") + (good > 0 ? good + " working" : "");
             string conf = CoachConfidence(rec);
             var vb = new StackPanel();
             var vr = U.Wrap();
             var vl = U.T("VERDICT", 10.5, P.Dim2, FontWeights.Bold); vl.VerticalAlignment = VerticalAlignment.Center; vl.Margin = new Thickness(0, 0, 8, 0); vr.Children.Add(vl);
-            var vt = U.T(verdict, 15, bad > 0 ? (Brush)P.Orange : good > 0 ? P.Green : P.Text, FontWeights.SemiBold); vt.Tag = "coach:verdict"; vt.VerticalAlignment = VerticalAlignment.Center; vt.Margin = new Thickness(0, 0, 10, 0); vr.Children.Add(vt);
+            var vt = U.T(verdict, 15, bad > 0 || (finds.Count == 0 && rd204.Bad) ? (Brush)P.Orange : good > 0 || (finds.Count == 0 && rd204.Good) ? P.Green : P.Text, FontWeights.SemiBold); vt.TextWrapping = TextWrapping.Wrap; vt.Tag = "coach:verdict"; vt.VerticalAlignment = VerticalAlignment.Center; vt.Margin = new Thickness(0, 0, 10, 0); vr.Children.Add(vt);
             var cc = U.Chip("CONFIDENCE " + conf, conf == "HIGH" ? (Brush)P.Green : conf == "MED" ? P.Yellow : P.Orange, P.B("#1E2135", 0.7), P.B("#FFFFFF", 0.12), 10.5);
             cc.Tag = "coach:conf"; cc.VerticalAlignment = VerticalAlignment.Center;
             cc.ToolTip = "From: " + (rec.Sources.Count > 0 ? string.Join(", ", rec.Sources) : "nothing saved for this game yet") + ". HIGH = your full stat line, MED = part of it, LOW = no stat line.";
@@ -437,10 +439,11 @@ namespace RivalsCompanion
             // 2.0: zone 1 = verdict (+ the read's moments), copy actions, timeline bar, 2D map replay
             var rsp = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Tag = "coach:moments" };
             foreach (var f in finds) rsp.Children.Add(MomentCard(f));
-            if (finds.Count == 0) { var none = U.T(lines.Count > 0 ? lines[lines.Count - 1] : CoachsRead.NoData, 13, P.Text); none.TextWrapping = TextWrapping.Wrap; none.Tag = "coach:line"; rsp.Children.Add(none); }
+            if (finds.Count == 0) { var none = U.T(rd204.Signals.Count > 0 ? "No fixed rule fired, so the read compares every number: " + string.Join(" · ", rd204.Signals.Take(3)) + "." : lines.Count > 0 ? lines[lines.Count - 1] : CoachsRead.NoData, 13, P.Text); none.TextWrapping = TextWrapping.Wrap; none.Tag = "coach:line"; rsp.Children.Add(none); }
             var note = rec.Events.Where(e => e.Type == "note" && e.Data != "").OrderBy(e => e.At).FirstOrDefault();
             if (note != null) { var nt = U.T("✎ Your note" + (note.At >= 0 ? " at " + CoachsRead.Clock(note.At) : "") + ": " + note.Data, 12.5, P.Text); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 2, 0, 6); rsp.Children.Add(nt); }
             vb.Children.Add(rsp);
+            vb.Children.Add(CoachNext204(id, rec, rd204));   // 2.0.4: next-game directives + VOD checklist
             vb.Children.Add(ReplayTimelineBar(id, rec));   // rounds, fights, marker ticks; click = seek / copy (Local17.cs)
             vb.Children.Add(Safe("2d map replay", () => MapReplay(id, rec)) ?? new StackPanel());   // Local20.cs
             s.Children.Add(vbox);

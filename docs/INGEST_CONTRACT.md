@@ -282,6 +282,32 @@ Guard, Ranked Read, Impact or Quick Play numbers.
 - No CORS headers, so web pages can't call it.
 - Everything it accepts goes through the same code path as an inbox file.
 
+## Capture expansion audit (2.0.4, proposals for Timestream-Collector)
+
+An audit of every place Timestream 2.0.4 still says "Not captured locally", with a non-intrusive way to fill each one.
+Every capture below uses window capture of the game's own screen plus OCR or template matching only. None of them reads
+memory, injects a DLL or overlay, touches anti-cheat or calls a game API. Files still arrive as `.json.tmp` and are renamed
+to `.json` in `%AppData%\Timestream\inbox\`. Nothing here changes v1. Fields marked *proposed* are ignored by Timestream
+2.0.4 (readers ignore fields they don't know) until a later version reads them.
+
+| Still missing in 2.0.4 | Where it shows | Proposed capture (own player only) | Field |
+|---|---|---|---|
+| Your stat line when the lossy screenshot fails | MATCH > ANALYSIS, COACH'S READ signals | **Lossless own-row fallback**: grab the end-of-match scoreboard as PNG straight from the window (no JPEG step), crop only the highlighted own row, and OCR each column with **multi-crop passes** (3 crops a few pixels apart, majority vote). | `me.*` as today; *proposed* `source.passes` (int) |
+| How sure each number is | COACH'S READ confidence, needs_review | **Confidence-scored hints**: per-field OCR confidence 0..1; below 0.6 = `needs_review`. | *proposed* `me.confidence {field: 0..1}` |
+| Death times (VOD checklist, PACE bands) | COACH'S READ, 2D MAP REPLAY | **Tab-screen snapshots**: when Tab is held, read your own row's K/D/A; a deaths +1 between two snapshots = a `death` event at that time (±snapshot gap). Kill-feed rows naming you stay the precise source. | `events[] death {}` (existing) |
+| Fight windows with results | PACE bands, fight rings | Kill-feed team colours over a window (existing plan) plus the round / point-capture banner as a fight end. | `events[] fight {end, result}` (existing) |
+| Ult timing and value | ULT MARKERS, VOD checklist | Ult ring crop (existing plan); add a second crop pass at 2 Hz around 100% so ready → used is never missed. | `events[] ult {state}` (existing) |
+| Position tracks | 2D MAP REPLAY (now shows a time lane instead) | Minimap crop at each event (existing plan); also one every 10 s while alive, so routes show between fights. | `events[].pos` (existing) |
+| MVP / SVP award | COACH'S READ headline | End-of-match award banner OCR ("MVP" / "SVP" next to your name). | *proposed* `me.award` |
+| Rank points change | RANKED PLAN | Post-match rank screen OCR (existing); RANKED PLAN can read `ln.rpd` once it's in real files. | `me.rankPointsDelta` (existing) |
+| Proficiency level and points | PROFICIENCY (OCR badge) | Hero proficiency screen OCR (existing) plus the **career / hero list screen** for every hero at once. | `proficiency[]` (existing) |
+| Replay ID | MATCH replay slot | **Replay-menu capture**: OCR of the replay code shown in the in-game Replays list for the newest game. | `match.replayId` (existing; also used to match the same game) |
+| Per-ability damage, healing received, damage boost received | ANALYSIS, COACH'S READ server line | Only from an own-player screen that shows them (the in-game match detail page) or the opt-in external adapter. If neither has them, they stay `null`. They are never estimated. | `me.abilities`, `me.healingReceived`, `me.damageBoostReceived` (existing) |
+| Other players' positions and lines | — | Not captured, by design. | — |
+
+Order to build (the biggest gain for the least screen reading): 1. lossless own-row fallback + multi-crop passes,
+2. tab-screen death times, 3. award banner, 4. replay-menu code, 5. confidence hints, 6. periodic minimap positions.
+
 ## Versioning
 
 A breaking change makes `match-ingest.v2`. v1 files keep working for at least one major version after that.

@@ -38,7 +38,7 @@ namespace RivalsCompanion
             var parts = new List<string>();
             parts.Add(tr.State == "few" ? "Not enough ranked games for a trend yet" : RankTrendText(tr));
             if (sn >= 2) parts.Add((sw ? "won " : "lost ") + sn + " in a row");
-            if (m != null) parts.Add("local SR estimate " + J.S(m, "estRank") + " (" + J.S(m, "sure") + " confidence)");
+            // 2.0.4: the local SR estimate is calibration only; it sits under YOUR RANK, not in this headline
             r.Head = string.Join(" · ", parts);
             string lean = J.S(m, "lean");
             if (m == null) r.Why = "";
@@ -59,6 +59,7 @@ namespace RivalsCompanion
         FrameworkElement RankedReadCard(object mi)
         {
             var rr = BuildRankedRead(mi); var s = new StackPanel();
+            { var rh = RankHeadline204(mi); if (rh != null) { rh.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(rh); } }   // 2.0.4: your rank is the headline (Pass204.cs)
             s.Children.Add(U.T("RANKED READ", 11, P.Dim2, FontWeights.Bold));
             var h = U.T(rr.Head, 15, rr.Down || rr.Losing ? (Brush)P.Orange : P.Text, FontWeights.SemiBold); h.TextWrapping = TextWrapping.Wrap; h.Tag = "plan:ranked-read:head"; s.Children.Add(h);
             if (rr.Why != "") { var w = U.T(rr.Why, 12.5, P.Dim); w.TextWrapping = TextWrapping.Wrap; w.Margin = new Thickness(0, 3, 0, 0); w.Tag = "plan:ranked-read:why"; s.Children.Add(w); }
@@ -300,6 +301,9 @@ namespace RivalsCompanion
                 Canvas.SetLeft(lbl, cx + rad * 0.7); Canvas.SetTop(lbl, cy - rad * 0.95); cv.Children.Add(lbl);
                 U.Click(ring, () => { mapFight = fn; mapScrub = fights[fn - 1].End; RenderLive(); });
             }
+            // 2.0.4: no positions captured: your markers still go on the map, on a time lane (fights as spans)
+            int laneN = 0;
+            if (placed.Count == 0) laneN = TimeLane204(cv, W, H, evs.Where(e => inFight == null || (e.At >= inFight.Start && e.At <= inFight.End)).ToList(), inFight == null ? fights : new List<FightSeg> { inFight }, dur, id, dots);
             // pin mode: the next click on the map stores that marker's position (normalized) in replays.json
             cv.MouseLeftButtonUp += (o0, e0) =>
             {
@@ -321,13 +325,14 @@ namespace RivalsCompanion
                 if (mapPlay != null) { mapPlay.Stop(); mapPlay = null; return; }
                 if (SelfTest) { sl.Value = Math.Min(sl.Maximum, (mapScrub < 0 || mapScrub >= dur ? 0 : mapScrub) + 30); return; }
                 if (mapScrub < 0 || mapScrub >= dur) sl.Value = inFight != null ? inFight.Start : 0;
-                mapPlay = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-                mapPlay.Tick += (o1, e1) => { double nv = sl.Value + 2; if (nv >= sl.Maximum || (inFight != null && nv > inFight.End + 5)) { mapPlay.Stop(); mapPlay = null; } else sl.Value = nv; };
+                mapPlay = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };   // 2.0.4: smoother (same 20x speed)
+                mapPlay.Tick += (o1, e1) => { double nv = sl.Value + 1; if (nv >= sl.Maximum || (inFight != null && nv > inFight.End + 5)) { mapPlay.Stop(); mapPlay = null; } else sl.Value = nv; };
                 mapPlay.Start();
             });
             play.Tag = "coach:map2d:play"; play.Margin = new Thickness(-5, 0, 6, 0); play.ToolTip = "Play your markers on the map (20× speed); click again to stop";
             bar.Children.Add(U.At(play, 0)); bar.Children.Add(U.At(sl, 1)); bar.Children.Add(U.At(clock, 2));
             s.Children.Add(bar);
+            { var pace = Safe("pace bands", () => PaceBands204(id, rec, dur)); if (pace != null) s.Children.Add((UIElement)pace); }   // 2.0.4 (Pass204.cs)
             // 2.0.1: step through your markers one at a time (the map, the timeline and your video move together)
             var stepEv = evs.Where(e => inFight == null || (e.At >= inFight.Start && e.At <= inFight.End)).ToList();
             if (stepEv.Count > 0)
@@ -382,7 +387,8 @@ namespace RivalsCompanion
                 s.Children.Add(pr);
             }
             var notes = new List<string>();
-            if (placed.Count == 0) notes.Add(NoTracks + ". Markers fill in by themselves from READ MY SCREEN / collector files in your inbox" + (saved.Count > 0 ? "; pinning one by hand below is optional." : "."));
+            if (placed.Count == 0 && laneN > 0) notes.Add(NoTracks + ": your " + laneN + (laneN == 1 ? " marker sits" : " markers sit") + " on the time lane at the bottom of the map (placed by when, not where).");
+            if (placed.Count == 0) notes.Add((laneN > 0 ? "Real positions come" : NoTracks + ". Markers fill in by themselves") + " from READ MY SCREEN / collector files in your inbox" + (saved.Count > 0 ? "; pinning one by hand below is optional." : "."));
             if (CombinedMaps.ContainsKey(L.Slug)) notes.Add(L.Name + " has its own layout each round, so the lanes stand in for the picture.");
             if (L.Source == "schematic") notes.Add(L.Name == "" ? "No map saved for this game: a plain grid stands in." : "Built-in " + (L.Mode != "" ? L.Mode.ToLowerInvariant() + " " : "") + "layout for " + L.Name + " (from its mode, not to scale). Nothing to set up.");
             else if (L.Source == "pack" || L.Source == "blueprint") notes.Add("Layout: your " + (L.Source == "pack" ? "map pack" : "blueprint") + " in assets\\maps.");

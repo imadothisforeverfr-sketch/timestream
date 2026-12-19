@@ -314,7 +314,7 @@ namespace RivalsCompanion
             if (inspectTab == "scoreboard") sp.Children.Add(InspectScoreboard(id, row, bd));
             else if (inspectTab == "notes") sp.Children.Add(InspectNotes(id));
             else if (inspectTab == "coach") sp.Children.Add(Safe("coach's read", () => InspectCoach(id, mode, map, outc)));   // v1.7 (Engine17.cs)
-            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h, InboxEntryFor(id, h != null ? h.Id : "", double.NaN))); { var dg = Safe("diagnostics", () => DiagnosticsBlock(CoachRecord(id, mode, map, outc), true)); if (dg != null) { ((FrameworkElement)dg).Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(dg); } } sp.Children.Add(LobbyInsights(id, row, bd)); }   // 2.0.1 diagnostics
+            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h, InboxEntryFor(id, h != null ? h.Id : "", double.NaN), id)); { var dg = Safe("diagnostics", () => DiagnosticsBlock(CoachRecord(id, mode, map, outc), true)); if (dg != null) { ((FrameworkElement)dg).Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(dg); } } sp.Children.Add(LobbyInsights(id, row, bd)); }   // 2.0.1 diagnostics
             return sp;
         }
         UIElement InspectScoreboard(string id, LiveMatchRow row, LiveBoard bd)
@@ -329,9 +329,14 @@ namespace RivalsCompanion
             return s;
         }
         // bars: your number per 10 minutes against the lobby average for your role (from the same match page), side by side
-        UIElement InspectAnalysis(object ms, object me, double dur, Hero h, object inboxEntry = null)
+        UIElement InspectAnalysis(object ms, object me, double dur, Hero h, object inboxEntry = null, string gameId = null)
         {
             var s = new StackPanel { Tag = "inspect:analysis" };
+            if (me == null)
+            {   // 2.0.4: no match page: your collector line or your confirmed screen read fills the breakdown, with where it came from
+                string prov204; double dur204; var syn = SynthMe204(gameId, inboxEntry, out prov204, out dur204);
+                if (syn != null) { me = syn; if (double.IsNaN(dur) || dur <= 0) dur = dur204; s.Children.Add(ProvChip(prov204, "inspect:prov204")); }
+            }
             if (me == null)
             {
                 s.Children.Add(EmptyState("", "No stat line saved for this game yet. It comes with the next refresh (your own match page), or read the end-of-match scoreboard with READ MY SCREEN.", ActUpdate(), ActReadScreen())); return s;

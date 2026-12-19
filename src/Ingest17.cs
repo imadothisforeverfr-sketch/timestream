@@ -243,6 +243,8 @@ namespace RivalsCompanion
         public int MapMarkers;
         public Dictionary<string, double> Ctx = new Dictionary<string, double>();
         public object Inbox;   // 2.0.2: this game's saved collector record (data\inbox-matches.json), when there is one
+        public string Award = "", HeroDont = "";   // 2.0.4: MVP / SVP; the hero's "what not to do" (kit-counters.json play_notes)
+        public List<string> HeroTips = new List<string>();   // 2.0.4: how to play this hero (play_notes, then simple_tips)
         // fields only the game's servers know: shown as "Not captured locally" unless an ingest file filled them
         public static readonly string[] ServerOnly = { "healingReceived", "damageBoostReceived", "abilities" };
         public const string NotCaptured = "Not captured locally";
@@ -378,7 +380,7 @@ namespace RivalsCompanion
             var note = rec.Events.Where(e => e.Type == "note" && e.Data != "").OrderBy(e => e.At).FirstOrDefault();
             if (note != null) o.Add("Your note" + (note.At >= 0 ? " at " + T(note.At) : "") + ": " + note.Data);
             var firstBad = top.FirstOrDefault(x => !x.Good);
-            o.Add(firstBad != null ? firstBad.Next : top.Count > 0 ? top[0].Next : rec.Me.Count == 0 && double.IsNaN(rec.Impact) ? NoData : "Nothing stood out against your usual numbers: keep the same plan.");
+            o.Add(firstBad != null ? firstBad.Next : top.Count > 0 ? top[0].Next : rec.Me.Count == 0 && double.IsNaN(rec.Impact) ? NoData : CoachRead204.Build(rec).Directives.FirstOrDefault() ?? NoData);   // 2.0.4: a concrete directive, never "nothing stood out"
             return o;
         }
         public const string NoData = "Not enough saved data for this game yet: its stat line comes with the next refresh, or confirm your line after READ MY SCREEN.";
