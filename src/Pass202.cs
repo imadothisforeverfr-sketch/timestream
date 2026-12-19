@@ -129,7 +129,7 @@ namespace RivalsCompanion
         internal string InboxStatus()
         {
             bool on = J.S(cfg, "external_ingest") == "True" || inboxDirTest != null;
-            if (!on) return "Collector inbox: off (config.json \"external_ingest\": true turns it on).";
+            if (!on) return "Collector inbox: off (Settings > COLLECTOR turns it on).";
             int pend = 0, done = 0, rej = 0; string last = ""; DateTime lastT = DateTime.MinValue;
             try
             {

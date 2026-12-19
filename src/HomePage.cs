@@ -231,12 +231,13 @@ namespace RivalsCompanion
             else if (p == null) sub = "Getting your profile… press UPDATE if this stays empty.";
             else
             {
-                var cp = J.G(p, "comp"); string now = J.S(cp, "name") != "" ? J.S(cp, "name") : J.S(p, "rank");
+                string now = RankNow205();   // 2.0.5: your points decide the division, the same as RANKED PLAN (Pass205.cs)
                 if (now != "") crest = Crest(now, 46, "");
-                sub = (now != "" ? now : "Unranked this season") + (CurLevel() < TopLevel ? "  ·  goal " + GoalName() : "") + (J.S(p, "job") != "" ? "  ·  " + J.S(p, "job") : "");
+                sub = (now != "" ? RankNowLabel205() : "Unranked this season") + (CurLevel() < TopLevel ? "  ·  goal " + GoalName() : "") + (J.S(p, "job") != "" ? "  ·  " + J.S(p, "job") : "");
             }
             var st = U.T(sub, 15.5, P.B("#FFFFFF", 0.9)); st.TextWrapping = TextWrapping.Wrap; st.VerticalAlignment = VerticalAlignment.Center;
-            if (crest != null) { crest.Margin = new Thickness(-6, 0, 8, -14); var dp = new DockPanel(); DockPanel.SetDock(crest, Dock.Left); dp.Children.Add(crest); dp.Children.Add(st); bl.Children.Add(dp); }   // DockPanel so the line wraps instead of running off else bl.Children.Add(st);
+            if (crest != null) { crest.Margin = new Thickness(-6, 0, 8, -14); var dp = new DockPanel(); DockPanel.SetDock(crest, Dock.Left); dp.Children.Add(crest); dp.Children.Add(st); bl.Children.Add(dp); }   // DockPanel so the line wraps instead of running off
+            else bl.Children.Add(st);   // 2.0.5 fix: this else sat inside the comment above, so with no crest picture (public copy) HOME had no rank line
             // the middle of the banner (user, 2026-12-12: "fix the top"): the road to your goal, rank badge -> goal badge, wins to go
             var road = !narrow && p != null ? RoadToGoal(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null) : null;
             if (road != null)
@@ -277,6 +278,7 @@ namespace RivalsCompanion
             // what you do now first (jump-in strip, your season), then what's new (skins, this season's heroes), the season roadmap last.
             // ---- jump in: one row of big buttons straight under the banner
             sp.Children.Add(JumpStrip());
+            { var cp205 = CollectorPrompt205(); if (cp205 != null) sp.Children.Add(cp205); }   // 2.0.5: the optional collector, asked once (Pass205.cs)
 
             // ---- your season (needs the UID)
             if (p != null) sp.Children.Add(YourSeasonCard(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null));

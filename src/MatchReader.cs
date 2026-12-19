@@ -34,6 +34,11 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("2.0.5", "2026-12-19", "One rank everywhere, optional collector switch",
+                "HOME shows the same rank as RANKED PLAN and YOUR SEASON: it comes from your rank points (for example Gold I (3876 pts)), not the profile's division label. The rank crests and the tier list's rank filter use it too.",
+                "Fix: HOME showed no rank line at all when the rank crest picture was missing.",
+                "Settings > COLLECTOR (OPTIONAL): \"Use optional local collector (inbox mode)\". Off by default. It explains what the separate Timestream-Collector does (screen OCR of your scoreboard and HUD, match files into %AppData%\\Timestream\\inbox) and what it never does (no game memory, no injection, nothing bundled in Timestream), with OPEN INBOX FOLDER, VIEW INGEST_CONTRACT.md and a live inbox status.",
+                "HOME asks about it once (USE THE INBOX / NOT NOW). Once you answer or close it, it never shows again."),
             new PatchNote("2.0.4", "2026-12-18", "Coach's Read always has a read, pace bands, your rank first",
                 "COACH'S READ never says \"Nothing stood out\": it compares your deaths, kills + assists, damage, final hits or healing per 10 minutes with your usual and the lobby, adds MVP / SVP, losing runs and the collector's openings, fights and ults, and gives a headline, 2-3 next-game directives for the hero you played and a VOD checklist with clickable times.",
                 "Fix: COACH'S READ compared your deaths with a lobby number that had been converted to per 10 minutes twice (it was already per 10 minutes), which made the lobby look worse on short games.",

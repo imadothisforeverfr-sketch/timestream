@@ -3309,7 +3309,7 @@ namespace RivalsCompanion
 
         string MyRankSlug()
         {
-            var n = J.S(J.G(J.G(D, "player"), "comp"), "name").ToLowerInvariant();
+            var n = RankNow205().ToLowerInvariant();   // 2.0.5: from your points, like every other rank label
             if (n.StartsWith("one above")) return "eternity-plus";
             var w = n.Split(' ')[0];
             return RankSlugs.Any(r => r[0] == w) ? w : "all";
@@ -3402,7 +3402,7 @@ namespace RivalsCompanion
             var plPill = new Border { Child = plAge, Background = P.B("#0A0B12", 0.72), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 2, 8, 3), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 54, 22, 0) };
             bg.Children.Add(plPill);
             string crestNow = null;
-            if (p != null) { var cp0 = J.G(p, "comp"); crestNow = J.S(cp0, "name") != "" ? J.S(cp0, "name") : J.S(p, "rank"); }
+            if (p != null) crestNow = RankNow205();   // 2.0.5: from your points
             bool atTop = CurLevel() >= TopLevel;
             var crestRow = CrestPair(crestNow, atTop ? null : GoalName());
             if (crestRow != null) { crestRow.HorizontalAlignment = HorizontalAlignment.Right; crestRow.VerticalAlignment = VerticalAlignment.Bottom; crestRow.Margin = new Thickness(0, 0, 34, 12); bg.Children.Add(crestRow); }
@@ -6473,7 +6473,7 @@ namespace RivalsCompanion
         }
 
         public bool SelfTest, NoAnim; Window lastDialog;
-        public const string AppVer = "2.0.4";                 // release.py bumps this
+        public const string AppVer = "2.0.5";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
 
         // Borderless dark dialog: accent stripe, title header, close button, rounded corners (Windows 11).
@@ -6657,6 +6657,7 @@ namespace RivalsCompanion
             StackPanel sp; var w = MakeDialog(this, "Settings", AppName() + " " + AppVer + " · changes apply when you press Save", 640, out sp);
             var v = new Dictionary<string, object>();
             foreach (var kv in SettingDefaults) v[kv.Key] = cfg.ContainsKey(kv.Key) && cfg[kv.Key] != null ? cfg[kv.Key] : kv.Value;
+            v["external_ingest"] = CollectorOn205; v["collector_prompt_done"] = J.S(cfg, "collector_prompt_done") == "True";   // 2.0.5: not in SettingDefaults either (opt-in, never reset on)
             v["web_updates"] = WebOn;   // 2.0.1: not in SettingDefaults, so RESET TO DEFAULTS never turns web pages on or off
             bool newTop = topmost; double newScale = scaleWide;
             var v0 = v.ToDictionary(kv => kv.Key, kv => Convert.ToString(kv.Value, CultureInfo.InvariantCulture));
@@ -6743,6 +6744,10 @@ namespace RivalsCompanion
             section("WEB", "Off: " + AppName() + " runs only on what's saved on this PC.");
             sec.Children.Add(tog("Web updates: read public pages (RivalsVision, rivalstracker.com, marvelrivals.com) to refresh hero data, your public profile and live match", str(v["web_updates"]) == "True", b => v["web_updates"] = b));
             sec.Children.Add(note("Off: UPDATE rebuilds from your saved games only, live match and the RivalsVision links are hidden, and nothing is downloaded. Everything you saved stays."));
+
+            // ---- COLLECTOR (2.0.5): the optional companion, off by default
+            section("COLLECTOR (OPTIONAL)", "A separate companion can drop your match files into a local inbox. Off: Timestream never looks at that folder.");
+            CollectorSettings205(sec, v, tog);
 
             // ---- MATCH
             section("MATCH", "What happens around your games.");
@@ -6843,6 +6848,7 @@ namespace RivalsCompanion
                 foreach (var kv in v) cfg[kv.Key] = kv.Value;
                 U.Calm = str(v["ui_style"]) != "classic";
                 try { WriteCfg(); } catch (Exception ex) { status.Text = "Couldn't save: " + ex.Message; status.Foreground = P.Red; return false; }
+                SyncIngest205();   // 2.0.5: the collector switch starts / stops the inbox watcher at once
                 topmost = newTop; Topmost = topmost;
                 if (Math.Abs(newScale - nearest) > 0.001) { scaleTall = Math.Round(1.3 * newScale, 2); scaleWide = newScale; CheckNarrow(); }
                 SaveState(); saved = true;
@@ -9549,7 +9555,8 @@ namespace RivalsCompanion
             Fix201SelfTests(step);   // 2.0.1 (Fix201.cs + Coach201.cs)
             Pass202SelfTests(step);  // 2.0.2 (Pass202.cs)
             Capture202SelfTests(step);  // 2.0.2 capture paths (Capture202.cs)
-            Pass204SelfTests(step);     // 2.0.4 coach read, pace bands, rank headline, pool vs meta (Pass204.cs)
+            Pass204SelfTests(step);    // 2.0.4 coach read, pace bands, rank headline, pool vs meta (Pass204.cs)
+            Pass205SelfTests(step);    // 2.0.5: one rank label, optional collector switch (Pass205.cs)
             Local20SelfTests(step);
             Maps20SelfTests(step);   // 2.0 (Maps20.cs): map-layout.v1 packs, svg blueprints, schematic fallback, calibration   // 2.0 (Local20.cs): local RANKED PLAN, ranked read, 2D map replay, MATCH layout
             Local17SelfTests(step);    // v1.7 pass 2 (Local17.cs): markers, AI VOD prompt, cross-tab parity   // v1.7 engine slice (Engine17.cs): RANKED PLAN trend, Coach's Read, YOUR LINE   // v1.7 groundwork (Ingest17.cs): contract checks, temp inbox, off by default

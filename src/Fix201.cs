@@ -395,7 +395,7 @@ namespace RivalsCompanion
         // writes name.json.tmp, then renames it to name.json (the contract's atomic rule); "" when sent, else why not
         internal string ExportOcrSnapshot(string id)
         {
-            if (J.S(cfg, "external_ingest") != "True" && ocrInboxTest == null) return "The inbox is off (config.json \"external_ingest\": true turns it on).";
+            if (J.S(cfg, "external_ingest") != "True" && ocrInboxTest == null) return "The inbox is off (Settings > COLLECTOR turns it on).";
             var rec = BuildTimeline(id); double end = rec.EndedAt.HasValue ? (rec.EndedAt.Value.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds : double.NaN;
             var line = ScreenLineFor(id, end);
             if (line == null) return "No confirmed YOUR LINE for this game: READ MY SCREEN on its end-of-match screen, confirm your row, then send.";
