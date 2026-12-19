@@ -170,7 +170,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ the saved collector record for a game
         internal object InboxEntryFor(string matchId, string hero, double t)
         {
-            var all = InboxMatches(); if (all.Count == 0) return null;
+            var all = InboxMatchesRead(); if (all.Count == 0) return null;
             hero = (hero ?? "").Length >= 4 ? hero.Substring(0, 4) : hero ?? "";
             if (!string.IsNullOrEmpty(matchId) && matchId.StartsWith("inbox:")) { object o; return all.TryGetValue(matchId.Substring(6), out o) ? o : null; }
             if (!string.IsNullOrEmpty(matchId)) { var byId = all.Values.FirstOrDefault(o => J.S(o, "matchId") == matchId); if (byId != null) return byId; object direct; if (all.TryGetValue("m:" + matchId, out direct)) return direct; }
@@ -247,8 +247,8 @@ namespace RivalsCompanion
             else if (fights > 0) { o.Value = ok + " of " + fights; o.Sub = "fights you opened with a kill (fight result not captured)"; o.Frac = (double)ok / fights; }
             return o;
         }
-        internal string UltValueLocal() { return UltValueText(InboxMatches().Values.Where(x => !IsGrindMode(J.S(x, "mode")))); }
-        internal OpeningRead OpeningLocal() { var all = InboxMatches(); return OpeningFrom(all.Values.Where(x => !IsGrindMode(J.S(x, "mode")))); }
+        internal string UltValueLocal() { return UltValueText(InboxMatchesRead().Values.Where(x => !IsGrindMode(J.S(x, "mode")))); }
+        internal OpeningRead OpeningLocal() { var all = InboxMatchesRead(); return OpeningFrom(all.Values.Where(x => !IsGrindMode(J.S(x, "mode")))); }
 
         // ------------------------------------------------------------ STATS: CAPTURE PATHS
         internal int CapturedCount(string key, IEnumerable<object> entries)
@@ -272,7 +272,7 @@ namespace RivalsCompanion
         internal FrameworkElement CapturePathsCard()
         {
             var s = new StackPanel { Tag = "stats:capture", Margin = new Thickness(0, 0, 0, 10) };
-            var all = InboxMatches().Values.ToList();
+            var all = InboxMatchesRead().Values.ToList();
             var hd = U.T("CAPTURE PATHS · what fills each \"" + LocalTimelineRecord.NotCaptured + "\"", 11, P.Dim2, FontWeights.Bold); s.Children.Add(hd);
             foreach (var c in CapturePaths)
             {
@@ -291,6 +291,22 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ self-tests
         void Capture202SelfTests(Action<string, Action> step)
         {
+            step("2.0.3 fast refresh: saved collector games are parsed once per file change, a collector game rebuilds after " + FastRebuildSecs + " s", () =>
+            {
+                if (FastRebuildSecs > 1) throw new Exception("collector rebuild wait is " + FastRebuildSecs + " s");
+                string old = inboxMatchesTest, tmp = Path.Combine(Path.GetTempPath(), "ts-cache-" + Guid.NewGuid().ToString("N") + ".json");
+                try
+                {
+                    inboxMatchesTest = tmp; inboxCache = null; int r0 = inboxCacheReads;
+                    File.WriteAllText(tmp, "{\"m:a\":{\"hero\":\"1036\",\"t\":100}}");
+                    var a1 = InboxMatchesRead(); var a2 = InboxMatchesRead(); InboxEntryFor("inbox:m:a", "", double.NaN);
+                    if (inboxCacheReads - r0 != 1 || !ReferenceEquals(a1, a2) || a1.Count != 1) throw new Exception("not cached: " + (inboxCacheReads - r0) + " reads");
+                    File.WriteAllText(tmp, "{\"m:a\":{\"hero\":\"1036\",\"t\":100},\"m:b\":{\"hero\":\"1048\",\"t\":200}}");
+                    if (InboxMatchesRead().Count != 2 || inboxCacheReads - r0 != 2) throw new Exception("a changed file was not read again");
+                    File.Delete(tmp); if (InboxMatchesRead().Count != 0) throw new Exception("a removed file still shows games");
+                }
+                finally { inboxMatchesTest = old; inboxCache = null; try { File.Delete(tmp); } catch { } }
+            });
             step("2.0.2 capture paths: event digest (kill matrix by hero, openings, fights, ults, positions), stat line + abilities kept, proficiency rows, field-by-field fill", () =>
             {
                 Func<double, string, Dictionary<string, object>, Dictionary<string, object>> ev = (at, ty, d) => new Dictionary<string, object> { { "at", at }, { "type", ty }, { "data", d } };

@@ -26,6 +26,17 @@ namespace RivalsCompanion
             try { var d = ReadJson(InboxMatchesPath) as Dictionary<string, object>; if (d != null) return d; } catch { }
             return new Dictionary<string, object>();
         }
+        // 2.0.3: read-only callers (COACH'S READ per game, RANKED PLAN tiles, STATS) share one parsed copy until the file changes
+        // (path + size + write time), instead of reading and parsing the whole file for every row. Writers use InboxMatches().
+        Dictionary<string, object> inboxCache; string inboxCacheKey;
+        internal int inboxCacheReads;   // self-test: how many real reads
+        Dictionary<string, object> InboxMatchesRead()
+        {
+            string key = "";
+            try { var fi = new FileInfo(InboxMatchesPath); key = fi.Exists ? InboxMatchesPath + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks : InboxMatchesPath + "|none"; } catch { }
+            if (inboxCache != null && key != "" && key == inboxCacheKey) return inboxCache;
+            inboxCacheReads++; inboxCache = InboxMatches(); inboxCacheKey = key; return inboxCache;
+        }
         static bool NumOk(Dictionary<string, object> d, string k, out double v) { v = double.NaN; object o; return d != null && d.TryGetValue(k, out o) && o != null && ExternalIngestSource.Num(o, out v) && v >= 0; }
         // how good a record is: reviewed beats needs_review, a typed / looked-up line beats a screen read, then confidence
         internal static double RecordQuality(string kind, bool needsReview, double conf)
@@ -96,9 +107,9 @@ namespace RivalsCompanion
             int prof = 0; try { prof = SaveInboxProficiency(r); } catch { }
             if (saved == "filled") saved = "upgraded";   // counted with the updates: the saved game gained parts
             string profNote = prof > 0 ? " Proficiency: " + prof + " hero" + (prof == 1 ? "" : "es") + " read." : "";
-            if (prof > 0 && saved != "saved" && saved != "upgraded") ScheduleLocalRebuild();
+            if (prof > 0 && saved != "saved" && saved != "upgraded") ScheduleLocalRebuild(FastRebuildSecs, "Proficiency from your collector is in ✔");
             code = saved; lastInboxFile = r.File; lastInboxAt = DateTime.Now;
-            if (saved == "saved" || saved == "upgraded") ScheduleLocalRebuild();   // non-blocking build.py --build in a few seconds; pages keep their scroll
+            if (saved == "saved" || saved == "upgraded") ScheduleLocalRebuild(FastRebuildSecs, "New game from your collector is in STATS ✔");   // non-blocking build.py --build in a few seconds; pages keep their scroll
             if (r.Grind)
                 return saved == "saved" ? "18v18 game from " + r.Source + " saved to your 18v18 log (never counted in ranked, Tilt Guard or Impact)."
                      : saved == "upgraded" ? "18v18 game from " + r.Source + " updated with a better record."
@@ -129,7 +140,7 @@ namespace RivalsCompanion
             }
             catch { }
             if (lastInboxAt > lastT && lastInboxFile != "") { lastT = lastInboxAt; last = lastInboxFile; }
-            return "Collector inbox: " + (ingest != null || inboxDirTest != null ? "watching" : "on, not running") + " · " + InboxMatches().Count + " games saved from it · "
+            return "Collector inbox: " + (ingest != null || inboxDirTest != null ? "watching" : "on, not running") + " · " + InboxMatchesRead().Count + " games saved from it · "
                 + pend + " waiting · " + done + " done · " + rej + " rejected" + (last != "" ? " · last: " + last + " (" + lastT.ToString("MMM d HH:mm", CultureInfo.InvariantCulture) + ")" : "");
         }
         // FORCE UPDATE's handshake: read every waiting file now, count what happened

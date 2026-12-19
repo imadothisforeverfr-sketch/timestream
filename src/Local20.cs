@@ -548,7 +548,8 @@ namespace RivalsCompanion
                     if (!tg.Contains("coach:map2d") || !tg.Contains("coach:map2d:canvas") || !tg.Contains("coach:map2d:none") || tg.Any(x => x.StartsWith("coach:map2d:dot:"))) throw new Exception("unpinned map: no canvas / no honest note / a made-up dot");
                     if (!texts().Any(x => x.Contains(NoTracks))) throw new Exception("no \"" + NoTracks + "\"");
                     if (PinMarker(id, 0, 1.5, 0.2) == "") throw new Exception("a pin outside the map was saved");
-                    if (PinMarker(id, 0, 0.25, 0.5) != "" || PinMarker(id, 2, 0.5, 0.4) != "" || PinMarker(id, 3, 0.8, 0.3) != "") throw new Exception("pin not saved");
+                    string psp = g0 != null ? ResolveMapLayout(J.S(g0, "map")).Space : "picture";   // 2.0.3: pin in the game's own map space, as the PIN button does (a pack map has its own)
+                    if (PinMarker(id, 0, 0.25, 0.5, psp) != "" || PinMarker(id, 2, 0.5, 0.4, psp) != "" || PinMarker(id, 3, 0.8, 0.3, psp) != "") throw new Exception("pin not saved");
                     replays = null;   // reload from the temp file
                     var rec = BuildTimeline(id);
                     var d0 = rec.Events.First(e => e.Type == "death"); if (Math.Abs(d0.X - 0.25) > 1e-6 || Math.Abs(d0.Y - 0.5) > 1e-6) throw new Exception("pin not in the timeline");

@@ -34,6 +34,9 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("2.0.3", "2026-12-18", "Collector games show up in about 2 seconds",
+                "A game from your collector now reaches STATS, Impact, the 18v18 log and COACH'S READ about 2 seconds after the file lands (it waited over 4 s before). If a web update is running, it goes in as soon as that update finishes.",
+                "Pages that use your collector games (COACH'S READ on every game, RANKED PLAN tiles, STATS) read the saved games once per change instead of once per row, so they stay quick as the season fills up."),
             new PatchNote("2.0.2", "2026-12-18", "Collector games, Impact bar details, FORCE UPDATE and capture paths",
                 "Files from your own collector (the inbox, when it's on) now become your games: saved on this PC, merged with what's already saved (the same game is never counted twice, and a better record updates it in place). 18v18 games still go to the 18v18 log only.",
                 "Collector files keep more than K/D/A: damage, healing, blocked, final hits, and who you killed and who killed you by hero. COACH'S READ, ANALYSIS and RANKED PLAN (opening kills, what your ults got) use them when they're there.",

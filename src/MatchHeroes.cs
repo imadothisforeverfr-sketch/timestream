@@ -110,7 +110,12 @@ namespace RivalsCompanion
 
         // after a fix (hero or party): rebuild data.json from your saved files only (update.py --build: no downloads), a few seconds later
         DispatcherTimer localRebuild; internal int localRebuildAsked;
-        void ScheduleLocalRebuild()
+        // 2.0.3: a collector game asks with a short wait (FastRebuildSecs) so it reaches STATS / Impact / COACH'S READ in about 2 s;
+        // a typed fix keeps the 4 s wait so several quick edits make one rebuild. A shorter ask never waits behind a longer one.
+        internal const double FastRebuildSecs = 0.6;
+        string localRebuildMsg = "Your fixes are in STATS ✔";
+        void ScheduleLocalRebuild() { ScheduleLocalRebuild(4, null); }
+        void ScheduleLocalRebuild(double secs, string doneMsg)
         {
             localRebuildAsked++;
             if (SelfTest) return;
@@ -119,10 +124,15 @@ namespace RivalsCompanion
                 localRebuild = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
                 localRebuild.Tick += (s, e) =>
                 {
-                    if (updater != null && !updater.HasExited) return;   // an update is running: try again on the next tick
-                    localRebuild.Stop(); UpdateData(true, false, true, "Your fixes are in STATS ✔");
+                    if (updater != null && !updater.HasExited) { localRebuild.Interval = TimeSpan.FromSeconds(1); return; }   // an update is running: check again in 1 s
+                    localRebuild.Stop(); localRebuild.Interval = TimeSpan.FromSeconds(4);
+                    string m = localRebuildMsg; localRebuildMsg = "Your fixes are in STATS ✔";
+                    UpdateData(true, false, true, m);
                 };
             }
+            if (doneMsg != null) localRebuildMsg = doneMsg;
+            bool wasOn = localRebuild.IsEnabled;
+            if (!wasOn || TimeSpan.FromSeconds(secs) < localRebuild.Interval) localRebuild.Interval = TimeSpan.FromSeconds(secs);
             localRebuild.Stop(); localRebuild.Start();
         }
 
