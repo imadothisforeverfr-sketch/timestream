@@ -31,7 +31,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ SETTINGS
         static readonly Dictionary<string, object> SettingDefaults = new Dictionary<string, object> {
             { "minimize_to_tray", true }, { "hide_when_game_focused", true }, { "ui_style", "calm" }, { "hotkey", "F8" }, { "quick_refresh_minutes", 60 }, { "full_refresh_hours", 12 },
-            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "collector_auto", true }, { "replay_downloads", true }, { "show_sources", false }, { "match_snap", true }, { "rivalsvision_live", true }, { "live_tracker", true }, { "tilt_guard", true }, { "party_autoguess", false }, { "party_session", false } };
+            { "pool_min_games", 2 }, { "pool_min_winrate", 50 }, { "pool_min_kda", 3.5 }, { "points_per_win", 30 }, { "check_updates", true }, { "match_auto", false }, { "match_autosave", true }, { "collector_auto", true }, { "collector_update", true }, { "replay_downloads", true }, { "show_sources", false }, { "match_snap", true }, { "rivalsvision_live", true }, { "live_tracker", true }, { "tilt_guard", true }, { "party_autoguess", false }, { "party_session", false } };
 
         // 1.5.0 (Settings fix): a click on the app behind a pop-up closes the pop-up (Settings, NOTE, update, submissions).
         // The app window is disabled while a pop-up is open, so Windows reports the click to it as WM_SETCURSOR with hit test

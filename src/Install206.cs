@@ -139,7 +139,7 @@ namespace RivalsCompanion
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     installing206 = false;
-                    if (err != null) { if (quiet) HookError("collector update", new Exception(err)); else InstallSay206("Not installed: " + err + ". Try again in a moment.", 0); return; }
+                    if (err != null) { if (quiet) { CollectorLooked301(RetryMin301); HookError("collector update", new Exception(err)); } else InstallSay206("Not installed: " + err + ". Try again in a moment.", 0); return; }
                     if (quiet) { if (ver != had) SetStatus("The collector was updated to " + ver + "."); return; }
                     collectorFails206 = 0;
                     if (done != null) done();
@@ -147,12 +147,20 @@ namespace RivalsCompanion
                 }));
             }) { IsBackground = true }.Start();
         }
-        // a copy the app installed keeps itself current; a folder of your own is never touched
+        // 3.0.1: while the collector is on, a copy the app installed keeps itself current: looked for when Timestream starts, right after
+        // a game, and every few hours in between. Never during a game. A folder of your own is never touched.
+        internal const int EveryMin301 = 240, SoonMin301 = 10, RetryMin301 = 30;
+        bool collectorLook301 = true;   // look soon: Timestream just started, or the game just closed
+        internal bool CollectorUpdates301 { get { return CollectorOn205 && J.S(cfg, "collector_update") != "False"; } }
+        internal static bool UpdateDue301(bool on, bool gameUp, bool busy, bool soon, double minsSinceLook) { return on && !gameUp && !busy && (minsSinceLook < 0 || minsSinceLook >= (soon ? SoonMin301 : EveryMin301)); }
+        // now, or so that the next look comes in `again` minutes
+        void CollectorLooked301(int again) { state["collectorCheck"] = (double)DateTime.UtcNow.AddMinutes(again - EveryMin301).Ticks; SaveState(); }
         void UpdateCollector206()
         {
-            if (SelfTest || installing206 || J.S(cfg, "check_updates") == "False" || CollectorDir206 != CollectorHome206) return;
-            if (DateTime.UtcNow.Ticks - Num(state, "collectorCheck", 0) < TimeSpan.FromHours(20).Ticks) return;
-            state["collectorCheck"] = (double)DateTime.UtcNow.Ticks; SaveState(); InstallCollector206(true, null);
+            if (SelfTest || CollectorDir206 != CollectorHome206) return;
+            double mins = (DateTime.UtcNow.Ticks - Num(state, "collectorCheck", 0)) / TimeSpan.TicksPerMinute;
+            if (!UpdateDue301(CollectorUpdates301, GameUp(), installing206 || collector206 != null, collectorLook301, mins)) { if (mins >= 0 && mins < SoonMin301) collectorLook301 = false; return; }
+            collectorLook301 = false; CollectorLooked301(EveryMin301); InstallCollector206(true, null);
         }
 
         // the button with its progress line. done = what else happens once it is installed (Settings ticks its box)
@@ -168,7 +176,7 @@ namespace RivalsCompanion
             var track = new Border { Height = 5, Background = P.Line, CornerRadius = new CornerRadius(2.5), Child = bar, Margin = new Thickness(0, 4, 0, 4), Visibility = Visibility.Collapsed }; s.Children.Add(track);
             Action show = () =>
             {
-                t.Text = installMsg206 != "" ? installMsg206 : ours ? "Installed: " + CollectorVer206(dir) + ". It keeps itself up to date." : "About 20 MB. Nothing else to set up.";
+                t.Text = installMsg206 != "" ? installMsg206 : ours ? "Installed: " + CollectorVer206(dir) + (CollectorUpdates301 ? ". It keeps itself up to date." : ".") : "About 20 MB. Nothing else to set up.";
                 b.IsEnabled = !installing206; track.Visibility = installing206 ? Visibility.Visible : Visibility.Collapsed; ((ScaleTransform)bar.RenderTransform).ScaleX = Math.Max(0, Math.Min(1, installPart206));
             };
             show(); s.Loaded += (o, e) => { InstallMoved206 -= show; InstallMoved206 += show; show(); }; s.Unloaded += (o, e) => { InstallMoved206 -= show; if (!installing206) installMsg206 = ""; };
@@ -178,6 +186,20 @@ namespace RivalsCompanion
         void Install206SelfTests(Action<string, Action> step)
         {
             Action<string, object, object> eq = (n, a, b) => { if (Convert.ToString(a) != Convert.ToString(b)) throw new Exception(n + ": " + a + ", not " + b); };
+            step("3.0.1 collector updates: whenever the collector is on, soon after a start or a game, never during one", () =>
+            {
+                eq("first time", UpdateDue301(true, false, false, false, 1e9), true); eq("after a game", UpdateDue301(true, false, false, true, 60), true); eq("just looked", UpdateDue301(true, false, false, true, 3), false);
+                eq("an hour later", UpdateDue301(true, false, false, false, 60), false); eq("four hours later", UpdateDue301(true, false, false, false, 241), true); eq("the clock went back", UpdateDue301(true, false, false, false, -5), true);
+                eq("in a game", UpdateDue301(true, true, false, true, 1e9), false); eq("in use", UpdateDue301(true, false, true, true, 1e9), false); eq("off", UpdateDue301(false, false, false, true, 1e9), false);
+                var keep = new Dictionary<string, object>(cfg); object st; bool had = state.TryGetValue("collectorCheck", out st);
+                try
+                {
+                    cfg["external_ingest"] = true; cfg.Remove("collector_update"); cfg["check_updates"] = false; cfg["collector_auto"] = false; eq("on by itself", CollectorUpdates301, true);
+                    cfg["collector_update"] = false; eq("switched off", CollectorUpdates301, false); cfg["collector_update"] = true; cfg["external_ingest"] = false; eq("collector off", CollectorUpdates301, false);
+                    CollectorLooked301(RetryMin301); double m = (DateTime.UtcNow.Ticks - Num(state, "collectorCheck", 0)) / TimeSpan.TicksPerMinute; eq("after a failure", UpdateDue301(true, false, false, false, m + RetryMin301 + 1), true); eq("not at once", UpdateDue301(true, false, false, false, m), false);
+                }
+                finally { cfg.Clear(); foreach (var k in keep) cfg[k.Key] = k.Value; if (had) state["collectorCheck"] = st; else state.Remove("collectorCheck"); SaveState(); }
+            });
             Func<Action, string> fails = f => { try { f(); return ""; } catch (Exception ex) { return ex.Message; } };
             step("2.0.6 collector install: only the listed zip with a checksum from its own GitHub page is taken", () =>
             {

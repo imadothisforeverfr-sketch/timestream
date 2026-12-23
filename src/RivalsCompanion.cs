@@ -40,7 +40,7 @@ namespace RivalsCompanion
     // ------------------------------------------------------------------ main window
     public partial class MainWindow : Window
     {
-        public const string AppVer = "3.0.0";                 // release.py bumps this
+        public const string AppVer = "3.0.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);

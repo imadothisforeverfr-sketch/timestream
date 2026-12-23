@@ -44,8 +44,8 @@ namespace RivalsCompanion
         }
         void CollectorTick206()
         {
-            if (!CollectorAuto206) return;
-            bool up = GameUp();
+            if (!CollectorOn205) return;
+            bool up = GameUp(); if (up) collectorLook301 = true;   // look for a newer collector once the game is closed
             if (collector206 != null && collector206.HasExited)
             {
                 int code = collector206.ExitCode; collector206.Dispose(); collector206 = null;
@@ -53,7 +53,7 @@ namespace RivalsCompanion
                 if (code != 0 && !collectorOther206) { collectorFails206++; collectorErr206 = LastLine206(Path.Combine(CollectorDir206, "state", "auto.log")); if (up && collectorFails206 == 3) SetStatus("The collector couldn't start: " + collectorErr206); }
             }
             if (!up) { collectorFails206 = 0; collectorErr206 = ""; collectorOther206 = false; if (collector206 == null) UpdateCollector206(); return; }
-            if (installing206) return;
+            if (installing206 || !CollectorAuto206) return;
             if (!StartDue206(true, up, collector206 != null, collectorFails206, (DateTime.Now - collectorTry206).TotalSeconds)) return;
             string dir = CollectorDir206; if (dir == "") return;
             collectorTry206 = DateTime.Now;
@@ -61,7 +61,7 @@ namespace RivalsCompanion
         }
         static string LastLine206(string f)
         {
-            try { using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var r = new StreamReader(fs)) { var l = r.ReadToEnd().Split('\n').Select(x => x.Trim()).LastOrDefault(x => x != "") ?? ""; return l.Length > 200 ? l.Substring(0, 200) : l; } } catch { return "no reason given"; }
+            try { using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var r = new StreamReader(fs)) { var l = r.ReadToEnd().Split('\n').Select(x => x.Trim()).LastOrDefault(x => x != "") ?? ""; l = System.Text.RegularExpressions.Regex.Replace(l, @"^\d\d:\d\d:\d\d ", ""); return l.Length > 200 ? l.Substring(0, 200) : l; } } catch { return "no reason given"; }
         }
         internal string CollectorState206()
         {
@@ -135,6 +135,7 @@ namespace RivalsCompanion
         void AutoSettings206(StackPanel sec, Dictionary<string, object> v, Func<string, bool, Action<bool>, CheckBox> tog)
         {
             var c = tog("Start the collector when Marvel Rivals opens (it stops by itself when the game closes)", Convert.ToString(v["collector_auto"]) != "False", b => v["collector_auto"] = b); c.Tag = "settings:collectorAuto206"; sec.Children.Add(c);
+            var u = tog("Keep the collector up to date (looks on its GitHub page while the game is closed)", Convert.ToString(v["collector_update"]) != "False", b => v["collector_update"] = b); u.Tag = "settings:collectorUpdate301"; sec.Children.Add(u);
             var r = tog("Pick up replay files from my Downloads folder (only files named replay….json)", Convert.ToString(v["replay_downloads"]) != "False", b => v["replay_downloads"] = b); r.Tag = "settings:replayDownloads206"; sec.Children.Add(r);
         }
 

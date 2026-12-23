@@ -34,6 +34,13 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("3.0.1", "2026-12-23", "The collector updates itself, and saves games it used to lose",
+                "While the collector is on, Timestream keeps it up to date by itself: it looks when Timestream starts, right after a game and every four hours, never during a game. A switch in Settings > Collector turns that off.",
+                "Collector 0.9.1: a game is no longer lost when the end scoreboard closes before VICTORY or DEFEAT is up.",
+                "Swapping heroes: a game now counts for the hero you played longest, and lists the others. Before, it counted for the last one.",
+                "Quick Play and Competitive are told apart without needing the loading screen.",
+                "More of your own deaths are found, also after a swap.",
+                "The collector now reads ultrawide screens (21:9 and 32:9). This is new and hasn't been tried in many games yet."),
             new PatchNote("3.0.0", "2026-12-23", "A new look, five tabs, and a full page for every match",
                 "New look: calmer colors, tighter spacing and less text on every page. The old Classic look is gone.",
                 "Five tabs: Home, Matches, You, Heroes and Ranked. The guide, maps and patch notes are behind the ? at the top.",

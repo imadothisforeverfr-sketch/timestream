@@ -179,7 +179,7 @@ namespace RivalsCompanion
                     SetCollector205(false, false);
                     if (CollectorOn205 || !InboxStatus().Contains("Settings > Collector")) throw new Exception("off: " + InboxStatus());
                     // Settings card: the toggle writes the pending value only; buttons are there
-                    var v = new Dictionary<string, object> { { "external_ingest", false }, { "collector_auto", true }, { "replay_downloads", true } };
+                    var v = new Dictionary<string, object> { { "external_ingest", false }, { "collector_auto", true }, { "collector_update", true }, { "replay_downloads", true } };
                     var sec = new StackPanel();
                     CollectorSettings205(sec, v, (t, on, set) => { var c = new CheckBox { IsChecked = on, Content = t }; c.Checked += (s0, e0) => set(true); c.Unchecked += (s0, e0) => set(false); return c; });
                     var cbx = sec.Children.OfType<CheckBox>().First(); if (Convert.ToString(cbx.Content) != "Use the collector (optional)" || cbx.IsChecked == true) throw new Exception("toggle");

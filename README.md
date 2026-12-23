@@ -128,22 +128,22 @@ They work together: the same match from two of them becomes one game with the de
 - In your Downloads folder it only looks at files named `replay*.json`, and copies them; a switch in Settings turns that off.
 - Other players from a replay file are kept as heroes and numbers, never names or IDs. A scoreboard you read with F9 and save keeps the names on it, on your PC only.
 - Only downloads public pages: rivalsvision.com, rivalstracker.com and marvelrivals.com (including the weekly patch notes, for skins), counterwatch.gg (counter ratings and hero numbers per map), map layout pictures from static.dotgg.gg, the public hero data on GitHub (mr-calculator), Steam's public news feed for Marvel Rivals (skins and the store), and Marvel Rivals' official YouTube video list and the pictures of their trailer and costume reveal videos. One switch in Settings turns all of it off.
-- Downloads the collector from its GitHub page only when you press Install, and then looks there about once a day for a newer version.
+- Downloads the collector from its GitHub page only when you press Install. While the collector is on, it then looks there every few hours for a newer version and installs it, never during a game. A switch in Settings turns that off.
 - Never contacts RivalsVision's private /api/, and never contacts RivalsData.
 - No account, and nothing about you is sent. Feedback is anonymous.
 - Hero art is © Marvel / NetEase and is downloaded from the official site onto your own PC; it is not included here.
 
 ## Known issues
 
-Current limitations, as of version 3.0.0.
+Current limitations, as of version 3.0.1 with collector 0.9.1.
 
 | What | Where it stands |
 |---|---|
 | The collector misses some kills | It caught 74 to 84 of every 100 kills in real matches so far. The page shows how much was seen, and gives no match score under 80 %. |
-| Quick Play or Competitive can show as "Other" | The mode is only written on the loading screen. Reading it is new, and Competitive hasn't been tried in a real match yet. Games marked "Other" get no Impact Score. |
-| A match can be missing if you leave early | Leave the end scoreboard up for about 10 seconds, or open Tab near the end. |
+| Quick Play or Competitive can show as "Other" | This can happen on a map newer than your collector. Games marked "Other" get no Impact Score. |
+| A match can be missing if you leave early | It is saved once the end scoreboard was up, which the game shows for about three seconds. If you leave before that, it needs a look at Tab near the end. |
 | Heroes in new skins can show as unknown | The collector never guesses. It learns a skin once it has seen it clearly. |
-| Ultrawide screens | The collector doesn't read kills, fights or ults there. |
+| Ultrawide screens | Reading them is new in collector 0.9.1 and hasn't been tried in many games yet. |
 | 18v18 | Only your own row is read. |
 | Celestial Husk | No routes for this map yet. |
 | Your match list from the web can lag or stay empty | It comes from public pages, and your profile has to be public in the game. |
