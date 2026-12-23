@@ -165,7 +165,7 @@
    "half_heroes": []
   }
  ],
- "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12. half_heroes = the .5 half-season's new heroes.",
+ "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12.",
  "_skins_about": "skins: upcoming costumes, filled by hand once a season (user's decision 2026-12-12). Sources: the marvelrivals.gg season roadmap (e.g. https://marvelrivals.gg/season-11-5-roadmap/; it refuses automated reading, so copy from your browser) and Marvel Rivals' own X account (https://x.com/MarvelRivals) for skins announced later. Each: hero (exact app name), name, date (UTC) with date_confirmed true once dated, source (site + date), video (official Marvel Rivals YouTube link, optional). Shown on HOME and on that hero's page; drops off 2 days after its date. Roadmap skins are named by their collection (e.g. \"Winter Holiday\") until the patch notes give the real name; the app then shows only the patch-notes one (same hero, within 3 days).",
  "skins": [
   {
@@ -173,21 +173,21 @@
    "name": "Avengers: Doomsday",
    "date": "2026-12-18T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   },
   {
    "hero": "Winter Soldier",
    "name": "Avengers: Doomsday",
    "date": "2026-12-18T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   },
   {
    "hero": "Thor",
    "name": "Avengers: Doomsday",
    "date": "2026-12-18T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)",
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)",
    "how": "drops"
   },
   {
@@ -195,48 +195,48 @@
    "name": "Winter Holiday",
    "date": "2026-12-25T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   },
   {
    "hero": "Emma Frost",
    "name": "Winter Holiday",
    "date": "2026-12-25T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   },
   {
    "hero": "Invisible Woman",
    "name": "Winter Holiday",
    "date": "2026-12-25T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   },
   {
    "hero": "Peni Parker",
    "name": "Winter Holiday 2026",
    "date": "2027-01-01T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   },
   {
    "hero": "Iron Fist",
    "name": "Winter Holiday 2026",
    "date": "2027-01-01T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   },
   {
    "hero": "Phoenix",
    "name": "Black Queen",
    "date": "2027-01-01T09:00:00Z",
    "date_confirmed": true,
-   "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)"
+   "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)"
   }
  ],
  "_roadmap_about": "roadmap: this half-season's official roadmap, week by week, typed in by hand from Marvel Rivals' own roadmap picture (the picture itself is not shipped). k = hero, mode, event, costume, item or season. Shown on HOME; the week we're in is highlighted.",
  "roadmap": {
   "season": "Season 11.5",
-  "source": "Marvel Rivals' official Season 11.5 roadmap picture (pasted by the user, 2026-12-13)",
+  "source": "Marvel Rivals' official Season 11.5 roadmap picture (checked 2026-12-13)",
   "weeks": [
    {
     "date": "2026-12-11",

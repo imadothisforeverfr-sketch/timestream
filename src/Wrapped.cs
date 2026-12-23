@@ -32,16 +32,17 @@ namespace RivalsCompanion
             Func<double, string> games = v => n0(v) + (Math.Round(v) == 1 ? " game" : " games");
             var intro = U.T(WrDate(J.N(w, "from")) + " to " + WrDate(J.N(w, "to")) + " · Quick Play + Competitive games Timestream saved", 12, P.Dim);
             intro.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(intro);
+            { var cb = U.Button("Show it as cards", () => OpenSeasonCards206(w)); cb.Tag = "wrapped:cards"; cb.HorizontalAlignment = HorizontalAlignment.Left; cb.Margin = new Thickness(0, 0, 0, 10); sp.Children.Add(cb); }
 
             // headline numbers
             var md = J.G(w, "modes");
             string modes = "Quick Play " + n0(J.N(J.G(md, "Quick Play"), "g")) + " · Competitive " + n0(J.N(J.G(md, "Competitive"), "g"));
             var st = J.G(w, "streak");
             var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
-            tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("GAMES", n0(g), P.Text, n0(wins) + " won · " + n0(losses) + " lost · " + (double.IsNaN(wr) ? "—" : wr.ToString("0.#", CultureInfo.InvariantCulture) + "%"), double.IsNaN(wr) ? 0 : wr / 100, wr >= 50 ? (Brush)P.Green : P.Red)));
-            tiles.Children.Add(LinkTile("Open PROFICIENCY: hours per hero", () => Show("prof"), Tile("TIME PLAYED", hrs.ToString("0.#", CultureInfo.InvariantCulture) + " h", P.Text, modes, double.NaN, null)));
-            tiles.Children.Add(LinkTile("Open RANKED PLAN: streaks and how you play after a losing run", () => ShowAt("plan", "mine:tilt"), Tile("BEST STREAK", n0(J.N(st, "w")) + " wins", P.Green, J.N(st, "w") > 0 ? "in a row, ended " + WrDate(J.N(st, "wAt")) + " · worst: " + n0(J.N(st, "l")) + " losses" : "", double.NaN, null)));
-            tiles.Children.Add(LinkTile("Open MATCH: your games one by one", () => Show("match"), Tile("MVP / SVP", n0(J.N(w, "mvp")), P.Text, "games you were voted best on your team", double.NaN, null)));
+            tiles.Children.Add(LinkTile("Open Matches: your games one by one", () => Show("match"), Tile("GAMES", n0(g), P.Text, n0(wins) + " won · " + n0(losses) + " lost · " + (double.IsNaN(wr) ? "—" : wr.ToString("0.#", CultureInfo.InvariantCulture) + "%"), double.IsNaN(wr) ? 0 : wr / 100, wr >= 50 ? (Brush)P.Green : P.Red)));
+            tiles.Children.Add(LinkTile("Open Proficiency: hours per hero", () => Show("prof"), Tile("TIME PLAYED", hrs.ToString("0.#", CultureInfo.InvariantCulture) + " h", P.Text, modes, double.NaN, null)));
+            tiles.Children.Add(LinkTile("Open Ranked: streaks and how you play after a losing run", () => ShowAt("plan", "mine:tilt"), Tile("BEST STREAK", n0(J.N(st, "w")) + " wins", P.Green, J.N(st, "w") > 0 ? "in a row, ended " + WrDate(J.N(st, "wAt")) + " · worst: " + n0(J.N(st, "l")) + " losses" : "", double.NaN, null)));
+            tiles.Children.Add(LinkTile("Open Matches: your games one by one", () => Show("match"), Tile("MVP / SVP", n0(J.N(w, "mvp")), P.Text, "games you were voted best on your team", double.NaN, null)));
             sp.Children.Add(tiles);
 
             var cols = U.Cols(1, 1); cols.Margin = new Thickness(0, 12, 0, 0);
@@ -71,8 +72,8 @@ namespace RivalsCompanion
                 tt.TextWrapping = TextWrapping.Wrap; tt.Margin = new Thickness(0, 4, 0, 0); left.Children.Add(tt);
                 // REVIEW-1.6 CBI 7: with a replay code saved, the best game opens on MATCH (its scoreboard and code)
                 string bid = J.S(top, "id");
-                if (bid != "" && CodeFor(bid) != "") { tt.Tag = "wrapped:best-open"; Link(tt, "Open this game on the MATCH tab (replay code " + CodeFor(bid) + ")", () => { Show("match"); LoadBoard(bid, true); }); }
-                else tt.ToolTip = "Save this game's replay code on the MATCH tab and this line opens it.";
+                if (bid != "" && CodeFor(bid) != "") { tt.Tag = "wrapped:best-open"; Link(tt, "Open this game in Matches (replay code " + CodeFor(bid) + ")", () => { Show("match"); LoadBoard(bid, true); }); }
+                else tt.ToolTip = "Save this game's replay code in Matches and this line opens it.";
             }
             cols.Children.Add(U.At(left, 0));
 
@@ -102,7 +103,7 @@ namespace RivalsCompanion
             double from = J.N(w, "from");
             var saved = ReplaySaved.Values.Where(v => J.N(v, "t") >= from).ToList();
             var bk = U.H("SAVED REPLAYS", 12, P.Dim); bk.Margin = new Thickness(0, 12, 0, 0); right.Children.Add(bk);
-            if (saved.Count == 0) right.Children.Add(U.T("None this season. ☆ SAVE a replay code on the MATCH tab to keep it here.", 12.5, P.Dim));
+            if (saved.Count == 0) right.Children.Add(U.T("None this season. Press ☆ Save on a game in Matches to keep it here.", 12.5, P.Dim));
             else
             {
                 var tags = saved.SelectMany(v => J.A(v, "tags").Select(o => Convert.ToString(o))).GroupBy(x => x).OrderByDescending(x => x.Count()).Take(4).Select(x => x.Key + " " + x.Count()).ToList();
@@ -111,7 +112,7 @@ namespace RivalsCompanion
             cols.Children.Add(U.At(right, 1));
             sp.Children.Add(R(cols));
             sp.Children.Add(SrcLine("Timestream, from your saved games this season; Impact Scores are Timestream's own (see the Impact Score card)"));
-            var card = FoldCard("wrapped", "Season Wrapped · " + J.S(w, "season"), P.G(90, "#3DDC97", "#3DDC97"), sp);
+            var card = FoldCard("wrapped", "Season Wrapped · " + J.S(w, "season"), P.G(90, "#4CCB92", "#4CCB92"), sp);
             card.Tag = "wrapped:card";
             return card;
         }

@@ -41,7 +41,7 @@ namespace RivalsCompanion
         // how good a record is: reviewed beats needs_review, a typed / looked-up line beats a screen read, then confidence
         internal static double RecordQuality(string kind, bool needsReview, double conf)
         {
-            int kr = kind == "ocr" || kind == "screen-capture" ? 1 : 2;
+            int kr = kind == Replay206.Kind ? 3 : kind == "ocr" || kind == "screen-capture" ? 1 : 2;
             return (needsReview ? 0 : 10) + kr * 2 + (double.IsNaN(conf) ? 0.5 : conf);
         }
         // "saved" | "upgraded" (a better record for a game already saved: updated in place) | "dup" (same or weaker: kept as it was)
@@ -71,7 +71,8 @@ namespace RivalsCompanion
             if (key != null)
             {
                 double oq = J.N(all[key], "q"); if (double.IsNaN(oq)) oq = 0;
-                if (q <= oq)
+                bool more = r.Kind == Replay206.Kind && r.Replay != null && J.S(all[key], "kind") == r.Kind && !(J.N(all[key], "rv") >= Replay206.Format);   // the same replay, read by a newer Timestream
+                if (q <= oq && !more)
                 {   // 2.0.2: an equal / weaker record still fills what the kept one lacks (field by field, the contract), nothing it has changes
                     var probe = new Dictionary<string, object>(); AddCaptureParts(probe, r);
                     var kept = all[key] as Dictionary<string, object>;
@@ -109,7 +110,8 @@ namespace RivalsCompanion
             string profNote = prof > 0 ? " Proficiency: " + prof + " hero" + (prof == 1 ? "" : "es") + " read." : "";
             if (prof > 0 && saved != "saved" && saved != "upgraded") ScheduleLocalRebuild(FastRebuildSecs, "Proficiency from your collector is in ✔");
             code = saved; lastInboxFile = r.File; lastInboxAt = DateTime.Now;
-            if (saved == "saved" || saved == "upgraded") ScheduleLocalRebuild(FastRebuildSecs, "New game from your collector is in STATS ✔");   // non-blocking build.py --build in a few seconds; pages keep their scroll
+            if (saved == "saved") NewGameIn206();
+            if (saved == "saved" || saved == "upgraded") ScheduleLocalRebuild(FastRebuildSecs, "Your new game is in ✔");   // non-blocking build.py --build in a few seconds; pages keep their scroll
             if (r.Grind)
                 return saved == "saved" ? "18v18 game from " + r.Source + " saved to your 18v18 log (never counted in ranked, Tilt Guard or Impact)."
                      : saved == "upgraded" ? "18v18 game from " + r.Source + " updated with a better record."
@@ -119,8 +121,9 @@ namespace RivalsCompanion
                 : saved == "dup" ? "already saved with an equal or better record"
                 : saved == "sample" ? "received (a sample / test file, so it isn't counted as one of your games)"
                 : saved == "nostats" ? "received (no kills / deaths / assists or length, so it isn't counted as a game)" : "not saved: " + saved;
-            return "Match file from " + r.Source + " " + what + IngestMarkNote(r) + "." + profNote;
+            return "Match file from " + r.Source + " " + what + IngestMarkNote(r) + "." + TimelineNote206(r) + profNote;
         }
+        internal static string TimelineNote206(IngestResult r) { return r.TimelineWhy == "" ? "" : " The part for the full match page doesn't fit (" + r.TimelineWhy + "), so only your own numbers were kept."; }
         internal string lastInboxFile = ""; internal DateTime lastInboxAt = DateTime.MinValue;
 
         // ------------------------------------------------------------ collector inbox status (STATS, FORCE UPDATE)
@@ -129,7 +132,7 @@ namespace RivalsCompanion
         internal string InboxStatus()
         {
             bool on = J.S(cfg, "external_ingest") == "True" || inboxDirTest != null;
-            if (!on) return "Collector inbox: off (Settings > COLLECTOR turns it on).";
+            if (!on) return "The collector is off (Settings > Collector turns it on).";
             int pend = 0, done = 0, rej = 0; string last = ""; DateTime lastT = DateTime.MinValue;
             try
             {
@@ -140,8 +143,9 @@ namespace RivalsCompanion
             }
             catch { }
             if (lastInboxAt > lastT && lastInboxFile != "") { lastT = lastInboxAt; last = lastInboxFile; }
-            return "Collector inbox: " + (ingest != null || inboxDirTest != null ? "watching" : "on, not running") + " · " + InboxMatchesRead().Count + " games saved from it · "
-                + pend + " waiting · " + done + " done · " + rej + " rejected" + (last != "" ? " · last: " + last + " (" + lastT.ToString("MMM d HH:mm", CultureInfo.InvariantCulture) + ")" : "");
+            string auto = inboxDirTest == null ? CollectorState206() : "";
+            return "Collector: " + (ingest != null || inboxDirTest != null ? "watching" : "on, not running") + " · " + InboxMatchesRead().Count + " games saved from it · "
+                + pend + " waiting · " + done + " done · " + rej + " rejected" + (last != "" ? " · last: " + last + " (" + lastT.ToString("MMM d HH:mm", CultureInfo.InvariantCulture) + ")" : "") + (auto != "" ? "\n" + auto : "");
         }
         // FORCE UPDATE's handshake: read every waiting file now, count what happened
         internal string RescanInbox()
@@ -205,7 +209,7 @@ namespace RivalsCompanion
         {
             var tb = U.T(text, 11.5, P.Dim); tb.TextWrapping = TextWrapping.Wrap;
             var c = new Border { Child = tb, Background = P.Panel2, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 3), Tag = tag, Margin = new Thickness(0, 2, 6, 4), HorizontalAlignment = HorizontalAlignment.Left };
-            c.ToolTip = "Where these numbers come from and when they were worked out (FORCE UPDATE, Ctrl+F5, works them out again from what's saved on this PC)";
+            c.ToolTip = "Where these numbers come from and when they were worked out. Ctrl+F5 works them out again from what's saved on this PC.";
             return c;
         }
         internal string BuiltText() { string b = J.S(D, "built"); return b == "" ? "not built yet" : "computed " + b; }
@@ -248,8 +252,7 @@ namespace RivalsCompanion
             string sub = "";
             switch (p)
             {
-                case "stats": sub = statsMode + "|" + statsSeason; break;
-                case "prof": sub = profScope; break;
+                case "you": case "stats": case "pool": case "prof": return YouKey;   // 2.1: one page
                 case "match": sub = inspectTab ?? ""; break;
                 case "heroes": sub = sel ?? ""; break;
                 case "maps": sub = mapSel ?? ""; break;
@@ -383,14 +386,14 @@ namespace RivalsCompanion
                 var keepSort = statsSort; var problems = new List<string>();
                 try
                 {
-                    foreach (var pg in new[] { "home", "heroes", "counter", "meta", "pool", "stats", "prof", "plan", "match", "guide" })
+                    foreach (var pg in new[] { "home", "heroes", "counter", "meta", "you", "plan", "match", "guide" })
                     {
                         Show(pg); flush(); var sv = pageSv(); if (sv == null || sv.ScrollableHeight < 200) continue;
                         double y = Math.Min(300, sv.ScrollableHeight - 10); sv.ScrollToVerticalOffset(y); flush();
                         Show(pg); flush();   // a redraw (refresh / data update)
                         var sv2 = pageSv(); if (sv2 == null || Math.Abs(sv2.VerticalOffset - y) > 2) problems.Add(pg + " redraw: " + (sv2 == null ? "-" : sv2.VerticalOffset.ToString("0")) + " (want " + y.ToString("0") + ")");
                         if (pg == "stats") { statsSort = statsSort == "played" ? "impact" : "played"; Show("stats"); flush(); var sv3 = pageSv(); if (sv3 == null || Math.Abs(sv3.VerticalOffset - y) > 2) problems.Add("stats sort: " + (sv3 == null ? "-" : sv3.VerticalOffset.ToString("0"))); }
-                        Show(pg == "home" ? "guide" : "home"); flush(); Show(pg); flush();   // away and back
+                        Show(pg == "home" ? "guide" : "home"); flush(); youReturn = pg == "you"; Show(pg); flush();   // away and back
                         var sv4 = pageSv(); if (pg != "counter" && (sv4 == null || Math.Abs(sv4.VerticalOffset - y) > 2)) problems.Add(pg + " back: " + (sv4 == null ? "-" : sv4.VerticalOffset.ToString("0")) + " (want " + y.ToString("0") + ")");
                     }
                     if (problems.Count > 0) throw new Exception(string.Join("; ", problems));

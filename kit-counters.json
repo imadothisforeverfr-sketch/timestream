@@ -589,22 +589,22 @@
   "Adam Warlock": [
    "Soul Bond (Shift, 40 s) splits damage across linked teammates, so it is wasted before the burst lands. Cast it the moment an enemy dive or ult hits your team.",
    "Karmic Revival is cancelled if you die during it. Cast it from behind cover, and only once two or more teammates are down.",
-   "You can't shoot or heal while flying with Soaring Surge. Heal first, then fly only to reach cover."
+   "Soaring Surge is for reaching cover, nothing else: heal first, because your hands are empty in the air."
   ],
   "Angela": [
    "Once the Assassin's Charge bar is empty and Divine Judgement is on cooldown, you have no way back in. Name your target and your way out before you take off.",
-   "A carried enemy can't use abilities and lands where you choose. Drop them at your tank's feet, not in the open.",
-   "Anything that grounds flyers stops your air game. When they have it up, switch to your axes and fight from Shielded Stance (RMB)."
+   "Whoever you carry is helpless. Take them to your tank's feet, not somewhere open.",
+   "Someone over there can ground you? Then fight on foot: axes, and Shielded Stance (RMB) up."
   ],
   "Black Cat": [
    "Without Fortune you have none of your real burst. Poke from safety and buy your shop item before the fight, then check your Fortune before every jump.",
-   "Phantom Pursuit halves incoming damage and makes you Unstoppable. Save one for the moment their stun or burst comes at you.",
-   "Once Phantom Pursuit and Cat's Cradle are both used, you are easy to catch. If both are down, back off and poke until one is back."
+   "Phantom Pursuit is also your shield: half damage and no CC. Keep one for the moment they answer.",
+   "No Phantom Pursuit, no Cat's Cradle? Then only poke until one returns."
   ],
   "Black Panther": [
-   "Dashing through a marked enemy resets Spirit Rend; missing puts it on its full 10 s cooldown. Mark with Spear Toss or Spinning Kick first, Spirit Rend second.",
-   "A stun, hook or knockback mid-combo ends the whole chain. Wait until their stun is used, then go.",
-   "The main lane is where their whole team can shoot you. Start every dive from a wall or high ground."
+   "Mark first (Spear Toss or Spinning Kick), then Spirit Rend. Without the mark it's gone for 10 s.",
+   "One stun and your run is over. Let them use it on somebody else, then go.",
+   "Never come down the main road. Walls and roofs are your way in."
   ],
   "Black Widow": [
    "You win from side angles while the enemy is busy with your frontline. After every pick, use Fleet Foot or Power Jump to move to a new angle.",
@@ -614,7 +614,7 @@
   "Blade": [
    "Daywalker Dash, sword form puts healing reduction on what it hits. Open with it on the target your team is already shooting, so their burst lands on reduced healing.",
    "Daywalker Dash has 2 charges (8 s each). Spend one to go in and keep the other to get out.",
-   "Scarlet Shroud (RMB) only blocks from the front. Turn it toward the biggest threat, and leave when you're hit from two sides."
+   "Face the one who hurts most with Scarlet Shroud (RMB). Shot from two sides? Leave."
   ],
   "Captain America": [
    "Your job is to make them turn around and spend cooldowns on you. Go in the moment your team engages, not before.",
@@ -622,8 +622,8 @@
    "Throwing Vibranium Energy Saw locks your shield for a moment. Throw it only when nothing is shooting you."
   ],
   "Cloak & Dagger": [
-   "Dagger heals splash across grouped teammates. Spend most of the fight as Dagger, aiming at the teammate in the middle of the group.",
-   "Swapping forms locks your abilities for a moment. Swap to Cloak before the enemy's big ult, so Dark Teleportation is ready when it hits.",
+   "Stay Dagger most of the time and aim at whoever stands in the middle: the splash finds the rest.",
+   "Be Cloak before their big ult comes. The swap takes a moment, and the fade has to be ready.",
    "With Dark Teleportation and Dagger Storm both on cooldown, you can't survive close dive. Stand next to your tank until one is back."
   ],
   "Cyclops": [
@@ -634,32 +634,32 @@
   "Daredevil": [
    "Radar Sense shows you who is alone. Go only on an isolated target, and only with Objection! or Devil's Latch ready.",
    "Below 60 Fury you can't use Infernal Fury. Don't start a fight below 60 Fury.",
-   "Objection! (RMB) blocks frontal attacks, reflects projectiles and gives Fury back. Save it for their burst, not for your opener."
+   "Keep Objection! (RMB) for their burst. Used to open, it's gone when you need it."
   ],
   "Deadpool": [
-   "Each role has its own job: Duelist hunts close kills, Vanguard takes off-angles, Strategist heals through the fight. Pick what your team is missing and play only that job.",
+   "Take the role your team is missing and stay with its job: kills, trouble or healing.",
    "A ready Healing Factor is what saves you from lethal burst. Don't start a fight while it's on cooldown.",
    "Mixing different abilities fills your style meter faster for ults. Rotate abilities instead of using the same one twice in a row."
   ],
   "Devil Dinosaur": [
-   "Savage Predation needs a bleeding target. Bite or beam first (Primal Bite or Impact Beam), then kidnap.",
+   "No bleed, no grab: Primal Bite or Impact Beam comes before Savage Predation.",
    "Buddy Barrier (E, 12 s) can cut your target off from their healers. Drop it between the target and their team as soon as you land.",
    "With Savage Predation and Buddy Barrier both on cooldown, you can't isolate anyone or soak poke. Hug cover until one is back."
   ],
   "Doctor Strange": [
-   "Breaking Shield Of The Seraphim locks you out of it for 3 s. Drop it to fire, raise it between volleys, and lower it before it breaks.",
+   "Lower Shield Of The Seraphim before it breaks. Broken, it's gone for 3 s; lowered, it refills.",
    "A full Maelstrom Of Madness (8 m) chunks a whole grouped team. Build Dark Magic with Whip in the crowd, then cast when three or more enemies are in range.",
-   "Pentagram Of Farallah has a 180 s cooldown. Use it to take high ground or a flank the enemy isn't watching, not to walk back to the fight."
+   "Pentagram Of Farallah comes once in 180 s. Spend it on high ground or an open flank, never on the walk back."
   ],
   "Dracula": [
-   "Alchemical Cleave fills your Blood Crystals. Spend them on Blood Shield (F) the moment you're focused, not after.",
+   "Hit with Alchemical Cleave to fill crystals, and press Blood Shield (F) when the first shots land, not the last.",
    "Phantom Cloud (Shift, 15 s) is your only escape. If you use it to go in, commit to winning the fight there.",
    "Thralls from Eternal Night only come back if you live to the end. Cast it behind your frontline, not in the middle of their team."
   ],
   "Elsa Bloodstone": [
-   "Every dash loads a Monster-Piercer that scales with enemy max HP. Line it up through their tank and whoever stands behind.",
+   "Look for a line before you dash: Monster-Piercer goes through their tank into whoever is behind.",
    "With your dashes on cooldown you lose your escape and your Monster-Piercer reloads. Always keep one dash for the way out.",
-   "Double-Barrel Blaster falls off hard at range. Fight at shotgun range from cover, and lock the flank you're not watching with Smoky Snare."
+   "The shotgun needs you close, so use cover to get there. Smoky Snare watches the side you don't."
   ],
   "Emma Frost": [
    "Telepathic Pulse ramps up while it stays on a target, and stops at 20 m. Stay within 20 m and keep it on something the whole fight.",
@@ -684,45 +684,45 @@
   "Hawkeye": [
    "Archer's Focus charges on whoever you can see while you draw. Draw on a visible target, then duck behind cover between shots.",
    "Drawing slows you, and divers win once Crescent Slash (12 s) and Skyward Leap (6 s) are down. Keep one of them ready whenever a diver is alive.",
-   "Hypersonic Arrow pierces shields and cleaves through a line. Save it for when their tank is lined up with their backline."
+   "Wait with Hypersonic Arrow until tank and healers stand in one line. A shield won't save them."
   ],
   "Hela": [
-   "You win from angles the enemy must turn away from their frontline to contest. Pick spots where your supports can still see you.",
-   "Astral Flock (Shift, 15 s) has a short delay before you turn into crows. Hold it whenever a diver can reach you, and press it just before the hit, not on impact.",
+   "Stand where shooting you means turning their back on your tank, but stay in your healers' view.",
+   "Press Astral Flock (Shift, 15 s) early: the change to crows takes a moment. With a diver around, don't use it for anything else.",
    "Soul Drainer (E, 12 s) is your stun against divers. Keep it for the diver instead of using it on poke."
   ],
   "Hulk": [
-   "Incredible Leap has no cooldown, so you can always get out. Make sure you can leap before you commit, and leap away as soon as their focus turns on you.",
+   "Your way out is free, so always have a leap charged, and use it when they turn to you.",
    "Indestructible Guard (Shift, 10 s) blocks CC, and hooks and stuns catch you once it's gone. Use it to cover your engage, then leave before it runs out.",
    "Losing Hulk form drops you to Bruce Banner, an easy kill. Get back to your healers before your HP is low, not after."
   ],
   "Human Torch": [
-   "Flaming Meteor detonates the fire fields it lands near. Lay Blazing Blast fields where the fight is going, then dive once enemies stand on two or more.",
+   "Put down two Blazing Blast fires first. Flaming Meteor sets them off when you land.",
    "Flaming Meteor has a 15 s cooldown. Don't use it on a single field or a single target.",
-   "Anything that grounds flyers leaves you easy to punish. Fly near cover, and back off while their anti-air is up."
+   "Know who can ground you, and stay near cover until they've used it."
   ],
   "Invisible Woman": [
-   "Orb Projection hits on the way out and on the way back. Play off a corner behind your team so both passes go through allies and enemies.",
-   "Letting Guardian Shield break puts it on a long cooldown. Move it to whoever is taking fire, and pull it back before it breaks.",
-   "Once Veiled Step and Force Physics are spent, you can't shake anyone in melee range. Keep one of them for the diver."
+   "Your orbs come back. Stand at a corner where both trips pass through people.",
+   "Take Guardian Shield back when it's nearly gone. A broken one is away for a long time.",
+   "Use Veiled Step or Force Physics on a diver, never both. The second one is for the next diver."
   ],
   "Iron Fist": [
    "Wall runs and Crane Leap's 3 jumps let you close distance unseen. Approach from a flank, never down the main lane.",
-   "Dragon's Defense (RMB, 15 s) blocks all damage and CC, then opens a 5 s window. Use it on their burst or stun, then dump your damage in that window.",
-   "When the window ends, Dragon's Defense is usually still on cooldown. Get out after the 5 s instead of staying in."
+   "Dragon's Defense (RMB, 15 s) goes into their stun or burst. The 5 s after it are your time to hit.",
+   "After those 5 s, go. Your block won't be ready for a second round."
   ],
   "Iron Man": [
-   "You can't shoot during Armor Overdrive's start-up. Turn it on behind cover, then peek.",
-   "Grounding turns off your flight, and in open air hitscan catches you. Fly above or behind your team near hard cover.",
+   "Armor Overdrive starts slowly. Press it behind a wall and come out armed.",
+   "Stay near something solid behind your team. In open sky hitscan decides when you land.",
    "Repulsor Blast splash punishes stacked teams, and Unibeam reaches 25 m. Shoot where enemies are grouped, and Unibeam anyone who stays inside 25 m."
   ],
   "Jeff the Land Shark": [
-   "Joyful Splash heals allies and damages enemies in the same beam. Stand where it passes through several teammates at once.",
-   "Your fin can still be shot underground, and an empty dive meter means no escape. Head back to cover before Hide And Seek runs dry.",
+   "One Joyful Splash can go through your whole team and into theirs. Find that line first.",
+   "Watch the meter: they can shoot the fin, and at zero you come up. Turn round in time.",
    "It's Jeff! leaves you open for 0.8 s at start-up. Start it where nobody is shooting you, and swallow a group, not one target."
   ],
   "Jubilee": [
-   "Blooming Ball heals the whole time it's out. Drop it where your team is about to brawl, before the fight starts.",
+   "Throw Blooming Ball before the fight, not into it. It heals and fills while it lies there.",
    "Dazzling Detonation adds burst heal, blind and marks. Pop it when it swings the fight, not as soon as it's ready.",
    "With no ball out and Dazzling Detonation on cooldown, you can't build marks, and Sparking Sprint is your only defense. Stay behind cover until one is back."
   ],
@@ -732,109 +732,109 @@
    "God of Mischief copies an enemy within 50 m. Copy the hero whose ult just won them a fight."
   ],
   "Luna Snow": [
-   "Ice Arts is strongest when several teammates line up for heals. Use it then, not to top up one.",
+   "One hurt teammate isn't worth Ice Arts. Wait until several stand in a row.",
    "Without Absolute Zero (RMB, 12 s), divers run you over. Hold it for the diver or for an enemy ult you can cancel.",
    "Fate of Both Worlds needs your teammates close and in sight. Call your team together before you cast it."
   ],
   "Magik": [
-   "Every Stepping Discs portal gives brief invincibility and a follow-up. Save them for a big incoming hit, then follow at once with Eldritch Whirl or Demon's Rage.",
+   "A portal dodges a big hit and gives you a free attack. Use Eldritch Whirl or Demon's Rage right after it.",
    "With both Stepping Discs charges used, you are stuck brawling with no escape. Go in only while one charge is up.",
    "Limbo's Might keeps your bonus health up while you keep fighting. Leave right after your combo, and come back once a disc is ready."
   ],
   "Magneto": [
    "Iron Volley disappears past 25 m. Poke down clear lanes from inside 25 m, from behind Metallic Curtain.",
-   "Metal Bulwark (E, 15 s) blocks damage and makes the target Unstoppable. Save it for the teammate making or surviving the fight-winning play.",
-   "With Metallic Curtain in its 3 s lockout and Iron Bulwark down, hooks and grabs punish you. Don't step forward until one is back."
+   "Metal Bulwark (E, 15 s) also stops CC. Give it to whoever decides the fight, not to whoever is nearest.",
+   "Curtain locked (3 s) and bubble used? Stand still or step back: that's when the hook comes."
   ],
   "Mantis": [
    "Life Energy Blast hits keep your Life Orbs coming. Keep shooting between casts so you never run dry.",
    "Without Spore Slumber (Shift, 15 s) you have no dash or shield. Hold it for the diver who jumps you.",
-   "Allied Inspiration boosts damage. Give it to the teammate about to take a duel or go in, not to whoever is closest."
+   "Give Allied Inspiration to the one who shoots next, before they start."
   ],
   "Mister Fantastic": [
-   "A full Elastic Strength bar gives 350 extra max HP and a 350 HP heal. Build it from cover with Stretch Punch before you engage.",
+   "Punch from cover until the bar is nearly full, then go in: the change is worth 350 health.",
    "Inflating locks out Flexible Elongation and Distended Grip. Use your grab and dashes before you inflate.",
-   "Reflexive Rubber (Shift, 12 s) blocks damage and CC for a few seconds and fires some of it back. Use it when you're focused, then punch back."
+   "Being shot by everyone? Reflexive Rubber (Shift, 12 s) eats it and throws part of it back."
   ],
   "Moon Knight": [
-   "Crescent Dart and Moon Blade bounce off enemies and your Ankhs. Shoot targets standing next to their teammates.",
+   "Aim at the one with company. Your darts and blades do the rest.",
    "Ancient Ankh (E, 12 s) pulls enemies together and gives your shots a bounce point. Throw it behind them or past cover, then shoot the Ankh.",
-   "Once Moonlight Hook and Rising Leap are on cooldown, you are easy to run down. Keep one ready whenever a diver is alive."
+   "Hook or jump, one of the two stays ready while a diver lives."
   ],
   "Namor": [
-   "Aquatic Dominion squids only hurt what they can see. Place them on split angles that see the fight, then poke from cover nearby.",
-   "Trident Of Neptune hits cycle your squids faster. Land your shots first, then use Wrath Of The Seven Seas to put all their fire on one target.",
+   "A squid that sees nothing does nothing. Two spots, two directions, and you close by behind cover.",
+   "Hit first, then Wrath Of The Seven Seas: by then more squids are up to join in.",
    "Blessing Of The Deep (Shift, 20 s) is your only escape from dive. Don't use it to take an angle."
   ],
   "Nightcrawler": [
-   "Swift Intervention (2 charges, 12 s each) heals and boosts healing on the ally you blink to. Blink to whoever is taking pressure, from behind your tank.",
+   "Stay behind your tank and keep one Swift Intervention (2 charges, 12 s each) for whoever gets jumped.",
    "Tandem Teleport (F, 15 s) only fires if your teammate accepts. Hold it for a teammate who is caught, and call it out loud.",
    "Smoke Shift (E, 15 s) is your only solo escape. Keep it for yourself, not to reposition."
   ],
   "Peni Parker": [
    "Arachno-Mines inside your webs are invisible and can't be destroyed. Lay them on the paths the enemy must walk to reach you.",
-   "Destroying Bionic Spider-Nest clears its web and exposes every mine. Hide it where they can't shoot it from their side.",
+   "Your trap lives as long as the nest. Put it where they must walk past the mines to shoot it.",
    "When the fight moves away from your setup, you lose most of your value. Move with Cyber-Web Snare and Cyber-Bond instead of waiting at the old spot."
   ],
   "Phoenix": [
    "Sparks chains need clustered enemies. Take a safe off-angle with Dark Ascent and fire into groups, not lone targets.",
    "Once Telepathic Illusion (Shift, 12 s) is on cooldown, you are much easier to CC. Keep it for their stun.",
-   "Endsong Inferno wipes shields, summons and bonus health. Cast it when the enemy is leaning on those."
+   "Endsong Inferno is best against a team behind shields, summons or bonus health: it removes them all."
   ],
   "Psylocke": [
    "Psionic Crossbow hits speed up all your cooldowns. Poke from safety before you engage.",
-   "Once both dashes and Psychic Stealth are spent, you are easy to punish. Go in with Psychic Stealth or one Psi-Blade Dash, and keep the other for the exit.",
+   "Go in with one thing, stealth or a dash. The rest is for getting out.",
    "Wing Shurikens hit on the throw and again on the recall. Pull them back through your target."
   ],
   "Rocket Raccoon": [
    "B.R.B. (E, 40 s) undoes your team's first death. Place it somewhere hidden before the fight, not during it.",
    "Repair Mode orbs bounce off floors and walls and heal around cover. Spread them across your team instead of dumping them all on one target.",
-   "You can't shoot or heal while dashing or wall-running. Stay next to a flat wall behind your team so one dash gets you out."
+   "Have a wall next to you behind the team. One dash off it and you're out."
   ],
   "Rogue": [
-   "Blocking damage charges a harder Southern Brawl. Close the gap from cover, raise Defensive Stance on a big hit, then answer with Southern Brawl.",
-   "Burn all your dashes going in and you have no escape. Always keep a second movement ability to get out.",
+   "Block something big, then clap. A clap without a block is less than half as strong.",
+   "One way in, one way out. Decide which is which before you start.",
    "Almost nothing in your kit stops stuns. Wait for their stun to be used before you dive."
   ],
   "Scarlet Witch": [
-   "Marks turn Chaos Control into cleave across the group. Tag enemies with Scarlet Hex or Dark Seal first, then beam.",
+   "Mark first (Scarlet Hex or Dark Seal), beam second. Without marks you only hit one.",
    "Mystic Projection has 2 charges (12 s each) and is your only quick escape. Keep one for focus fire.",
    "Reality Erasure detonates after about 4.3 s and can be interrupted. Cast it from cover, or after their stuns are used."
   ],
   "Spider-Man": [
    "Tag first with Web-Cluster, then decide: pull them away from their healers with Get Over Here!, or zip straight in.",
-   "With Web-Swing charges and Get Over Here! spent, you can't engage or escape. Always keep one Web-Swing charge for the exit.",
+   "The last Web-Swing is never for attacking. It's your ticket home.",
    "Small rooms and tight corners limit your swinging. Fight where you have open space and walls to swing from."
   ],
   "Squirrel Girl": [
-   "Burst Acorns splash whole groups. Bank them around corners into groups from cover behind your tanks.",
+   "Stay behind your tanks and send acorns off walls into places where several stand.",
    "Mammal Bond reloads you and gives a free ability use. Save the free use for a second Squirrel Blockade or a second escape.",
-   "Once Tail Bounce and Mammal Bond are spent, you have no escape. Back off until one is back."
+   "Tail Bounce and Mammal Bond both used? Stay behind your tanks until one is back."
   ],
   "Star-Lord": [
-   "Element Guns lose damage fast at range. Pick your target first, then close into full-damage range.",
+   "Choose who first, then get close. Element Guns do little from far.",
    "Stellar Shift (2 charges) is a dodge and an instant reload; with both spent you have neither. Keep one charge for the way out.",
    "Running out of Rocket Propulsion fuel leaves you stranded. Leave with fuel still in the bar."
   ],
   "Storm": [
-   "Teammates outside your aura miss your buffs. Hover low enough that your team stays inside it.",
+   "Fly low. A teammate you've left behind gets nothing from you.",
    "Wind builds your bonus health, Thunder adds damage. Stay in Wind until your team commits, then flip to Thunder.",
-   "Omega Hurricane can be cancelled during its 1.4 s wind-up. Cast it after their stuns are used."
+   "Omega Hurricane needs 1.4 s to start. Count their stuns first."
   ],
   "The Hood": [
-   "Leaded Transformation needs a full demonic energy bar. Build it from cover before your team commits.",
-   "You can't use Mantle of Oblivion while transformed, and your bar empties when it ends. Take a clean angle on an exposed target right before you transform.",
-   "Once Mantle of Oblivion and Void Walk are both down, you are easy to punish. Keep Void Walk for when the transformation ends."
+   "Fill the bar before the fight. Nobody notices a Hood who only pokes from cover.",
+   "Get your angle first, then change. As a demon you have no Mantle of Oblivion.",
+   "Void Walk is for the end of the rifles. That's when you have nothing else."
   ],
   "The Punisher": [
    "Swapping weapons stops your shooting for a moment. Swap to the shotgun before the close fight starts, not during it.",
-   "Off the turret, your escapes are Scourge Grenade and a nearby zipline. Keep Vantage Connection ready to rotate or bail out.",
+   "Know where your next line goes. Away from the turret, Vantage Connection and the smoke are all you have.",
    "Culling Turret leaves your sides and back open. Set it where divers can't reach you without crossing your team."
   ],
   "The Thing": [
-   "Pulls, grabs and launches do nothing to you, but stuns, freezes and roots still stop you. Walk through their hooks, but play around their stuns.",
-   "Yancy Street Charge (Shift, 12 s) locks down enemy mobility in a wide zone. Hold it for a landing zone that traps someone.",
-   "You have almost no ranged pressure. Hug corners to close distance, and peel for your supports when divers jump in."
+   "Walk straight at a hook. Watch for stuns, freezes and roots: those do hold you.",
+   "Yancy Street Charge (Shift, 12 s) stops movement skills where it lands. Best on people with their backs to a wall.",
+   "From far you do nothing, so go wall to wall. If a diver comes, turn back to your healers."
   ],
   "Thor": [
    "Each Storm Surge costs Thorforce, and Mjölnir Bash hits refund it. Follow every Storm Surge with a Bash.",
@@ -847,24 +847,24 @@
    "Your heals need you close. Stay within 30 m and in sight of your team, near cover in the air."
   ],
   "Venom": [
-   "You need height to slam in again. Jump in off a wall or high ground onto squishies, and keep Venom Swing as your exit.",
+   "Climb before you dive, and don't use Venom Swing to get in: it's how you leave.",
    "Symbiotic Resilience (E, 15 s) drains fast. Use it after you take heavy fire, not before.",
    "With Frenzied Arrival and Venom Swing both down, you have no quick way out. Leave before both are used."
   ],
   "White Fox": [
-   "Running out of tails locks Spectral Surge and Fox Form Awakening. Land Yeowoo Guseul marbles to keep your tails up.",
+   "Empty tails mean no Spectral Surge and no fox. Keep hitting with marbles.",
    "Fox Form Awakening costs you Spirit Sanctuary and your ranged heals. Use it only for a close brawl worth that.",
    "Spirit Sanctuary (Shift, 15 s) teleports you to a teammate, even through walls. Keep it to escape or to reach someone in trouble."
   ],
   "Winter Soldier": [
-   "A Bionic Hook that misses or hits a shield costs you 15 s. Hook someone whose shields, bubbles and escapes are already used.",
+   "A missed hook costs 15 s. Throw it at someone who has already used their bubble or dash.",
    "Every ability reloads Roterstern and gives bonus health. Fire between abilities instead of using them back to back.",
    "Kraken Impact resets when a marked enemy dies. Start your ult on a target your team can finish."
   ],
   "Wolverine": [
-   "Your claws scale with the target's max health. Go for tanks, not squishies.",
-   "Feral Leap (Shift, 15 s) is your kidnap. Take your target around a corner, then stand between them and their team.",
-   "Once Feral Leap and Vicious Rampage are down, you get kited. Don't start a chase with both on cooldown."
+   "You're the tank killer. Small heroes cost you more time than they're worth.",
+   "Leap (Shift, 15 s) at one near a corner and carry them round it. Then you're the door.",
+   "Let them run when Feral Leap and Vicious Rampage are both down. You won't catch them."
   ]
  },
  "top_counters_about": "Counters the user wants listed FIRST for a hero, whatever the win rates (user, 2026-12-15: 'make wolverine the top counter for Dracula'). build.py / the app put these at the top of that hero's counter lists.",
@@ -885,9 +885,9 @@
  "role_play_about": "Per-role pages for a multi-role hero (user, 2026-12-18: Deadpool tank = off-dive, DPS = dive, healer = flex). Written from his own kit in data.json (abilities per role and RivalsVision's combos). upgrades = what an upgrade changes, only where the kit data says so.",
  "role_play": {
   "Deadpool": {
-   "Vanguard": {"sub": "Dive off-tank", "goal": "Take off-angles and disrupt with 500 HP. You can't shield the team, so pair with a main tank who holds the front.", "play": "Open with Magical Unicorn Shield! on yourself, dive in with Deadpool In Your Area and keep the Dual Desert Eagles at head height. Mark a low enemy with The Ban Hammer to force them to fight you.", "dont": "Holding the front alone like a main tank: your 300 HP shield only covers you, not the team.", "tips": ["Magical Unicorn Shield! (300 HP, 4 s) is for your own dive. Pop it as you go in, not after you've taken the damage.", "Deadpool In Your Area turns your pistols into about 3.5 shots/s. Use it when you are already on a target, not to travel.", "Hazardous Hijinks heals you on hit. Land it to stay in, miss it and back off."], "upgrades": ["Dual Desert Eagles: 36 damage a shot, 40 once upgraded."]},
-   "Duelist": {"sub": "Dive", "goal": "Hunt close-range kills with 275 HP and chain dashes to keep moving.", "play": "Loop Hazardous Hijinks, Deadpool In Your Area and Bunny Hop stomps: every dash hit refunds the next dash and every stomp resets your jump. Swap between pistols and katanas to touch as many moves as you can.", "dont": "Diving with no dash left and Healing Factor on cooldown: one miss and you drop fast.", "tips": ["Headshot! through three enemies fills most of Pop Quiz!. Line it up before you throw.", "Skill Issue marks for 8 s at 30 m: mark the target you are about to dive.", "Your ult fills from mixing abilities, not raw damage. Rotate moves instead of repeating one."], "upgrades": []},
-   "Strategist": {"sub": "Flex healer", "goal": "Heal through the fight up close and add damage when the team is stable.", "play": "Drop Bouncing Bobblehead at the tank's feet and shoot him with Dual Desert Eagles (45 HP a shot) for about 160 HP/s on one target. In a brawl, Healing Hijinks into the enemy tank and Deadpool In Your Area heal everyone near you.", "dont": "Taking off-angles like the Vanguard version: your heals reach 5 to 6 m, so far from the team you heal nobody.", "tips": ["Deadpool In Your Area heals 60 HP/s within 6 m. Use it where your team is stacked.", "Final Exam needs seven hits. Hold it for the big fight, then dash between allies.", "Your dashes don't chain until upgraded, so don't count on a second one to escape."], "upgrades": ["Healing Hijinks: dashes only chain once upgraded.", "Final Exam: upgraded, it gives 120 HP/s for 8 s plus 300 bonus HP to everyone within 8 m."]}
+   "Vanguard": {"sub": "Dive off-tank", "goal": "Take off-angles and disrupt with 500 HP. You can't shield the team, so pair with a main tank who holds the front.", "play": "Open with Magical Unicorn Shield! on yourself, dive in with Deadpool In Your Area and shoot heads with the Dual Desert Eagles. Mark a low enemy with The Ban Hammer to force them to fight you.", "dont": "Holding the front alone like a main tank: your 300 HP shield only covers you, not the team.", "tips": ["Magical Unicorn Shield! (300 HP, 4 s) is for your own dive. Pop it as you go in, not after you've taken the damage.", "Deadpool In Your Area turns your pistols into about 3.5 shots/s. Use it when you are already on a target, not to travel.", "Hazardous Hijinks heals you on hit. Land it to stay in, miss it and back off."], "upgrades": ["Dual Desert Eagles: 36 damage a shot, 40 once upgraded."]},
+   "Duelist": {"sub": "Dive", "goal": "Hunt close-range kills with 275 HP and chain dashes to keep moving.", "play": "Loop Hazardous Hijinks, Deadpool In Your Area and Bunny Hop stomps: a hit gives you the next dash, a stomp the next jump. Change weapons often, so every move gets used.", "dont": "Diving with no dash left and Healing Factor on cooldown: one miss and you drop fast.", "tips": ["Headshot! through three enemies fills most of Pop Quiz!. Line it up before you throw.", "Skill Issue marks for 8 s at 30 m: mark the target you are about to dive.", "Doing the same thing twice gives little. Use a different move each time and the ult comes fast."], "upgrades": []},
+   "Strategist": {"sub": "Flex healer", "goal": "Heal through the fight up close and add damage when the team is stable.", "play": "Put Bouncing Bobblehead under your tank and shoot them with Dual Desert Eagles (45 HP a shot) for about 160 HP/s on one target. In a brawl, Healing Hijinks into the enemy tank and Deadpool In Your Area heal everyone near you.", "dont": "Taking off-angles like the Vanguard version: your heals reach 5 to 6 m, so far from the team you heal nobody.", "tips": ["Go where most of your team stands, then press Deadpool In Your Area: 60 HP/s for all within 6 m.", "Final Exam needs seven hits. Hold it for the big fight, then dash between allies.", "Your dashes don't chain until upgraded, so don't count on a second one to escape."], "upgrades": ["Healing Hijinks: dashes only chain once upgraded.", "Final Exam: with the upgrade, everyone within 8 m gets 300 bonus HP and 120 HP/s for 8 s."]}
   }
  }
 }

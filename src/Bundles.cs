@@ -78,7 +78,7 @@ namespace RivalsCompanion
             if (kind == "markers")
             {
                 var have = MyMarksAll().Keys.Where(k => k != "_notes").ToList();
-                if (have.Count == 0 && ((J.G(MyMarksAll(), "_notes") as Dictionary<string, object>) ?? new Dictionary<string, object>()).Count == 0) { Notice("Nothing to export", "You have no markers or route notes of your own yet (MAPS > EDIT MARKERS).", "OK", null); return; }
+                if (have.Count == 0 && ((J.G(MyMarksAll(), "_notes") as Dictionary<string, object>) ?? new Dictionary<string, object>()).Count == 0) { Notice("Nothing to export", "You have no markers or route notes of your own yet (Maps > Edit markers).", "OK", null); return; }
             }
             var b = MakeBundle(kind, maps); if (b == null) return;
             string json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(b);
@@ -240,7 +240,7 @@ namespace RivalsCompanion
             catch (Exception ex) { Notice("Not imported", ex.Message, "OK", null); return; }
             var p = PlanBundle(text, out why);
             if (p == null) { Notice("Not imported", why + " Nothing was changed.", "OK", null); return; }
-            StackPanel sp; var w = MakeDialog(this, "Import preview", System.IO.Path.GetFileName(dlg.FileName) + (p.Made != "" ? " · made " + p.Made : "") + " · nothing changes until you press MERGE", 620, out sp);
+            StackPanel sp; var w = MakeDialog(this, "Import preview", System.IO.Path.GetFileName(dlg.FileName) + (p.Made != "" ? " · made " + p.Made : "") + " · nothing changes until you press Merge", 620, out sp);
             Action<string, Brush0> line = (t, br) => { var tb = U.T(t, 13, br == Brush0.Dim ? P.Dim : br == Brush0.Green ? P.Green : P.Text); tb.TextWrapping = TextWrapping.Wrap; tb.Margin = new Thickness(0, 0, 0, 4); sp.Children.Add(tb); };
             CheckBox rf = null, rh = null;
             if (p.Kind == "snapshot")
@@ -267,13 +267,13 @@ namespace RivalsCompanion
             if (p.Dropped > 0) line(p.Dropped + " broken or unsafe entr" + (p.Dropped == 1 ? "y was" : "ies were") + " left out.", Brush0.Dim);
             var acts = U.Row(); acts.Margin = new Thickness(-5, 8, 0, 0);
             if (p.Kind != "snapshot" && p.Changes > 0)
-                acts.Children.Add(U.Button("MERGE", () =>
+                acts.Children.Add(U.Button("Merge", () =>
                 {
                     int n = ApplyBundle(p, rf != null && rf.IsChecked == true, rh != null && rh.IsChecked == true); w.Close();
                     Notice("Imported", n + " item(s) added." + (p.Kind == "markers" ? " Your earlier markers were copied to data\\backups first." : ""), "OK", null);
                     if (p.Kind == "markers") ReloadMyMarks(); Show(page);
                 }, true));
-            acts.Children.Add(U.Button(p.Kind == "snapshot" || p.Changes == 0 ? "CLOSE" : "CANCEL", () => w.Close()));
+            acts.Children.Add(U.Button(p.Kind == "snapshot" || p.Changes == 0 ? "Close" : "Cancel", () => w.Close()));
             sp.Children.Add(acts);
             w.ShowDialog();
         }

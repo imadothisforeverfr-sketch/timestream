@@ -21,8 +21,8 @@ reaching into anything.
   (`rivalsvision.com/api` included), and no Cloudflare workarounds. Timestream makes no API calls at all for this
   contract, and no collector code ships in its public zip. An outside tool you run may do an opt-in REST lookup of your
   **own** post-match history and send the result as `source.kind: "external_adapter"` (see "Opt-in external adapter").
-- No lookups of other players. A file may list the whole lobby, but Timestream **stores only your own row**. Other
-  players' rows are shown for that match and then dropped, the same rule as the SCOREBOARD tab.
+- No lookups of other players. A file may list the whole lobby; Timestream keeps the other rows of that match **only as team,
+  hero and numbers** (for its scoreboard), never a name or an ID.
 
 ## Sources, in order of trust
 
@@ -56,7 +56,8 @@ in this table wins field by field: a field that source left `null` is filled fro
   "match": { ... },
   "me": { ... },
   "lobby": [ ... ],
-  "events": [ ... ]
+  "events": [ ... ],
+  "timeline": { ... }
 }
 ```
 
@@ -70,9 +71,10 @@ in this table wins field by field: a field that source left `null` is filled fro
 | `source.needs_review` | bool \| null | no | 2.0.1. `true` when a person should check the numbers. Never a reason to reject. |
 | `match` | object | yes | See below. |
 | `me` | object | yes | Your own stat line. The only player data Timestream keeps. |
-| `lobby` | array | no | Up to 12 rows, shown for this match only and never stored. |
+| `lobby` | array | no | Up to 12 rows. Kept with the match as team, hero and numbers only; names are never stored. |
 | `events` | array | no | Timeline events. Optional; see below. |
 | `proficiency` | array | no | 2.0.2. Your own hero proficiency, read off the game's proficiency screen. See "Proficiency (2.0.2)". |
+| `timeline` | object | no | 2.1. The whole match as read off your screen, for the full match page. See "`timeline`". |
 
 ### `match`
 
@@ -108,7 +110,7 @@ source doesn't know", and the app shows `—`. Never send `0` for unknown.
 | `abilities` | array \| null | `[{ "name": string, "uses": int\|null, "damage": int\|null, "healing": int\|null }]`, your own only. 2.0.2: kept (up to 24) and the top three show on COACH'S READ. `null` unless a source really has it. |
 | `rankPointsDelta` | int \| null | Competitive only. |
 
-### `lobby[]` (optional, never stored)
+### `lobby[]` (optional; kept as team, hero and numbers)
 
 `{ "team": 0|1, "isMe": bool, "name": string|null, "heroIds": string[], "kills", "deaths", "assists", "damageDealt", "healingGiven", "damageBlocked" }`,
 each number `int|null`. Used only to draw that match's bars (EVERYONE IN THIS MATCH) while it's open.
@@ -121,13 +123,13 @@ Each event: `{ "at": number, "type": string, "data": object|null }`, where `at` 
 | `type` | `data` |
 |---|---|
 | `kill` | `{ "victimHeroId": string\|null, "byMe": true }` |
-| `death` | `{ "killerHeroId": string\|null, "cause": string\|null }`: `cause` is one of the death tags (`picked first`, `staggered`, `traded`, `enemy ult`, `out of position`, `caught alone`, `no escape`) |
+| `death` | `{ "killerHeroId": string\|null, "cause": string\|null }`: `cause` is one of the death tags (`picked first`, `staggered`, `traded`, `enemy ult`, `out of position`, `caught alone`, `no escape`). 3.0.0, optional: `"us"`, `"them"` = players alive on each side at that moment, you included; `"life"` = seconds since you came back. |
 | `assist` | `null` |
-| `ult` | `{ "state": "ready" \| "used" }` |
+| `ult` | `{ "state": "ready" \| "used" }`. 3.0.0, optional on `used`: `"team"` = your team's kills while it ran; `"us"`, `"them"` = players alive. |
 | `round` | `{ "n": int, "result": "win"\|"loss"\|null }` |
 | `objective` | `{ "text": string }` |
 | `note` | `{ "text": string }` (max 160 characters, like a ⏱ note) |
-| `fight` | 2.0.2. `{ "end": number, "result": "win" \| "loss" }`: a team fight from `at` to `end` (seconds) and who won it. Used for OPENING KILL → FIGHT WON. Without it, fights are grouped from your kill / death times (20 s apart = a new fight) with no result. |
+| `fight` | 2.0.2. `{ "end": number, "result": "win" \| "loss" \| "even" }` (`even` since 3.0.0): a team fight from `at` to `end` (seconds) and who won it. 3.0.0, optional: `"us"`, `"them"` = kills by each side; `"open"` = 1 you got the first kill, -1 you died first on your team, 0 neither. Used for OPENING KILL → FIGHT WON. Without it, fights are grouped from your kill / death times (20 s apart = a new fight) with no result. |
 
 Optional on any event (Timestream 2.0): `"pos": { "x": number, "y": number }`, **your own** position at that moment, normalized
 to the map's layout (`x` from the left, `y` from the top, both 0..1). Add `"space": "minimap"` when it comes from the minimap crop (a map pack's `calibration.minimap` places it; see `MAP_LAYOUT_PACKS.md`). The 2D MAP REPLAY on COACH'S READ draws it. There is no field
@@ -143,6 +145,30 @@ and pins are never changed; pinning or editing by hand is an optional fix on top
 that game add nothing, and an 18v18 game (same `matchId`, else same `endedAt`) is logged once.
 Unknown `type` values are kept but not shown.
 
+### `timeline` (optional, 2.1; Timestream-Collector 0.7.0 on)
+
+Fills the full match page (scoreboard of everyone, match flow, fights, who killed whom, ult charge). Only numbers and hero IDs:
+there is no field for a name. Times are seconds from match start (under 7200). A player is a row number in `lob`, -1 = unknown.
+**Leave out what wasn't read**: a missing number shows as a dash or its column isn't shown; a 0 counts as a real 0.
+
+| Key | What |
+|---|---|
+| `v` | 1. Any other value: the timeline is left out. |
+| `lob` | Up to 24 rows `{s, me, h, k, d, a, fh, dmg, heal, blk, fk, fd, kw}`: `s` 1 = your team, 0 = theirs; `me` 1 = you (one row at most); `h` = hero IDs (empty = not recognized); kills, deaths, assists, final hits, damage, healing, blocked, first kills of a fight, first to die in a lost fight, final hits in won fights. |
+| `kl` | Up to 1000 kills `[time, 1 = an enemy died / -1 = one of yours died, killer row, victim row, killer hero ID or "", victim hero ID or ""]`. |
+| `ft` | Up to 200 fights `{s start, e end, w 1 won / 0 lost / -1 even, us, th}` (kills by each side). |
+| `uc` | Up to 1500 readings of your ult charge `[time, percent 0-100]`. |
+| `tm` | `{us, them}` = each team's final hits; `{kp, dmg, heal}` = your share of your team in percent. |
+| `rounds` | Up to 10 `{at, w}`; `w` 1 / 0 only when known. |
+| `seen` | `{from, to, gap, kills, of}`: watched from / to, seconds not seen in between, kills seen, kills in the match (or null). |
+
+- **All or nothing.** `kl` points into `lob`, so one wrong row could blame the wrong player. If anything doesn't fit, the whole
+  timeline is left out and the app says so. The match itself is still saved. Unknown keys are ignored and never stored.
+- `lob`, `kl`, `ft` and `seen` of one file stay together: they are never mixed with another record's.
+- Under 80 % of the match's kills seen: first kills and kills in won fights aren't shown, and the game gets no match score.
+- `seen` with a part missing puts one line on top of the match page saying what was watched.
+- The full page needs at least one `ft` row and two `lob` rows. With less, the scoreboard and your numbers still show.
+
 ## What Timestream keeps from an accepted file (2.0.2)
 
 Saved in `data\inbox-matches.json` (never published, never written into history.json; build.py adds the games for each build):
@@ -155,6 +181,9 @@ Saved in `data\inbox-matches.json` (never published, never written into history.
 - `ab`: `me.abilities` (up to 24, `name` + `uses` / `damage` / `healing`).
 - `ev`: a digest of `events`: kills by enemy hero and deaths by enemy hero (hero IDs only, never names), fights, opening kills /
   deaths, fight results (from `fight` events), ults used / ready, your kills in the 8 s after each Ult used, how many positions.
+- `evs` (3.0.0): the `kill`, `death`, `ult` and timed `fight` events themselves, up to 400, for FIGHT BY FIGHT and the match
+  headline: second, type, enemy hero ID, fight end and result. No names, no positions; other event types are not kept here.
+- `lob`, `kl`, `ft`, `uc`, `tm`, `rounds`, `seen` (2.1): the cleaned `timeline`. `rv` marks a replay file's record and is never set from it.
 
 Same game = same `matchId`, same `replayId`, or the same hero ending within 120 s (two different `matchId`s are two games). A
 better record (reviewed > needs_review, typed / looked-up > screen read, then confidence) replaces the saved one and keeps the
@@ -228,7 +257,7 @@ For a tool that reads **your own** end-of-match or proficiency screen with Windo
 
 - Set `source.kind` to `ocr` (a picture you only cropped or tagged by hand stays `screen-capture`).
 - `source.confidence` (0–1) and `source.needs_review` are optional; low confidence never rejects a file.
-- Own player only: `me` is your row. Other rows of the scoreboard go in `lobby[]` (never stored) or nowhere, and never with
+- Own player only: `me` is your row. Other rows of the scoreboard go in `lobby[]` (team, hero and numbers are kept) or nowhere, and never with
   a `uid`. A `uid` in `me` must be the player ID in this PC's config.json.
 - `healingReceived`, `damageBoostReceived` and `abilities` are `null` unless the screen you read shows **your own** value.
 - A field the OCR couldn't read is `null`, never `0`.
@@ -271,6 +300,8 @@ Guard, Ranked Read, Impact or Quick Play numbers.
 - More than 12 lobby rows or 500 events.
 - A `uid`/`playerId`/`player_id`/`player_uid` inside `me` that isn't the player ID in this PC's config.json (a file about another account).
 - An event `pos` without numeric `x` and `y` between 0 and 1.
+
+A `timeline` that doesn't fit never rejects the file (it is left out). A player ID in it does, as anywhere else.
 
 ## The opt-in local endpoint (documented, not built)
 

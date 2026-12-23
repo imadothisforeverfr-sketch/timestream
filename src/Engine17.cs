@@ -51,7 +51,7 @@ namespace RivalsCompanion
             var tsp = tile != null ? tile.Child as StackPanel : null; var tsub = tsp != null ? tsp.Children.OfType<TextBlock>().LastOrDefault() : null;
             if (tsub == null) return;
             tsub.Foreground = RankTrendBrush(t); tsub.Tag = tag; tsub.TextWrapping = TextWrapping.Wrap;
-            tsub.ToolTip = "Rank score change over the ranked games in RANKED PLAN's RANK SCORE chart: more than +15 is trending toward your goal, ±15 holding steady, more than −15 down trending away.";
+            tsub.ToolTip = "How your rank score moved over the ranked games in the chart on Ranked. More than 15 points up is getting closer to your goal, more than 15 down is moving away.";
         }
 
         // ------------------------------------------------------------ LocalTimelineRecord from this PC's data
@@ -208,6 +208,7 @@ namespace RivalsCompanion
         {
             var rec = BuildTimeline(id);
             try { rec.Inbox = InboxEntryFor(rec); } catch { }   // 2.0.2: the collector's record for this game (Capture202.cs)
+            rec.Review = ReviewOf206(id); try { AddReview206(rec); } catch (Exception ex_) { HookError("full review", ex_); }   // 2.0.6 (Review206.cs)
             try { Enrich204(rec, id); } catch { }   // 2.0.4: usual K/A, lobby damage / healing, award, collector line, hero tips (Pass204.cs)
             if (!string.IsNullOrEmpty(mode)) rec.Mode = mode;
             if (!string.IsNullOrEmpty(map)) rec.Map = map;
@@ -275,7 +276,7 @@ namespace RivalsCompanion
             top.Children.Add(U.T("IMPACT", 11, P.Dim2, FontWeights.Bold));
             s.Children.Add(top);
             if (!double.IsNaN(rec.Impact)) { var bar = U.Bar(Math.Max(0, Math.Min(1, rec.Impact / 100)), IeBar(rec.Impact), 4); bar.Margin = new Thickness(0, 2, 0, 6); s.Children.Add(bar); }
-            if (fs.Count == 0) { s.Children.Add(U.T("Factors: — (no saved stat line for this game)", 11.5, P.Dim2)); return s; }
+            if (fs.Count == 0) { s.Children.Add(U.T("No numbers saved for this game, so there's nothing to break down.", 11.5, P.Dim2)); return s; }
             var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
             foreach (var f in fs)
             {
@@ -311,7 +312,7 @@ namespace RivalsCompanion
             var me = b != null ? b.Players.FirstOrDefault(p => J.S(p, "uid") == uid && uid != "") : null;
             if (b == null || me == null)
             {
-                var t = U.T(b == null ? "— (load the scoreboard on the SCOREBOARD tab to compare with the other team)" : "— (your row isn't on this scoreboard)", 11.5, P.Dim2); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
+                var t = U.T(b == null ? "— (needs both teams' scoreboard)" : "— (your row isn't on this scoreboard)", 11.5, P.Dim2); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
                 return s;
             }
             int camp = (int)Math.Max(-1, J.N(me, "camp"));
@@ -363,12 +364,12 @@ namespace RivalsCompanion
             s.Children.Add(U.T("REPLAY", 11, P.Dim2, FontWeights.Bold));
             string code = CodeFor(id); if (code == "") code = J.S(J.G(ReplaySaved, id), "code");
             string vid = VideoOf(id);
-            var st = U.T(vid == "" ? "Local replay attach only: no recording attached to this game yet." : "Your recording is attached; times in your notes open it.", 11.5, P.Dim); st.TextWrapping = TextWrapping.Wrap; st.Tag = "coach:replay:state"; s.Children.Add(st);
+            var st = U.T(vid == "" ? "No recording attached to this game yet." : "Your recording is attached; times in your notes open it.", 11.5, P.Dim); st.TextWrapping = TextWrapping.Wrap; st.Tag = "coach:replay:state"; s.Children.Add(st);
             if (code != "")
             {
                 var cr = U.Wrap(); cr.Margin = new Thickness(0, 3, 0, 0);
                 var ct = U.T("Replay ID " + code + " (in-game Replays tab)", 12, P.Text); ct.VerticalAlignment = VerticalAlignment.Center; ct.Margin = new Thickness(0, 0, 6, 0); cr.Children.Add(ct);
-                var cb = RowAct("COPY", () => CopyCode(code)); cr.Children.Add(cb);
+                var cb = RowAct("Copy", () => CopyCode(code)); cr.Children.Add(cb);
                 s.Children.Add(cr);
             }
             if (J.G(ReplaySaved, id) != null || LiveList().Any(x => x.Id == id))
@@ -401,9 +402,9 @@ namespace RivalsCompanion
             var vr = U.Wrap();
             var vl = U.T("VERDICT", 10.5, P.Dim2, FontWeights.Bold); vl.VerticalAlignment = VerticalAlignment.Center; vl.Margin = new Thickness(0, 0, 8, 0); vr.Children.Add(vl);
             var vt = U.T(verdict, 15, bad > 0 || (finds.Count == 0 && rd204.Bad) ? (Brush)P.Orange : good > 0 || (finds.Count == 0 && rd204.Good) ? P.Green : P.Text, FontWeights.SemiBold); vt.TextWrapping = TextWrapping.Wrap; vt.Tag = "coach:verdict"; vt.VerticalAlignment = VerticalAlignment.Center; vt.Margin = new Thickness(0, 0, 10, 0); vr.Children.Add(vt);
-            var cc = U.Chip("CONFIDENCE " + conf, conf == "HIGH" ? (Brush)P.Green : conf == "MED" ? P.Yellow : P.Orange, P.B("#1E2135", 0.7), P.B("#FFFFFF", 0.12), 10.5);
+            var cc = U.Chip("CONFIDENCE " + conf, conf == "HIGH" ? (Brush)P.Green : conf == "MED" ? P.Yellow : P.Orange, P.B("#181B20", 0.7), P.B("#FFFFFF", 0.12), 10.5);
             cc.Tag = "coach:conf"; cc.VerticalAlignment = VerticalAlignment.Center;
-            cc.ToolTip = "From: " + (rec.Sources.Count > 0 ? string.Join(", ", rec.Sources) : "nothing saved for this game yet") + ". HIGH = your full stat line, MED = part of it, LOW = no stat line.";
+            cc.ToolTip = "From: " + (rec.Sources.Count > 0 ? string.Join(", ", rec.Sources) : "nothing saved for this game yet") + ". High: your full stat line. Med: part of it. Low: none.";
             vr.Children.Add(cc); vb.Children.Add(vr);
             var nx = U.T(lines.Count > 0 ? lines[lines.Count - 1] : CoachsRead.NoData, 12.5, P.Text); nx.TextWrapping = TextWrapping.Wrap; nx.Margin = new Thickness(0, 3, 0, 0); nx.Tag = "coach:verdict:next"; vb.Children.Add(nx);
             // COPY + a short "Copied ✓" next to it
@@ -417,19 +418,19 @@ namespace RivalsCompanion
                 hide = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                 hide.Tick += (o0, e0) => { hide.Stop(); done.Text = ""; }; hide.Start();
             };
-            var cp = U.Button("COPY STRUCTURED SUMMARY", () => { if (CopyCoachSummary(id, mode, map, outc)) flash(); });
+            var cp = U.Button("Copy this game as text", () => { if (CopyCoachSummary(id, mode, map, outc)) flash(); });
             cp.Tag = "inspect:coach:copy";
             cp.ToolTip = "Copies this game as plain text plus JSON (your own numbers only; unknowns are null; no other player's data) for notes or an outside AI review.";
-            var vod = U.Button("COPY AI VOD PROMPT", () => { if (CopyVodPrompt(id, mode, map, outc)) flash(); });
+            var vod = U.Button("Copy a prompt for an AI review", () => { if (CopyVodPrompt(id, mode, map, outc)) flash(); });
             vod.Tag = "inspect:coach:vod";
             vod.ToolTip = "Copies a prompt for an AI to review your recording: this game's numbers, your markers grouped into fights, and your role's baseline. Other players' names, your name and ids are taken out.";
             var cr2 = U.Wrap(); cr2.Margin = new Thickness(-5, 6, 0, 0);
             var els2 = new List<FrameworkElement> { cp, vod };
             if (J.S(cfg, "external_ingest") == "True")   // 2.0.1: READ MY SCREEN -> collector inbox (source.kind "ocr")
             {
-                var ocr = U.Button("SEND OCR SNAPSHOT TO INBOX", () => { string err = ExportOcrSnapshot(id); if (err == "") { done.Text = "Sent to inbox ✓"; } else SetStatus(err); });
+                var ocr = U.Button("Save my line as a match file", () => { string err = ExportOcrSnapshot(id); if (err == "") { done.Text = "Sent to inbox ✓"; } else SetStatus(err); });
                 ocr.Tag = "inspect:coach:ocr";
-                ocr.ToolTip = "Writes this game's confirmed YOUR LINE (from READ MY SCREEN) to %AppData%\\Timestream\\inbox as a match-ingest.v1 file with source.kind \"ocr\": your own numbers and UID only.";
+                ocr.ToolTip = "Saves your confirmed line from this game as a match file on this PC. Only your own numbers and UID go in it.";
                 els2.Add(ocr);
             }
             els2.Add(done);
@@ -438,11 +439,13 @@ namespace RivalsCompanion
             var vbox = new Border { Child = vb, Background = P.B("#FFFFFF", 0.035), BorderBrush = P.B("#FFFFFF", 0.08), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 6), Margin = new Thickness(0, 6, 0, 0), Tag = "coach:top" };
             // 2.0: zone 1 = verdict (+ the read's moments), copy actions, timeline bar, 2D map replay
             var rsp = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Tag = "coach:moments" };
-            foreach (var f in finds) rsp.Children.Add(MomentCard(f));
+            foreach (var f in finds.Where(f0 => !IsWrong206(id, f0))) rsp.Children.Add(FindingCard206(id, f));   // 2.0.6: WRONG (Pass206.cs)
+            { var wl = WrongLine206(id); if (wl != null) rsp.Children.Add(wl); }
             if (finds.Count == 0) { var none = U.T(rd204.Signals.Count > 0 ? "No fixed rule fired, so the read compares every number: " + string.Join(" · ", rd204.Signals.Take(3)) + "." : lines.Count > 0 ? lines[lines.Count - 1] : CoachsRead.NoData, 13, P.Text); none.TextWrapping = TextWrapping.Wrap; none.Tag = "coach:line"; rsp.Children.Add(none); }
             var note = rec.Events.Where(e => e.Type == "note" && e.Data != "").OrderBy(e => e.At).FirstOrDefault();
             if (note != null) { var nt = U.T("✎ Your note" + (note.At >= 0 ? " at " + CoachsRead.Clock(note.At) : "") + ": " + note.Data, 12.5, P.Text); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 2, 0, 6); rsp.Children.Add(nt); }
             vb.Children.Add(rsp);
+            { var fb = Safe("fight by fight", () => FightBlock206(id, rec)); if (fb != null) vb.Children.Add(fb); }   // 2.0.6
             vb.Children.Add(CoachNext204(id, rec, rd204));   // 2.0.4: next-game directives + VOD checklist
             vb.Children.Add(ReplayTimelineBar(id, rec));   // rounds, fights, marker ticks; click = seek / copy (Local17.cs)
             vb.Children.Add(Safe("2d map replay", () => MapReplay(id, rec)) ?? new StackPanel());   // Local20.cs
@@ -459,11 +462,11 @@ namespace RivalsCompanion
             right.Children.Add(card("coach:card:replay", CoachReplaySlot(id)));
             if (narrow) { s.Children.Add(left); s.Children.Add(right); }
             else { var cols = U.Cols(1, 1); cols.Margin = new Thickness(0, 2, 0, 0); left.Margin = new Thickness(0, 0, 10, 0); cols.Children.Add(U.At(left, 0)); cols.Children.Add(U.At(right, 1)); s.Children.Add(cols); }
-            var nc = ServerLine(NotCapturedLine, rec.Inbox, "coach:server", 11); nc.Opacity = 0.85; s.Children.Add(nc);   // 2.0.2: filled from the collector record
+            var nc = ServerLine(NotCapturedLine, rec.Inbox, "coach:server", 11); nc.Opacity = 0.85; if (rec.Review != null) nc.Text = "Who killed whom, abilities and healing received: see Full review. Damage boost received: " + LocalTimelineRecord.NotCaptured; s.Children.Add(nc);   // 2.0.2: filled from the collector record
 
             // what the read used + the fixed-rules promise: quiet footer
             var meta = new List<string> { "Used: " + (rec.Sources.Count > 0 ? string.Join(", ", rec.Sources) : "nothing saved for this game yet") };
-            if (rec.SubRole != "") meta.Add("sub-role " + rec.SubRole + " (subroles.json)");
+            if (rec.SubRole != "") meta.Add("sub-role " + rec.SubRole);
             if (rec.MapMarkers > 0) meta.Add(rec.MapMarkers + " of your markers on " + rec.Map);
             if (rec.MapNote != "") meta.Add("your route: " + rec.MapNote);
             var used = U.T(string.Join(" · ", meta) + ". Fixed rules on your own saved data: the same game always gives the same read; nothing is sent anywhere.", 10.5, P.Dim2); used.Opacity = 0.8; used.TextWrapping = TextWrapping.Wrap; used.Margin = new Thickness(0, 8, 0, 0); used.Tag = "coach:meta"; s.Children.Add(used);
@@ -495,7 +498,7 @@ namespace RivalsCompanion
             {
                 var t = U.T("Which row is you? Your line becomes your stat line for this game once you confirm it (other players' rows are never used). Pick your name:", 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
                 var w = U.Wrap(); w.Margin = new Thickness(0, 6, 0, 0);
-                for (int i = 0; i < curRows.Count; i++) { int ii = i; var b = RowAct(curRows[i].Name != "" ? curRows[i].Name : "Row " + (i + 1), () => { myRowIdx = ii; myRowConfirmed = false; Show("match"); }); b.Tag = "reader:myline:pick"; b.Margin = new Thickness(0, 0, 4, 4); w.Children.Add(b); }
+                for (int i = 0; i < curRows.Count; i++) { int ii = i; var b = RowAct(curRows[i].Name != "" ? curRows[i].Name : "Row " + (i + 1), () => { myRowIdx = ii; myRowConfirmed = false; Show("matchlog"); }); b.Tag = "reader:myline:pick"; b.Margin = new Thickness(0, 0, 4, 4); w.Children.Add(b); }
                 s.Children.Add(w);
                 return U.Card(s);
             }
@@ -504,11 +507,11 @@ namespace RivalsCompanion
             var line = U.T((r.Name != "" ? r.Name : "Row " + (myRowIdx + 1)) + " · " + (h != null ? h.Name : "hero?") + " · K/D/A " + (r.K < 0 ? "—" : "" + r.K) + "/" + (r.D < 0 ? "—" : "" + r.D) + "/" + (r.A < 0 ? "—" : "" + r.A)
                 + " · damage " + f(r.Damage) + " · healing " + f(r.Healing) + " · blocked " + f(r.Blocked), 13.5, myRowConfirmed ? P.Green : P.Text, FontWeights.SemiBold);
             line.TextWrapping = TextWrapping.Wrap; line.Tag = "reader:myline:text"; s.Children.Add(line);
-            var hint = U.T(myRowConfirmed ? "Confirmed: SAVE THIS GAME keeps it as your stat line (healing received, damage boost and abilities stay \"" + LocalTimelineRecord.NotCaptured + "\")."
-                : "Wrong number? Fix it in the table below first. Then confirm, and SAVE THIS GAME keeps it as your stat line.", 12, P.Dim2); hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 4, 0, 0); s.Children.Add(hint);
+            var hint = U.T(myRowConfirmed ? "Confirmed: Save this game keeps it as your stat line (healing received, damage boost and abilities stay \"" + LocalTimelineRecord.NotCaptured + "\")."
+                : "Wrong number? Fix it in the table below first. Then confirm, and Save this game keeps it as your stat line.", 12, P.Dim2); hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 4, 0, 0); s.Children.Add(hint);
             var bar = U.Wrap(); bar.Margin = new Thickness(0, 8, 0, 0);
-            var cb = U.Button(myRowConfirmed ? "✓ CONFIRMED" : "CONFIRM MY LINE", () => { myRowConfirmed = !myRowConfirmed; Show("match"); }, !myRowConfirmed); cb.Tag = "reader:myline:confirm"; bar.Children.Add(cb);
-            var ch = U.Button("NOT ME", () => { myRowIdx = -1; myRowConfirmed = false; Show("match"); }); bar.Children.Add(ch);
+            var cb = U.Button(myRowConfirmed ? "✓ Confirmed" : "Confirm my line", () => { myRowConfirmed = !myRowConfirmed; Show("matchlog"); }, !myRowConfirmed); cb.Tag = "reader:myline:confirm"; bar.Children.Add(cb);
+            var ch = U.Button("Not me", () => { myRowIdx = -1; myRowConfirmed = false; Show("matchlog"); }); bar.Children.Add(ch);
             s.Children.Add(bar);
             return U.Card(s);
         }
@@ -547,7 +550,7 @@ namespace RivalsCompanion
                 var cd = els().FirstOrDefault(x => Equals(x.Tag, "plan:countdown")); if (cd == null) throw new Exception("no Countdown card");
                 var texts = all(cd).OfType<TextBlock>().Select(x => x.Text ?? "").ToList();
                 if (texts.Any(x => x.Contains(" games at your ") || x.Contains("what an average game gives you"))) throw new Exception("the games estimate is still on the Countdown card");
-                if (!texts.Any(x => x.Contains("±15"))) throw new Exception("footnote doesn't explain the ±15 band");
+                if (!texts.Any(x => x.Contains("15 points up"))) throw new Exception("footnote doesn't explain the ±15 band");
             });
             step("1.7 Coach's Read: rules, fresh install, server-only fields, copy summary (text + JSON)", () =>
             {
@@ -567,7 +570,7 @@ namespace RivalsCompanion
                     throw new Exception("lines: " + string.Join(" | ", l1));
                 if (!l1.Take(3).Any(x => x.StartsWith("Impact 30, 20 under your usual 50"))) throw new Exception("impact rule: " + string.Join(" | ", l1));
                 string sum = rec.Summary(l1), js = rec.Json(l1);
-                if (!sum.StartsWith("LOSS · Krakoa · Competitive") || !sum.Contains("healing received not captured locally") || !sum.Contains("damage boost received not captured locally") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
+                if (!sum.StartsWith("LOSS · Krakoa · Competitive") || !sum.Contains("healing received not recorded") || !sum.Contains("damage boost received not recorded") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
                 var parsed = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(js) as Dictionary<string, object>;
                 if (parsed == null || J.S(parsed, "schema") != "timestream-summary.v1" || J.A(parsed, "notCapturedLocally").Length != 3 || J.G(J.G(parsed, "me"), "healingReceived") != null || J.A(parsed, "coachRead").Length != 5)
                     throw new Exception("json: " + js);
@@ -584,10 +587,11 @@ namespace RivalsCompanion
                     var tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
                     if (!tg.Contains("inspect:tab:coach") || !tg.Contains("inspect:coach") || !tg.Contains("inspect:coach:copy") || tg.Count(x => x == "coach:server") != 1 || tg.Count(x => x == "coach:line") < 1
                         || !tg.Contains("coach:factors") || !tg.Contains("coach:matchup") || !tg.Contains("coach:replay")) throw new Exception("tab parts missing");
-                    if (!els().OfType<TextBlock>().Any(x => Equals(x.Tag, "coach:server") && (x.Text.EndsWith(LocalTimelineRecord.NotCaptured) || x.Text.StartsWith("From your collector file:")) && (x.ToolTip as string ?? "").Contains("contract:"))) throw new Exception("server-only fields don't say Not captured locally");
-                    if (tg.Count(x => x == "coach:moment") != CoachsRead.Findings(CoachRecord(id, null, null, null)).Count || tg.Count(x => x == "coach:next") != tg.Count(x => x == "coach:moment")) throw new Exception("one moment card + one next-game cue per finding");
+                    if (!els().OfType<TextBlock>().Any(x => Equals(x.Tag, "coach:server") && (x.Text.EndsWith(LocalTimelineRecord.NotCaptured) || x.Text.StartsWith("From your collector file:")) && (x.ToolTip as string ?? "").Contains("replay file"))) throw new Exception("server-only fields don't say Not recorded");
+                    var rc206 = CoachRecord(id, null, null, null); int want206 = CoachsRead.Findings(rc206).Count(f => !IsWrong206(id, f)) + Math.Min(5, FightRead206(rc206).Findings.Count(f => !IsWrong206(id, f)));   // 2.0.6: the fight findings are cards too
+                    if (tg.Count(x => x == "coach:moment") != want206 || tg.Count(x => x == "coach:next") != tg.Count(x => x == "coach:moment")) throw new Exception("one moment card + one next-game cue per finding");
                     var rs = els().OfType<TextBlock>().FirstOrDefault(x => Equals(x.Tag, "coach:replay:state"));
-                    if (rs == null || (VideoOf(id) == "" && !rs.Text.StartsWith("Local replay attach only"))) throw new Exception("replay slot state");
+                    if (rs == null || (VideoOf(id) == "" && !rs.Text.StartsWith("No recording attached"))) throw new Exception("replay slot state");
                     if (els().OfType<TextBlock>().Any(x => (x.Text ?? "").Contains("NaN"))) throw new Exception("NaN on the tab");
                     var cpb = els().FirstOrDefault(x => Equals(x.Tag, "inspect:coach:copy")); if (cpb == null) throw new Exception("no COPY button"); cpb.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = cpb });
                     var cpd = els().OfType<TextBlock>().FirstOrDefault(x => Equals(x.Tag, "inspect:coach:copied"));
@@ -608,7 +612,7 @@ namespace RivalsCompanion
                     var hTexts = els().OfType<TextBlock>().Select(x => x.Text ?? "").ToList();
                     if (hTexts.Any(x => x.Contains(" games at your ") && x.Contains("win rate"))) throw new Exception("HOME still shows the games estimate");
                     if (ht.Count > 0 && ht.Any(x => x.Text != want)) throw new Exception("HOME trend differs from RANKED PLAN: " + string.Join(" | ", ht.Select(x => x.Text)));
-                    if (ht.Count == 0 && !hTexts.Any(x => x == "goal reached" || x == "GOAL REACHED")) throw new Exception("no trend line on HOME");
+                    if (ht.Count == 0 && !hTexts.Any(x => x.Equals("goal reached", StringComparison.OrdinalIgnoreCase))) throw new Exception("no trend line on HOME");
                 }
                 var keepI = inspectId; var keepT = inspectTab; object keepUid = J.G(cfg, "player_id");
                 try
@@ -629,7 +633,7 @@ namespace RivalsCompanion
                     inspectTab = "analysis"; Show("match"); tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
                     if (tg.Contains("inspect:insights:load") || !tg.Contains("inspect:lobbybar")) throw new Exception("ANALYSIS asks to load a scoreboard SCOREBOARD already has");
                     if (tg.Contains("inspect:bar") && (!tg.Contains("inspect:notcaptured") || els().OfType<TextBlock>().Any(x => x.Text == "Healing received" || x.Text == "Damage boost received")))
-                        throw new Exception("server-only numbers should be one Not captured locally line");
+                        throw new Exception("server-only numbers should be one Not recorded line");
                 }
                 finally { inspectId = keepI; inspectTab = keepT; if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; LiveClearSample(); Show("home"); }
             });
@@ -643,10 +647,10 @@ namespace RivalsCompanion
                     var rows = new List<PlayerRow>();
                     for (int i = 0; i < 12; i++) rows.Add(new PlayerRow { Team = i < 6 ? 0 : 1, Name = "Player " + i, HeroId = "1036", K = i, D = 3, A = 2, Damage = 5000 + i, Healing = -1, Blocked = 0 });
                     curRows = rows; curRead = new MatchRead { Rows = rows, ReplayId = "999000111" }; curResult = "Victory"; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-                    ResetMyRow(); Show("match");
+                    ResetMyRow(); Show("matchlog");
                     var tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
                     if (!tg.Contains("reader:myline") || tg.Count(x => x == "reader:myline:pick") != 12) throw new Exception("pick your row: " + tg.Count(x => x == "reader:myline:pick"));
-                    myRowIdx = 4; Show("match");
+                    myRowIdx = 4; Show("matchlog");
                     if (!els().Any(x => Equals(x.Tag, "reader:myline:confirm"))) throw new Exception("no CONFIRM MY LINE");
                     // not confirmed: saved as before, no stat line
                     string id0 = SaveCurrentId(); var e0 = LoadHistory().FirstOrDefault(x => J.S(x, "id") == id0);

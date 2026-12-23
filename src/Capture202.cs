@@ -23,31 +23,31 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ what fills each missing stat
         internal class CapturePath { public string Key, Label, Field, How, Derive; }
         internal static readonly CapturePath[] CapturePaths = {
-            new CapturePath { Key = "pos", Label = "Position tracks (2D MAP REPLAY)", Field = "events[].pos {x, y, space: \"minimap\"}",
-                How = "Collector: minimap crop (window capture) at each event, your own arrow only, normalized with the map pack's calibration.minimap.", Derive = "Pinning a marker on the map by hand also places you." },
-            new CapturePath { Key = "km", Label = "Kill matrix (who you killed / who killed you, by hero)", Field = "events[] kill {victimHeroId} / death {killerHeroId}",
-                How = "Collector: kill-feed region (top right), rows that show your own name; hero portraits matched to hero IDs. No player names kept.", Derive = "Death markers you tag on COACH'S READ give the causes." },
+            new CapturePath { Key = "pos", Label = "Where you were on the map", Field = "events[].pos {x, y, space: \"minimap\"}",
+                How = "The collector reads your own arrow on the minimap. A replay file has it too.", Derive = "You can pin your deaths on the map by hand." },
+            new CapturePath { Key = "km", Label = "Who you killed and who killed you", Field = "events[] kill {victimHeroId} / death {killerHeroId}",
+                How = "The collector reads the kill feed, only the lines with you in them. A replay file has it too. No player names are kept.", Derive = "Death markers you add under Coach & map give the causes." },
             new CapturePath { Key = "open", Label = "Opening kills / deaths", Field = "derived from kill / death events (+ optional fight events)",
-                How = "Worked out here: the first kill or death of each fight (events less than 20 s apart are one fight, as on COACH'S READ).", Derive = "Needs the kill / death events above." },
-            new CapturePath { Key = "fight", Label = "Fight windows and fight results", Field = "events[] fight {end, result} (2.0.2)",
-                How = "Collector: kill-feed team colours over a fight window (more enemy portraits greyed than ally = won); or the round banner.", Derive = "Without fight events, fights are grouped from kill / death times (no result)." },
-            new CapturePath { Key = "ult", Label = "Ult markers", Field = "events[] ult {state: ready | used}",
-                How = "Collector: ult charge ring (bottom centre) reaching 100% = ready, dropping to 0 = used.", Derive = "Ult ready / Ult used markers by hand on COACH'S READ." },
-            new CapturePath { Key = "abilities", Label = "Per-ability damage / healing", Field = "me.abilities [{name, uses, damage, healing}]",
-                How = "Collector: only from a screen of your own that lists it (the in-game match detail page, when it shows abilities) or the opt-in external adapter when its API returns your own ability numbers.", Derive = "No local estimate: stays empty until a source has it." },
+                How = "Worked out from the kills and deaths of each fight.", Derive = "It stays empty." },
+            new CapturePath { Key = "fight", Label = "Fights won and lost", Field = "events[] fight {end, result} (2.0.2)",
+                How = "The collector counts kills on both sides, or reads the round banner. A replay file has it too.", Derive = "Fights are grouped from kill and death times, without a result." },
+            new CapturePath { Key = "ult", Label = "When you used your ult", Field = "events[] ult {state: ready | used}",
+                How = "The collector watches your ult charge. A replay file has it too.", Derive = "Add ult markers by hand under Coach & map." },
+            new CapturePath { Key = "abilities", Label = "Damage and healing by ability", Field = "me.abilities [{name, uses, damage, healing}]",
+                How = "The collector, when your own in-game match details show it.", Derive = "It stays empty." },
             new CapturePath { Key = "hr", Label = "Healing received", Field = "me.healingReceived",
-                How = "Collector: your own match detail page if it shows it, or the opt-in external adapter. Never guessed.", Derive = "None." },
+                How = "A replay file, or the collector when your own match details show it. Never guessed.", Derive = "It stays empty." },
             new CapturePath { Key = "br", Label = "Damage boost received", Field = "me.damageBoostReceived",
-                How = "Collector: your own match detail page if it shows it, or the opt-in external adapter. Never guessed.", Derive = "None." },
-            new CapturePath { Key = "line", Label = "Damage / healing / blocked / final hits (stat line)", Field = "me.damageDealt, healingGiven, damageTaken, damageBlocked, finalHits, accuracy",
-                How = "Collector: end-of-match scoreboard OCR (your row) or the external adapter. Also READ MY SCREEN here.", Derive = "K/D/A-only games get a K/D/A Impact Score." },
-            new CapturePath { Key = "prof", Label = "Proficiency level (and why it differs from Impact)", Field = "proficiency [{heroId, level, points, pointsToNext}] (2.0.2)",
-                How = "Collector: the hero's proficiency screen OCR (level + points). Saved as an OCR reading on PROFICIENCY.", Derive = "Typing your level on PROFICIENCY (MANUAL)." },
+                How = "A replay file, or the collector when your own match details show it. Never guessed.", Derive = "It stays empty." },
+            new CapturePath { Key = "line", Label = "Damage, healing, blocked, final hits", Field = "me.damageDealt, healingGiven, damageTaken, damageBlocked, finalHits, accuracy",
+                How = "The end-of-match scoreboard, read by the collector or with Read my screen. A replay file has it too.", Derive = "The Impact Score then uses kills, deaths and assists alone." },
+            new CapturePath { Key = "prof", Label = "Proficiency level", Field = "proficiency [{heroId, level, points, pointsToNext}] (2.0.2)",
+                How = "Read my screen, or the collector, on the hero's proficiency screen in the game.", Derive = "Set your level by hand under Proficiency." },
         };
         internal static CapturePath CaptureOf(string key) { return CapturePaths.FirstOrDefault(x => x.Key == key); }
         internal static string CaptureTip(params string[] keys)
         {
-            return string.Join("\n", keys.Select(CaptureOf).Where(x => x != null).Select(x => x.Label + ": " + x.How + " (contract: " + x.Field + ")"));
+            return string.Join("\n", keys.Select(CaptureOf).Where(x => x != null).Select(x => x.Label + ": " + x.How));
         }
 
         // ------------------------------------------------------------ what a collector file adds to its saved game
@@ -135,14 +135,18 @@ namespace RivalsCompanion
         internal static bool FillMissing(Dictionary<string, object> keep, Dictionary<string, object> other)
         {
             if (keep == null || other == null) return false; bool any = false;
-            foreach (var k in new[] { "ab", "ev" }) if (!keep.ContainsKey(k) && other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
-            var kl = keep.ContainsKey("ln") ? keep["ln"] as Dictionary<string, object> : null; var ol = other.ContainsKey("ln") ? other["ln"] as Dictionary<string, object> : null;
+            foreach (var k in new[] { "ab", "ev", "evs", "tm", "rounds", "pos", "left", "uc", "ob", "obk", "ot", "ul", "rv" }) if (!keep.ContainsKey(k) && other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
+            if (!keep.ContainsKey("kl") && !keep.ContainsKey("ft") && Timeline206.BoardOnly(keep) && other.ContainsKey("kl")) foreach (var k in Timeline206.Together) keep.Remove(k);   // a whole match beats its end scoreboard
+            if (!Timeline206.Together.Any(keep.ContainsKey)) foreach (var k in Timeline206.Together) if (other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
+            var kl = keep.ContainsKey("ln") ? keep["ln"] as Dictionary<string, object> : null; if (keep.ContainsKey("tm") && other.ContainsKey("tm")) { var t0 = keep["tm"] as Dictionary<string, object>; var t1 = other["tm"] as Dictionary<string, object>; if (t0 != null && t1 != null) foreach (var kv in t1) if (!t0.ContainsKey(kv.Key)) { t0[kv.Key] = kv.Value; any = true; } }   // a replay imported before 2.0.6 knew more
+            var ol = other.ContainsKey("ln") ? other["ln"] as Dictionary<string, object> : null;
             if (ol != null)
             {
                 if (kl == null) { keep["ln"] = new Dictionary<string, object>(ol); any = true; }
                 else foreach (var kv in ol) if (!kl.ContainsKey(kv.Key)) { kl[kv.Key] = kv.Value; any = true; }
             }
             if (!keep.ContainsKey("map") || J.S(keep, "map") == "") { if (J.S(other, "map") != "") { keep["map"] = other["map"]; any = true; } }
+            string om = J.S(other, "mode"); if (J.S(keep, "mode") == "Other" && om != "" && om != "Other") { keep["mode"] = om; any = true; }   // 2.0.6: "Other" = nobody could read it
             return any;
         }
         internal static void AddCaptureParts(Dictionary<string, object> e, IngestResult r)
@@ -150,6 +154,7 @@ namespace RivalsCompanion
             var ln = InboxLine(r.Me); if (ln.Count > 0) e["ln"] = ln;
             var ab = InboxAbilities(r.Me); if (ab != null) e["ab"] = ab;
             var ev = EventDigest(r.EventList); if (ev != null) e["ev"] = ev;
+            var evs = KeepEvents206(r.EventList); if (evs != null) e["evs"] = evs; if (r.Replay != null) foreach (var kv in r.Replay) e[kv.Key] = kv.Value;   // 2.0.6: the events themselves, for the fight engine (Pass206.cs)
         }
 
         // ------------------------------------------------------------ proficiency from a collector file
@@ -198,7 +203,7 @@ namespace RivalsCompanion
             string kmT = MatrixText(J.G(ev, "km")), dmT = MatrixText(J.G(ev, "dm"));
             if (kmT != "" || dmT != "") got.Add("Who killed whom: " + (kmT != "" ? "you killed " + kmT : "") + (kmT != "" && dmT != "" ? "; " : "") + (dmT != "" ? "killed by " + dmT : "")); else miss.Add("Who killed whom");
             var ab = J.A(entry, "ab").Where(x => !double.IsNaN(J.N(x, "damage")) || !double.IsNaN(J.N(x, "healing"))).OrderByDescending(x => NZ(J.N(x, "damage")) + NZ(J.N(x, "healing"))).Take(3).ToList();
-            if (ab.Count > 0) got.Add("Top abilities: " + string.Join(", ", ab.Select(x => J.S(x, "n") + " " + N0(NZ(J.N(x, "damage")) + NZ(J.N(x, "healing")))))); else miss.Add("Per-ability damage");
+            if (ab.Count > 0) got.Add("Top abilities: " + string.Join(", ", ab.Select(x => J.S(x, "n") + " " + N0(NZ(J.N(x, "damage")) + NZ(J.N(x, "healing")))))); else miss.Add("Damage by ability");
             double hr = J.N(ln, "hr"), br = J.N(ln, "br");
             if (!double.IsNaN(hr)) got.Add("Healing received " + N0(hr)); else miss.Add("Healing received");
             if (!double.IsNaN(br)) got.Add("Damage boost received " + N0(br)); else miss.Add("Damage boost received");
@@ -273,7 +278,7 @@ namespace RivalsCompanion
         {
             var s = new StackPanel { Tag = "stats:capture", Margin = new Thickness(0, 0, 0, 10) };
             var all = InboxMatchesRead().Values.ToList();
-            var hd = U.T("CAPTURE PATHS · what fills each \"" + LocalTimelineRecord.NotCaptured + "\"", 11, P.Dim2, FontWeights.Bold); s.Children.Add(hd);
+            var hd = U.T("WHAT EACH NUMBER NEEDS", 11, P.Dim2, FontWeights.Bold); s.Children.Add(hd);
             foreach (var c in CapturePaths)
             {
                 int n = c.Key == "prof" ? ProfReadingCount() : CapturedCount(c.Key, all);
@@ -282,7 +287,7 @@ namespace RivalsCompanion
                 var g = U.Cols(1, -190); g.Margin = new Thickness(0, 2, 0, 0); g.Tag = "stats:capture:row";
                 var l = U.T(c.Label, 12, P.Dim); l.TextWrapping = TextWrapping.Wrap; g.Children.Add(U.At(l, 0));
                 var v = U.T(st, 12, n > 0 ? (Brush)P.Green : P.Dim2); v.HorizontalAlignment = HorizontalAlignment.Right; v.TextWrapping = TextWrapping.Wrap; g.Children.Add(U.At(v, 1));
-                g.ToolTip = c.How + "\nContract: " + c.Field + "\nWithout it: " + c.Derive;
+                g.ToolTip = c.How + "\nWithout it: " + c.Derive;
                 s.Children.Add(g);
             }
             return s;
@@ -342,7 +347,7 @@ namespace RivalsCompanion
                 string st = ServerItemsText(e1, out any);
                 if (!any || !st.Contains("Healing received 4,210") || !st.Contains("Web Cluster 5,200") || !st.Contains("you killed") || !st.EndsWith("Damage boost received: " + LocalTimelineRecord.NotCaptured) || st.Contains("NaN")) throw new Exception("captured line: " + st);
                 var tb = ServerLine("x: " + LocalTimelineRecord.NotCaptured, null, "t", 11);
-                if (tb.Text != "x: " + LocalTimelineRecord.NotCaptured || !(tb.ToolTip as string ?? "").Contains("kill-feed")) throw new Exception("fallback line / tooltip");
+                if (tb.Text != "x: " + LocalTimelineRecord.NotCaptured || !(tb.ToolTip as string ?? "").Contains("kill feed")) throw new Exception("fallback line / tooltip");
                 // fill: a weaker file's parts the kept record lacks are added; nothing it has is changed
                 var keep = new Dictionary<string, object> { { "ln", new Dictionary<string, object> { { "dmg", 1.0 } } } };
                 if (!FillMissing(keep, e1) || J.N(J.G(keep, "ln"), "dmg") != 1 || J.N(J.G(keep, "ln"), "hr") != 4210 || J.G(keep, "ev") == null || FillMissing(keep, e1)) throw new Exception("fill");
@@ -357,7 +362,7 @@ namespace RivalsCompanion
                 profInboxTest = -1; if (SaveInboxProficiency(r) != 1 || profInboxTest != 1) throw new Exception("proficiency save count");
                 r.Source = "collector-sample"; if (SaveInboxProficiency(r) != 0) throw new Exception("a sample file's proficiency was saved");
             });
-            step("2.0.2 capture paths on screen: STATS CAPTURE PATHS rows with tooltips; collector record fills COACH'S READ / ANALYSIS lines; RANKED PLAN opening tile", () =>
+            step("2.0.2 capture paths on screen: STATS CAPTURE PATHS rows with tooltips; collector record fills Coach & map / ANALYSIS lines; RANKED PLAN opening tile", () =>
             {
                 var keepT = inboxMatchesTest; string tmp = Path.Combine(Path.GetTempPath(), "timestream-selftest-cap-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".json");
                 try
@@ -367,7 +372,7 @@ namespace RivalsCompanion
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                     var rows = all(card).OfType<FrameworkElement>().Where(x => Equals(x.Tag, "stats:capture:row")).ToList();
-                    if (rows.Count != CapturePaths.Length || rows.Any(x => !(x.ToolTip as string ?? "").Contains("Contract:"))) throw new Exception("capture rows");
+                    if (rows.Count != CapturePaths.Length || rows.Any(x => !(x.ToolTip as string ?? "").Contains("Without it:"))) throw new Exception("capture rows");
                     // one saved collector game with a fight log: counts show, the opening tile has a number
                     var dg = EventDigest(new object[] { new Dictionary<string, object> { { "at", 30.0 }, { "type", "kill" }, { "data", new Dictionary<string, object> { { "victimHeroId", "1036" } } } } });
                     var e = new Dictionary<string, object> { { "t", 1797570127L }, { "hero", "1036" }, { "mode", "Competitive" }, { "matchId", "abc" }, { "ev", dg }, { "ln", new Dictionary<string, object> { { "dmg", 9000.0 }, { "hr", 300.0 } } } };

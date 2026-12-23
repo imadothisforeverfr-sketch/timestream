@@ -34,6 +34,40 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("3.0.0", "2026-12-23", "A new look, five tabs, and a full page for every match",
+                "New look: calmer colors, tighter spacing and less text on every page. The old Classic look is gone.",
+                "Five tabs: Home, Matches, You, Heroes and Ranked. The guide, maps and patch notes are behind the ? at the top.",
+                "The text is rewritten all over the app: a new guide, plain words, and the same names everywhere. Most buttons no longer shout in capitals.",
+                "Home starts with your last game, one thing to work on and your form. Skins and the season are below.",
+                "This session: a page in Matches with the games of your latest sitting, their totals next to your usual, and the full page of each game. It stays until you start a new one.",
+                "One update button: the round arrow at the top (or F5) gets everything, and most of it happens by itself. Right-click it to see how old everything is.",
+                "Read & saved is short now: the games you saved, your notes, and the screen reader.",
+                "Matches: every saved game in a list, and the game you pick next to it. The score puts your team first, and rows show your place, MVP or SVP, and rank points. Filter by Ranked, Quick Play, Reviewed, Saved, Solo, Duo or Stack.",
+                "Full review: what cost you the game or won it, every fight, every death with who was alive and how far help was, what each ult got, and who killed whom. How much you see depends on what was saved for that game.",
+                "Replay files: export your own game from RivalsData's replay viewer and add it with + Replay. It fills the whole review, even for games you already played. If the game isn't in your list yet, Timestream asks when it ended and who won. Other players' names are never kept.",
+                "Match score: kills, staying alive, ults, and damage or healing, against your usual on that hero. Click a part to see every point in it. A game with a replay file, or one your collector watched, also shows everyone's impact, with their place out of 12.",
+                "Is a finding not true for your game? Press Wrong. It goes away, and three of the same kind stop it leading a game.",
+                "You is one page: what to work on first, what keeps repeating, then your stats, hero pool and proficiency.",
+                "Heroes: how to play, combos, techniques and matchup tips are now Timestream's own text for all 56 heroes. Each page also shows your own games on that hero.",
+                "Hero pages show best and worst maps, who the hero beats and loses to, your kills, deaths and assists next to the average player, and win, pick and ban rates day by day (saved from now on).",
+                "Maps: buttons for every ranked map at the top, the routes next to the picture, and how your own heroes did there.",
+                "The guide has a search box.",
+                "Fix: a hero could vanish from the app when a website sent an empty page for them. The last good copy stays now.",
+                "Ranked says your rank once, at the top, then how far your goal is.",
+                "The full review of a replay file also shows the objective, both teams' damage over time, every ult in the match and where you went. Click a finding or a death and the match flow and your track jump to that moment.",
+                "You: a calendar of the days you played, your best games, and your record by map, party size, team-up, line-up and mode. A game that ranks among your best on a hero says so.",
+                "Hero pages: your records and a line of your games on that hero, players to watch on YouTube and Twitch, and a place for your crosshair codes.",
+                "Tier list: Timestream's own list from ranked win, pick and ban rates, for the rank you choose. Hero pages and the hero list use the same letters. The RivalsVision list is one click away. Below it: which team-ups win more than their two heroes do anyway.",
+                "Maps: where you die, from every game with a replay file on that map.",
+                "Drop many replay files, or a whole folder, on the window to add them in one go.",
+                "Install the collector with one click in Settings: it reads your screen while you play, fills in your games by itself and keeps itself up to date. Optional.",
+                "Less to do by hand: replay files you export are picked up from your Downloads folder by themselves, the collector starts and stops with the game, a new game opens first in Matches, and Timestream can start with Windows in the tray. Each has a switch in Settings.",
+                "Fix: damage blocked from your end-of-match screen was counted as damage taken, and a number nobody read was sometimes judged as a zero.",
+                "Season Wrapped as cards you can click through and save as a picture. Your name isn't on them.",
+                "Stream overlay for OBS: today's record, rank, streak and last game. Off until you turn it on in Settings.",
+                "The guide has an ability trainer: cooldowns, damage, healing, durations, whose ability it is and team-ups. What you get wrong comes back more often.",
+                "Gone: RivalsVision's live status, replay codes, scoreboards, browser helper and buttons. Hero facts, the tier list and your match list still come from public web pages.",
+                "Fix: with your points just under a division and demotion protection holding, Timestream now shows the division the game shows. 2.0.4 and 2.0.5 showed the one below."),
             new PatchNote("2.0.5", "2026-12-19", "One rank everywhere, optional collector switch",
                 "HOME shows the same rank as RANKED PLAN and YOUR SEASON: it comes from your rank points (for example Gold I (3876 pts)), not the profile's division label. The rank crests and the tier list's rank filter use it too.",
                 "Fix: HOME showed no rank line at all when the rank crest picture was missing.",
@@ -380,8 +414,8 @@ namespace RivalsCompanion
                 var t = U.T("•  " + it, 13, P.Text); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(t);
             }
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            row.Children.Add(U.Button("ALL PATCH NOTES", () => { w.Close(); Show("notes"); }));
-            row.Children.Add(U.Button("GOT IT", () => w.Close(), true));
+            row.Children.Add(U.Button("All patch notes", () => { w.Close(); Show("notes"); }));
+            row.Children.Add(U.Button("Got it", () => w.Close(), true));
             sp.Children.Add(row);
             if (SelfTest) { lastDialog = w; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.ShowActivated = false; w.Show(); w.UpdateLayout(); return; }
             w.ShowDialog();
@@ -410,8 +444,8 @@ namespace RivalsCompanion
         // The setup-window section for the match reader. Returns the "automatic" toggle.
         CheckBox AddMatchFeature(StackPanel sp, Func<string, TextBlock> para, Func<string, TextBlock> lab, bool upgrade)
         {
-            sp.Children.Add(lab(upgrade ? "NEW:  READ THE END-OF-MATCH SCREEN" : "4.  READ THE END-OF-MATCH SCREEN (OPTIONAL)"));
-            sp.Children.Add(para("After a match, press " + MatchHotkeyText() + " (or the button on the MATCH tab) and Timestream reads the scoreboard from your screen: all 12 players' name, hero, kills / deaths / assists, damage, healing and damage blocked. You check and fix anything it got wrong, then save the game to your history. It works best with the game in Borderless mode."));
+            sp.Children.Add(lab(upgrade ? "New:  read the end-of-match screen" : "4.  Read the end-of-match screen (optional)"));
+            sp.Children.Add(para("After a match, press " + MatchHotkeyText() + " or use + Add in Matches, and Timestream reads all 12 lines of the scoreboard off your screen. Fix anything it got wrong, then save. It works best with the game in Borderless."));
             var auto = U.Toggle(new CheckBox { IsChecked = J.S(cfg, "match_auto") == "True", Foreground = P.Text, Margin = new Thickness(0, 4, 0, 4),
                 Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = P.Text, FontSize = 13, Text = "Read the end-of-match screen automatically (off by default). While Marvel Rivals is the window in front, Timestream checks every few seconds whether the end-of-match scoreboard is showing, using a small picture of your screen that is never saved or sent. When it is, it reads the scoreboard and tells you from the tray; you check it and save." } });
             sp.Children.Add(auto);
@@ -556,17 +590,17 @@ namespace RivalsCompanion
             var all = SelfTest && shotsTwoScreens ? new System.Windows.Forms.Screen[2] : Screens();
             var row = U.Wrap(); row.Margin = new Thickness(0, 2, 0, 4);
             if (all.Length < 2) return row;
-            row.Children.Add(U.T("GAME SCREEN  ", 11.5, P.Dim, FontWeights.Bold));
+            row.Children.Add(U.T("Game screen  ", 11.5, P.Dim, FontWeights.Bold));
             string cur = J.S(cfg, "game_screen");
             for (int i = 0; i <= all.Length; i++)
             {
                 string v = i == 0 ? "" : i.ToString(); bool on = cur == v;
                 string label = i == 0 ? "AUTO" : i + (all[i - 1] != null && all[i - 1].Primary ? " (MAIN)" : "");
-                var b = U.Slant(U.H(label, 12, on ? P.Black : P.Dim), on ? (Brush)P.Hot : P.Panel2, new Thickness(10, 2, 10, 2), -12); b.Margin = new Thickness(0, 0, 6, 0);
-                U.Click(b, () => { if (v == "") cfg.Remove("game_screen"); else cfg["game_screen"] = v; if (!SelfTest) try { WriteCfg(); } catch { } Show("match"); });
+                var b = U.Slant(U.H(label, 12, on ? P.Text : P.Dim), on ? (Brush)P.Sel : P.Panel2, new Thickness(10, 2, 10, 2), -12); b.Margin = new Thickness(0, 0, 6, 0);
+                U.Click(b, () => { if (v == "") cfg.Remove("game_screen"); else cfg["game_screen"] = v; if (!SelfTest) try { WriteCfg(); } catch { } Show("matchlog"); });
                 row.Children.Add(b);
             }
-            var hint = U.T("   AUTO reads the screen Marvel Rivals is on, so Timestream can stay open on your other screen.", 11.5, P.Dim2); hint.VerticalAlignment = VerticalAlignment.Center;
+            var hint = U.T("   Auto reads the screen Marvel Rivals is on, so Timestream can stay open on your other screen.", 11.5, P.Dim2); hint.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(hint);
             return row;
         }
@@ -610,7 +644,7 @@ namespace RivalsCompanion
                         if (sid != null) { ShowSavedToast(sid); if (tray != null && !IsActive) { try { tray.ShowBalloonTip(6000, AppName(), "Match saved. Open " + AppName() + " to undo or check it.", System.Windows.Forms.ToolTipIcon.Info); } catch { } } return; }
                     }
                     if (auto && tray != null) { try { tray.ShowBalloonTip(8000, AppName(), "Scoreboard read. Click here to check it and save it.", System.Windows.Forms.ToolTipIcon.Info); } catch { } }
-                    else { BringUp(); Show("match"); }
+                    else { BringUp(); Show("matchlog"); }
                 }));
             }) { IsBackground = true }.Start();
         }
@@ -618,13 +652,13 @@ namespace RivalsCompanion
         void LoadRead(MatchRead r)
         {
             ScreenReader.DisposeIcons(curRows); curRead = r; curRows = r.Rows; curResult = r.Result; curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm"); GuessMyRow();
-            string n = r.Rows.Count + " players read" + (r.Note != "" ? ". " + r.Note : ".") + (r.ReplayId != "" ? " Replay ID " + r.ReplayId + " (COPY is next to the result)." : "");
+            string n = r.Rows.Count + " players read" + (r.Note != "" ? ". " + r.Note : ".") + (r.ReplayId != "" ? " Replay ID " + r.ReplayId + " (Copy is next to the result)." : "");
             int low = r.Rows.Sum(x => x.Low.Count), lowNames = r.Rows.Count(x => x.Low.Contains("name"));
             SetMatchMsg(n + (low > 0 ? " Orange boxes are the ones I'm not sure about: please check them." + (lowNames > 0 ? " " + lowNames + " name" + (lowNames == 1 ? "" : "s") + " to check: click a yellow ↺ suggestion under it, or just type over it." : "") :" Everything looks consistent, but have a quick look."), r.Rows.Count == 12 ? P.Green : P.Yellow);
-            if (page == "match") Show("match");
+            if (page == "matchlog") Show("matchlog");
         }
 
-        void SetMatchMsg(string text, Brush b) { matchMsg = text ?? ""; matchMsgBrush = b ?? P.Dim; if (page == "match" && content != null && !matchBusy) Show("match"); else if (page == "match") UpdateMatchMsgOnly(); }
+        void SetMatchMsg(string text, Brush b) { matchMsg = text ?? ""; matchMsgBrush = b ?? P.Dim; if (page == "matchlog" && content != null && !matchBusy) Show("matchlog"); else if (page == "matchlog") UpdateMatchMsgOnly(); }
         TextBlock matchMsgBlock;
         void UpdateMatchMsgOnly() { if (matchMsgBlock != null) { matchMsgBlock.Text = matchMsg; matchMsgBlock.Foreground = matchMsgBrush; } }
 
@@ -635,10 +669,10 @@ namespace RivalsCompanion
             autoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
             autoTimer.Tick += (s, e) => AutoTick();
             autoTimer.Start();
-            if (tray != null && !balloonHooked) { balloonHooked = true; tray.BalloonTipClicked += (s, e) => { BringUp(); Show("match"); }; }
+            if (tray != null && !balloonHooked) { balloonHooked = true; tray.BalloonTipClicked += (s, e) => { BringUp(); Show("matchlog"); }; }
         }
         void StopMatchAuto() { if (autoTimer != null) { autoTimer.Stop(); autoTimer = null; } }
-        void ApplyMatchAuto() { if (page == "match") Show("match"); }
+        void ApplyMatchAuto() { if (page == "matchlog") Show("matchlog"); }
         bool MatchAutoOn { get { return J.S(cfg, "match_auto") == "True"; } }
 
         // Only runs when switched on AND Marvel Rivals is the window in front. It takes a small picture, looks for the
@@ -868,7 +902,7 @@ namespace RivalsCompanion
             catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return null; }
             ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; ResetMyRow();
             SetMatchMsg("Saved ✔ It is in your list below, and the hero icons were learned for next time.", P.Green);
-            if (page == "match") Show("match");
+            if (page == "matchlog") Show("matchlog");
             return newId;
         }
 
@@ -882,15 +916,15 @@ namespace RivalsCompanion
             Action close = () => { if (toast != null) shell.Children.Remove(toast); if (savedToast == toast) savedToast = null; };
             var row = U.Wrap();
             var t = U.H("MATCH SAVED ✔", 15, P.Green); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 10, 0); row.Children.Add(t);
-            row.Children.Add(U.Button("UNDO", () =>
+            row.Children.Add(U.Button("Undo", () =>
             {
                 var m = LoadHistory().FirstOrDefault(x => J.S(x, "id") == id);
                 if (m != null) DeleteSaved(m);
                 SetMatchMsg("Took the automatic save out again.", P.Dim); close();
             }));
-            row.Children.Add(U.Button("CHECK IT", () => { var m = LoadHistory().FirstOrDefault(x => J.S(x, "id") == id); close(); if (m != null) { OpenSavedForCheck(m, id); } else Show("match"); }));
+            row.Children.Add(U.Button("Check it", () => { var m = LoadHistory().FirstOrDefault(x => J.S(x, "id") == id); close(); if (m != null) { OpenSavedForCheck(m, id); } else Show("matchlog"); }));
             var x0 = U.T("✕", 14, P.Dim); x0.Cursor = Cursors.Hand; x0.Margin = new Thickness(8, 0, 0, 0); x0.VerticalAlignment = VerticalAlignment.Center; x0.MouseLeftButtonUp += (s, e) => close(); row.Children.Add(x0);
-            var note = U.T("Read automatically from the end-of-match screen. Settings → MATCH turns this off.", 11, P.Dim2); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 6, 0, 0);
+            var note = U.T("Read automatically from the end-of-match screen. Settings > Match turns this off.", 11, P.Dim2); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 6, 0, 0);
             toast = new Border { Child = U.Col(row, note), Background = P.Panel, BorderBrush = P.Green, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Width = 380,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 24, 24),
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 0, Opacity = 0.6, Color = Colors.Black } };
@@ -901,7 +935,7 @@ namespace RivalsCompanion
             tm.Start();
         }
         // CHECK IT: the saved copy goes back on the reader for editing and the automatic copy is taken out, so saving again doesn't leave two
-        void OpenSavedForCheck(object m, string id) { OpenSaved(m); DeleteSaved(m); SetMatchMsg("The automatic save is back on the reader: fix anything and press SAVE THIS GAME.", P.Yellow); }
+        void OpenSavedForCheck(object m, string id) { OpenSaved(m); DeleteSaved(m); SetMatchMsg("The automatic save is back on the reader: fix anything and press Save this game.", P.Yellow); }
 
         // ------------------------------------------------------------ fill the read from RivalsVision's public /match/<id> page (user, 2026-12-12)
         // Same rules as Live Match (LiveMatch.cs): only with live match on, public pages only (never /api/), one request at a time. The game is
@@ -922,7 +956,7 @@ namespace RivalsCompanion
             try { var hd = ReadJson(System.IO.Path.Combine(root, "data", "history.json")); var hm = J.G(hd, "matches") as Dictionary<string, object>; if (hm != null) foreach (var kv in hm) { double t = J.N(kv.Value, "t"), du = J.N(kv.Value, "dur"); if (!double.IsNaN(t)) byTime[kv.Key] = t + (double.IsNaN(du) ? 0 : du); } } catch { }
             cands.AddRange(byTime.Where(kv => Math.Abs(kv.Value - readT) < 25 * 60 && matchIdOk.IsMatch(kv.Key)).OrderBy(kv => Math.Abs(kv.Value - readT)).Select(kv => kv.Key).Take(2));
             cands = cands.Distinct().Take(3).ToList();
-            if (cands.Count == 0) { SetMatchMsg("RivalsVision doesn't list a game of yours from around " + at.ToString("HH:mm") + " yet. It usually shows up a few minutes after the match: press ⟳ CHECK NOW at the top, then try again.", P.Orange); return; }
+            if (cands.Count == 0) { SetMatchMsg("RivalsVision doesn't list a game of yours from around " + at.ToString("HH:mm") + " yet. It usually shows up a few minutes after the match: press Check now at the top, then try again.", P.Orange); return; }
             rvFillBusy = true; SetMatchMsg("Looking the game up on RivalsVision…", P.Yellow);
             var rows = curRows; var names = rows.Select(r => r.Name).ToList();
             new Thread(() =>
@@ -945,7 +979,7 @@ namespace RivalsCompanion
                     if (curRows != rows) return;   // the read on screen changed meanwhile
                     if (found == null) { SetMatchMsg(err != null ? "Couldn't look it up: " + err : "None of your recent games on RivalsVision matches this scoreboard (Replay ID or names differ).", P.Orange); return; }
                     SetMatchMsg(ApplyRvBoard(found), P.Green);
-                    Show("match");
+                    Show("matchlog");
                 }));
             }) { IsBackground = true }.Start();
         }
@@ -994,7 +1028,7 @@ namespace RivalsCompanion
             }
             if ((curResult ?? "") == "" && b.MyCamp >= 0 && b.Winner >= 0) curResult = b.Winner == b.MyCamp ? "Victory" : "Defeat";
             if (curRead != null && (curRead.ReplayId ?? "") == "" && b.Code != "") curRead.ReplayId = b.Code;
-            return "Filled from RivalsVision's match page: " + paired + " of " + curRows.Count + " players found, " + heroes0 + " hero" + (heroes0 == 1 ? "" : "es") + ", " + names0 + " name" + (names0 == 1 ? "" : "s") + " and " + nums0 + " row" + (nums0 == 1 ? "" : "s") + " of numbers corrected. Blocked damage isn't on that page, so it stays as read. Check, then SAVE THIS GAME.";
+            return "Filled from RivalsVision's match page: " + paired + " of " + curRows.Count + " players found, " + heroes0 + " hero" + (heroes0 == 1 ? "" : "es") + ", " + names0 + " name" + (names0 == 1 ? "" : "s") + " and " + nums0 + " row" + (nums0 == 1 ? "" : "s") + " of numbers corrected. Blocked damage isn't on that page, so it stays as read. Check, then Save this game.";
         }
 
         void OpenSaved(object m)
@@ -1007,7 +1041,7 @@ namespace RivalsCompanion
             }
             ScreenReader.DisposeIcons(curRows); curRead = new MatchRead { Rows = rows, ReplayId = J.S(m, "replay") }; curRows = rows; curResult = J.S(m, "result"); curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");   // saving again is a new copy with its own time and id
             SetMatchMsg("Opened a saved game. Change anything and save again to add it as a new copy.", P.Dim);
-            Show("match");
+            Show("matchlog");
         }
 
         void DeleteSaved(object m)
@@ -1016,7 +1050,7 @@ namespace RivalsCompanion
             if (did != "") list.RemoveAll(x => J.S(x, "id") == did);          // entries saved by this version have an id
             else list.RemoveAll(x => J.S(x, "id") == "" && J.S(x, "at") == J.S(m, "at") && J.A(x, "players").Length == J.A(m, "players").Length);   // older entries: by time and size
             try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); } catch (Exception ex) { SetMatchMsg("Couldn't delete: " + ex.Message, P.Red); return; }
-            Show("match");
+            Show("matchlog");
         }
 
         // ------------------------------------------------------------ the page
@@ -1025,36 +1059,24 @@ namespace RivalsCompanion
             var sp = new StackPanel();
             // 1.6.8 overhaul: live status + this session, LAST GAME, then RECENT MATCHES and SAVED REPLAYS as their own cards,
             // then reading a scoreboard off your screen and your saved scoreboards
-            liveRecentHost = new Border { Tag = "match:recentcard" }; liveSavedHost = new Border { Tag = "match:savedcard" };
-            liveInspectHost = new Border { Tag = "match:inspectcard" };   // 1.6.9 match breakdown (Polish169.cs)
-            var liveC = LiveCard();   // LIVE MATCH: your status, this session, plan (LiveMatch.cs); fills the hosts
-            sp.Children.Add(liveC);
-            var lastG = Safe("last game", () => MatchLastGameCard()); if (lastG != null) sp.Children.Add(lastG);   // 1.6.0: last game's Impact Score (Impact.cs)
-            sp.Children.Add(U.Card(liveInspectHost));   // 2.0.1: LAST GAME → BREAKDOWN / COACH'S READ → SESSIONS / RECENT
-            { var ss = Safe("your sessions", SessionsCard); if (ss != null) sp.Children.Add(ss); }   // 1.6.9 grouped roster
-            sp.Children.Add(U.Card(liveRecentHost));
-            sp.Children.Add(U.Card(liveSavedHost));
-            { var nc = Safe("your notes", NotesCard); if (nc != null) sp.Children.Add(nc); }   // 1.6.9 your notes, read in the app
-            // header card
-            var top = new StackPanel();
-            top.Children.Add(U.Section("Read the end-of-match screen"));
-            var intro = U.T("After a game, open the scoreboard in Marvel Rivals and press " + MatchHotkeyText() + ". " + AppName() + " reads all 12 players from a picture of your screen, you fix anything it got wrong, then save it. Play in Borderless mode so the screen can be copied. It only reads pixels: nothing from the game's memory or files, nothing drawn over the game, nothing sent anywhere.", 13, P.Text);
-            intro.TextWrapping = TextWrapping.Wrap; top.Children.Add(intro);
-            var btns = U.Wrap(); btns.Margin = new Thickness(0, 12, 0, 0); btns.Tag = "match:controlbar";   // 1.6.5: one control bar
-            var readBtn = U.Button("READ MY SCREEN NOW  (" + MatchHotkeyText() + ")", ReadScreenNow, true); readBtn.Margin = new Thickness(0, 0, 8, 6);
+            liveRecentHost = recentListTest ? new Border { Tag = "match:recentcard" } : null; liveSavedHost = new Border { Tag = "match:savedcard" };
+            liveInspectHost = null; gamesList = null; gamesHead = null; whyCard = null;   // 2.1: the games and their page are GAMES (Matches.cs)
+            var liveC = LiveCard();   // fills the hosts; with live match off it is only the HOW TO line, at the very bottom
+            if (RvLiveOn) sp.Children.Add(liveC);
+            if (liveRecentHost != null) sp.Children.Add(U.Card(liveRecentHost));
+            // the reader: one row of buttons, the explanations are tooltips
+            var top = new StackPanel(); top.Children.Add(U.Section("Read a scoreboard"));
+            var btns = U.Wrap(); btns.Tag = "match:controlbar";   // 1.6.5: one control bar
+            var readBtn = U.Button("Read my screen now  (" + MatchHotkeyText() + ")", ReadScreenNow, true); readBtn.Margin = new Thickness(0, 0, 8, 6);
+            readBtn.ToolTip = "Open the end-of-match scoreboard in Marvel Rivals and press " + MatchHotkeyText() + ". " + AppName() + " reads all 12 players from a picture of your screen, you fix anything it got wrong, then save it. Play in Borderless mode so the screen can be copied. Nothing is read from the game's memory or files, and nothing is sent anywhere.";
             btns.Children.Add(readBtn);
-            var openBtn = U.Button("OPEN A SCREENSHOT…", OpenScreenshotFile); openBtn.Margin = new Thickness(0, 0, 8, 6); btns.Children.Add(openBtn);
-            var auto = U.Toggle(new CheckBox { IsChecked = MatchAutoOn, Margin = new Thickness(5, 0, 8, 6), VerticalAlignment = VerticalAlignment.Center, Content = new TextBlock { Text = "AUTO", Foreground = P.Text, FontSize = 13, FontWeight = FontWeights.SemiBold } });
-            auto.ToolTip = "Read the end-of-match screen automatically";
-            btns.Children.Add(auto);
-            top.Children.Add(btns);
-            top.Children.Add(GameScreenPicker());
-            auto.Checked += (s, e) => SetMatchAuto(true); auto.Unchecked += (s, e) => SetMatchAuto(false);
-            var autoNote = U.T("Off by default. When on, while Marvel Rivals is the window in front, a small picture of the screen is checked every few seconds for the scoreboard's \"Medals\" and \"Final Hits\" headings and thrown away. Only when both are there is the scoreboard read, and you get a tray note to check and save it. Words it looks for: " + string.Join(" + ", AutoMarkers()) + ".", 12, P.Dim);
-            autoNote.TextWrapping = TextWrapping.Wrap; autoNote.Margin = new Thickness(0, 6, 0, 4); autoNote.FontSize = 11.5; autoNote.Foreground = P.Dim2; top.Children.Add(autoNote);
-            matchMsgBlock = U.T(matchMsg, 13, matchMsgBrush ?? P.Dim, FontWeights.SemiBold); matchMsgBlock.TextWrapping = TextWrapping.Wrap; matchMsgBlock.Margin = new Thickness(0, 8, 0, 0);
-            top.Children.Add(matchMsgBlock);
-            sp.Children.Add(U.Card(top));
+            var openBtn = U.Button("Open a screenshot…", OpenScreenshotFile); openBtn.Margin = new Thickness(0, 0, 8, 6); btns.Children.Add(openBtn);
+            var auto = U.Toggle(new CheckBox { IsChecked = MatchAutoOn, Margin = new Thickness(5, 0, 8, 6), VerticalAlignment = VerticalAlignment.Center, Content = new TextBlock { Text = "Read it by itself", Foreground = P.Text, FontSize = 13, FontWeight = FontWeights.SemiBold } });
+            auto.ToolTip = "While Marvel Rivals is in front, a small picture of the screen is checked every few seconds for the scoreboard (" + string.Join(" + ", AutoMarkers()) + ") and thrown away. When it's there it is read, and you get a note to check and save it. With the collector on you don't need this.";
+            btns.Children.Add(auto); auto.Checked += (s, e) => SetMatchAuto(true); auto.Unchecked += (s, e) => SetMatchAuto(false);
+            top.Children.Add(btns); top.Children.Add(GameScreenPicker());
+            matchMsgBlock = U.T(matchMsg, 13, matchMsgBrush ?? P.Dim, FontWeights.SemiBold); matchMsgBlock.TextWrapping = TextWrapping.Wrap; matchMsgBlock.Margin = new Thickness(0, string.IsNullOrEmpty(matchMsg) ? 0 : 8, 0, 0);
+            top.Children.Add(matchMsgBlock); sp.Children.Add(U.Card(top));
 
             if (curRows != null && curRows.Count > 0)
             {
@@ -1064,10 +1086,12 @@ namespace RivalsCompanion
                 sp.Children.Add(U.Card(PreviewTable()));
             }
 
+            sp.Children.Add(U.Card(liveSavedHost));
+            if (SelfTest || PendingNotes().Count > 0 || GamesWithNotes().Count > 0) { var nc = Safe("your notes", NotesCard); if (nc != null) sp.Children.Add(nc); }   // 1.6.9 your notes; an empty card isn't shown
             // history
             var hist = LoadHistory();
             var hc = new StackPanel(); hc.Children.Add(U.Section("Your saved scoreboards"));
-            if (hist.Count == 0) { var t = U.T("Nothing saved yet. Your first read will show up here once you press SAVE.", 13, P.Dim); hc.Children.Add(t); }
+            if (hist.Count == 0) { var t = U.T("Nothing saved yet. Your first read will show up here once you press Save.", 13, P.Dim); hc.Children.Add(t); }
             else
             {   // 1.6.5: scan and filter: a search over names and heroes, and the result
                 var bar = U.Wrap(); bar.Margin = new Thickness(0, 0, 0, 6); bar.Tag = "match:boardfilter";
@@ -1077,12 +1101,13 @@ namespace RivalsCompanion
                 foreach (var f in new[] { "All", "Victory", "Defeat" })
                 {
                     string ff = f; bool on = boardResult == f;
-                    var pill = U.SubTab(f, on, () => { boardResult = ff; Show("match"); }, 11); pill.Margin = new Thickness(0, 0, 6, 4); bar.Children.Add(pill);   // CBI 6
+                    var pill = U.SubTab(f, on, () => { boardResult = ff; Show("matchlog"); }, 11); pill.Margin = new Thickness(0, 0, 6, 4); bar.Children.Add(pill);   // CBI 6
                 }
                 hc.Children.Add(bar);
             }
             boardListHost = new Border { Child = SavedBoardList(hist) }; hc.Children.Add(boardListHost);
-            sp.Children.Add(U.Card(hc));
+            if (hist.Count > 0) sp.Children.Add(U.Card(hc));
+            if (!RvLiveOn) sp.Children.Add(liveC);
             return U.Scroll(sp);
         }
 
@@ -1103,7 +1128,7 @@ namespace RivalsCompanion
             {
                 var mm = m; var ps = J.A(mm, "players");
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-                var del = U.Button("DELETE", () => DeleteSaved(mm)); DockPanel.SetDock(del, Dock.Right); row.Children.Add(del);
+                var del = U.Button("Delete", () => DeleteSaved(mm)); DockPanel.SetDock(del, Dock.Right); row.Children.Add(del);
                 var open = U.Button("OPEN", () => OpenSaved(mm)); DockPanel.SetDock(open, Dock.Right); row.Children.Add(open);
                 string res = J.S(mm, "result"); var rb = res == "Victory" ? P.Green : res == "Defeat" ? P.Red : P.Dim;
                 row.Children.Add(U.Row(U.T(J.S(mm, "at"), 13, P.Text), U.T("   " + (res == "" ? "result not set" : res) + "   ·   " + ps.Length + " players", 13, rb)));
@@ -1139,7 +1164,7 @@ namespace RivalsCompanion
                 string rid = curRead.ReplayId;
                 rr.Children.Add(U.T("      REPLAY ID  ", 11.5, P.Dim, FontWeights.Bold));
                 rr.Children.Add(U.H(rid, 15, P.Yellow));
-                var cp = U.Button("COPY", () => CopyCode(rid)); cp.Margin = new Thickness(8, 0, 0, 0); rr.Children.Add(cp);
+                var cp = U.Button("Copy", () => CopyCode(rid)); cp.Margin = new Thickness(8, 0, 0, 0); rr.Children.Add(cp);
             }
             c.Children.Add(rr);
 
@@ -1163,7 +1188,7 @@ namespace RivalsCompanion
                 Action<int, string, string, Action<string>> cell = (col, key, text, set) =>
                 {
                     var tb = new TextBox { Text = text, FontSize = 13 }; var f = U.Field(tb); f.Margin = new Thickness(3, 0, 3, 0); tb.Padding = new Thickness(6, 4, 6, 4);
-                    Action paint = () => { bool lo = pr.Low.Contains(key); f.BorderBrush = lo ? P.Orange : P.Line; f.Background = lo ? P.B("#FF9F1C", 0.14) : null; tb.ToolTip = lo ? "Low confidence: check this against your screen" : null; };   // 1.6.5: low-confidence cells stand out
+                    Action paint = () => { bool lo = pr.Low.Contains(key); f.BorderBrush = lo ? P.Orange : P.Line; f.Background = lo ? P.B("#E9A34E", 0.14) : null; tb.ToolTip = lo ? "Low confidence: check this against your screen" : null; };   // 1.6.5: low-confidence cells stand out
                     paint(); tb.LostKeyboardFocus += (s, e) => paint();
                     tb.TextChanged += (s, e) => { if (tb.IsKeyboardFocusWithin) { pr.Low.Remove(key); set(tb.Text); } };
                     Grid.SetColumn(f, col); g.Children.Add(f);
@@ -1224,17 +1249,17 @@ namespace RivalsCompanion
                 table.Children.Add(g);
             }
             c.Children.Add(new ScrollViewer { Content = table, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
-            var note = U.T("Orange boxes are the ones I'm not sure about. Type over anything that's wrong. Looking players up: open RivalsVision and search the name (use the button; the name is copied for you). RivalsVision has no name page that Timestream may read, so this opens in your browser rather than fetching anything.", 12, P.Dim);
+            var note = U.T("Orange boxes are the ones I'm not sure about. Type over anything that's wrong.", 12, P.Dim);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 10, 0, 0); c.Children.Add(note);
             var bar = U.Wrap(); bar.Margin = new Thickness(0, 12, 0, 0);
-            bar.Children.Add(U.Button("SAVE THIS GAME", SaveCurrent, true));
-            var d1 = U.Button("DISCARD", () => { ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; ResetMyRow(); SetMatchMsg("", P.Dim); Show("match"); }); bar.Children.Add(d1);
+            bar.Children.Add(U.Button("Save this game", SaveCurrent, true));
+            var d1 = U.Button("Discard", () => { ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; ResetMyRow(); SetMatchMsg("", P.Dim); Show("matchlog"); }); bar.Children.Add(d1);
             if (RvLiveOn && uidOk.IsMatch(J.S(cfg, "player_id")))
             {
-                var fill = U.Button(rvFillBusy ? "FILLING…" : "FILL FROM RIVALSVISION", FillFromRv); fill.ToolTip = "Finds this game in your RivalsVision match list (by its Replay ID or time) and fills heroes, names and numbers from its public match page. Only when live match is on.";
+                var fill = U.Button(rvFillBusy ? "Filling…" : "Fill from RivalsVision", FillFromRv); fill.ToolTip = "Finds this game in your RivalsVision match list (by its Replay ID or time) and fills heroes, names and numbers from its public match page. Only when live match is on.";
                 bar.Children.Add(fill);
             }
-            var names = U.Button("COPY ALL NAMES", () => { try { Clipboard.SetText(string.Join("\r\n", curRows.Select(x => x.Name))); SetMatchMsg("Names copied: paste them one at a time into RivalsVision's search.", P.Dim); } catch { } }); bar.Children.Add(names);
+            var names = U.Button("Copy all names", () => { try { Clipboard.SetText(string.Join("\r\n", curRows.Select(x => x.Name))); SetMatchMsg("Names copied: one per line.", P.Dim); } catch { } }); bar.Children.Add(names);
             c.Children.Add(bar);
             return c;
         }

@@ -1,10 +1,10 @@
 // Timestream 2.0.5 (user GO 2026-12-19): one rank label everywhere + an opt-in switch for the optional collector.
 // - HOME's subtitle and rank crest, RANKED PLAN's crest and the tier list's rank bucket now use the same points-based rank
 //   as RANKED PLAN (RankFromScore204): 3876 points = Gold I, even when the profile's division label says something else.
-// - Settings > COLLECTOR (OPTIONAL) and a one-time HOME prompt: "Use optional local collector (inbox mode)". Off by default,
+// - Settings > COLLECTOR (OPTIONAL) and a one-time HOME prompt: "Use the collector (optional)". Off by default,
 //   the prompt never comes back once answered or dismissed. The switch only starts / stops the inbox watcher
 //   (%AppData%\Timestream\inbox, docs\INGEST_CONTRACT.md). No collector code is in Timestream: it never reads game memory,
-//   injects anything or downloads a collector.
+//   injects anything. 2.0.6: a button downloads and installs it (Install206.cs).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -24,6 +24,7 @@ namespace RivalsCompanion
         {
             var p = J.G(D, "player"); if (p == null) return "";
             var cp = J.G(p, "comp"); string byPts = RankFromScore204(J.N(cp, "score"));
+            if (RankProtected206(J.N(cp, "score"), J.S(cp, "name"))) return J.S(cp, "name");   // 2.0.6: demotion protection keeps the division
             if (byPts != "") return byPts;
             return J.S(cp, "name") != "" ? J.S(cp, "name") : J.S(p, "rank");
         }
@@ -32,16 +33,16 @@ namespace RivalsCompanion
         {
             var p = J.G(D, "player"); string n = RankNow205(); if (n == "") return "";
             double sc = J.N(J.G(p, "comp"), "score");
-            return double.IsNaN(sc) || sc < 3000 ? n : n + " (" + Math.Floor(sc).ToString("0", CultureInfo.InvariantCulture) + " pts)";
+            return double.IsNaN(sc) || sc < 3000 ? n : n + " (" + Math.Floor(sc).ToString("0", CultureInfo.InvariantCulture) + " pts" + (RankProtected206(sc, J.S(J.G(p, "comp"), "name")) ? ", demotion protection" : "") + ")";
         }
 
         // ------------------------------------------------------------ the optional collector (inbox mode)
         internal bool CollectorOn205 { get { return J.S(cfg, "external_ingest") == "True"; } }
         // the HOME prompt shows once: until you answer or dismiss it (or the inbox is already on)
         internal bool CollectorPromptDue205 { get { return J.S(cfg, "collector_prompt_done") != "True" && !CollectorOn205; } }
-        internal const string CollectorWhat205 = "What it does: a separate, optional companion (Timestream-Collector) reads your post-match scoreboard and in-match HUD cues with local screen OCR, then drops checked match files into %AppData%\\Timestream\\inbox. Timestream reads them, so your stats, Impact, 18v18 Lord-grind log and COACH'S READ update by themselves after each game.";
-        internal const string CollectorNot205 = "What it does not do: it never reads game memory, never injects anything into the game or draws an overlay on it, and it is not part of Timestream: nothing from it is in this app, its zip or its installer.";
-        internal const string CollectorHow205 = "How to use it: get the separate Timestream-Collector release, run it with --watch while you play, and turn this switch on. It may only write files that follow INGEST_CONTRACT.md; anything else lands in inbox\\rejected with the reason.";
+        internal const string CollectorWhat205 = "A separate, optional program that reads your screen while you play and saves a file after each match in %AppData%\\Timestream\\inbox. Timestream picks it up by itself, so your stats and match pages fill in without a click.";
+        internal const string CollectorNot205 = "It never reads game memory, never adds anything to the game and never draws over it. It is its own project on GitHub, not part of Timestream's download.";
+        internal const string CollectorHow205 = "To use it, press Install the collector. It then starts with the game and stops when you close it, and keeps itself up to date. A file that doesn't follow INGEST_CONTRACT.md is set aside with the reason.";
         internal const string ContractUrl205 = "https://github.com/imadothisforeverfr-sketch/timestream/blob/main/docs/INGEST_CONTRACT.md";
 
         // starts or stops the inbox watcher to match config.json (Settings SAVE and the HOME prompt call this)
@@ -83,8 +84,8 @@ namespace RivalsCompanion
                 var x = U.T(t, 12, P.Dim); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 3, 0, 3); s.Children.Add(x);
             }
             var row = U.Wrap(); row.Margin = new Thickness(0, 6, 0, 4);
-            var ob = U.Button("OPEN INBOX FOLDER", OpenInbox205); ob.Tag = "collector205:inbox"; ob.Margin = new Thickness(0, 0, 8, 4); ob.ToolTip = ExternalIngestSource.DefaultInbox; row.Children.Add(ob);
-            var cb = U.Button("VIEW INGEST_CONTRACT.md", OpenContract205); cb.Tag = "collector205:contract"; cb.Margin = new Thickness(0, 0, 8, 4); cb.ToolTip = "What a collector file may hold, and how it must be written (.tmp, then renamed to .json)"; row.Children.Add(cb);
+            var ob = U.Button("Open inbox folder", OpenInbox205); ob.Tag = "collector205:inbox"; ob.Margin = new Thickness(0, 0, 8, 4); ob.ToolTip = ExternalIngestSource.DefaultInbox; row.Children.Add(ob);
+            var cb = U.Button("File format (for developers)", OpenContract205); cb.Tag = "collector205:contract"; cb.Margin = new Thickness(0, 0, 8, 4); cb.ToolTip = "What a collector file may hold, and how it must be written (.tmp, then renamed to .json)"; row.Children.Add(cb);
             s.Children.Add(row);
             if (withStatus)
             {
@@ -100,8 +101,10 @@ namespace RivalsCompanion
         // Settings > COLLECTOR (OPTIONAL): v is the Settings page's pending values (saved on SAVE)
         void CollectorSettings205(StackPanel sec, Dictionary<string, object> v, Func<string, bool, Action<bool>, CheckBox> tog)
         {
-            var c = tog("Use optional local collector (inbox mode)", Convert.ToString(v["external_ingest"], CultureInfo.InvariantCulture) == "True", b => { v["external_ingest"] = b; v["collector_prompt_done"] = true; });
+            var c = tog("Use the collector (optional)", Convert.ToString(v["external_ingest"], CultureInfo.InvariantCulture) == "True", b => { v["external_ingest"] = b; v["collector_prompt_done"] = true; });
             c.Tag = "settings:collector205"; sec.Children.Add(c);
+            sec.Children.Add(InstallRow206(() => { v["external_ingest"] = true; v["collector_prompt_done"] = true; c.IsChecked = true; }));
+            AutoSettings206(sec, v, tog);
             sec.Children.Add(CollectorBody205(true));
         }
 
@@ -111,22 +114,26 @@ namespace RivalsCompanion
             if (!CollectorPromptDue205) return null;
             var s = new StackPanel { Tag = "home:collector205" };
             var head = new DockPanel();
-            var x = U.Button("✕", () => { SetCollector205(false, true); Show("home"); }); x.Tag = "home:collector205:dismiss"; x.ToolTip = "Not now: hide this for good (Settings > COLLECTOR can turn it on later)";
+            var x = U.Button("✕", () => { SetCollector205(false, true); Show("home"); }); x.Tag = "home:collector205:dismiss"; x.ToolTip = "Not now: hide this for good (Settings > Collector can turn it on later)";
             DockPanel.SetDock(x, Dock.Right); head.Children.Add(x);
-            head.Children.Add(U.Section("Optional: collector companion"));
+            head.Children.Add(U.Section("Save your matches by themselves"));
             s.Children.Add(head);
-            var lead = U.T("Off unless you turn it on. Timestream works fully without it.", 12.5, P.Text); lead.TextWrapping = TextWrapping.Wrap; lead.Margin = new Thickness(0, 0, 0, 2); s.Children.Add(lead);
-            s.Children.Add(CollectorBody205(false));
+            bool need = CollectorDir206 == "";   // 2.0.6: one button for new users; the inbox and the file format are in Settings
+            foreach (var x1 in new[] { "The collector is an optional second program. It reads your screen while you play and fills in every game: scoreboard, fights, deaths and ults. Off unless you turn it on.",
+                                       "It never reads game memory, never adds anything to the game and never draws over it." })
+            { var l = U.T(x1, 12.5, x1.StartsWith("The") ? P.Text : P.Dim); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(0, 2, 0, 2); s.Children.Add(l); }
+            if (need) s.Children.Add(InstallRow206(null));
             var row = U.Wrap(); row.Margin = new Thickness(0, 4, 0, 0);
-            var on = U.Button("USE THE INBOX", () => { SetCollector205(true, true); Show("home"); }, true); on.Tag = "home:collector205:on"; on.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(on);
-            var no = U.Button("NOT NOW", () => { SetCollector205(false, true); Show("home"); }); no.Tag = "home:collector205:no"; row.Children.Add(no);
+            var on = U.Button(need ? "I set it up myself" : "Use the collector", () => { SetCollector205(true, true); Show("home"); }, !need); on.Tag = "home:collector205:on"; on.Margin = new Thickness(0, 0, 8, 0);
+            var no = U.Button("Not now", () => { SetCollector205(false, true); Show("home"); }); no.Tag = "home:collector205:no"; no.Margin = new Thickness(0, 0, 8, 0);
+            if (need) { row.Children.Add(no); row.Children.Add(on); } else { row.Children.Add(on); row.Children.Add(no); }
             s.Children.Add(row);
             return U.Card(s);
         }
 
         void Pass205SelfTests(Action<string, Action> step)
         {
-            step("2.0.5 one rank everywhere: HOME subtitle and crest from your points (3876 = Gold I), not the profile's division label", () =>
+            step("2.0.5 one rank everywhere: HOME subtitle and crest agree (3876 points labelled Platinum III = demotion protection)", () =>
             {
                 var dd = D as Dictionary<string, object>; if (dd == null) throw new Exception("no data");
                 object keep; dd.TryGetValue("player", out keep);
@@ -135,12 +142,12 @@ namespace RivalsCompanion
                 {
                     cfg["player_id"] = "100000001";   // in memory only (never written in a self-test)
                     dd["player"] = new Dictionary<string, object> { { "name", "SelfTest" }, { "rank", "Platinum III" }, { "comp", new Dictionary<string, object> { { "name", "Platinum III" }, { "score", 3876.4 } } } };
-                    if (RankNow205() != "Gold I" || RankNowLabel205() != "Gold I (3876 pts)") throw new Exception("label: " + RankNowLabel205());
-                    if (MyRankSlug() != "gold") throw new Exception("tier list bucket: " + MyRankSlug());
+                    if (RankNow205() != "Platinum III" || RankNowLabel205() != "Platinum III (3876 pts, demotion protection)") throw new Exception("label: " + RankNowLabel205());
+                    if (MyRankSlug() != "platinum") throw new Exception("tier list bucket: " + MyRankSlug());
                     var home = HomePage(); var tx = AllVisualsLogical(home).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
-                    var sub = tx.FirstOrDefault(t => t.Contains("goal ") && t.Contains("Gold I (3876 pts)"));
+                    var sub = tx.FirstOrDefault(t => t.Contains("goal ") && t.Contains("Platinum III (3876 pts, demotion protection)"));
                     if (sub == null) throw new Exception("HOME subtitle: " + string.Join(" | ", tx.Where(t => t.Contains("goal")).Take(4)));
-                    if (tx.Any(t => t.Contains("Platinum III"))) throw new Exception("HOME still says Platinum III: " + tx.First(t => t.Contains("Platinum III")));
+                    if (tx.Any(t => t.StartsWith("Gold I (") || t == "Gold I")) throw new Exception("HOME still says Gold I");
                     // no points: the profile's label is still used
                     dd["player"] = new Dictionary<string, object> { { "name", "SelfTest" }, { "comp", new Dictionary<string, object> { { "name", "Silver II" } } } };
                     if (RankNowLabel205() != "Silver II") throw new Exception("no points: " + RankNowLabel205());
@@ -158,7 +165,7 @@ namespace RivalsCompanion
                     if (CollectorOn205 || !CollectorPromptDue205) throw new Exception("fresh: on or no prompt");
                     var card = CollectorPrompt205(); if (card == null) throw new Exception("no HOME prompt");
                     var txt = string.Join(" ", AllVisualsLogical(card).OfType<TextBlock>().Select(t => t.Text));
-                    foreach (var need in new[] { "never reads game memory", "%AppData%\\Timestream\\inbox", "--watch", "INGEST_CONTRACT.md", "Off unless you turn it on" })
+                    foreach (var need in new[] { "never reads game memory", "reads your screen", "Off unless you turn it on" })
                         if (!txt.Contains(need)) throw new Exception("prompt lacks: " + need);
                     if (!AllVisualsLogical(HomePage()).OfType<FrameworkElement>().Any(e => Equals(e.Tag, "home:collector205"))) throw new Exception("HOME doesn't show the prompt");
                     // NOT NOW: stays off, the prompt is gone for good
@@ -167,15 +174,16 @@ namespace RivalsCompanion
                     if (AllVisualsLogical(HomePage()).OfType<FrameworkElement>().Any(e => Equals(e.Tag, "home:collector205"))) throw new Exception("dismissed prompt came back");
                     // ON: config says so (what a restart reads), status says on; the watcher never runs in a self-test
                     SetCollector205(true, true);
-                    if (!CollectorOn205 || !InboxStatus().StartsWith("Collector inbox: on") && !InboxStatus().StartsWith("Collector inbox: watching")) throw new Exception("on: " + InboxStatus());
+                    if (!CollectorOn205 || !InboxStatus().StartsWith("Collector: on") && !InboxStatus().StartsWith("Collector: watching")) throw new Exception("on: " + InboxStatus());
                     if (ingest != null) throw new Exception("the watcher started in a self-test");
                     SetCollector205(false, false);
-                    if (CollectorOn205 || !InboxStatus().Contains("Settings > COLLECTOR")) throw new Exception("off: " + InboxStatus());
+                    if (CollectorOn205 || !InboxStatus().Contains("Settings > Collector")) throw new Exception("off: " + InboxStatus());
                     // Settings card: the toggle writes the pending value only; buttons are there
-                    var v = new Dictionary<string, object> { { "external_ingest", false } };
+                    var v = new Dictionary<string, object> { { "external_ingest", false }, { "collector_auto", true }, { "replay_downloads", true } };
                     var sec = new StackPanel();
                     CollectorSettings205(sec, v, (t, on, set) => { var c = new CheckBox { IsChecked = on, Content = t }; c.Checked += (s0, e0) => set(true); c.Unchecked += (s0, e0) => set(false); return c; });
-                    var cbx = sec.Children.OfType<CheckBox>().First(); if (Convert.ToString(cbx.Content) != "Use optional local collector (inbox mode)" || cbx.IsChecked == true) throw new Exception("toggle");
+                    var cbx = sec.Children.OfType<CheckBox>().First(); if (Convert.ToString(cbx.Content) != "Use the collector (optional)" || cbx.IsChecked == true) throw new Exception("toggle");
+                    var stx = string.Join(" ", AllVisualsLogical(sec).OfType<TextBlock>().Select(x0 => x0.Text)); foreach (var need in new[] { "never reads game memory", "%AppData%\\Timestream\\inbox", "press Install the collector", "INGEST_CONTRACT.md" }) if (!stx.Contains(need)) throw new Exception("Settings lacks: " + need);
                     cbx.IsChecked = true; if (!(v["external_ingest"] is bool) || !(bool)v["external_ingest"] || CollectorOn205) throw new Exception("pending value");
                     var all = AllVisualsLogical(sec).OfType<FrameworkElement>().ToList();
                     foreach (var tg in new[] { "collector205:inbox", "collector205:contract", "collector205:status" }) if (!all.Any(e => Equals(e.Tag, tg))) throw new Exception("missing " + tg);

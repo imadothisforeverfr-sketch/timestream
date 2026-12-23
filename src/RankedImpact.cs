@@ -65,7 +65,7 @@ namespace RivalsCompanion
         static string RvSigned(double v) { return double.IsNaN(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString("0.0", CultureInfo.InvariantCulture); }
         static Brush RvBrush(double v) { return double.IsNaN(v) ? (Brush)P.Dim : v >= 0.5 ? (Brush)P.Green : v <= -0.5 ? (Brush)P.Red : P.Text; }
         static string RvClock(double t) { if (double.IsNaN(t) || t < 0) return ""; int s = (int)t; return (s / 60) + ":" + (s % 60).ToString("00"); }
-        void OpenRvMatch(string uid) { if (!string.IsNullOrEmpty(uid) && System.Text.RegularExpressions.Regex.IsMatch(uid, @"^[A-Za-z0-9_]+$")) Open("https://rivalsvision.com/match/" + uid); }
+        void OpenRvMatch(string uid) { if (rvPages206 && !string.IsNullOrEmpty(uid) && System.Text.RegularExpressions.Regex.IsMatch(uid, @"^[A-Za-z0-9_]+$")) Open("https://rivalsvision.com/match/" + uid); }
 
         // a hoverable, clickable row (the same look everywhere in this card)
         Border RvRow(UIElement child, string tip, Action click)
@@ -161,7 +161,7 @@ namespace RivalsCompanion
             if (causes.Count > 0)
             {
                 var dh = U.H("HOW YOU DIED", 12, P.Dim); dh.Margin = new Thickness(0, 8, 0, 4);
-                dh.ToolTip = "From " + J.S(deaths, "total") + " deaths, " + J.S(deaths, "mistake") + " were marked as avoidable. The GUIDE glossary explains each reason.";
+                dh.ToolTip = "From " + J.S(deaths, "total") + " deaths, " + J.S(deaths, "mistake") + " were marked as avoidable. The guide explains each reason.";
                 sp.Children.Add(dh);
                 var cw = U.Wrap();
                 foreach (var c in causes)

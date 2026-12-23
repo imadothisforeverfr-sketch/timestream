@@ -191,7 +191,7 @@ namespace RivalsCompanion
 
         // ---- MATCH: the chip on a game row / LAST GAME
         static Brush PartyBrush(string p) { return p == "solo" ? (Brush)P.Blue : p == "duo" ? P.Purple : P.Yellow; }
-        internal static string PartyChipText(string p, string src) { return p == "" ? "+ PARTY" : p.ToUpperInvariant() + (PartyConfirmed(src) ? "" : "?"); }
+        internal static string PartyChipText(string p, string src) { return p == "" ? "+ Party" : p.ToUpperInvariant() + (PartyConfirmed(src) ? "" : "?"); }
         FrameworkElement PartyChip(string id, string map, double t, Action after)
         {
             string src, p = PartyOf(id, out src); bool conf = p != "" && PartyConfirmed(src), unconf = p != "" && !conf;
@@ -204,7 +204,7 @@ namespace RivalsCompanion
             g.Children.Add(txt);
             string from = src == "session" ? "carried from your last confirmed game (within 90 minutes)" : "guessed from your party size";
             g.ToolTip = p == "" ? "Tag this game solo, duo or stack (3+). Clicks go solo > duo > stack > solo; right-click clears."
-                : unconf ? PartyChipText(p, src) + " is not confirmed: " + from + ". Click once to confirm it; it only counts on STATS once confirmed."
+                : unconf ? PartyChipText(p, src) + " is not confirmed: " + from + ". Click once to confirm it; it only counts in your stats once confirmed."
                 : p.ToUpperInvariant() + ": your tag. Click for the next one (solo > duo > stack > solo); right-click clears.";
             g.ToolTip += " Only the party size is kept, never who was in it.";
             g.Background = Brushes.Transparent; g.Tag = "party:chip:" + id;
@@ -252,10 +252,10 @@ namespace RivalsCompanion
                 row.Children.Add(U.At(col, i++));
             }
             s.Children.Add(R(row));
-            var hint = U.T(J.N(pt, "tagged") > 0 || J.N(pt, "unconfirmed") > 0 ? "Confirmed tags only (Quick Play + Competitive). A DUO? chip on the MATCH tab is unconfirmed until you click it. 3 games per group before numbers show."
-                : "Tag your games SOLO, DUO or STACK on the MATCH tab (the chip on each game). Win rate and Impact Score split by party show here after 3 confirmed games each.", 12, P.Dim2);
+            var hint = U.T(J.N(pt, "tagged") > 0 || J.N(pt, "unconfirmed") > 0 ? "Confirmed tags only (Quick Play + Competitive). A \"DUO?\" tag in Matches doesn't count until you click it. 3 games per group before numbers show."
+                : "Say how many you queued with: + Party on a game in Matches. After 3 games of each, your win rate and Impact Score for solo, duo and stack show here.", 12, P.Dim2);
             hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 8, 0, 0); s.Children.Add(hint);
-            s.Children.Add(SrcLine("your own tags in data\\party.json and your saved matches; only the party size is kept, never who was in it"));
+            s.Children.Add(SrcLine("your own tags and your saved games on this PC; only the party size is kept, never who was in it"));
             var c = U.Card(s); c.Tag = "mine:party"; return c;
         }
     }

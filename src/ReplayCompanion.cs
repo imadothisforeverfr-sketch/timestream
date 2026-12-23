@@ -141,7 +141,7 @@ namespace RivalsCompanion
             string vid = VideoOf(id);
             if (vid == "")
             {
-                var b = U.Button("▶ ATTACH MY VIDEO", () => PickVideo(id)); b.Tag = "replay:attach";
+                var b = U.Button("▶ Attach my video", () => PickVideo(id)); b.Tag = "replay:attach";
                 b.ToolTip = "Your own recording of this game (for example from your recorder or Windows Game Bar). Only its path is kept; Timestream never copies it or looks in folders.";
                 row.Children.Add(b);
             }
@@ -151,8 +151,8 @@ namespace RivalsCompanion
                 var t = U.T((there ? "▶ " : "⚠ ") + System.IO.Path.GetFileName(vid) + (there ? "" : "  (not there any more)"), 12, there ? P.Text : P.Orange);
                 t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(0, 0, 8, 0); t.ToolTip = vid; row.Children.Add(t);
                 if (there) row.Children.Add(U.Button("PLAY", () => OpenReplayPlayer(id, vid, 0)));
-                row.Children.Add(U.Button("CHANGE", () => PickVideo(id)));
-                var rm = U.Button("REMOVE", () => RemoveVideo(id)); rm.Tag = "replay:unattach"; row.Children.Add(rm);
+                row.Children.Add(U.Button("Change", () => PickVideo(id)));
+                var rm = U.Button("Remove", () => RemoveVideo(id)); rm.Tag = "replay:unattach"; row.Children.Add(rm);
             }
             return row;
         }
@@ -176,7 +176,7 @@ namespace RivalsCompanion
             }
             var at = new TextBox { Width = 72, FontSize = 13, ToolTip = "Time in the replay, like 3:40 or 1:02:03", Tag = "marks:quick:at" };
             var nt = new TextBox { Width = 300, FontSize = 13, MaxLength = 160, Tag = "marks:quick:n", ToolTip = "What happened (times you type, like 6:10, become links too)" };
-            var dc = new ComboBox { FontSize = 13, MinWidth = 180, Tag = "marks:quick:dc", ToolTip = "Optional: if this note is a death, why you died. It counts in your Impact Score and in STATS > HOW YOU DIE." };   // 1.6.8 Phase 5
+            var dc = new ComboBox { FontSize = 13, MinWidth = 180, Tag = "marks:quick:dc", ToolTip = "Optional: if this note is a death, why you died. It counts in your Impact Score and shows on Ranked, under Why you died." };   // 1.6.8 Phase 5
             dc.Items.Add(new ComboBoxItem { Content = "(not a death)", Tag = "" });
             foreach (var k in DeathKinds) dc.Items.Add(new ComboBoxItem { Content = MomentLabel(k), Tag = k });
             dc.SelectedIndex = 0;
@@ -196,8 +196,8 @@ namespace RivalsCompanion
             nt.KeyDown += (s, e) => { if (e.Key == Key.Enter) { add(); e.Handled = true; } };
             at.KeyDown += (s, e) => { if (e.Key == Key.Enter) { nt.Focus(); e.Handled = true; } };
             var row = U.Wrap(); row.Margin = new Thickness(-5, 4, 0, 0);
-            var addB = U.Button("+ ADD", add); addB.Tag = "marks:quick:save";
-            foreach (var el in new FrameworkElement[] { U.Field(at), U.Field(nt), dc, addB, U.Button("CLOSE", () => { markAdd = ""; RenderLive(); }) }) { el.Margin = new Thickness(5, 0, 1, 4); row.Children.Add(el); }
+            var addB = U.Button("+ Add", add); addB.Tag = "marks:quick:save";
+            foreach (var el in new FrameworkElement[] { U.Field(at), U.Field(nt), dc, addB, U.Button("Close", () => { markAdd = ""; RenderLive(); }) }) { el.Margin = new Thickness(5, 0, 1, 4); row.Children.Add(el); }
             box.Children.Add(row);
             var vl = (FrameworkElement)VideoLine(id); vl.Margin = new Thickness(-5, 0, 0, 2); box.Children.Add(vl);
             box.Children.Add(EventsBox(id));   // 1.6.8 Phase 6: pasted / typed event list with win swing

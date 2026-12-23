@@ -75,6 +75,8 @@ Filename: "{app}\Timestream.exe"; Flags: nowait; Check: IsAppUpdate
 [UninstallDelete]
 ; settings, downloaded hero data and art live in the app folder
 Type: filesandordirs; Name: "{app}"
+; made by Settings > Start with Windows
+Type: files; Name: "{userstartup}\Timestream.lnk"
 
 [Code]
 const

@@ -98,13 +98,13 @@ namespace RivalsCompanion
             if (swap != "" && swap != main && Get(swap) != null) list.Add(new Dictionary<string, object> { { "id", swap }, { "w", Math.Round(1 - mainShare, 2) } });
             HeroFixes()[id] = new Dictionary<string, object> { { "heroes", list.ToArray() }, { "src", "confirmed" }, { "at", DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) } };
             SaveHeroFixes(); heroEdit = "";
-            string src; PartyToast("Hero saved: " + SegsText(SegsOf(id, "", out src), src) + ". STATS follows in a few seconds.");
+            string src; PartyToast("Hero saved: " + SegsText(SegsOf(id, "", out src), src) + ". Your stats follow in a few seconds.");
             ScheduleLocalRebuild();
         }
         void ResetHeroFix(string id)
         {
             HeroFixes().Remove(id); SaveHeroFixes(); heroEdit = "";
-            PartyToast("Hero back to RivalsVision's. STATS follows in a few seconds.");
+            PartyToast("Hero back to RivalsVision's. Your stats follow in a few seconds.");
             ScheduleLocalRebuild();
         }
 
@@ -113,7 +113,7 @@ namespace RivalsCompanion
         // 2.0.3: a collector game asks with a short wait (FastRebuildSecs) so it reaches STATS / Impact / COACH'S READ in about 2 s;
         // a typed fix keeps the 4 s wait so several quick edits make one rebuild. A shorter ask never waits behind a longer one.
         internal const double FastRebuildSecs = 0.6;
-        string localRebuildMsg = "Your fixes are in STATS ✔";
+        string localRebuildMsg = "Your fixes are in your stats ✔";
         void ScheduleLocalRebuild() { ScheduleLocalRebuild(4, null); }
         void ScheduleLocalRebuild(double secs, string doneMsg)
         {
@@ -126,7 +126,7 @@ namespace RivalsCompanion
                 {
                     if (updater != null && !updater.HasExited) { localRebuild.Interval = TimeSpan.FromSeconds(1); return; }   // an update is running: check again in 1 s
                     localRebuild.Stop(); localRebuild.Interval = TimeSpan.FromSeconds(4);
-                    string m = localRebuildMsg; localRebuildMsg = "Your fixes are in STATS ✔";
+                    string m = localRebuildMsg; localRebuildMsg = "Your fixes are in your stats ✔";
                     UpdateData(true, false, true, m);
                 };
             }
@@ -141,7 +141,7 @@ namespace RivalsCompanion
         FrameworkElement HeroEditButton(string id)
         {
             var b = U.T(heroEdit == id ? " ▾" : " ✎", 12, P.Dim2); b.Cursor = System.Windows.Input.Cursors.Hand; b.VerticalAlignment = VerticalAlignment.Center;
-            b.ToolTip = "Fix the hero: the main hero, a swap and how much of the game each was played. STATS uses your fix.";
+            b.ToolTip = "Fix the hero: the main hero, a swap and how much of the game each was played. Your stats use your fix.";
             var w = new Border { Child = b, Background = Brushes.Transparent, Tag = "hero:edit:" + id, Padding = new Thickness(2, 0, 2, 0) };
             U.Click(w, () => { heroEdit = heroEdit == id ? "" : id; RenderLive(); });
             return w;
@@ -181,12 +181,12 @@ namespace RivalsCompanion
             var row1 = U.Wrap(); row1.Children.Add(U.Col(U.T("Main hero", 11.5, P.Dim2), main)); row1.Children.Add(U.Col(U.T("Swapped to / from", 11.5, P.Dim2), swap));
             box.Children.Add(row1); box.Children.Add(shares);
             var acts = U.Row(); acts.Margin = new Thickness(-5, 4, 0, 0);
-            var save = U.Button("SAVE", () => SaveHeroFix(id, (string)((ComboBoxItem)main.SelectedItem).Tag, (string)((ComboBoxItem)swap.SelectedItem).Tag, share), true); save.Tag = "hero:save"; acts.Children.Add(save);
-            if (src == "confirmed") { var rs = U.Button("RESET TO RIVALSVISION'S", () => ResetHeroFix(id)); rs.Tag = "hero:reset"; acts.Children.Add(rs); }
-            acts.Children.Add(U.Button("CANCEL", () => { heroEdit = ""; RenderLive(); }));
+            var save = U.Button("Save", () => SaveHeroFix(id, (string)((ComboBoxItem)main.SelectedItem).Tag, (string)((ComboBoxItem)swap.SelectedItem).Tag, share), true); save.Tag = "hero:save"; acts.Children.Add(save);
+            if (src == "confirmed") { var rs = U.Button("Back to the original hero", () => ResetHeroFix(id)); rs.Tag = "hero:reset"; acts.Children.Add(rs); }
+            acts.Children.Add(U.Button("Cancel", () => { heroEdit = ""; RenderLive(); }));
             box.Children.Add(acts);
-            var hint = U.T(src == "confirmed" ? "Your fix. STATS counts each hero by its share of the game." : src == "inferred" ? "Your match page lists both heroes but not how long each was played: an even split until you save one."
-                : "RivalsVision's hero for this game. Fix it if it's wrong; STATS follows.", 11.5, P.Dim2);
+            var hint = U.T(src == "confirmed" ? "Your fix. Your stats count each hero by its share of the game." : src == "inferred" ? "Your match page lists both heroes but not how long each was played: an even split until you save one."
+                : "RivalsVision's hero for this game. Fix it if it's wrong; Your stats follow.", 11.5, P.Dim2);
             hint.TextWrapping = TextWrapping.Wrap; box.Children.Add(hint);
             return box;
         }

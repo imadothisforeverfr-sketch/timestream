@@ -103,26 +103,26 @@ namespace RivalsCompanion
             {
                 head = "Windows on this PC can't open the map pictures";
                 body = "The " + files.Length + " layouts are downloaded, but they are .webp pictures and this copy of Windows has no WebP reader. Install Microsoft's free \"WebP Image Extensions\" from the Microsoft Store, then restart Timestream.";
-                fix = () => Open("ms-windows-store://pdp/?ProductId=9PG2DK419DRG"); fixText = "OPEN MICROSOFT STORE";
+                fix = () => Open("ms-windows-store://pdp/?ProductId=9PG2DK419DRG"); fixText = "Open microsoft store";
             }
             else if (J.S(cfg, "map_pictures").Equals("off", StringComparison.OrdinalIgnoreCase))
             {
                 if (files.Length > 0) return null;
                 head = "Map pictures are turned off";
-                body = "config.json has \"map_pictures\": \"off\", so UPDATE doesn't download the layouts. Remove that line (or set it to \"on\") and press UPDATE to get them (about 7 MB, once).";
+                body = "config.json has \"map_pictures\": \"off\", so Update doesn't download the layouts. Remove that line (or set it to \"on\") and press Update at the top to get them (about 7 MB, once).";
             }
             else if (state == "stopped" || state == "failed")
             {
                 if (rankedMissing == 0) return null;
                 head = state == "stopped" ? "marvelrivals.gg asked Timestream to slow down" : "The map pictures didn't download";
-                body = (state == "stopped" ? "The picture site refused more downloads for now" : "The last try failed") + (err != "" ? " (" + err + ")" : "") + ", on " + J.S(st, "at") + ". " + J.S(st, "have") + " of the layouts are here. Press UPDATE later to fetch the rest; if it keeps failing, check that a firewall or antivirus isn't blocking static.dotgg.gg.";
-                fix = () => UpdateData(); fixText = "UPDATE NOW";
+                body = (state == "stopped" ? "The picture site refused more downloads for now" : "The last try failed") + (err != "" ? " (" + err + ")" : "") + ", on " + J.S(st, "at") + ". " + J.S(st, "have") + " of the layouts are here. Press Update at the top later to fetch the rest; if it keeps failing, check that a firewall or antivirus isn't blocking static.dotgg.gg.";
+                fix = () => UpdateData(); fixText = "Update now";
             }
             else if (files.Length == 0)
             {
                 head = "No map pictures yet";
-                body = "The top-down layouts aren't part of the download: each PC fetches them itself from marvelrivals.gg on UPDATE (about 7 MB, once). Press UPDATE to get them.";
-                fix = () => UpdateData(); fixText = "UPDATE NOW";
+                body = "The top-down layouts aren't part of the download: each PC fetches them itself from marvelrivals.gg when you press Update (about 7 MB, once). Press Update at the top to get them.";
+                fix = () => UpdateData(); fixText = "Update now";
             }
             else return null;
             var sp = new StackPanel();
@@ -173,7 +173,7 @@ namespace RivalsCompanion
         static void SaveOwnMarks()
         {
             var keep = OwnMarks().Where(kv => !kv.Key.StartsWith("_")).OrderBy(kv => kv.Key).ToList();
-            var outd = new Dictionary<string, object> { { "_about", "Timestream's own map markers, placed by hand in the MAPS marker editor. Positions are percent of the layout picture (x from the left, y from the top). B/R = blue/red spawn, H = health pack, S = payload start, KA..KC = checkpoints, C/CA/CB = capture points, oa = off angle, hg = high ground, ch = choke, jp = jump pad / portal, bw = breakable wall, ks = pull-off spot ([x, y, \"heroes that can use it\"]); L = lines (m = main lane, f = off lane, o = payload route, b/r = spawn routes)." } };
+            var outd = new Dictionary<string, object> { { "_about", "Timestream's own map markers, placed by hand in the marker editor. Positions are percent of the layout picture (x from the left, y from the top). B/R = blue/red spawn, H = health pack, S = payload start, KA..KC = checkpoints, C/CA/CB = capture points, oa = off angle, hg = high ground, ch = choke, jp = jump pad / portal, bw = breakable wall, ks = pull-off spot ([x, y, \"heroes that can use it\"]); L = lines (m = main lane, f = off lane, o = payload route, b/r = spawn routes)." } };
             foreach (var kv in keep) outd[kv.Key] = kv.Value;
             string txt = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(outd);
             System.IO.File.WriteAllText(OwnMarksPath + ".part", txt); 
@@ -242,8 +242,8 @@ namespace RivalsCompanion
             new[] { "flank", "Flank", "#C9A2FF", "" },
             new[] { "high", "High ground", "#4FC3F7", "" },
             new[] { "hp", "Health / utility", "#46C46E", "" },
-            new[] { "obj", "Objective / hazard", "#FFC83D", "#FF9F1C" },
-            new[] { "custom", "Custom (yours)", "#FFD23F", "" },
+            new[] { "obj", "Objective / hazard", "#E9BE62", "#E9A34E" },
+            new[] { "custom", "Custom (yours)", "#F1D08A", "" },
         };
         internal static string LayerOf(string k)
         {
@@ -258,12 +258,12 @@ namespace RivalsCompanion
         }
         // 1.4.2 marker kinds (map review item): code, name, colour, glyph, layer, what it means (tooltip)
         static readonly string[][] SpotKinds = {
-            new[] { "oa", "Off angle", "#FF9F1C", "∠", "flank", "Off angle: hit the point or payload from the side, out of the main fight's line of fire." },
+            new[] { "oa", "Off angle", "#E9A34E", "∠", "flank", "Off angle: hit the point or payload from the side, out of the main fight's line of fire." },
             new[] { "hg", "High ground", "#4FC3F7", "▲", "high", "High ground: see and shoot down onto the fight; harder to reach for ground heroes." },
             new[] { "ch", "Choke", "#FF6B70", "⋈", "obj", "Choke: a narrow way in. Area damage and crowd control are strongest here." },
             new[] { "jp", "Jump pad / portal", "#B388FF", "↑", "high", "Jump pad or portal: a fast way up or across." },
             new[] { "bw", "Breakable wall", "#BCAAA4", "▦", "hp", "Breakable wall: shoot it to open a new path or sightline." },
-            new[] { "ks", "Pull-off spot", "#FF3D5A", "☠", "obj", "Pull-off spot: a ledge or pit where a grab, pull or knockback throws someone off the map for an instant kill." } };
+            new[] { "ks", "Pull-off spot", "#E0A046", "☠", "obj", "Pull-off spot: a ledge or pit where a grab, pull or knockback throws someone off the map for an instant kill." } };
         static string[] SpotKind(string code) { return SpotKinds.FirstOrDefault(x => x[0] == code); }
         static string mapHero = "";   // viewer filter for pull-off spots: "" = every hero
         static Brush Hex(string c, byte a = 255) { var col = (Color)ColorConverter.ConvertFromString(c); col.A = a; var b = new SolidColorBrush(col); b.Freeze(); return b; }
@@ -294,7 +294,7 @@ namespace RivalsCompanion
 
         // ---- 1.6.5 tactical pathing / rotations per phase. Timestream ships no map plans (no allowed source publishes them, and none are
         // made up): each phase has a box for YOUR route and rotation, kept in data\my-markers.json under "_notes" -> map -> phase.
-        internal static string NoLayoutText(string map) { return "No public layout picture for " + map + " yet: marvelrivals.gg hasn't published one, and no other allowed source has it. It appears here on the first UPDATE after it does. Your pathing notes for each phase work already."; }
+        internal static string NoLayoutText(string map) { return "No public layout picture for " + map + " yet: marvelrivals.gg hasn't published one, and no other allowed source has it. It appears here on the first update after it does. Your pathing notes for each phase work already."; }
         // 1.6.6: modes that are never ranked (18v18, arcade, events): labelled as such in "Every map", in their own block after the ranked modes
         internal static bool RankedMode(string mode) { return mode == "Domination" || mode == "Convoy" || mode == "Convergence"; }
         internal static string ModeLabel(string mode) { return (mode ?? "").ToUpperInvariant().Replace(" 18 VS 18", " · 18v18"); }
@@ -454,7 +454,7 @@ namespace RivalsCompanion
                     var pc = new PointCollection(ln.Item2.Select(p => at(p.X, p.Y)));
                     if (ln.Item1 == "o")
                     {
-                        marks.Children.Add(new System.Windows.Shapes.Polyline { Points = pc, Stroke = Hex("#FF9F1C", 0x48), StrokeThickness = 10 * k, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false });
+                        marks.Children.Add(new System.Windows.Shapes.Polyline { Points = pc, Stroke = Hex("#E9A34E", 0x48), StrokeThickness = 10 * k, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false });
                         marks.Children.Add(new System.Windows.Shapes.Polyline { Points = pc, Stroke = Hex("#FFB347"), StrokeThickness = 3 * k, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false });
                     }
                     else
@@ -504,7 +504,7 @@ namespace RivalsCompanion
                     else if (kd == "S")
                     {
                         double r = 8 * k; var g = new Grid { Width = 2 * r, Height = 2 * r };
-                        g.Children.Add(new System.Windows.Shapes.Ellipse { Fill = Hex("#FF9F1C"), Stroke = Hex("#0C111A"), StrokeThickness = 2 });
+                        g.Children.Add(new System.Windows.Shapes.Ellipse { Fill = Hex("#E9A34E"), Stroke = Hex("#0C111A"), StrokeThickness = 2 });
                         g.Children.Add(new TextBlock { Text = "▶", Foreground = Hex("#0C111A"), FontSize = 8 * k, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1.5, 0, 0, 0) });
                         el = g; tip = "Payload start";
                     }
@@ -512,7 +512,7 @@ namespace RivalsCompanion
                     {
                         string letter = kd.Length == 2 ? kd.Substring(1) : "";
                         double r = 13 * k; var g = new Grid { Width = 2 * r, Height = 2 * r };
-                        g.Children.Add(HexShape(r - 1, Hex("#FFC83D"), Hex("#0C111A"), 2));
+                        g.Children.Add(HexShape(r - 1, Hex("#E9BE62"), Hex("#0C111A"), 2));
                         if (letter != "") g.Children.Add(new TextBlock { Text = letter, Foreground = Hex("#0C111A"), FontWeight = FontWeights.Black, FontSize = 12.5 * k, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                         else g.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8 * k, Height = 8 * k, Fill = Hex("#0C111A") });
                         el = g; tip = kd.StartsWith("K") ? "Checkpoint " + letter : letter != "" ? "Capture point " + letter : "Capture point";
@@ -566,7 +566,7 @@ namespace RivalsCompanion
                 if (mine)
                 {
                     MyMarks()[slug] = entry;
-                    try { SaveMyMarks(); SetStatus("Your markers for " + name + " are saved on this PC. Press SEND FOR REVIEW when they're ready."); } catch (Exception ex) { SetStatus("Couldn't save your markers: " + ex.Message); }
+                    try { SaveMyMarks(); SetStatus("Your markers for " + name + " are saved on this PC. Press Send for review when they're ready."); } catch (Exception ex) { SetStatus("Couldn't save your markers: " + ex.Message); }
                     return;
                 }
                 OwnMarks()[slug] = entry;   // saving a draft map makes it real (the "draft" flag is not kept)
@@ -655,11 +655,11 @@ namespace RivalsCompanion
             if (editing)
             {
                 var tw0 = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-                var tipE = U.T(mine ? "SUGGEST MARKERS · " + name + ": pick a marker, click the map to place it (lines: click each bend, double-click to finish). Saved on this PC as you go, in your own file. They show only here in your editor until we've checked them and added them to a Timestream update: press SEND FOR REVIEW when they're ready. Only the markers and your note are sent."
+                var tipE = U.T(mine ? "SUGGEST MARKERS · " + name + ": pick a marker, click the map to place it (lines: click each bend, double-click to finish). Saved on this PC as you go, in your own file. They show only here in your editor until we've checked them and added them to a Timestream update: press Send for review when they're ready. Only the markers and your note are sent."
                     : "MARKER EDITOR · " + name + ": pick a marker, click the map to place it. Lines: click each bend, double-click to finish. Saved to map-markers.json as you go (it ships with Timestream). Place them from what you know in game." + (draftHere ? " These are the 1.4.1 DRAFT lanes, hidden from players: erase or redraw them; once you change anything, this map's markers show to everyone." : ""), 12, P.Orange, FontWeights.SemiBold);
                 tipE.TextWrapping = TextWrapping.Wrap; tipE.Margin = new Thickness(0, 0, 0, 6); outer.Children.Add(tipE);
                 var toolBs = new List<Tuple<string, Border>>();
-                Action paintTools = () => { foreach (var t in toolBs) { bool on = t.Item1 == markerTool; t.Item2.Background = on ? P.Yellow : P.Panel2; ((TextBlock)t.Item2.Child).Foreground = on ? P.Black : P.Text; } };
+                Action paintTools = () => { foreach (var t in toolBs) { bool on = t.Item1 == markerTool; t.Item2.Background = on ? P.Sel : P.Panel2; ((TextBlock)t.Item2.Child).Foreground = on ? P.Text : P.Text; } };
                 foreach (var t in MarkerTools)
                 {
                     string k = t[0];
@@ -671,11 +671,11 @@ namespace RivalsCompanion
                 var khBox = new TextBox { Text = killHeroes, Width = 260, Margin = new Thickness(8, 0, 0, 4), Background = P.Panel2, Foreground = P.Text, BorderBrush = P.Line, Padding = new Thickness(6, 3, 6, 3), ToolTip = "Heroes that can use the next pull-off spot you place (comma-separated), e.g. Angela, Spider-Man, Wolverine" };
                 khBox.TextChanged += (o, e) => killHeroes = khBox.Text;
                 tw0.Children.Add(U.T("  Pull-off spot works for:", 11.5, P.Dim)); tw0.Children.Add(khBox);
-                var doneB = U.Button("DONE", () => { if (curLine != null) finishLine(); MapViewerInto(outer, file, name, height, false); });
+                var doneB = U.Button("Done", () => { if (curLine != null) finishLine(); MapViewerInto(outer, file, name, height, false); });
                 doneB.Margin = new Thickness(8, 0, 0, 4); tw0.Children.Add(doneB);
                 if (mine)
                 {
-                    var sendB = U.Button("SEND FOR REVIEW", () => { if (curLine != null) finishLine(); object me; MyMarks().TryGetValue(slug, out me); SendMarkersForReview(name, slug, me); }, true);
+                    var sendB = U.Button("Send for review", () => { if (curLine != null) finishLine(); object me; MyMarks().TryGetValue(slug, out me); SendMarkersForReview(name, slug, me); }, true);
                     sendB.Margin = new Thickness(8, 0, 0, 4); sendB.Tag = "markers:send"; tw0.Children.Add(sendB);
                 }
                 outer.Children.Add(tw0);
@@ -723,7 +723,7 @@ namespace RivalsCompanion
                     // a dark chip that opens a menu (the Windows drop-down looked white on the dark page)
                     if (!killHeroesAll.Contains(mapHero)) mapHero = "";
                     var ht = U.T("Pull-offs for: " + (mapHero == "" ? "every hero" : mapHero) + "  ▾", 12, P.Text, FontWeights.SemiBold);
-                    var cb = new Border { Child = ht, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), BorderBrush = Hex("#FF3D5A"), Background = P.Panel2, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Show only the pull-off spots your hero can use" };
+                    var cb = new Border { Child = ht, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), BorderBrush = Hex("#E0A046"), Background = P.Panel2, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Show only the pull-off spots your hero can use" };
                     System.Windows.Automation.AutomationProperties.SetName(cb, "Pull-off spots for hero");
                     var menu = new ContextMenu();
                     foreach (var hn in new[] { "" }.Concat(killHeroesAll))
@@ -750,11 +750,11 @@ namespace RivalsCompanion
             var capRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             if (!editing)
             {
-                var eb = U.Button("✎ EDIT MARKERS", () => MapViewerInto(outer, file, name, height, true));
-                eb.ToolTip = MarkerEditor ? "Place Timestream's own markers on this layout (map-markers.json)" : "Place your own markers (saved on this PC in data\\my-markers.json; they show as the Custom layer). SEND FOR REVIEW offers them for everyone.";
+                var eb = U.Button("✎ Edit markers", () => MapViewerInto(outer, file, name, height, true));
+                eb.ToolTip = MarkerEditor ? "Place Timestream's own markers on this layout (map-markers.json)" : "Place your own markers (saved on this PC; they show as the Custom layer). Send for review offers them for everyone.";
                 eb.Tag = "markers:edit"; eb.Margin = new Thickness(8, 0, 0, 0);
                 DockPanel.SetDock(eb, Dock.Right); capRow.Children.Add(eb);
-                var fb = U.Button("⚑ SOMETHING'S OFF?", () => ShowMapFeedback(name, null, null, "")); fb.ToolTip = "Tell us what's wrong on this map (or right-click the spot on the map)"; fb.Tag = "maps:feedback"; fb.Margin = new Thickness(8, 0, 0, 0);
+                var fb = U.Button("⚑ Something's off?", () => ShowMapFeedback(name, null, null, "")); fb.ToolTip = "Tell us what's wrong on this map (or right-click the spot on the map)"; fb.Tag = "maps:feedback"; fb.Margin = new Thickness(8, 0, 0, 0);
                 DockPanel.SetDock(fb, Dock.Right); capRow.Children.Add(fb);
             }
             var cap = U.T(editing ? "Editing: click to place, drag to move the map, Ctrl + scroll to zoom." : credit + " Drag to move, double-click or Ctrl + scroll to zoom" + (present.Count > 0 && !onlyLanes ? ", hover a marker for its name" : "") + ". Right-click a spot to report it.", 11.5, P.Dim2);
@@ -813,12 +813,13 @@ namespace RivalsCompanion
             select = n =>
             {
                 mapSel = n;
-                foreach (var kv in tiles) { bool on = kv.Key.Equals(n, StringComparison.OrdinalIgnoreCase); kv.Value.BorderBrush = on ? P.Yellow : P.Line; kv.Value.Background = on ? (Brush)P.G(90, "#2A2618", "#1A1D2E") : P.Panel2; }
+                foreach (var kv in tiles) { bool on = kv.Key.Equals(n, StringComparison.OrdinalIgnoreCase); kv.Value.BorderBrush = on ? P.Yellow : P.Line; kv.Value.Background = on ? (Brush)P.G(90, "#2A2618", "#15181C") : P.Panel2; }
                 var m = ordered.FirstOrDefault(x => J.S(x, "n").Equals(n, StringComparison.OrdinalIgnoreCase));
                 if (m == null) { detail.Child = null; return; }
                 string mode = J.S(m, "mode"), key = CwSlug(n);
                 var body = new StackPanel();
                 // header: mode, name, your record, sources
+                body.Children.Add(MapPicker206(ordered, n, select));   // 2.0.6 (Data206.cs)
                 var head = new StackPanel();
                 head.Children.Add(U.T(mode.ToUpperInvariant(), 11, ModeBrush(mode), FontWeights.Bold));
                 head.Children.Add(U.H(MapName(n), 26, P.Text));
@@ -840,7 +841,7 @@ namespace RivalsCompanion
                     var tabBs = new List<Border>(); var holder = new ContentControl { Focusable = false };
                     showView = i =>
                     {
-                        for (int j = 0; j < tabBs.Count; j++) { bool on = j == i; tabBs[j].Background = on ? P.Yellow : P.Panel2; tabBs[j].BorderBrush = on ? P.Yellow : P.Line; ((TextBlock)tabBs[j].Child).Foreground = on ? P.Black : P.Text; }
+                        for (int j = 0; j < tabBs.Count; j++) { bool on = j == i; tabBs[j].Background = on ? P.Sel : P.Panel2; tabBs[j].BorderBrush = on ? P.Yellow : P.Line; ((TextBlock)tabBs[j].Child).Foreground = on ? P.Text : P.Text; }
                         holder.Content = MapViewer(views[i].Item2, views[i].Item1, narrow ? 360 : 500);
                     };
                     if (views.Count > 1)
@@ -864,7 +865,7 @@ namespace RivalsCompanion
                     string md0 = J.S(ordered.FirstOrDefault(x => J.S(x, "n") == n), "mode");
                     var nbx = new StackPanel();
                     var tags = U.Wrap();   // 1.6.6: mode and phase tags, so the card says what kind of map it is even with no picture
-                    Action<string, Brush> tag = (t0, col0) => { var ch = U.Chip(t0, col0, P.B("#1E2135", 0.8), col0, 10.5); ch.Margin = new Thickness(0, 0, 6, 6); tags.Children.Add(ch); };
+                    Action<string, Brush> tag = (t0, col0) => { var ch = U.Chip(t0, col0, P.B("#181B20", 0.8), col0, 10.5); ch.Margin = new Thickness(0, 0, 6, 6); tags.Children.Add(ch); };
                     tag("RANKED", P.Yellow);
                     if (md0 != "") tag(md0.ToUpperInvariant(), ModeBrush(md0));
                     foreach (var ph in MapPhases(MapSlug(n) + "-" + md0.ToLowerInvariant())) tag(ph.ToUpperInvariant(), P.Dim);
@@ -887,18 +888,17 @@ namespace RivalsCompanion
                     };
                     line("Stronger here:  ", ml.Where(x => x.Lift >= 1.0).Take(4), P.Green);
                     line("Weaker here:  ", ml.Where(x => x.Lift <= -1.0).OrderBy(x => x.Lift).Take(4), P.Red);
-                    var mineHere = ml.Where(x => x.H != null && this.pool.Contains(x.H.Id)).OrderByDescending(x => x.Lift).ToList();
-                    if (mineHere.Count > 0)
-                    {
-                        var t = U.T("Your pool:  " + string.Join(",  ", mineHere.Select(x => x.Name + " " + x.Wr.ToString("0.0") + "% (" + Pts(x.Lift) + ")")), 12.5, P.Text); t.Margin = new Thickness(0, 4, 0, 0); num.Children.Add(t);
-                    }
                     var why = U.T("+/− = win-rate points above or below the hero's own average across ranked maps. counterwatch.gg, all modes and ranks" + (msd != null && msd.ContainsKey(key) ? ", " + J.S(msd[key], "updated") : "") + ".", 11.5, P.Dim2);
                     why.Margin = new Thickness(0, 6, 0, 0); num.Children.Add(why);
                     left.Children.Add(num);
                 }
+                var yours = Safe("your heroes here", () => MapYours206(n, ml)) as FrameworkElement;   // 2.0.6: your heroes, the public number next to your own record
+                bool side = !narrow && views.Count > 0;   // wide window: the picture on the left, the routes right next to it
+                if (yours != null && !side) { if (left.Children.Count > 0) yours.Margin = new Thickness(0, 14, 0, 0); left.Children.Add(yours); }
+                { var dmap = Safe("where you die", () => DeathMap206(n)) as FrameworkElement; if (dmap != null) { dmap.Margin = new Thickness(0, 16, 0, 0); left.Children.Add(dmap); } }   // 2.1 (Field206.cs)
                 bool leftEmpty = left.Children.Count == 0;
                 if (leftEmpty && !narrow) cols = U.Cols(1);
-                if (!leftEmpty) cols.Children.Add(U.At(left, 0));
+                if (!leftEmpty && !side) cols.Children.Add(U.At(left, 0));
                 // right: the guide, stage by stage
                 var right = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
                 MapGuide g;
@@ -930,9 +930,14 @@ namespace RivalsCompanion
                     right.Children.Add(src);
                 }
                 else right.Children.Add(U.T("Route guide coming: marvelrivals.gg hasn't written this map's guide yet. The layout and the hero numbers still apply.", 13, P.Dim));
-                cols.Children.Add(U.At(right, narrow || leftEmpty ? 0 : 1, narrow && !leftEmpty ? 1 : 0));
+                if (!side) cols.Children.Add(U.At(right, narrow || leftEmpty ? 0 : 1, narrow && !leftEmpty ? 1 : 0));
                 if (narrow && !leftEmpty) { cols.RowDefinitions.Add(new RowDefinition()); cols.RowDefinitions.Add(new RowDefinition()); }
-                if (views.Count > 0) body.Children.Add(viewBox);
+                if (side)
+                {
+                    cols = U.Cols(3, 2); var under = U.Cols(1); left.Margin = new Thickness(0, 14, 24, 0); under.Children.Add(U.At(left, 0));
+                    var pic = U.Col(viewBox, under); right.Margin = new Thickness(28, 16, 0, 0); cols.Children.Add(U.At(pic, 0)); if (yours != null) { yours.Margin = new Thickness(0, 0, 0, 18); right.Children.Insert(0, yours); } cols.Children.Add(U.At(right, 1));
+                }
+                else if (views.Count > 0) body.Children.Add(viewBox);
                 body.Children.Add(cols);
                 var yn = YourNotes("maps-" + NoteSlug(n)); if (yn != null) { yn.Margin = new Thickness(0, 18, 0, 0); body.Children.Add(yn); }
                 detail.Child = U.Card(body);
@@ -959,7 +964,7 @@ namespace RivalsCompanion
             }
             paintTabs = () => { foreach (var kv in tabBorders) { bool on = kv.Key == mapMode; kv.Value.Background = on ? (kv.Key == "" ? P.Yellow : ModeBrush(kv.Key)) : P.Panel2; kv.Value.BorderBrush = on ? kv.Value.Background : P.Line; foreach (var t in ((StackPanel)kv.Value.Child).Children.OfType<TextBlock>()) t.Foreground = on ? P.Black : (t.Text.StartsWith("  ") ? P.Dim : P.Text); } };
             if (modes.Count > 1) mp.Children.Add(tabRow);
-            if (ordered.Count == 0) mp.Children.Add(U.T("No map list yet: press UPDATE.", 13, P.Dim));
+            if (ordered.Count == 0) mp.Children.Add(U.T("No map list yet: press Update at the top.", 13, P.Dim));
             var wrap = U.Wrap();
             double tw = narrow ? 168 : 190;
             foreach (var m in ordered)
@@ -976,7 +981,7 @@ namespace RivalsCompanion
                 else if (bmp != null) tile.Children.Add(new Border { Height = 86, Margin = new Thickness(0, 6, 0, 0), CornerRadius = new CornerRadius(6), Background = new ImageBrush(bmp) { Stretch = Stretch.Uniform } });
                 else tile.Children.Add(new Border { Height = 86, Margin = new Thickness(0, 6, 0, 0), CornerRadius = new CornerRadius(6), BorderBrush = P.Line, BorderThickness = new Thickness(1), ToolTip = "The site Timestream gets map layouts from (dotgg) has no top-down picture of this map yet. The notes and your record still work.", Child = new TextBlock { Text = "No layout picture", FontSize = 11, Foreground = P.Dim2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
                 var b = new Border { Child = tile, Width = tw, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(10, 8, 10, 10), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1.5), Cursor = System.Windows.Input.Cursors.Hand };
-                var nn = n; b.MouseLeftButtonUp += (s, e) => select(nn);
+                var nn = n; b.MouseLeftButtonUp += (s, e) => { select(nn); detail.BringIntoView(); };
                 tiles[n] = b; wrap.Children.Add(b);
             }
             var picNote = MapPicsNote(ordered.Count(x => Map2D(J.S(x, "n")) == null && MapRounds(J.S(x, "n")).Count == 0));
@@ -1059,7 +1064,7 @@ namespace RivalsCompanion
                     if (!RankedMode(g.Key) && !nrShown)
                     {
                         nrShown = true;
-                        var nr = U.Row(U.Chip("NOT RANKED", P.Dim, P.B("#1E2135", 0.8), P.Dim, 11), U.T("   Quick Play, arcade and event modes (18v18 included). Never in the ranked pool.", 12, P.Dim));
+                        var nr = U.Row(U.Chip("NOT RANKED", P.Dim, P.B("#181B20", 0.8), P.Dim, 11), U.T("   Quick Play, arcade and event modes (18v18 included). Never in the ranked pool.", 12, P.Dim));
                         nr.Margin = new Thickness(0, 18, 0, 0); ((FrameworkElement)nr).Tag = "maps:notranked"; more.Children.Add(nr);
                     }
                     var gh = U.Row(U.T(ModeLabel(g.Key), 12.5, RankedMode(g.Key) ? ModeBrush(g.Key) : P.Dim2, FontWeights.Bold), U.T("  " + g.Count(), 12, P.Dim));

@@ -335,7 +335,7 @@ for h in learn['heroes']:
         'provides': provides, 'stopped': stopped, 'unreliable': unreliable, 'immune': immune,
         '_imm': [tx(x) for x in cp.get('immunities', [])],
         'sens': SENS.get(hid[:4]),
-        # how they play, in RivalsVision's words (overview): shown on the hero page and the Counter Pick enemy cards
+        # how they play: replaced by our own text further down (hero-text.json), kept here only to notice changes
         'ov': {k: tx((d.get('overview') or {}).get(s)) for k, s in (('goal', 'goal'), ('play', 'playstyle'), ('strong', 'strengths'), ('weak', 'weaknesses'))},
     })
 
@@ -455,6 +455,59 @@ for e in heroes:
             e['unreliable'].remove(c)
     own = [a['n'] for a in e['abil']] + ([e['ult']['n']] if e['ult'].get('n') else [])
     e['plain'] = {n: PLAIN[_unq(n)] for n in own if _unq(n) in PLAIN}
+
+
+# ---------- our own hero guide text (hero-text.json next to build.py, hand-written 2026-12-22) ----------
+def _txt_key(s): return hashlib.sha1(re.sub(r'[^a-z0-9]', '', s.lower()).encode()).hexdigest()[:8]
+def _txt_num(s): return hashlib.sha1(' '.join(sorted(re.findall(r'\d+(?:\.\d+)?', s.replace(',', '')))).encode()).hexdigest()[:6]
+
+
+def own_text(h, o, names):
+    """Puts our own words on a hero in place of the page's (overview, combos, techniques, matchup tips). The page is only used to
+    notice a change: if the numbers behind one of our items moved, that item is left out. Returns what needs a new look."""
+    gaps = []
+    src_c = {_txt_key(c['t'] + c['c']): _txt_num(c['c'] + ' ' + c['d']) for c in h['combos']}
+    src_t = {_txt_key(t['t']): _txt_num(t['how'] + ' ' + t['why']) for t in h['techs']}
+    src_v = {names.get(k, k): _txt_num(v) for k, v in h['tips'].items()}
+    ids = {n: i for i, n in names.items()}
+
+    def keep(items, src, what):
+        good = []
+        for x in items:
+            if src and src.get(x['k']) != x['n']: gaps.append('%s "%s" %s' % (what, x['t'], 'has new numbers' if x['k'] in src else 'is gone from the page')); continue
+            good.append(x)
+        new = len(set(src) - {x['k'] for x in items})
+        if new: gaps.append('%d new %s without our text' % (new, what))
+        return good
+    combos, techs, tips = o.get('combos') or [], o.get('techs') or [], o.get('tips') or {}
+    h['combos'] = [{'t': x['t'], 'c': x['c'], 'd': x['d']} for x in keep(combos, src_c, 'combo')]
+    h['techs'] = [{k: x[k] for k in ('t', 'how', 'why', 'u', 'bug')} for x in keep(techs, src_t, 'technique')]
+    h['tech'] = [x['t'] for x in h['techs']]
+    h['tips'] = {ids[n]: x['x'] for n, x in tips.items() if n in ids and (not src_v or src_v.get(n) == x['n'])}
+    gaps += ['tip for %s needs a look' % n for n, v in src_v.items() if (tips.get(n) or {}).get('n') != v]
+    h['ov'] = {k: (o.get('ov') or {}).get(k, '') for k in ('goal', 'play', 'strong', 'weak')}
+    if not h['ov']['goal']: gaps.append('no overview')
+    return gaps
+
+
+def _check_own_text():   # self-check on every build: ours wins, a changed number drops the item, nothing of the page's text stays
+    h = {'combos': [{'t': 'A', 'c': 'X → Y', 'd': '10 damage'}, {'t': 'B', 'c': 'Y → X', 'd': '20 damage'}], 'techs': [{'t': 'T', 'how': 'theirs', 'why': ''}], 'tips': {'1': 'theirs'}, 'ov': {'goal': 'theirs'}}
+    o = {'ov': {'goal': 'ours'}, 'combos': [{'t': 'a', 'c': 'X → Y', 'd': 'ours', 'k': _txt_key('AX → Y'), 'n': _txt_num('10')}, {'t': 'b', 'c': 'Y → X', 'd': 'old', 'k': _txt_key('BY → X'), 'n': _txt_num('19')}]}
+    g = own_text(h, o, {'1': 'One'})
+    assert [c['d'] for c in h['combos']] == ['ours'] and 'theirs' not in json.dumps(h) and len(g) == 3, (h, g)
+
+
+_check_own_text()
+_HT = load_json(os.path.join(HERE, 'hero-text.json'), {})
+_HT = (_HT.get('heroes') if isinstance(_HT, dict) else None) or {}
+_ht_names = {e['id']: e['name'] for e in heroes}
+hero_text_gaps = []
+for e in heroes:
+    try: _g = own_text(e, _HT.get(e['name']) or {}, _ht_names)
+    except Exception as ex:   # a badly edited entry never stops the build and never brings the page's text back
+        _g = own_text(e, {}, _ht_names) + ['hero-text.json entry not usable: %s' % ex]
+    hero_text_gaps += ['%s: %s' % (e['name'], x) for x in _g]
+if hero_text_gaps: print('hero-text.json, %d to write or check: %s' % (len(hero_text_gaps), ' | '.join(hero_text_gaps[:12])))
 
 
 
@@ -588,6 +641,52 @@ def rank_meta_build():
 
 
 rank_meta = section('rank_meta', rank_meta_build, ok=lambda v: isinstance(v, dict) and len(v) >= 1, default={})
+
+
+# ---------- 2.0.6: each day's win, pick and ban rate per hero (data/hero-rates.json), so the hero pages can draw a trend ----------
+# Public numbers only (rivalstracker.com, ranked, all ranks). The day is the day the page was fetched, so an old copy never counts as a
+# new day. Days Timestream didn't run stay missing: nothing is filled in.
+RATES_KEEP = 400
+def add_rates(days, table, season):
+    """days = {day: {'s': season, 'h': {hero: [win, pick, ban]}}}; a later copy of the same day replaces the earlier one."""
+    day = str((table or {}).get('at') or '')[:10]
+    rows = {h: [r.get('wr'), r.get('pr'), r.get('br')] for h, r in ((table or {}).get('h') or {}).items() if isinstance(r.get('wr'), (int, float))}
+    if not re.match(r'^\d{4}-\d\d-\d\d$', day) or len(rows) < 10: return days
+    out = dict(days); out[day] = {'s': season or '', 'h': rows}
+    return {d: out[d] for d in sorted(out)[-RATES_KEEP:]}
+
+
+def rate_trend(days, season):
+    """{hero: [[day, win, pick, ban], ...]} for this season only: the rates start over with each season."""
+    out = {}
+    for d in sorted(days):
+        if days[d].get('s') != (season or ''): continue
+        for h, r in (days[d].get('h') or {}).items(): out.setdefault(h, []).append([d] + list(r))
+    return out
+
+
+def _check_rates():
+    t = lambda at, w: {'at': at, 'h': {str(i): {'wr': w, 'pr': 1.0, 'br': None} for i in range(10)}}
+    d = add_rates({}, t('2026-01-02 10:00', 50.0), 'S1'); d = add_rates(d, t('2026-01-02 20:00', 51.0), 'S1'); d = add_rates(d, t('2026-01-01 09:00', 49.0), 'S1'); d = add_rates(d, t('2026-01-03 09:00', 40.0), 'S2')
+    assert rate_trend(d, 'S1')['3'] == [['2026-01-01', 49.0, 1.0, None], ['2026-01-02', 51.0, 1.0, None]] and len(rate_trend(d, 'S2')['3']) == 1, d
+    assert add_rates(d, {'at': '2026-01-04', 'h': {}}, 'S2') is d and add_rates(d, None, 'S2') is d
+
+
+CUR_SEASON_NAME = (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', '')
+hero_trend = {}
+try:
+    _check_rates()
+    _rf = os.path.join(HERE, 'data', 'hero-rates.json')
+    _rd = {}; _rok = True
+    if os.path.exists(_rf):
+        try: _rd = json.load(open(_rf, encoding='utf-8')).get('days') or {}
+        except Exception as ex: _rok = False; print('  hero-rates.json unreadable, left as it is:', ex)   # never overwritten: the days can't be fetched again
+    if _rok:
+        _rn = add_rates(_rd, rank_meta.get('all'), CUR_SEASON_NAME)
+        if _rn != _rd: save_json(_rf, {'days': _rn})
+        hero_trend = rate_trend(_rn, CUR_SEASON_NAME)
+except Exception as ex:
+    print('  skipped daily hero rates:', ex)
 
 # ---------- player ----------
 pid = str(CFG.get('player_id') or '')
@@ -844,6 +943,9 @@ def inbox_games(entries, matches, role_of):
         if t <= 0 or dur <= 0 or len(h) != 4: continue
         mid = str(e.get('matchId') or '')
         if (mid and mid in matches) or any(abs((m.get('t') or 0) - t) <= 120 and str(m.get('hero') or '')[:4] == h for m in matches.values() if isinstance(m, dict)):
+            continue
+        # 2.1: a game you typed a time for, found in the match list since (same hero, K/D/A and length within 36 h): the app joins them at its next start
+        if e.get('typed') and any(abs((m.get('t') or 0) - t) <= 36 * 3600 and str(m.get('hero') or '')[:4] == h and (m.get('k'), m.get('d'), m.get('a')) == (k, d, a) and abs((m.get('dur') or 0) - dur) <= 20 for m in matches.values() if isinstance(m, dict)):
             continue
         out_ = e.get('out') if e.get('out') in ('win', 'loss', 'draw') else 'loss'
         # 2.0.2 fix: the full saved-game shape (season scope, segs, hero source), or later steps that read m['scope'] fail.
@@ -1127,7 +1229,7 @@ if player is not None:
             'meaning': ((an or {}).get('rated') or {}).get('meaning') or ''}
     player['recent'] = sorted([{'h': m['hero'][:4], 't': m.get('t') or 0, 'mode': m.get('mode') or '', 'map': m.get('map', ''), 'win': m.get('win'),
                                 'out': m.get('out', ''), 'k': m['k'], 'd': m['d'], 'a': m['a'], 'aw': m.get('aw', ''), 'dur': m.get('dur', 0), 'sc': m.get('scope') or '',
-                                'id': u, 'rp': m.get('rp')}   # match id + "has a replay" for the LIVE MATCH list (replay codes are fetched by the app)
+                                'pl': m.get('pl'), 'rd': m.get('rd'), 'ts': m.get('ts') if isinstance(m.get('ts'), list) else None, 'id': u, 'rp': m.get('rp')}   # match id + "has a replay" for the LIVE MATCH list (replay codes are fetched by the app)
                                for u, m in hist['matches'].items()], key=lambda m: -m['t'])[:300]
 
 POOL_MIN_GAMES, POOL_WR, POOL_KDA = CFG.get('pool_min_games', 2), CFG.get('pool_min_winrate', 50), CFG.get('pool_min_kda', 3.5)
@@ -1394,7 +1496,7 @@ def rank_run(rk):
     return list(reversed(out))
 
 
-def rank_mmr(games):
+def rank_mmr(games, label=None):
     """1.6.4: hidden MMR estimate from your own ranked games (oldest first; each with rs = score after, rd = its change, win).
     Marvel Rivals never shows MMR. What it does show: when wins pay more points than losses cost, the game rates you above your
     rank (and the other way round). So: lean from the gain / loss ratio, estimate = score + 400 x (gain - loss) / (gain + loss),
@@ -1433,6 +1535,9 @@ def rank_mmr(games):
     ppg = wr * G - (1 - wr) * Lo
     nxt = (int((score - 3000) // 100) + 1) * 100 + 3000
     out['wr'] = round(100 * wr); out['ppg'] = round(ppg, 1); out['next'] = rank_name(nxt); out['toNext'] = round(nxt - score)
+    # 2.0.6 demotion protection: points one division under the game's own label keep that label, and the next step is the one above it
+    if label in RT_LEVELS and rank_name(score) != label and RT_LEVELS.index(label) == RT_LEVELS.index(rank_name(score)) + 1:
+        nxt += 100; out['rank'] = label; out['next'] = rank_name(nxt); out['toNext'] = round(nxt - score); out['protected'] = True
     out['games'] = int(-(-(nxt - score) // ppg)) if ppg > 0.5 else None
     return out
 
@@ -1446,6 +1551,9 @@ def _check_rank_mmr():   # self-check on every build
     assert r['lean'] == 'above' and r['gain'] == 30 and r['loss'] == 20 and r['est'] == r['score'] + 80 and r['sure'] == 'rough', r
     assert r['streak']['n'] == 2 and r['streak']['win'] and r['streak']['bestW'] == 2 and r['wr'] == 62, r
     assert r['ppg'] == 11.2 and r['next'] == 'Platinum II' and r['toNext'] == 10 and r['games'] == 1, r   # 3990 -> 4000: 10 points at 11.2 a game
+    pr = rank_mmr([dict(m, rs=m['rs'] - 100) for m in g], 'Platinum III')   # 3890 points, label Platinum III
+    assert pr['rank'] == 'Platinum III' and pr['next'] == 'Platinum II' and pr['toNext'] == 110 and pr['protected'], pr
+    assert rank_mmr(g, 'Diamond III')['rank'] == 'Platinum III'   # an old label loses to the points
     assert rank_mmr(g[:4]) is None
     even = [{'win': i % 2 == 0, 'rd': 20.0 if i % 2 == 0 else -20.0, 'rs': 3900.0, 'rsb': 3900.0} for i in range(8)]
     assert rank_mmr(even)['lean'] == 'level' and rank_mmr(even)['games'] is None
@@ -1456,7 +1564,7 @@ _check_rank_mmr()
 mine = None
 try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
     if player is not None and hist['matches']:
-        SRC_M = 'Timestream: your saved matches (data/history.json)'
+        SRC_M = 'your saved games on this PC'
         ms = sorted(hist['matches'].values(), key=lambda m: m.get('t') or 0)  # oldest first
         lost = lambda m: m.get('out') == 'loss' or (m.get('out') == '' and not m.get('win'))
         wrp = lambda w, g: round(100.0 * w / g) if g else None
@@ -1483,7 +1591,7 @@ try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
                       'src': SRC_M + ('; review: RivalsVision\'s match analysis' if ana else '')})
         # 2. ranked rank score over time, from the saved rank changes (latest ranked season)
         rsc = [m for m in rk if m.get('rs') is not None]
-        _mmr = rank_mmr(rank_run(rk))   # 1.6.4: hidden MMR estimate from the ranked games still counting toward your score
+        _mmr = rank_mmr(rank_run(rk), (player.get('comp') or {}).get('name'))   # 1.6.4: hidden MMR estimate from the ranked games still counting toward your score
         _run_ = rank_run(rk); _mmrNeed = {'w': sum(1 for m in _run_ if m.get('win') and m['rd'] > 0), 'l': sum(1 for m in _run_ if not m.get('win') and m['rd'] < 0), 'min': 3}   # 1.6.5: progress toward the estimate
         cur_rs = rsc[-1].get('scope') if rsc else None
         graph = [{'t': m.get('t') or 0, 'rs': m['rs'], 'rd': m.get('rd'), 'win': bool(m.get('win')), 'rn': m.get('rn') or ''}
@@ -1821,18 +1929,18 @@ def ie_pills(m, line, role, base):
             r = e / be
             if r >= 1.3: add(True, 'Finished fights', f"{f1(e)} final hits per 10k damage (typical {f1(be)})", r, 'fh')
             elif r <= 0.65 and x['dmg'] >= 0.8 * b['dmg']: add(False, 'Damage not converting', f"{f1(e)} final hits per 10k damage (typical {f1(be)}): damage spread out or feeding ults", r, 'fh')
-        if role == 'Strategist' and b.get('heal'):
+        if role == 'Strategist' and b.get('heal') and 'heal' in x:   # 2.1: a number nobody read is not a 0
             r = x.get('heal', 0) / b['heal']
             if r >= 1.3: add(True, 'Big healing', f"{fk(x.get('heal', 0))} healing per 10 min (typical {fk(b['heal'])})", r, 'heal')
             elif r <= 0.7: add(False, 'Low healing', f"{fk(x.get('heal', 0))} healing per 10 min (typical {fk(b['heal'])})", r, 'heal')
             hpd, bhpd = x.get('heal', 0) / max(x['d'], 0.6), b['heal'] / max(b['d'], 0.6)
             r = hpd / bhpd
             if r >= 1.5: add(True, 'Healing per life', f"{fk(hpd)} healing per death (typical {fk(bhpd)})", r)
-        if role == 'Vanguard' and b.get('tk'):
+        if role == 'Vanguard' and b.get('tk') and 'tk' in x:
             r = x.get('tk', 0) / b['tk']
             if r >= 1.3: add(True, 'Soaked damage', f"{fk(x.get('tk', 0))} damage taken per 10 min (typical {fk(b['tk'])})", r, 'tk')
             elif r <= 0.7: add(False, 'Not taking space', f"{fk(x.get('tk', 0))} damage taken per 10 min (typical {fk(b['tk'])})", r, 'tk')
-        if role in ('Duelist', 'Vanguard') and b.get('dmg'):
+        if role in ('Duelist', 'Vanguard') and b.get('dmg') and 'dmg' in x:
             r = x.get('dmg', 0) / b['dmg']
             if r >= 1.35: add(True, 'High damage', f"{fk(x.get('dmg', 0))} damage per 10 min (typical {fk(b['dmg'])})", r, 'dmg')
             elif r <= 0.65: add(False, 'Low damage', f"{fk(x.get('dmg', 0))} damage per 10 min (typical {fk(b['dmg'])})", r, 'dmg')
@@ -1895,7 +2003,7 @@ def ocr_lines(screen, matches, name):
             if gap <= 20 * 60 and (best is None or gap < best[0]): best = (gap, u)
         if best:
             n_ = lambda k: float(me.get(k) or 0)
-            out[best[1]] = {'src': 'ocr', 'me': {'k': n_('k'), 'd': n_('d'), 'a': n_('a'), 'dmg': n_('damage'), 'heal': n_('healing'), 'tk': n_('blocked')}}
+            out[best[1]] = {'src': 'ocr', 'me': {'k': n_('k'), 'd': n_('d'), 'a': n_('a'), 'dmg': n_('damage'), 'heal': n_('healing'), 'blk': n_('blocked')}}   # 2.1: blocked is not damage taken
     return out
 
 
@@ -1906,7 +2014,7 @@ def own_line(rv, ocr):
     if not rv: return ocr or None
     if not ocr: return rv
     out = dict(rv); me = dict(rv.get('me') or {})
-    for k in ('k', 'd', 'a', 'dmg', 'heal', 'tk'):
+    for k in ('k', 'd', 'a', 'dmg', 'heal', 'blk'):
         v = (ocr.get('me') or {}).get(k)
         if isinstance(v, (int, float)) and (k in ('k', 'd', 'a') or v > 0): me[k] = v   # an unread (0) damage cell never wipes a real number
     out['me'] = me; out['own'] = 'screen'
@@ -1915,9 +2023,9 @@ def own_line(rv, ocr):
 
 def _check_own_line():
     rv = {'dur': 600, 'lobby': {'x': 1}, 'me': {'k': 10, 'd': 5, 'a': 3, 'dmg': 9000, 'heal': 0, 'tk': 100, 'fh': 4}}
-    oc = {'src': 'ocr', 'me': {'k': 12, 'd': 4, 'a': 3, 'dmg': 0, 'heal': 0, 'tk': 900}}
+    oc = {'src': 'ocr', 'me': {'k': 12, 'd': 4, 'a': 3, 'dmg': 0, 'heal': 0, 'blk': 900}}
     o = own_line(rv, oc)
-    assert o['me'] == {'k': 12, 'd': 4, 'a': 3, 'dmg': 9000, 'heal': 0, 'tk': 900, 'fh': 4} and o['lobby'] == {'x': 1} and o['own'] == 'screen', o
+    assert o['me'] == {'k': 12, 'd': 4, 'a': 3, 'dmg': 9000, 'heal': 0, 'tk': 100, 'blk': 900, 'fh': 4} and o['lobby'] == {'x': 1} and o['own'] == 'screen', o
     assert rv['me']['k'] == 10, 'the RivalsVision line was changed in place'
     assert own_line(rv, None) is rv and own_line(None, oc) is oc and own_line(None, None) is None
 _check_own_line()
@@ -1926,6 +2034,13 @@ def _check_pills_no_fh():
     b = {'Duelist': dict(IE_PRIOR['Duelist'], n=30)}
     ie_pills({'dur': 600, 'k': 5, 'd': 2, 'a': 1}, {'src': 'ocr', 'me': {'k': 5, 'd': 2, 'a': 1, 'dmg': 30000, 'heal': 0}}, 'Duelist', b)
 _check_pills_no_fh()
+def _check_pills_unread():
+    # 2.1: a line without damage, healing or damage taken (a screen doesn't show the last) says nothing about them
+    for role in ('Vanguard', 'Strategist', 'Duelist'):
+        b = {role: dict(IE_PRIOR[role], n=30)}
+        t = [p['t'] for p in ie_pills({'dur': 600, 'k': 15, 'd': 6, 'a': 8}, {'src': 'ocr', 'me': {'k': 15, 'd': 6, 'a': 8}}, role, b)]
+        assert not set(t) & {'Not taking space', 'Low healing', 'Low damage', 'Soaked damage'}, (role, t)
+_check_pills_unread()
 
 
 def moment_adjust(mine_, rv, marks=None):
@@ -1983,7 +2098,7 @@ def _check_ie_tiers():   # self-check on every build
     sc = {'matches': [{'at': at, 'players': [{'name': 'Rival', 'hero': '1059', 'k': 10, 'd': 2, 'a': 3, 'damage': 9000, 'healing': 0, 'blocked': 4000},
                                              {'name': 'Someone', 'hero': '1011', 'k': 1, 'd': 9, 'a': 0}]}]}
     o = ocr_lines(sc, ms_, 'rival')
-    assert list(o) == ['a'] and o['a']['me']['k'] == 10 and o['a']['me']['tk'] == 4000 and o['a']['src'] == 'ocr', o
+    assert list(o) == ['a'] and o['a']['me']['k'] == 10 and o['a']['me']['blk'] == 4000 and 'tk' not in o['a']['me'] and o['a']['src'] == 'ocr', o
     assert ocr_lines(sc, ms_, '') == {} and ocr_lines(sc, ms_, 'nobody') == {}
     a = moment_adjust([{'at': '1:10', 'k': 'pick'}, {'at': '3:00', 'k': 'first_death'}, {'k': 'bogus', 'n': 'x'}], [{'t': 554.5, 'title': 'Walked into a locked lane'}])
     assert a['d'] == 0 and a['n'] == 4 and a['list'][2]['k'] == 'note' and a['list'][3]['at'] == '9:14' and a['list'][3]['off'], a   # yours replace RV's
@@ -2882,11 +2997,11 @@ try:
 except Exception as ex:
     print('  skipped meta diff:', ex); _diff = None
 save_json(LGF, lastgood)
-data = {'teamUps': team_ups, 'sources': sources, 'sections': sections, 'skins': _skins, 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': (learn.get('meta') or {}).get('balanceSnapshot', {}).get('season', ''),
+data = {'teamUps': team_ups, 'sources': sources, 'sections': sections, 'skins': _skins, 'mine': mine, 'rankMeta': rank_meta, 'profCalc': prof_calc, 'profTiers': prof_tiers, 'pool': pool, 'heroes': heroes, 'tiers': tiers, 'season': CUR_SEASON_NAME,
         'metaMatches': (mh or {}).get('matches'), 'metaDays': ((mh or {}).get('window') or {}).get('days'),
         'metaMin': (mh or {}).get('minimum_samples') or 30,
         'tierUpdated': _tier_updated(),
-        'player': player, 'built': time.strftime('%Y-%m-%d %H:%M'), 'maps': _maps, 'mapStats': _map_stats, 'diff': _diff}
+        'player': player, 'built': time.strftime('%Y-%m-%d %H:%M'), 'maps': _maps, 'mapStats': _map_stats, 'diff': _diff, 'heroTextGaps': hero_text_gaps, 'heroTrend': hero_trend}
 _bad = [n for n, v in sections.items() if not v['ok']]
 if _bad: print('sections on last good / empty data:', ', '.join(_bad))
 hist.setdefault('matches', {}).update(_grind)   # 18v18 games back in, so history keeps them

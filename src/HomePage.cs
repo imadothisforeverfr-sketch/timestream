@@ -186,108 +186,62 @@ namespace RivalsCompanion
             var p = J.G(D, "player");
             string name = StripSiteName(J.S(p, "name"));   // data built before 1.6.0 may still carry " · Rivals Vision"
             if (name == "" && p != null) name = ProfileNameFromPage();
-            bool hasUid = J.S(cfg, "player_id") != "";
+            bool hasUid = J.S(cfg, "player_id") != "";   // no name yet (first start, or the profile is still loading): NoName206
             object cur, next; SeasonNow(out cur, out next, nowUtc);
             var cStart = SeasonDate(cur, "start"); var cEnd = SeasonDate(cur, "end");
             bool endKnown = cEnd.HasValue && J.S(cur, "end_confirmed") == "True";
             TimeSpan left = endKnown ? cEnd.Value - nowUtc : TimeSpan.Zero;
 
-            // ---- banner: welcome + the season clock, with the season's new hero (official card art) on the right
+            // 2.1: one slim header (you and your rank · the road to your goal · the season clock), then tonight: last game, one thing to work on, streak
             string seasonTitle = J.S(cur, "title");
             var curHero = heroes.FirstOrDefault(x => x.Name.Equals(J.S(cur, "hero"), StringComparison.OrdinalIgnoreCase));
-            var heroArt = curHero != null && !narrow ? U.Bmp(curHero.Card, 0) : null;   // narrow window: no room for the art, the name and rank need it
-            var bg = new Grid { Height = 250, ClipToBounds = true };
-            var bb = new Border { CornerRadius = new CornerRadius(16), Margin = new Thickness(7), Background = U.Calm ? P.G(0, "#141725", "#141725", "#1E1A2E") : P.G(0, "#090C1E", "#141034", "#2A0E36"), ClipToBounds = true, Child = bg,
-                BorderBrush = P.B("#FFFFFF", 0.08), BorderThickness = new Thickness(1) };
-            bg.ColumnDefinitions.Add(new ColumnDefinition()); bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); bg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Action<UIElement> layer = el => { Grid.SetColumnSpan(el, 3); bg.Children.Add(el); };
-            // a soft glow behind the hero, and the season's name as a faint watermark
-            if (!U.Calm) layer(new Rectangle { Fill = new RadialGradientBrush(Color.FromArgb(90, 255, 77, 94), Color.FromArgb(0, 255, 77, 94)) { Center = new Point(0.9, 0.55), GradientOrigin = new Point(0.9, 0.55), RadiusX = 0.35, RadiusY = 0.9 } });
-            if (heroArt != null)
-            {
-                var img = new Image { Source = heroArt, Height = 300, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -6, 26, -60) };
-                img.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Black, 0), new GradientStop(Colors.Black, 0.62), new GradientStop(Colors.Transparent, 0.92) }, 90);
-                img.Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 0, Opacity = 0.7, Color = Color.FromRgb(255, 77, 94) };
-                img.ToolTip = curHero.Name + ", new this season: click to open their HEROES page (art © Marvel / NetEase)";
-                // 1.6.5: the art opens that hero's page; on hover it brightens and the glow grows
-                string fid = curHero.Id; img.Cursor = Cursors.Hand; img.Tag = "home:heroart";
-                var glow = (DropShadowEffect)img.Effect;
-                img.MouseEnter += (o, e) => { img.Opacity = 1; glow.BlurRadius = 44; glow.Opacity = 0.95; };
-                img.MouseLeave += (o, e) => { img.Opacity = 0.93; glow.BlurRadius = 30; glow.Opacity = 0.7; };
-                img.Opacity = 0.93;
-                img.MouseLeftButtonUp += (o, e) => { e.Handled = true; SelectHero(fid); };
-                Grid.SetColumn(img, 2); bg.Children.Add(img);
-            }
-            var accent = new Rectangle { Height = 3, VerticalAlignment = VerticalAlignment.Bottom, Fill = P.G(0, "#FFD23F", "#FF4D5E", "#8E2DE2") }; layer(accent);
-
-            var bl = new StackPanel { Margin = new Thickness(32, 26, 20, 20), VerticalAlignment = VerticalAlignment.Center };
-            var tag = U.Slant(U.H(hasUid ? "WELCOME BACK" : "WELCOME", 13, P.Black), P.Hot, new Thickness(10, 2, 10, 2), -14); tag.HorizontalAlignment = HorizontalAlignment.Left; bl.Children.Add(tag);
-            var title = U.H(name != "" ? name : (hasUid ? "AGENT" : AppName().ToUpperInvariant()), 54, Brushes.White);
-            title.FontFamily = NameFont; title.Tag = "home:name";   // 1.6.5: names in other scripts (한국어, 日本語, 中文, ...) fall back to a font that has them
-            title.RenderTransform = new SkewTransform(-8, 0); title.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6 };
-            title.TextTrimming = TextTrimming.CharacterEllipsis; title.Margin = new Thickness(0, 2, 0, 6); bl.Children.Add(title);
+            var heroArt = curHero != null && !narrow ? U.Bmp(curHero.Card, 0) : null;
             string sub; FrameworkElement crest = null;
-            if (!hasUid) sub = "Add your UID with the 👤 PLAYER button and this page becomes yours: rank, goal, pool and what to work on.";
-            else if (p == null) sub = "Getting your profile… press UPDATE if this stays empty.";
+            if (!hasUid) sub = "Add your UID with the player button at the top and this page becomes yours.";
+            else if (p == null) sub = "Getting your profile… press Update at the top if this stays empty.";
             else
             {
                 string now = RankNow205();   // 2.0.5: your points decide the division, the same as RANKED PLAN (Pass205.cs)
-                if (now != "") crest = Crest(now, 46, "");
-                sub = (now != "" ? RankNowLabel205() : "Unranked this season") + (CurLevel() < TopLevel ? "  ·  goal " + GoalName() : "") + (J.S(p, "job") != "" ? "  ·  " + J.S(p, "job") : "");
+                if (now != "") crest = Crest(now, 54, "");
+                sub = (now != "" ? RankNowLabel205() : "Unranked this season") + (CurLevel() < TopLevel ? "  ·  goal " + GoalName() : "");
             }
-            var st = U.T(sub, 15.5, P.B("#FFFFFF", 0.9)); st.TextWrapping = TextWrapping.Wrap; st.VerticalAlignment = VerticalAlignment.Center;
-            if (crest != null) { crest.Margin = new Thickness(-6, 0, 8, -14); var dp = new DockPanel(); DockPanel.SetDock(crest, Dock.Left); dp.Children.Add(crest); dp.Children.Add(st); bl.Children.Add(dp); }   // DockPanel so the line wraps instead of running off
-            else bl.Children.Add(st);   // 2.0.5 fix: this else sat inside the comment above, so with no crest picture (public copy) HOME had no rank line
-            // the middle of the banner (user, 2026-12-12: "fix the top"): the road to your goal, rank badge -> goal badge, wins to go
-            var road = !narrow && p != null ? RoadToGoal(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null) : null;
-            if (road != null)
-            {
-                var mid = new DockPanel { LastChildFill = true };
-                DockPanel.SetDock(road, Dock.Right); mid.Children.Add(road); mid.Children.Add(bl);
-                bg.Children.Add(mid);
-            }
-            else bg.Children.Add(bl);
-
-            // the clock
-            var clock = new StackPanel { Margin = new Thickness(20, 0, heroArt != null ? 6 : 34, 0), VerticalAlignment = VerticalAlignment.Center, Width = narrow ? 220 : 250 };
-            Grid.SetColumn(clock, 1);
-            clock.Children.Add(U.T((J.S(cur, "name") != "" ? J.S(cur, "name") : "This season").ToUpperInvariant() + (seasonTitle != "" ? "  ·  " + seasonTitle.ToUpperInvariant() : ""), 12, P.B("#FFFFFF", 0.75), FontWeights.Bold));
+            var title = U.T(name != "" ? name : NoName206, 26, P.Text, FontWeights.SemiBold, true); title.FontFamily = NameFont; title.Tag = "home:name";   // names in other scripts fall back to a font that has them
+            title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
+            var who = new DockPanel { VerticalAlignment = VerticalAlignment.Center }; if (crest != null) { crest.Margin = new Thickness(-4, 0, 12, 0); crest.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(crest, Dock.Left); who.Children.Add(crest); }
+            var st = U.T(sub, 13, P.Dim); st.TextWrapping = TextWrapping.Wrap; var wc = U.Col(title, st); wc.VerticalAlignment = VerticalAlignment.Center; who.Children.Add(wc);
+            var road = p != null ? RoadToGoal(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null) : null;
+            var clock = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
+            clock.Children.Add(U.T((J.S(cur, "name") != "" ? J.S(cur, "name") : "This season") + (seasonTitle != "" ? "  ·  " + seasonTitle : ""), 12, P.Dim2, FontWeights.SemiBold));
             if (endKnown && left.TotalSeconds > 0)
             {
-                var big = U.H(DaysText(left).ToUpperInvariant(), 54, P.Yellow); big.Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 0, Opacity = 0.5 };
-                clock.Children.Add(big);
-                clock.Children.Add(U.T("left  ·  ends " + cEnd.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture), 13, Brushes.White));
-                if (cStart.HasValue && cEnd.Value > cStart.Value)
+                clock.Children.Add(U.T(DaysText(left) + " left", 21, P.Text, FontWeights.SemiBold, true));
+                if (cStart.HasValue && cEnd.Value > cStart.Value) { var bar = U.Bar(Math.Min(1, Math.Max(0, (nowUtc - cStart.Value).TotalSeconds / (cEnd.Value - cStart.Value).TotalSeconds)), P.B("#C9CDD5"), 4); bar.Margin = new Thickness(0, 6, 0, 4); clock.Children.Add(bar); }
+                clock.Children.Add(U.T("Ends " + cEnd.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture), 11.5, P.Dim));
+            }
+            else clock.Children.Add(U.T(endKnown ? "Ended" : "End date not announced yet", endKnown ? 21 : 14, P.Text, FontWeights.SemiBold, true));
+            Link(clock, "See what's coming each week this season (the roadmap below)", () => ShowAt("home", "roadmap:"));
+            var hd = narrow ? U.Cols(1, 1) : heroArt != null ? U.Cols(1.25, 1.2, 0.8, -150) : U.Cols(1.25, 1.2, 0.8);
+            if (narrow) { hd.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); hd.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); Grid.SetColumnSpan(who, 2); who.Margin = new Thickness(0, 0, 0, 14); hd.Children.Add(who); if (road != null) hd.Children.Add(U.At(road, 0, 1)); clock.Margin = new Thickness(road != null ? 24 : 0, 0, 0, 0); hd.Children.Add(U.At(clock, road != null ? 1 : 0, 1)); }
+            else
+            {
+                hd.Children.Add(who); if (road != null) { road.Margin = new Thickness(20, 0, 0, 0); hd.Children.Add(U.At(road, 1)); } clock.Margin = new Thickness(44, 0, 0, 0); hd.Children.Add(U.At(clock, 2));
+                if (heroArt != null)
                 {
-                    double done = Math.Min(1, Math.Max(0, (nowUtc - cStart.Value).TotalSeconds / (cEnd.Value - cStart.Value).TotalSeconds));
-                    var bar = U.Bar(done, P.G(0, "#FFD23F", "#FF4D5E"), 8); bar.Margin = new Thickness(0, 8, 0, 2); clock.Children.Add(bar);
-                    clock.Children.Add(U.T(Math.Round(done * 100) + "% of the season gone", 11.5, P.B("#FFFFFF", 0.7)));
+                    var img = new Image { Source = heroArt, Width = 150, Height = 118, Stretch = Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, -13, -4, -13), Opacity = 0.9, Cursor = Cursors.Hand, Tag = "home:heroart", ToolTip = curHero.Name + ", new this season: click to open their page (art © Marvel / NetEase)" };
+                    img.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Black, 0.35), new GradientStop(Colors.Black, 1) }, 0);
+                    string fid = curHero.Id; img.MouseEnter += (o, e) => img.Opacity = 1; img.MouseLeave += (o, e) => img.Opacity = 0.9; img.MouseLeftButtonUp += (o, e) => { e.Handled = true; SelectHero(fid); }; hd.Children.Add(U.At(img, 3));
                 }
             }
-            else if (endKnown) clock.Children.Add(U.H("ENDED", 44, P.Yellow));
-            else
-            {
-                clock.Children.Add(U.H("END DATE", 34, P.Yellow));
-                clock.Children.Add(U.T("not announced yet", 13, Brushes.White));
-            }
-            clock.Background = Brushes.Transparent; Link(clock, "See what's coming each week this season (the roadmap below)", () => ShowAt("home", "roadmap:"));
-            bg.Children.Add(clock);
-            sp.Children.Add(bb);
-
-            // HOME order (user, 2026-12-12: "remap the home list how you think it should be laid out", roadmap at the bottom):
-            // what you do now first (jump-in strip, your season), then what's new (skins, this season's heroes), the season roadmap last.
-            // ---- jump in: one row of big buttons straight under the banner
-            sp.Children.Add(JumpStrip());
+            var hc = U.Card(hd); hc.ClipToBounds = true; sp.Children.Add(hc);
             { var cp205 = CollectorPrompt205(); if (cp205 != null) sp.Children.Add(cp205); }   // 2.0.5: the optional collector, asked once (Pass205.cs)
 
-            // ---- your season (needs the UID)
-            if (p != null) sp.Children.Add(YourSeasonCard(p, endKnown && left.TotalSeconds > 0 ? left : (TimeSpan?)null));
+            // ---- tonight (needs the UID)
+            if (p != null) { var tn = Safe("tonight", () => TonightRow(p)); if (tn != null) sp.Children.Add(tn); var lf = Safe("last games", () => LastGamesCard(p)); if (lf != null) sp.Children.Add(lf); }
             else
             {
-                var c = new StackPanel();
-                c.Children.Add(U.Section("Your season")); c.Children.Add(SourceAge(true));   // 1.6.0: account / replay analysis / proficiency freshness, same line as every page
-                c.Children.Add(U.T(hasUid ? "No profile data yet. Press UPDATE." : "Put in your Marvel Rivals UID and this shows your rank, how many wins a day your goal needs before the season ends, your best heroes and what to work on.", 14, P.Dim));
-                if (!hasUid) { var b = U.Button("👤 ADD MY UID", () => ShowSetup(false), true); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0); c.Children.Add(b); }
+                var c = new StackPanel(); c.Children.Add(U.Section("Your season"));
+                c.Children.Add(U.T(hasUid ? "No profile data yet. Press Update at the top." : "Put in your Marvel Rivals UID and this shows your rank, how many wins your goal needs, your last game and what to work on.", 13.5, P.Dim));
+                if (!hasUid) { var b = U.Button("Add my UID", () => ShowSetup(false), true); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0); c.Children.Add(b); }
                 sp.Children.Add(U.Card(c));
             }
 
@@ -336,12 +290,12 @@ namespace RivalsCompanion
             if (heroName == null)
             {
                 // MY SKINS: the RivalsData paste; 🔔: tray reminders for your top and favourite heroes' skins
-                var mb = U.Button(skinPasteOpen ? "MY SKINS ▲" : "✓ MY SKINS (" + owned.Count + ")", () => { skinPasteOpen = !skinPasteOpen; Show(page); });
+                var mb = U.Button(skinPasteOpen ? "My skins ▲" : "✓ My skins (" + owned.Count + ")", () => { skinPasteOpen = !skinPasteOpen; Show(page); });
                 mb.Margin = new Thickness(14, 0, 0, 0); mb.VerticalAlignment = VerticalAlignment.Center;
                 mb.ToolTip = "Mark the skins you own: paste your RivalsData page, or click the round ✓ on a tile.";
                 head.Children.Add(mb);
                 bool remOn = SkinRemindersOn;
-                var rb = U.Button(remOn ? "🔔 REMINDERS ON" : "🔕 REMINDERS OFF", () => { state["skinReminders"] = !SkinRemindersOn; SaveState(); Show(page); });
+                var rb = U.Button(remOn ? "🔔 Reminders on" : "🔕 Reminders off", () => { state["skinReminders"] = !SkinRemindersOn; SaveState(); Show(page); });
                 rb.Margin = new Thickness(8, 0, 0, 0); rb.VerticalAlignment = VerticalAlignment.Center;
                 rb.ToolTip = "A small notice by the clock when a skin for one of your top 5 heroes or your ♥ favourites comes out, and 3 days before a store skin leaves. Skins you own are left out.";
                 head.Children.Add(rb);
@@ -358,7 +312,7 @@ namespace RivalsCompanion
                 c.Children.Add(wrap);
                 if (list.Count > max)
                 {
-                    var more = U.Button("SHOW ALL " + list.Count + " ▼", () => { skinsAll = true; Show(page); }); more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 4, 0, 0);
+                    var more = U.Button("Show all " + list.Count + " ▼", () => { skinsAll = true; Show(page); }); more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 4, 0, 0);
                     c.Children.Add(more);
                 }
             };
@@ -492,20 +446,20 @@ namespace RivalsCompanion
             skinWatchUntil = DateTime.MinValue;
             skinPasteText = text.Length > 200000 ? text.Substring(0, 200000) : text; skinPasteOpen = true; skinPasteDone = "";
             Show("home"); BringUp();
-            SetStatus("Found " + found.Count + " skin" + (found.Count == 1 ? "" : "s") + " in your RivalsData copy: check them on HOME and press APPLY.");
+            SetStatus("Found " + found.Count + " skin" + (found.Count == 1 ? "" : "s") + " in your RivalsData copy: check them on Home and press Apply.");
         }
 
         UIElement SkinPastePanel(List<SkinRow> known)
         {
             var sp = new StackPanel { Margin = new Thickness(0, 4, 0, 10) };
             var box0 = new Border { Background = P.Panel2, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 6), Child = sp };
-            sp.Children.Add(U.H("SKINS YOU OWN, FROM RIVALSDATA", 14, P.Text));
+            sp.Children.Add(U.H("Skins you own, from RivalsData", 14, P.Text));
             string uid = J.S(cfg, "player_id"), rdUrl = "https://rivalsdata.com/player/" + uid;
             var steps = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
             Action<string> line = t => { var tb = U.T(t, 13, P.Text); tb.TextWrapping = TextWrapping.Wrap; tb.Margin = new Thickness(0, 2, 0, 2); steps.Children.Add(tb); };
             if (uidOk.IsMatch(uid))
             {
-                var ob = U.Button(SkinWatching ? "OPEN MY RIVALSDATA AGAIN ↗" : "OPEN MY RIVALSDATA ↗", () => OpenRdSkinsAndWatch(rdUrl), !SkinWatching);
+                var ob = U.Button(SkinWatching ? "Open my RivalsData again ↗" : "Open my RivalsData ↗", () => OpenRdSkinsAndWatch(rdUrl), !SkinWatching);
                 ob.HorizontalAlignment = HorizontalAlignment.Left; ob.Margin = new Thickness(-5, 2, 0, 4);
                 ob.ToolTip = "Opens " + rdUrl + " in your browser and watches for you to copy the part that lists your skins (10 minutes).";
                 steps.Children.Add(ob);
@@ -513,7 +467,7 @@ namespace RivalsCompanion
             }
             else line("1. Open your RivalsData page in your web browser (rivalsdata.com, search your name) and go to the part that lists your skins (costumes).");
             line("2. Click an empty part of the page, hold Ctrl and press A, then hold Ctrl and press C.");
-            line("3. Come back here: the skins Timestream knows show up below. Check them and press APPLY. Nothing showed up? Click the box and press Ctrl+V.");
+            line("3. Come back here: the skins Timestream knows show up below. Check them and press Apply. Nothing showed up? Click the box and press Ctrl+V.");
             sp.Children.Add(steps);
             if (SkinWatching)
             {
@@ -539,11 +493,11 @@ namespace RivalsCompanion
             sp.Children.Add(U.Field(box));
             var btns = U.Wrap(); btns.Margin = new Thickness(-5, 8, 0, 0);
             var applySlot = new Border(); btns.Children.Add(applySlot);
-            btns.Children.Add(U.Button("↺ EMPTY THE BOX", () => { box.Text = ""; skinPasteText = ""; skinPasteDone = ""; box.Focus(); }));
+            btns.Children.Add(U.Button("↺ Empty the box", () => { box.Text = ""; skinPasteText = ""; skinPasteDone = ""; box.Focus(); }));
             var ownedNow = known.Where(r => r.Name != "" && OwnedSkins().Contains(SkinKey(r.Hero, r.Name))).ToList();
             if (ownedNow.Count > 0)
             {
-                var clr = U.Button("FORGET MY " + ownedNow.Count + " MARKED", () => { if (Notice("Skins you own", "Unmark all " + ownedNow.Count + " skins on this card? You can mark them again any time.", "Unmark", "Cancel")) { SetSkinsOwned(ownedNow, false); Show(page); } });
+                var clr = U.Button("Unmark my " + ownedNow.Count + " skins", () => { if (Notice("Skins you own", "Unmark all " + ownedNow.Count + " skins on this card? You can mark them again any time.", "Unmark", "Cancel")) { SetSkinsOwned(ownedNow, false); Show(page); } });
                 clr.ToolTip = "Takes the ✓ off every skin on this card."; btns.Children.Add(clr);
             }
             sp.Children.Add(btns);
@@ -552,7 +506,7 @@ namespace RivalsCompanion
             {
                 prev.Children.Clear();
                 if (skinPasteDone != "") prev.Children.Add(U.T(skinPasteDone, 12.5, P.Green, FontWeights.SemiBold));
-                Action off = () => { var ab = U.Button("APPLY", () => { }); ab.Opacity = 0.4; ab.IsHitTestVisible = false; applySlot.Child = ab; };
+                Action off = () => { var ab = U.Button("Apply", () => { }); ab.Opacity = 0.4; ab.IsHitTestVisible = false; applySlot.Child = ab; };
                 if (skinPasteText.Trim() == "") { off(); prev.Children.Add(U.T("Waiting for your paste.", 12, P.Dim2)); return; }
                 var found = ParseSkinPaste(skinPasteText, known);
                 var owned = OwnedSkins(); var fresh = found.Where(r => !owned.Contains(SkinKey(r.Hero, r.Name))).ToList();
@@ -576,7 +530,7 @@ namespace RivalsCompanion
                 }
                 prev.Children.Add(wrap);
                 if (fresh.Count == 0) { off(); return; }
-                applySlot.Child = U.Button("APPLY: MARK " + fresh.Count + " AS OWNED", () =>
+                applySlot.Child = U.Button("Apply: mark " + fresh.Count + " as owned", () =>
                 {
                     SetSkinsOwned(fresh, true);
                     skinPasteText = ""; skinPasteDone = "✓ Marked " + fresh.Count + " skin" + (fresh.Count == 1 ? "" : "s") + " as yours.";
@@ -725,7 +679,7 @@ namespace RivalsCompanion
                 // no official picture of this costume yet (checked 2026-12-12: patch notes, Dev Vision, Steam posts and the official YouTube
                 // channel have none for some): the hero's own official art, full colour, on a role-coloured backdrop, with a small tag saying so
                 string rc = P.RoleHex(h.Role);
-                pic.Children.Add(new Border { Background = P.G(0, "#141627", rc) });
+                pic.Children.Add(new Border { Background = P.G(0, "#0F1114", rc) });
                 pic.Children.Add(new Border { Background = P.Halftone(0.08) });
                 if (img != null) pic.Children.Add(new Image { Source = img, Stretch = Stretch.UniformToFill, Width = Math.Round(ih * 0.9), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 18, 0) });
                 var tagNo = new Border { Background = P.B("#000000", 0.55), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 8),
@@ -738,7 +692,7 @@ namespace RivalsCompanion
             if (r.From == null) { badge = r.How == "revealed" ? "REVEALED" : "COMING"; bb = P.Hot; }
             else if (r.From.Value > nowUtc) { badge = "COMING " + day(r.From.Value); bb = P.Yellow; }
             else { badge = "OUT NOW"; bb = P.Green; }
-            if (owned) { badge = "✓ OWNED"; bb = P.Green; }
+            if (owned) { badge = "✓ Owned"; bb = P.Green; }
             var bdg = U.Slant(U.H(badge, 11.5, P.Black), bb, new Thickness(8, 2, 8, 2), -12);
             bdg.HorizontalAlignment = HorizontalAlignment.Left; bdg.VerticalAlignment = VerticalAlignment.Top; bdg.Margin = new Thickness(8, 8, 0, 0);
             pic.Children.Add(bdg);
@@ -747,7 +701,7 @@ namespace RivalsCompanion
                 // the round ✓: mark / unmark as yours
                 var mark = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 8, 0),
                     Background = owned ? (Brush)P.Green : P.B("#000000", 0.55), BorderBrush = P.B("#FFFFFF", owned ? 0 : 0.6), BorderThickness = new Thickness(1.5), Cursor = Cursors.Hand,
-                    ToolTip = owned ? "You own this. Click to unmark." : "Own it? Click to mark it as yours (it then drops off COMING SOON and skin reminders).",
+                    ToolTip = owned ? "You own this. Click to unmark." : "Own it? Click to mark it as yours (it then drops off the coming-soon list and the skin reminders).",
                     Child = new TextBlock { Text = "✓", FontSize = 14, FontWeight = FontWeights.Bold, Foreground = owned ? P.Black : P.B("#FFFFFF", 0.8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
                 var rr = r;
                 mark.MouseLeftButtonUp += (s, e) => { SetSkinsOwned(new[] { rr }, !owned); e.Handled = true; Show(page); };
@@ -781,7 +735,7 @@ namespace RivalsCompanion
                     dl.Inlines.Add(hl);
                 };
                 foreach (var ch in r.Channels.Take(3)) add("▶ " + ch.TrimEnd('/').Split('/').Last() + " ↗", ch);
-                add(r.Channels.Count > 0 ? "all drops streams ↗" : "▶ WATCH A DROPS STREAM ↗", "https://www.twitch.tv/directory/category/marvel-rivals?filter=drops");
+                add(r.Channels.Count > 0 ? "all drops streams ↗" : "▶ Watch a drops stream ↗", "https://www.twitch.tv/directory/category/marvel-rivals?filter=drops");
                 txt.Children.Add(dl);
             }
             var tile = new Border { Width = w, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), ClipToBounds = true };
@@ -858,7 +812,7 @@ namespace RivalsCompanion
                     var p = J.G(D, "player"); var pr = J.A(p, "prof").FirstOrDefault(x => J.S(x, "id") == h.Id);
                     if (pr != null) info.Children.Add(U.T("You: level " + J.S(pr, "lv") + " proficiency", 13, P.Green));
                     else if (p != null) info.Children.Add(U.T("You haven't played " + h.Name + " yet", 13, P.Orange));
-                    var b = U.Button("OPEN " + h.Name.ToUpperInvariant(), () => SelectHero(h.Id)); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 8, 0, 0); info.Children.Add(b);
+                    var b = U.Button("Open " + h.Name, () => SelectHero(h.Id)); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 8, 0, 0); info.Children.Add(b);
                 }
             }
             else
@@ -873,7 +827,7 @@ namespace RivalsCompanion
                 string vid = J.S(s, "video");
                 if (vid.StartsWith("https://www.youtube.com/watch?v=", StringComparison.OrdinalIgnoreCase))
                 {
-                    var tb = U.Button("▶ WATCH THE TRAILER", () => Open(vid), true); tb.HorizontalAlignment = HorizontalAlignment.Left; tb.Margin = new Thickness(0, 8, 0, 0);
+                    var tb = U.Button("▶ Watch the trailer", () => Open(vid), true); tb.HorizontalAlignment = HorizontalAlignment.Left; tb.Margin = new Thickness(0, 8, 0, 0);
                     tb.ToolTip = J.S(s, "video_title") + " (" + J.S(s, "video_channel") + " on YouTube)"; info.Children.Add(tb);
                 }
             }
@@ -893,23 +847,15 @@ namespace RivalsCompanion
             var cp = J.G(p, "comp"); double score = J.N(cp, "score");
             int goal = RankLevel(GoalName());
             if (double.IsNaN(score) || goal <= 0 || CurLevel() >= TopLevel) return null;
-            int level = (int)Math.Floor((score - 3000) / 100) + 1;
+            int level = CurLevel();   // 2.0.6: demotion protection
             double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
             var road = Road(score, goal); double wins = road.WinsToGo;   // 1.5.0: your own points per win and per loss
-            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 30, 0), MinWidth = 300 };
-            s.Children.Add(U.T("ROAD TO " + GoalName().ToUpperInvariant(), 12, P.B("#FFFFFF", 0.75), FontWeights.Bold));
-            var c1 = Crest(RankName(level), 70, RankName(level)); var c2 = Crest(GoalName(), 70, GoalName());
-            if (c1 != null && c2 != null)
-            {
-                var arrow = U.H("  →  ", 30, P.B("#FFFFFF", 0.6)); arrow.VerticalAlignment = VerticalAlignment.Center;
-                var badges = U.Row(c1, arrow, c2); badges.Margin = new Thickness(0, 6, 0, 4);
-                s.Children.Add(badges);
-            }
-            var big = U.H(togo <= 0 ? "GOAL REACHED" : "≈ " + wins + " WINS TO GO", 30, togo <= 0 ? (Brush)P.Green : P.Yellow); big.Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 0, Opacity = 0.5 };
-            s.Children.Add(big);
+            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
+            s.Children.Add(U.T("Road to " + GoalName(), 12, P.Dim2, FontWeights.SemiBold));
+            s.Children.Add(U.T(togo <= 0 ? "Goal reached" : "≈ " + wins + (wins == 1 ? " win to go" : " wins to go"), 21, togo <= 0 ? (Brush)P.Green : P.Yellow, FontWeights.SemiBold, true));
             double frac = Math.Min(1, Math.Max(0, (score - 3000) / Math.Max(1, goalScore - 3000)));
-            var bar = U.Bar(frac, P.G(0, "#8E2DE2", "#FF4D5E", "#FFD23F"), 8); bar.Margin = new Thickness(0, 6, 0, 2); s.Children.Add(bar);
-            var line = U.T(Math.Round(score) + " points  ·  " + Math.Ceiling(togo) + " to go  ·  +" + Math.Round(road.W) + " / −" + Math.Round(road.L), 11.5, P.B("#FFFFFF", 0.7));
+            var bar = U.Bar(frac, P.Yellow, 4); bar.Margin = new Thickness(0, 6, 0, 4); s.Children.Add(bar);
+            var line = U.T(Math.Round(score) + " points  ·  " + Math.Ceiling(togo) + " to go  ·  +" + Math.Round(road.W) + " / −" + Math.Round(road.L), 11.5, P.Dim);
             line.ToolTip = "Points per ranked win and loss: " + RoadPts(road) + ".";
             s.Children.Add(line);
             // v1.7 (user, 2026-12-18): the same trend line as RANKED PLAN's WINS NEEDED, instead of the games estimate
@@ -918,10 +864,10 @@ namespace RivalsCompanion
                 var trend = RankTrend(J.G(D, "mine"));
                 var tl = U.T(RankTrendText(trend), 11.5, RankTrendBrush(trend), FontWeights.SemiBold); tl.Tag = "home:trend"; tl.TextWrapping = TextWrapping.Wrap;
                 if (trend.State == "few") tl.Foreground = P.B("#FFFFFF", 0.7);
-                tl.ToolTip = "Rank score change over the ranked games in RANKED PLAN's RANK SCORE chart: more than +15 is trending toward your goal, ±15 holding steady, more than −15 down trending away.";
+                tl.ToolTip = "How your rank score moved over the ranked games in the chart on Ranked. More than 15 points up is getting closer to your goal, more than 15 down is moving away.";
                 s.Children.Add(tl);
             }
-            s.Cursor = System.Windows.Input.Cursors.Hand; s.ToolTip = "Open your Ranked plan"; U.Click(s, () => Show("plan"));
+            s.Cursor = System.Windows.Input.Cursors.Hand; s.ToolTip = "Open Ranked: points to go, wins needed, change the goal"; U.Click(s, () => Show("plan"));
             return s;
         }
 
@@ -946,7 +892,7 @@ namespace RivalsCompanion
         // a card or tile that opens somewhere: hand cursor, hover fade, a tooltip saying where
         // 1.6.5: the game's own heading face first; WPF falls back glyph by glyph along this list, so a name in Korean, Japanese,
         // Chinese, Cyrillic, Thai, Arabic or with symbols shows its real characters instead of boxes.
-        internal static readonly FontFamily NameFont = new FontFamily("Bahnschrift, Segoe UI, Malgun Gothic, Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI, Leelawadee UI, Nirmala UI, Segoe UI Symbol, Segoe UI Emoji");
+        internal static readonly FontFamily NameFont = new FontFamily("Segoe UI Variable Display, Segoe UI, Malgun Gothic, Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI, Leelawadee UI, Nirmala UI, Segoe UI Symbol, Segoe UI Emoji");
 
         static void Link(FrameworkElement el, string tip, Action go)
         {
@@ -956,84 +902,61 @@ namespace RivalsCompanion
         }
 
         static T LinkTile<T>(string tip, Action go, T el) where T : FrameworkElement { Link(el, tip, go); return el; }
-        static Border TrendTile(Border tile, RankTrendInfo t, double togo) { if (togo > 0) StyleTrendSub(tile, t, "home:trend"); return tile; }
 
-        UIElement YourSeasonCard(object p, TimeSpan? left)
+        // 2.1 HOME: the last game (opens its match page), the one thing to work on from your own reviews, your streak and top heroes
+        // your Impact Score over the last 20 games, and the last five games themselves
+        FrameworkElement LastGamesCard(object p)
         {
-            var c = new StackPanel();
-            c.Children.Add(U.Section("Your season")); c.Children.Add(SourceAge(true));   // 1.6.0: account / replay analysis / proficiency freshness, same line as every page
-            var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
-            var cp = J.G(p, "comp"); double score = J.N(cp, "score");
-            int goal = RankLevel(GoalName());
-            if (!double.IsNaN(score) && goal > 0 && CurLevel() < TopLevel)
+            var rec = J.A(p, "recent").ToList(); if (rec.Count < 2) return null; var s = new StackPanel { Tag = "home:lastgames" }; var last = rec.Take(20).Reverse().ToList(); var sc = last.Select(m => J.N(m, "ie")).ToList();
+            var ok = sc.Where(v => !double.IsNaN(v)).ToList(); int w = rec.Take(5).Count(m => J.S(m, "out") == "win"), l = rec.Take(5).Count(m => J.S(m, "out") == "loss");
+            var hd = new DockPanel(); var all = U.T("All games →", 12, P.Yellow); all.VerticalAlignment = VerticalAlignment.Center; U.Click(all, () => Show("match")); DockPanel.SetDock(all, Dock.Right); hd.Children.Add(all); hd.Children.Add(U.Section("Your last games")); s.Children.Add(hd);
+            if (ok.Count >= 3)
             {
-                int level = (int)Math.Floor((score - 3000) / 100) + 1;
-                double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
-                var road = Road(score, goal); double wins = road.WinsToGo;
-                var trend = RankTrend(J.G(D, "mine"));   // v1.7: same trend line as RANKED PLAN (no games estimate)
-                var yt = Tile("YOU ARE", RankName(level), P.Text, Math.Round(score) + " points", double.NaN, null); Link(yt, "Open RANKED PLAN: your rank, rank score over time and the countdown", () => ShowAt("plan", null)); tiles.Children.Add(yt);
-                tiles.Children.Add(LinkTile("Open RANKED PLAN's countdown: points to go, wins needed, change the goal", () => ShowAt("plan", null), TrendTile(Tile("TO " + GoalName().ToUpperInvariant(), togo <= 0 ? "DONE" : "≈ " + wins + " wins", togo <= 0 ? (Brush)P.Green : P.HotV, togo <= 0 ? "goal reached" : RankTrendText(trend), double.NaN, null), trend, togo)));
+                double avg = ok.Average(); var newer = sc.Skip(Math.Max(0, sc.Count - 5)).Where(v => !double.IsNaN(v)).ToList(); double d = newer.Count >= 3 ? newer.Average() - avg : double.NaN;
+                s.Children.Add(U.T("Impact Score " + Math.Round(avg) + " over " + ok.Count + " games, oldest to newest · last five " + w + "–" + l + (double.IsNaN(d) || Math.Abs(d) < 3 ? "" : d > 0 ? " · better lately" : " · worse lately"), 12.5, P.Dim));
+                var g = new Grid { Height = 64, Margin = new Thickness(0, 8, 0, 10), Tag = "home:trend" };
+                for (int i = 0; i < last.Count; i++)
+                {
+                    g.ColumnDefinitions.Add(new ColumnDefinition()); var m = last[i]; double v = sc[i]; string id = J.S(m, "id"); var h = Get(J.S(m, "h"));
+                    var cell = new Grid { Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = (h == null ? "" : h.Name + " · ") + J.S(m, "map") + " · " + J.S(m, "out") + "\nImpact Score " + (double.IsNaN(v) ? "not known" : Math.Round(v) + " / 100") };
+                    cell.Children.Add(new Border { Height = double.IsNaN(v) ? 3 : Math.Max(3, v / 100 * 64), VerticalAlignment = VerticalAlignment.Bottom, Background = double.IsNaN(v) ? P.Dim2 : IeBrush(v) == (Brush)P.Text ? P.B("#8A909C") : IeBrush(v), CornerRadius = new CornerRadius(3, 3, 0, 0), MaxWidth = 34, Margin = new Thickness(1.5, 0, 1.5, 0), Opacity = i >= last.Count - 5 ? 1 : 0.45 });
+                    U.Click(cell, () => { inspectId = id; Show("match"); }); g.Children.Add(U.At(cell, i));
+                }
+                s.Children.Add(g);
             }
-            else tiles.Children.Add(LinkTile("Open RANKED PLAN", () => ShowAt("plan", null), Tile("RANK", J.S(p, "rank") != "" ? J.S(p, "rank") : "Unranked", P.Text, "this season", double.NaN, null)));
-
-            var mine = J.G(D, "mine");
-            var rec = J.A(p, "recent").FirstOrDefault();
-            if (rec != null)
-            {
-                var rh = Get(J.S(rec, "h")); bool win = J.S(rec, "win") == "True";
-                tiles.Children.Add(LinkTile("Open this game on the MATCH tab: its Impact Score, what went well and what cost you", () => ShowAt("match", "impact:last"), Tile("LAST GAME", win ? "WIN" : "LOSS", win ? (Brush)P.Green : P.Red, (rh != null ? rh.Name + " · " : "") + J.S(rec, "map") + (rh == null && J.N(rec, "k") == 0 && J.N(rec, "d") == 0 && J.N(rec, "a") == 0 ? "" : " · " + J.S(rec, "k") + "/" + J.S(rec, "d") + "/" + J.S(rec, "a")), double.NaN, null)));
-            }
+            var rows = new UniformGrid { Columns = narrow ? 1 : 5 }; foreach (var m in rec.Take(5)) { string id = J.S(m, "id"); var r = GameRow(m, true) as Border; r.Margin = new Thickness(0, 0, 10, 0); r.Background = Brushes.Transparent; r.Tag = "home:game"; r.PreviewMouseLeftButtonUp += (o, e) => { e.Handled = true; inspectId = id; inspectTab = HasReview206(id) ? "review" : "analysis"; Show("match"); }; rows.Children.Add(r); }
+            s.Children.Add(rows); return U.Card(s);
+        }
+        FrameworkElement TonightRow(object p)
+        {
+            var mine = J.G(D, "mine"); var rec = J.A(p, "recent").FirstOrDefault(); FrameworkElement leftEl = null;
+            if (mine != null && rec != null) { var rc = RecapCard(mine); Link(rc, "Open this game in Matches: its full page", () => { inspectId = J.S(rec, "id"); Show("match"); }); leftEl = rc; }
+            var side = new StackPanel(); var all = OwnGames206(); var gs = all.Skip(Math.Max(0, all.Count - You206.Window)).ToList(); var live = gs.Where(g => g.Live).ToList();
+            var fc = gs.Count > 0 ? Safe("focus", () => YouFocus206(live, gs.Count)) as FrameworkElement : null; if (fc != null) side.Children.Add(U.Card(fc));
+            var s = new StackPanel(); s.Children.Add(U.Section("Form")); var tiles = new UniformGrid { Columns = 2 };
             var stk = J.G(mine, "streak");
             if (stk != null && J.S(stk, "n") != "" && J.N(stk, "n") > 0)
             {
-                bool w = J.S(stk, "win") == "True";   // 1.4.21: build.py saves {"n", "win"} (this read "kind"/"w", so every streak showed as losses)
-                var stTile = Tile("STREAK", J.S(stk, "n") + (w ? " win" : " loss") + (J.N(stk, "n") == 1 ? "" : (w ? "s" : "es")), w ? (Brush)P.Green : P.Red, "in a row, Quick Play + Competitive", double.NaN, null);
-                stTile.Tag = "home:streak:" + (w ? "win" : "loss") + ":" + J.S(stk, "n");
-                Link(stTile, "Open RANKED PLAN: your streak and how you play after a losing run", () => ShowAt("plan", "mine:tilt"));
-                tiles.Children.Add(stTile);
+                bool w = J.S(stk, "win") == "True"; var t = Tile("STREAK", J.S(stk, "n") + (w ? " win" : " loss") + (J.N(stk, "n") == 1 ? "" : (w ? "s" : "es")), w ? (Brush)P.Green : P.Red, "Quick Play + Ranked", double.NaN, null);
+                t.Tag = "home:streak:" + (w ? "win" : "loss") + ":" + J.S(stk, "n"); Link(t, "Open Ranked: your streak and how you play after a losing run", () => ShowAt("plan", "mine:tilt")); tiles.Children.Add(t);
             }
-            c.Children.Add(tiles);
-
-            // best heroes by proficiency + the newest pool
-            var pw = U.Wrap(); pw.Margin = new Thickness(0, 10, 0, 0);
-            var pl = U.T("YOUR TOP HEROES  ", 11.5, P.Dim, FontWeights.Bold); pl.VerticalAlignment = VerticalAlignment.Center; pl.Width = 150; pw.Children.Add(pl);
-            foreach (var e in J.A(p, "prof").Take(5))
+            double imp = J.N(J.G(p, "ie"), "avg"), ni = J.N(J.G(p, "ie"), "n"); if (!double.IsNaN(imp) && ni >= 1) { var t = Tile("IMPACT SCORE", Math.Round(imp) + " / 100", IeBrush(imp), "last " + ni + (ni == 1 ? " game" : " games"), double.NaN, null); Link(t, "Open your stats", () => Show("stats")); tiles.Children.Add(t); }
+            if (tiles.Children.Count > 0) s.Children.Add(tiles);
+            var pw = U.Wrap(); pw.Margin = new Thickness(0, 6, 0, 0);
+            foreach (var e in J.A(p, "prof").Take(narrow ? 5 : 4))
             {
-                var h = Get(J.S(e, "id")); if (h == null) continue;
-                var chip = U.Row(U.Avatar(h, 26), U.T("  " + h.Name, 13, P.Text, FontWeights.SemiBold), U.T("  LV " + J.S(e, "lv"), 11.5, ProfColor(J.S(e, "t"))));
-                var cb = new Border { Child = chip, Background = P.Panel2, CornerRadius = new CornerRadius(14), Padding = new Thickness(4, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
-                string id = h.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = "Open " + h.Name; pw.Children.Add(cb);
+                var h = Get(J.S(e, "id")); if (h == null) continue; var chip = U.Row(U.Avatar(h, 22), U.T("  " + h.Name, 12, P.Text, FontWeights.SemiBold), U.T("  " + J.S(e, "lv"), 11.5, ProfColor(J.S(e, "t"))));
+                var cb = new Border { Child = chip, Background = P.B("#FFFFFF", 0.03), CornerRadius = new CornerRadius(13), Padding = new Thickness(3, 2, 10, 2), Margin = new Thickness(0, 0, 6, 5) }; string id = h.Id; U.Click(cb, () => SelectHero(id)); cb.ToolTip = "Open " + h.Name + ", proficiency level " + J.S(e, "lv"); pw.Children.Add(cb);
             }
-            if (pw.Children.Count > 1) c.Children.Add(pw);
-
-            // the one thing to work on, from your replays (1.4.2: says which way is better; the tooltip says what it measures)
-            var worst = J.A(p, "worst").FirstOrDefault();
-            if (worst != null)
-            {
-                var wl = U.Row(U.T("WORK ON  ", 11.5, P.Dim, FontWeights.Bold), U.T(Cap(J.S(worst, "ph")), 14, P.Orange, FontWeights.SemiBold),
-                    U.T("   you " + J.S(worst, "you") + ", a typical " + J.S(p, "vs") + " " + J.S(worst, "typ") + BetterWay(worst), 12.5, P.Dim));
-                Link(wl, PlainNums(worst, J.S(p, "vs")) + "\n\nClick: RANKED PLAN, your full list of what to work on", () => ShowAt("plan", null));
-                wl.Margin = new Thickness(0, 10, 0, 0); U.Kid<TextBlock>(wl, 0, k => k.Width = 150); c.Children.Add(wl);
-            }
-            var best = J.A(p, "best").FirstOrDefault();
-            if (best != null)
-            {
-                var bl = U.Row(U.T("YOU'RE GOOD AT  ", 11.5, P.Dim, FontWeights.Bold), U.T(Cap(J.S(best, "ph")), 14, P.Green, FontWeights.SemiBold),
-                    U.T("   you " + J.S(best, "you") + ", typical " + J.S(best, "typ") + BetterWay(best), 12.5, P.Dim));
-                Link(bl, PlainNums(best, J.S(p, "vs")) + "\n\nClick: RANKED PLAN, what you're good at and what to work on", () => ShowAt("plan", null));
-                bl.Margin = new Thickness(0, 4, 0, 0); U.Kid<TextBlock>(bl, 0, k => k.Width = 150); c.Children.Add(bl);
-            }
-            var more = U.Wrap(); more.Margin = new Thickness(0, 12, 0, 0);
-            foreach (var t in new[] { new[] { "RANKED PLAN", "plan" }, new[] { "STATS", "stats" }, new[] { "MY POOL", "pool" } })
-            { string pg = t[1]; var b = U.Button(t[0] + " →", () => Show(pg)); b.Margin = new Thickness(0, 0, 8, 0); more.Children.Add(b); }
-            c.Children.Add(more);
-            return U.Card(c);
+            if (pw.Children.Count > 0) s.Children.Add(pw); if (s.Children.Count > 1) side.Children.Add(U.Card(s));
+            if (leftEl == null) return side; if (narrow) return U.Col(leftEl, side);
+            var two = U.Cols(1, 1); two.Children.Add(U.At(leftEl, 0)); two.Children.Add(U.At(side, 1)); return two;
         }
 
         // ROADMAP (1.4.1, user's request): one column per week, the week we're in highlighted, past weeks dimmed. Each line has a coloured
         // bar for its kind (new hero, mode, event, costume, item, season). Hidden once the roadmap's last week is more than 7 days past.
         static readonly Dictionary<string, string[]> RoadmapKinds = new Dictionary<string, string[]> {
-            { "hero", new[] { "NEW HERO", "#FFD23F" } }, { "mode", new[] { "NEW MODE", "#4FA3FF" } }, { "event", new[] { "EVENT", "#3DDC97" } },
+            { "hero", new[] { "NEW HERO", "#F1D08A" } }, { "mode", new[] { "NEW MODE", "#6AA8F7" } }, { "event", new[] { "EVENT", "#4CCB92" } },
             { "costume", new[] { "COSTUMES", "#FF6FB1" } }, { "item", new[] { "ITEMS", "#B48CFF" } }, { "season", new[] { "SEASON", "#FF8A3D" } } };
         UIElement RoadmapCard(DateTime nowUtc)
         {
@@ -1069,8 +992,7 @@ namespace RivalsCompanion
                 if (narrow) stack.Children.Add(col); else g.Children.Add(U.At(col, i));
             }
             c.Children.Add(narrow ? (UIElement)stack : g);
-            var src = U.T("From Marvel Rivals' official " + J.S(rm, "season") + " roadmap. Dates are when each week starts.", 11.5, P.Dim2);
-            src.Margin = new Thickness(0, 6, 0, 0); c.Children.Add(src);
+            c.Children.Add(InfoLine("From Marvel Rivals' official " + J.S(rm, "season") + " roadmap. Dates are when each week starts.", "ⓘ where this comes from", new Thickness(0, 6, 0, 0)));
             var card = U.Card(c); card.Tag = "roadmap:" + weeks.Count;
             return card;
         }
@@ -1081,8 +1003,8 @@ namespace RivalsCompanion
         {
             var named = heroes.Where(h => h.Name.Length > 2 && Regex.IsMatch(text, @"\b" + Regex.Escape(h.Name) + @"\b", RegexOptions.IgnoreCase))
                               .OrderBy(h => text.IndexOf(h.Name, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
-            if ((kind == "hero" || kind == "costume") && named != null) { string id = named.Id; Link(rb, "Open " + named.Name + (kind == "costume" ? " (and their costumes on HOME > SKINS)" : ""), () => SelectHero(id)); }
-            else Link(rb, "Open GUIDE > PATCH NOTES: the official notes for each week", () => Show("notes"));
+            if ((kind == "hero" || kind == "costume") && named != null) { string id = named.Id; Link(rb, "Open " + named.Name + (kind == "costume" ? " (and their costumes under Skins on Home)" : ""), () => SelectHero(id)); }
+            else Link(rb, "Open the patch notes: the official notes for each week", () => Show("notes"));
         }
 
         // ALL SEASONS: one tile per season (name as NetEase writes it, start month, its new heroes), newest first.
@@ -1130,38 +1052,12 @@ namespace RivalsCompanion
                 addHeroes(J.G(e, "heroes"), false); addHeroes(J.G(e, "half_heroes"), true);
                 t.Children.Add(hr);
                 var tile = new Border { Child = t, Width = 232, Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new CornerRadius(10),
-                    Background = isNow ? P.B("#FF4D5E", 0.10) : P.Panel2, BorderBrush = isNow ? (Brush)P.Hot : isNext ? P.Yellow : P.B("#FFFFFF", 0.06), BorderThickness = new Thickness(isNow || isNext ? 1.5 : 1) };
+                    Background = isNow ? P.B("#F2636F", 0.10) : P.Panel2, BorderBrush = isNow ? (Brush)P.Hot : isNext ? P.Yellow : P.B("#FFFFFF", 0.06), BorderThickness = new Thickness(isNow || isNext ? 1.5 : 1) };
                 w.Children.Add(tile);
             }
             c.Children.Add(w);
             c.Children.Add(InfoLine("Source: " + J.S(SeasonInfo(), "seasons_source"), "ⓘ where these come from", new Thickness(0, 2, 0, 0)));
             return U.Card(c);
-        }
-
-        // Quick actions under the banner: icon, name and one line on what it's for; the whole tile is the button.
-        UIElement JumpStrip()
-        {
-            var items = new[] {
-                new[] { "⚔", "COUNTER PICK", "What to swap to", "counter", "#FF4D5E" },
-                new[] { "🛡", "WHO COUNTERS ME", "What beats your hero", "threats", "#FF7A1A" },
-                new[] { "📈", "TIER & META", "Best picks right now", "meta", "#FFD23F" },
-                new[] { "🎯", "MATCH", "Read your last game", "match", "#3DDC97" },
-                new[] { "🦸", "ALL HEROES", "Kits, combos, tips", "heroes", "#A855F7" } };
-            var g = new UniformGrid { Columns = narrow ? 3 : items.Length, Margin = new Thickness(7, 0, 7, 0) };
-            foreach (var it in items)
-            {
-                string pg = it[3];
-                var ic = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = P.B(it[4], 0.16), Margin = new Thickness(0, 0, 12, 0),
-                    Child = new TextBlock { Text = it[0], FontSize = 19, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = P.B(it[4]) } };
-                var tx = U.Col(U.H(it[1], 15.5, P.Text), U.T(it[2], 11.5, P.Dim)); tx.VerticalAlignment = VerticalAlignment.Center;
-                var row = U.Row(ic, tx);
-                var b = new Border { Child = row, Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 10, 10), CornerRadius = new CornerRadius(12),
-                    Background = P.G(0, "#191C30", "#141627"), BorderBrush = P.B("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, ToolTip = "Open " + it[1].ToLowerInvariant() };
-                b.MouseEnter += (s, e) => b.BorderBrush = P.B(it[4], 0.8); b.MouseLeave += (s, e) => b.BorderBrush = P.B("#FFFFFF", 0.07);
-                b.MouseLeftButtonUp += (s, e) => { Show(pg); e.Handled = true; };
-                g.Children.Add(b);
-            }
-            return g;
         }
 
         static string Cap(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
@@ -1203,7 +1099,7 @@ namespace RivalsCompanion
                     if (!tx.Contains("Qc Other Coat")) throw new Exception("other coming skin missing");
                     if (!tx.Any(t => t.Contains("1 coming skin you already own"))) throw new Exception("no 'already own' line");
                     var tile = SkinTile(new SkinRow { Hero = "Thor", Name = "Qc Owned Coat", How = "store", From = DateTime.UtcNow.AddDays(-1), Source = "", Link = "", Video = "" }, DateTime.UtcNow, 248, true);
-                    if (!all(tile).OfType<TextBlock>().Any(t => t.Text == "✓ OWNED")) throw new Exception("owned tile has no OWNED badge");
+                    if (!all(tile).OfType<TextBlock>().Any(t => t.Text == "✓ Owned")) throw new Exception("owned tile has no OWNED badge");
                     skinPasteOpen = true; Show("home"); skinPasteOpen = false; Show("home");
                     // reminders: top/favourite heroes only, store skin leaving in <= 3 days, new skin in its first 3 days, owned left out
                     var heroesWanted = new HashSet<string>(new[] { "Rogue", "Spider-Man", "Moon Knight" }, StringComparer.OrdinalIgnoreCase);

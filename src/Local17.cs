@@ -73,7 +73,7 @@ namespace RivalsCompanion
             };
             nt.KeyDown += (o0, e0) => { if (e0.Key == System.Windows.Input.Key.Enter) { add(); e0.Handled = true; } };
             var row = U.Wrap(); row.Margin = new Thickness(-5, 4, 0, 0);
-            var ab = U.Button("+ MARKER", add); ab.Tag = "coach:marker:add";
+            var ab = U.Button("+ Marker", add); ab.Tag = "coach:marker:add";
             foreach (var el in new FrameworkElement[] { U.Field(at), kd, U.Field(nt), ab }) { el.Margin = new Thickness(5, 0, 1, 4); row.Children.Add(el); }
             s.Children.Add(row);
             return s;
@@ -105,7 +105,7 @@ namespace RivalsCompanion
             return "Fight " + f.N + (f.Round > 0 ? " (round " + f.Round + ")" : "") + " " + Clock(f.Start) + (f.End > f.Start ? "–" + Clock(f.End) : "") + ": " + string.Join(", ", parts);
         }
         static Brush KindBrush(string k) { return k == "death" ? (Brush)P.Red : k == "ult" ? P.Yellow : k == "ultready" ? P.Orange : k == "round" ? P.Blue : k == "clip" ? P.Purple : P.Dim; }
-        internal const string NotCapturedLine = "Who killed whom · Per-ability damage · Healing received · Damage boost received: " + LocalTimelineRecord.NotCaptured;
+        internal const string NotCapturedLine = "Who killed whom · Damage by ability · Healing received · Damage boost received: " + LocalTimelineRecord.NotCaptured;
 
         FrameworkElement ReplayTimelineBar(string id, LocalTimelineRecord rec)
         {
@@ -121,7 +121,7 @@ namespace RivalsCompanion
             s.Children.Add(head);
             if (evs.Count == 0)
             {
-                var t = U.T("No markers yet: add deaths, ult windows, round starts or clips under REPLAY and they show here as a bar you can click.", 11.5, P.Dim2);
+                var t = U.T("No markers yet: add your deaths and ults below and they show here as a bar you can click.", 11.5, P.Dim2);
                 t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 3, 0, 0); t.Tag = "coach:scrub:empty"; s.Children.Add(t);
                 return s;
             }
@@ -134,13 +134,13 @@ namespace RivalsCompanion
             for (int i = 0; i + 1 < bounds.Count; i++)
             {
                 double a = bounds[i], b = bounds[i + 1]; if (b <= a) continue;
-                var band = new Border { Height = 30, Background = P.B("#4FA3FF", i % 2 == 0 ? 0.05 : 0.10), Tag = "coach:scrub:round" };
+                var band = new Border { Height = 30, Background = P.B("#6AA8F7", i % 2 == 0 ? 0.05 : 0.10), Tag = "coach:scrub:round" };
                 if (rs.Count > 0) band.ToolTip = "Round " + (i + 1) + ": " + Clock(a) + "–" + Clock(b);
                 cv.Children.Add(band); place.Add(w => { Canvas.SetLeft(band, w * a / dur); band.Width = Math.Max(1, w * (b - a) / dur); });
             }
             foreach (var f in fights)
             {
-                var fs = f; var span = new Border { Height = 6, Background = P.B("#FF4D5E", 0.30), CornerRadius = new CornerRadius(3), Tag = "coach:scrub:fight", ToolTip = FightLine(f) };
+                var fs = f; var span = new Border { Height = 6, Background = P.B("#F2636F", 0.30), CornerRadius = new CornerRadius(3), Tag = "coach:scrub:fight", ToolTip = FightLine(f) };
                 Canvas.SetTop(span, 22); cv.Children.Add(span);
                 place.Add(w => { Canvas.SetLeft(span, Math.Max(0, w * fs.Start / dur - 3)); span.Width = Math.Max(6, w * (fs.End - fs.Start) / dur + 6); });
             }
@@ -164,7 +164,7 @@ namespace RivalsCompanion
             foreach (var f in fights.Take(12))
             {
                 string st = Clock(f.Start);
-                var chip = U.Chip("F" + f.N + " " + st + (f.Ev.Any(x => x.Type == "death") ? " ☠" + f.Ev.Count(x => x.Type == "death") : "") + (f.Ev.Any(x => EvKind(x) == "ult") ? " ★" : ""), P.Text, P.B("#1E2135", 0.7), P.B("#FFFFFF", 0.10), 10.5);
+                var chip = U.Chip("F" + f.N + " " + st + (f.Ev.Any(x => x.Type == "death") ? " ☠" + f.Ev.Count(x => x.Type == "death") : "") + (f.Ev.Any(x => EvKind(x) == "ult") ? " ★" : ""), P.Text, P.B("#181B20", 0.7), P.B("#FFFFFF", 0.10), 10.5);
                 chip.Tag = "coach:fight"; chip.Cursor = System.Windows.Input.Cursors.Hand; chip.Margin = new Thickness(3, 0, 3, 3); chip.ToolTip = FightLine(f) + "\nClick: seek / copy " + st;
                 var ff = f; U.Click(chip, () => { mapFight = ff.N; mapScrub = ff.End; ClickStamp(id, st); }); fr.Children.Add(chip);
             }
@@ -228,7 +228,7 @@ namespace RivalsCompanion
         {
             var s = new StackPanel { Tag = "coach:dims", Margin = new Thickness(0, 10, 0, 0) };
             s.Children.Add(U.T("LOCAL ANALYTICS", 11, P.Dim2, FontWeights.Bold));
-            foreach (var d in CoachDimensions(rec).Where(x => x.Name != "Replay matrices"))   // 2.0: one quiet "Not captured locally" line under the board instead
+            foreach (var d in CoachDimensions(rec).Where(x => x.Name != "Replay matrices"))   // 2.0: one quiet "Not recorded" line under the board instead
             {
                 var g = U.Cols(-130, 1, -48); g.Margin = new Thickness(0, 2, 0, 0); g.Tag = "coach:dim";
                 g.Children.Add(U.At(U.T(d.Name, 12, P.Dim), 0));
@@ -319,7 +319,7 @@ namespace RivalsCompanion
             var lh = LocalHist(h.Id); if (lh == null) return null;
             double g = lh.Item1, w = lh.Item2; bool few = g < MinRateGames;
             string t = "YOU · " + g + (g == 1 ? " game" : " games") + (few ? "" : " · " + Math.Round(100 * w / g) + "%");
-            var chip = U.Chip(t, few ? P.Dim : (w / g >= 0.5 ? (Brush)P.Green : P.Red), P.B("#1E2135", 0.6), P.B("#FFFFFF", 0.12), 10.5);
+            var chip = U.Chip(t, few ? P.Dim : (w / g >= 0.5 ? (Brush)P.Green : P.Red), P.B("#181B20", 0.6), P.B("#FFFFFF", 0.12), 10.5);
             chip.Tag = "local:hist"; chip.VerticalAlignment = VerticalAlignment.Center; chip.Margin = new Thickness(8, 0, 0, 0);
             chip.ToolTip = "Your games on " + h.Name + " this season (ranked + quick play)" + (few ? ": win rate " + RateNeed(g) : "") + ". From your own profile.";
             return chip;
@@ -376,9 +376,10 @@ namespace RivalsCompanion
                     var keepI = inspectId; var keepT = inspectTab;
                     try
                     {
-                        inspectId = id; inspectTab = "coach"; Show("match"); var tg = tags();
+                        markHi = ""; inspectId = id; inspectTab = "coach"; Show("match"); var tg = tags();
                         if (tg.Count(x => x == "coach:marker") != 6 || !tg.Contains("coach:marker:add") || !tg.Contains("coach:dims") || tg.Count(x => x == "coach:dim") < 3) throw new Exception("marker list / analytics not drawn");
-                        if (els().Count(x => x.Tag is string && ((string)x.Tag).StartsWith("marks:at:")) < 6) throw new Exception("marker times aren't seek / copy chips");
+                        if (els().Count(x => x.Tag is string && ((string)x.Tag).StartsWith("marks:at:")) == 0) { inspectId = id; replayEdit = id; Show("matchlog"); replayEdit = ""; }   // 2.1: the saved list is on READ & SAVED
+                        if (els().Count(x => x.Tag is string && ((string)x.Tag).StartsWith("marks:at:")) < 6) throw new Exception("marker times aren't seek / copy chips: " + string.Join(" ", tags().Where(x => x.StartsWith("marks:"))));
                         // 1.7.0-local timeline bar: 6 ticks, 3 round bands, 4 fights; verdict / confidence / export sit above it
                         if (tg.Count(x => x.StartsWith("coach:tick:")) != 6 || tg.Count(x => x == "coach:tick:round") != 2 || tg.Count(x => x == "coach:scrub:round") != 3) throw new Exception("timeline bar ticks / rounds");
                         var seq = MarkerSequence(rec);
@@ -388,7 +389,7 @@ namespace RivalsCompanion
                         var tick = els().FirstOrDefault(x => Equals(x.Tag, "coach:tick:death")); stampLast = "";
                         tick.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = tick });
                         if (!(stampLast ?? "").Contains("0:45") && stampLast != "seek:45") throw new Exception("clicking a tick didn't seek / copy 0:45: " + stampLast);
-                        if (!els().OfType<TextBlock>().Any(x => Equals(x.Tag, "coach:server") && x.Text == NotCapturedLine)) throw new Exception("not-captured line");
+                        if (!els().OfType<TextBlock>().Any(x => Equals(x.Tag, "coach:server") && (x.Text == NotCapturedLine || x.Text.StartsWith("From your collector file:") || ReviewOf206(id) != null && x.Text.EndsWith(LocalTimelineRecord.NotCaptured)))) throw new Exception("not-captured line");
                     }
                     finally { inspectId = keepI; inspectTab = keepT; }
                 }

@@ -25,13 +25,13 @@ namespace RivalsCompanion
             {
                 bool on = pickAllies == mine, mm = mine;
                 string label = mine ? "MY TEAM" + (allies.Count > 0 ? "  " + allies.Count : "") : "ENEMY TEAM";
-                var b = U.Slant(U.H(label, 13, on ? P.Black : P.Dim), on ? (Brush)(mine ? (Brush)P.Green : (Brush)P.Hot) : (Brush)P.Panel2, new Thickness(12, 4, 12, 4), -12);
+                var b = U.Slant(U.H(label, 13, on ? P.Text : P.Dim), on ? (Brush)P.Sel : (Brush)P.Panel2, new Thickness(12, 4, 12, 4), -12);
                 b.Margin = new Thickness(0, 0, 8, 0);
                 b.ToolTip = mine ? "Click your own team's heroes (optional): you get team balance, team-ups and who to add" : "Click the heroes the enemy team is playing";
                 U.Click(b, () => { pickAllies = mm; pickerOpen = true; Show("counter"); });
                 row.Children.Add(b);
             }
-            if (pickAllies && pickerOpen && allies.Count > 0) row.Children.Add(U.Button("DONE ▲", () => { pickerOpen = false; Show("counter"); }, true));
+            if (pickAllies && pickerOpen && allies.Count > 0) row.Children.Add(U.Button("Done ▲", () => { pickerOpen = false; Show("counter"); }, true));
             top.Children.Add(row);
             if (allies.Count == 0) return;
             var w = U.Wrap(); w.Margin = new Thickness(0, 8, 0, 0);
@@ -186,7 +186,7 @@ namespace RivalsCompanion
             var team = allies.Select(Get).Where(x => x != null).ToList();
             if (team.Count == 0) return;
             var s = new StackPanel();
-            s.Children.Add(U.Section("Your team", P.G(90, "#3DDC97", "#3DDC97")));
+            s.Children.Add(U.Section("Your team", P.G(90, "#4CCB92", "#4CCB92")));
             var rc = Logic.RoleCounts(team);
             s.Children.Add(U.T(rc[0] + " tank  ·  " + rc[1] + " DPS  ·  " + rc[2] + " support" + (rc[3] > 0 ? "  ·  " + rc[3] + " flex" : "") + "  (" + team.Count + " of 6)", 15, P.Text, FontWeights.SemiBold));
             var warns = RoleWarnings(team);
@@ -213,7 +213,7 @@ namespace RivalsCompanion
                     var c = kv.Key;
                     var nm = U.Row(U.Avatar(c, 30), U.Col(U.T(c.Name, 14, P.Text, FontWeights.SemiBold), U.T(kv.Value, 11.5, P.Dim)));
                     U.Kid<FrameworkElement>(nm, 1, k => k.Margin = new Thickness(8, 0, 0, 0));
-                    var rowb = new Border { Child = nm, Padding = new Thickness(4, 3, 4, 3), Margin = new Thickness(0, 2, 0, 2), CornerRadius = new CornerRadius(8), Background = P.B("#1E2135", 0.6), ToolTip = "Click to add " + c.Name + " to your team" };
+                    var rowb = new Border { Child = nm, Padding = new Thickness(4, 3, 4, 3), Margin = new Thickness(0, 2, 0, 2), CornerRadius = new CornerRadius(8), Background = P.B("#181B20", 0.6), ToolTip = "Click to add " + c.Name + " to your team" };
                     string cid = c.Id;
                     U.Click(rowb, () => { allies.Add(cid); Show("counter"); });
                     right.Children.Add(rowb);

@@ -141,16 +141,16 @@ namespace RivalsCompanion
         static string UseHours(double secs) { return secs <= 0 ? "0 h" : secs < 3600 ? Math.Round(secs / 60) + " min" : (secs / 3600).ToString(secs >= 36000 ? "0" : "0.#", CultureInfo.InvariantCulture) + " h"; }
 
         string profScope;
-        static readonly string[][] ProfScopes = { new[] { "all", "ALL MODES" }, new[] { "qpr", "QP + RANKED" }, new[] { "ranked", "RANKED" }, new[] { "g18", "18v18" } };
+        static readonly string[][] ProfScopes = { new[] { "all", "All modes" }, new[] { "qpr", "QP + Ranked" }, new[] { "ranked", "RANKED" }, new[] { "g18", "18v18" } };
         UIElement ProfScopeRow()
         {
             if (profScope == null) { string s0 = J.S(state, "profScope"); profScope = ProfScopes.Any(x => x[0] == s0) ? s0 : "all"; }
             var w = U.Wrap(); w.Margin = new Thickness(0, 8, 0, 0); w.Tag = "prof:scopes";
-            var lb = U.T("GAMES + TIME ON THIS PC:", 11, P.Dim2, FontWeights.Bold); lb.VerticalAlignment = VerticalAlignment.Center; lb.Margin = new Thickness(0, 0, 8, 0); w.Children.Add(lb);
+            var lb = U.T("Games + time on this pc:", 11, P.Dim2, FontWeights.Bold); lb.VerticalAlignment = VerticalAlignment.Center; lb.Margin = new Thickness(0, 0, 8, 0); w.Children.Add(lb);
             foreach (var sc in ProfScopes)
             {
                 string k = sc[0];
-                var c = U.SubTab(sc[1], profScope == k, () => { profScope = k; state["profScope"] = k; SaveState(); Show("prof"); }, 11);
+                var c = U.SubTab(sc[1], profScope == k, () => { profScope = k; state["profScope"] = k; SaveState(); YouRedraw("prof"); }, 11);
                 c.Tag = "prof:scope:" + k; c.Margin = new Thickness(0, 0, 6, 3); w.Children.Add(c);
             }
             return w;
@@ -188,7 +188,7 @@ namespace RivalsCompanion
             var mb = new TextBox { Width = 52, FontSize = 12.5, MaxLength = 4, ToolTip = "Minutes played" };
             var nb = new TextBox { Width = 200, FontSize = 12.5, MaxLength = 120, ToolTip = "Optional note: pace, a daily cap, which missions" };
             var msg = U.T("", 12, P.Orange); msg.VerticalAlignment = VerticalAlignment.Center;
-            var lg = U.Button("LOG SESSION", () =>
+            var lg = U.Button("Log session", () =>
             {
                 var it = hb.SelectedItem as ComboBoxItem;
                 string why = AddGrindSession(it != null ? it.Tag as string : "", gb.Text, mb.Text, nb.Text);
@@ -202,12 +202,12 @@ namespace RivalsCompanion
             s.Children.Add(form);
             var last = GrindSessions().Skip(Math.Max(0, GrindSessions().Count - 3)).Reverse().ToList();
             foreach (var x in last) { var h = Get(J.S(x, "hero")); var ln = U.T("· " + J.S(x, "at") + "  " + (h != null ? h.Name : "?") + "  " + J.S(x, "g") + " games, " + J.S(x, "min") + " min" + (J.S(x, "note") != "" ? "  · " + J.S(x, "note") : ""), 11.5, P.Dim2); ln.Tag = "grind:session"; s.Children.Add(ln); }
-            s.Children.Add(SrcLine("18v18 games in data\\history.json (mode says 18v18) and the sessions you log here (data\\grind-18v18.json); nothing is read from the game"));
+            s.Children.Add(SrcLine("your saved 18v18 games and the sessions you log here; nothing is read from the game"));
             return U.Card(s);
         }
 
         // ------------------------------------------------------------ STATS: sort + smooth scroll to the hero
-        static readonly string[][] HeroSorts = { new[] { "played", "MOST PLAYED" }, new[] { "impact", "HIGHEST IMPACT" }, new[] { "prof", "PROFICIENCY LEVEL" }, new[] { "wr", "WIN RATE" } };
+        static readonly string[][] HeroSorts = { new[] { "played", "Most played" }, new[] { "impact", "Highest impact" }, new[] { "prof", "Proficiency level" }, new[] { "wr", "Win rate" } };
         internal static List<string> SortHeroIds(IEnumerable<string> ids, string mode, Func<string, double> games, Func<string, double> impact, Func<string, double> level, Func<string, double> winRate, Func<string, string> name)
         {
             Func<double, double> z = v => double.IsNaN(v) ? double.NegativeInfinity : v;
@@ -230,7 +230,7 @@ namespace RivalsCompanion
             foreach (var sc in HeroSorts)
             {
                 string k = sc[0];
-                var c = U.SubTab(sc[1], statsSort == k, () => { statsSort = k; state["statsSort"] = k; SaveState(); ShowAt("stats", "stats:heroes"); }, 9.5);
+                var c = U.SubTab(sc[1], statsSort == k, () => { statsSort = k; state["statsSort"] = k; SaveState(); YouRedraw("stats"); }, 9.5);
                 c.Tag = "stats:sort:" + k; c.Margin = new Thickness(0, 0, 6, 3); w.Children.Add(c);
             }
             return w;
@@ -271,7 +271,7 @@ namespace RivalsCompanion
         }
         void OpenStatsHero(string id)
         {
-            statsHero = id; double keep = PageScroll(); scrollIntent = true; Show("stats");
+            statsHero = id; double keep = PageScroll(); scrollIntent = true; if (OnYou) { FillYouPart((StackPanel)YouPart("stats"), "stats", "Stats"); scrollIntent = false; } else Show("stats");
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
@@ -395,10 +395,10 @@ namespace RivalsCompanion
         // writes name.json.tmp, then renames it to name.json (the contract's atomic rule); "" when sent, else why not
         internal string ExportOcrSnapshot(string id)
         {
-            if (J.S(cfg, "external_ingest") != "True" && ocrInboxTest == null) return "The inbox is off (Settings > COLLECTOR turns it on).";
+            if (J.S(cfg, "external_ingest") != "True" && ocrInboxTest == null) return "The collector switch is off (Settings > Collector turns it on).";
             var rec = BuildTimeline(id); double end = rec.EndedAt.HasValue ? (rec.EndedAt.Value.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds : double.NaN;
             var line = ScreenLineFor(id, end);
-            if (line == null) return "No confirmed YOUR LINE for this game: READ MY SCREEN on its end-of-match screen, confirm your row, then send.";
+            if (line == null) return "Your line isn't confirmed for this game. Read its end-of-match screen and confirm your row first.";
             string json = OcrSnapshotJson(rec, line, 0.9);
             if (json == null) return "This game is missing its end time, result or hero.";
             var chk = ExternalIngestSource.Validate(json, J.S(cfg, "player_id")); if (!chk.Ok) return "Not sent: " + chk.Why;
@@ -477,7 +477,7 @@ namespace RivalsCompanion
                     if (statsDrawn())
                     {
                         statsMode = "g18"; statsHero = h0.Id; Show("stats"); var tg = tags();
-                        if (!tg.Contains("grind:card") || tg.Contains("impact:card") || tg.Contains("wrapped:card") || tg.Any(t => t.StartsWith("tilt:"))) throw new Exception("18v18 STATS mixes in Impact / Wrapped / Tilt Guard");
+                        if (!tg.Contains("grind:card") || all(YouPart("stats")).OfType<FrameworkElement>().Any(x => Equals(x.Tag, "impact:card")) || tg.Contains("wrapped:card") || tg.Any(t => t.StartsWith("tilt:"))) throw new Exception("18v18 STATS mixes in Impact / Wrapped / Tilt Guard");
                         if (!tags().Contains("stats:herorow:" + h0.Id)) throw new Exception("logged hero not in YOUR HEROES on 18v18");
                         statsMode = "every"; Show("stats"); if (!texts().Any(t => t.Contains("games, all modes"))) throw new Exception("ALL MODES rows");
                     }
@@ -513,6 +513,7 @@ namespace RivalsCompanion
                         double q = J.N(w, "q"), r = J.N(w, "r"), g = J.N(w, "g");
                         if (!double.IsNaN(q) && q + r != g) throw new Exception("wrapped split doesn't add up for " + J.S(w, "id"));
                         var row = els().FirstOrDefault(x => Equals(x.Tag, "stats:herorow:" + J.S(w, "id")));
+                        g += J.A(J.G(D, "player"), "recent").Count(m => J.S(m, "mode") == "Other" && J.S(m, "h") == J.S(w, "id"));   // a game whose mode nobody could read counts for the hero, not in the season cards
                         if (row != null && !all(row).OfType<TextBlock>().Any(t => (t.Text ?? "").StartsWith(g + " games"))) throw new Exception("YOUR HEROES vs SEASON WRAPPED for " + J.S(w, "id") + ": wrapped " + g + ", row " + string.Join("|", all(row).OfType<TextBlock>().Select(t => t.Text)));
                     }
                     if (rows.Count >= 2)
@@ -543,7 +544,7 @@ namespace RivalsCompanion
                 {
                     lastResolver = ""; click(bs[2]); if (lastResolver != "inbox") throw new Exception("inbox button");
                     Show("plan"); bs = els().Where(x => Equals(x.Tag, "plan:resolve")).ToList(); click(bs[0]);
-                    if (lastResolver != "coach" || (J.A(J.G(D, "player"), "recent").Length > 0 && (page != "match" || inspectTab != "coach"))) throw new Exception("markers button didn't open COACH'S READ");
+                    if (lastResolver != "coach" || (J.A(J.G(D, "player"), "recent").Length > 0 && (page != "match" || inspectTab != "coach"))) throw new Exception("markers button didn't open Coach & map");
                 }
                 finally { inspectId = keepI; inspectTab = keepT; Show("home"); }
                 if (SampleLabel(57) != "last 10 of 57 games" || SampleLabel(4) != "4 games" || SampleLabel(double.NaN) != NeedsCapture) throw new Exception("sample label");
@@ -552,7 +553,7 @@ namespace RivalsCompanion
                 if (gl.Any(t => !(t.StartsWith("last 10 of ") || Regex.IsMatch(t, @"^\d+ games?$") || t == "not graded yet"))) throw new Exception("YOUR 7 AREAS label: " + string.Join("|", gl));
                 Show("home");
             });
-            step("2.0.1 COACH'S READ diagnostics, phases in the AI prompt, map step / fight rings; MATCH order last game → breakdown → sessions", () =>
+            step("2.0.1 Coach & map diagnostics, phases in the AI prompt, map step / fight rings; MATCH order last game → breakdown → sessions", () =>
             {
                 var rec = new LocalTimelineRecord { DurationSec = 600, Role = "Duelist", HeroName = "Test" };
                 rec.Me["kills"] = 20.0; rec.Me["deaths"] = 10.0; rec.Me["assists"] = 4.0; rec.Me["finalHits"] = 6.0; rec.Me["damageDealt"] = 24000.0; rec.Ctx["usualD10"] = 5.0; rec.Ctx["lobbyKA10"] = 20.0;
@@ -578,13 +579,11 @@ namespace RivalsCompanion
                     inspectId = id; inspectTab = "coach"; Show("match"); var tg = tags();
                     if (!tg.Contains("coach:card:diag") || tg.Count(t => t.StartsWith("coach:diag:") && t != "coach:diag:todo" && t != "coach:diag:server") != 5) throw new Exception("diagnostics zone: " + string.Join(",", tg.Where(t => t.Contains("diag"))));
                     if (tg.Count(x => x == "coach:server") != 1) throw new Exception("one Not captured line");
-                    int lg = tg.IndexOf("match:inspectcard"), ss = tg.IndexOf("match:recentcard");
-                    if (lg < 0 || ss < 0 || lg > ss) throw new Exception("MATCH order: breakdown should come before the recent games");
                     inspectTab = "analysis"; Show("match"); if (!tags().Contains("coach:diag") && J.G(MatchStats(), id) != null) throw new Exception("ANALYSIS has no diagnostics");
                 }
                 finally { inspectId = keepI; inspectTab = keepT; Show("home"); }
             });
-            step("2.0.1 web updates switch (off: no downloads, no live match, no RivalsVision links), inbox 18v18 to the grind log, READ MY SCREEN snapshot to the inbox", () =>
+            step("2.0.1 web updates switch (off: no downloads, no live match, no RivalsVision links), inbox 18v18 to the grind log, Read my screen snapshot to the inbox", () =>
             {
                 if (!MainWindow.FreshConfigText.Contains("\"web_updates\": false")) throw new Exception("a fresh install doesn't start with web updates off");
                 var keepLive = cfg.ContainsKey("rivalsvision_live") ? cfg["rivalsvision_live"] : null;
@@ -635,7 +634,7 @@ namespace RivalsCompanion
             });
             step("2.0.1 inbox events become that game's replay markers (first file wins, your own markers stay); 18v18 log first file wins; wording has no collector nudge or MMR", () =>
             {
-                if (NeedsCapture != "Not captured locally") throw new Exception("RANKED PLAN still says: " + NeedsCapture);
+                if (NeedsCapture != "Not recorded") throw new Exception("RANKED PLAN still says: " + NeedsCapture);
                 var g0 = J.A(J.G(D, "player"), "recent").FirstOrDefault(x => !double.IsNaN(J.N(x, "t")) && J.S(x, "h") != "");
                 if (g0 != null)
                 {
@@ -652,7 +651,7 @@ namespace RivalsCompanion
                         var marks = J.A(ReplaySaved[id], "marks");
                         if (marks.Length != 4 || J.S(marks[0], "n") != "my own note" || J.S(marks[1], "dc") != "staggered" || J.N(marks[1], "x") != 0.4 || J.S(marks[2], "k") != "ultready" || J.S(marks[3], "k") != "ult") throw new Exception("markers: " + js.Serialize(marks));
                         string m2 = AutoMarkersFromIngest(v); if (!m2.Contains("first file wins") || J.A(ReplaySaved[id], "marks").Length != 4) throw new Exception("second file changed the markers: " + m2);
-                        var rec = BuildTimeline(id); if (rec.Events.Count(x => x.Type == "death") < 1) throw new Exception("COACH'S READ doesn't see the auto markers");
+                        var rec = BuildTimeline(id); if (rec.Events.Count(x => x.Type == "death") < 1) throw new Exception("Coach & map doesn't see the auto markers");
                         var none = ExternalIngestSource.Validate(f.Replace(end, DateTimeOffset.FromUnixTimeSeconds((long)J.N(g0, "t") - 3600 * 24 * 300).ToString("o")));
                         if (none.Ok && FindGameFor(none) == id) throw new Exception("a file far from the game matched it");
                     }

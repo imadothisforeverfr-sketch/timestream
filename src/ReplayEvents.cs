@@ -77,7 +77,7 @@ namespace RivalsCompanion
             }
             if (eventsOpen != id)
             {
-                var ob = U.Button(have.Count > 0 ? "+ PASTE MORE EVENTS" : "PASTE EVENTS", () => { eventsOpen = id; RenderLive(); }); ob.Tag = "events:open";
+                var ob = U.Button(have.Count > 0 ? "+ Paste more events" : "Paste events", () => { eventsOpen = id; RenderLive(); }); ob.Tag = "events:open";
                 ob.ToolTip = "Paste or type a list from your own replay watching, one per line: 04:12 First pick on enemy healer. Each counts in this game's Impact Score.";
                 var w = U.Row(ob); w.Margin = new Thickness(-5, 2, 0, 0); box.Children.Add(w);
                 return box;
@@ -95,8 +95,8 @@ namespace RivalsCompanion
             box.Children.Add(U.T("Paste or type events from your own replay watching, one per line with its time. Don't type player names.", 11.5, P.Dim2));
             box.Children.Add(U.Field(tb)); box.Children.Add(prev);
             var acts = U.Row(); acts.Margin = new Thickness(-5, 4, 0, 0);
-            var add = U.Button("ADD EVENTS", () => AddEvents(id, ParseEvents(tb.Text)), true); add.Tag = "events:add"; acts.Children.Add(add);
-            acts.Children.Add(U.Button("CANCEL", () => { eventsOpen = ""; RenderLive(); }));
+            var add = U.Button("Add events", () => AddEvents(id, ParseEvents(tb.Text)), true); add.Tag = "events:add"; acts.Children.Add(add);
+            acts.Children.Add(U.Button("Cancel", () => { eventsOpen = ""; RenderLive(); }));
             box.Children.Add(acts);
             return box;
         }

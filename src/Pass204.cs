@@ -22,7 +22,7 @@ namespace RivalsCompanion
 {
     public class Read204
     {
-        public string Headline = "";
+        public string Headline = "", Leak = "", Worked = "";   // 2.0.6: the biggest gap each way, for the match list
         public bool Bad, Good;
         public List<string> Signals = new List<string>();
         public List<string> Directives = new List<string>();
@@ -75,6 +75,8 @@ namespace RivalsCompanion
 
             // headline: the biggest gap, said with its numbers
             Func<Sig, string> say = s => s.Name + " " + N1(s.Mine) + " per 10 min vs " + N1(s.Base) + " (" + s.BaseLabel + ")";
+            if (worst != null && worst.Gap <= -0.15) r.Leak = "Main leak: " + say(worst);
+            if (best != null && best.Gap >= 0.15) r.Worked = "Strongest: " + say(best);
             if (noData) r.Headline = "Not enough saved data yet";
             else if ((svp || mvp) && best != null && best.Gap > 0)
             { r.Headline = (svp ? "SVP in a loss" : "MVP") + ": " + say(best) + (svp ? "; the loss came from the fights, not your line" : ""); r.Good = true; }
@@ -100,7 +102,7 @@ namespace RivalsCompanion
                 case "tk": dir.Add("Take more space as " + hn + ": stand in front so the enemy shoots you, not your backline (" + N1(worst.Mine) + " vs " + N1(worst.Base) + " damage taken per 10 min)."); break;
                 case "open": dir.Add("Stop dying first: hold the first duel until a teammate is with you (first death in " + od + " fights)."); break;
                 default:
-                    if (best != null && best.Gap > 0) dir.Add("Keep what worked: " + best.Name.ToLowerInvariant() + " was " + Math.Round(best.Gap * 100) + "% over " + best.BaseLabel + "; play the next game the same way.");
+                    if (best != null && best.Gap > 0) dir.Add("Keep what worked: " + (best.Key == "deaths" ? "you died " + Math.Round(best.Gap * 100) + "% less than " : best.Name.ToLowerInvariant() + " was " + Math.Round(best.Gap * 100) + "% over ") + best.BaseLabel + "; play the next game the same way.");
                     break;
             }
             if (rec.HeroTips.Count > 0) dir.Add("On " + hn + ": " + rec.HeroTips[0]);
@@ -196,7 +198,7 @@ namespace RivalsCompanion
             }
             if (rd.Checklist.Count > 0)
             {
-                var h = U.T("VOD CHECKLIST" + (rd.ChecklistFromMarkers ? " · from your markers" : " · no markers saved: start with these windows"), 10.5, P.Dim2, FontWeights.Bold); h.Margin = new Thickness(0, 8, 0, 0); s.Children.Add(h);
+                var h = U.T("VOD CHECKLIST" + (rd.ChecklistFromMarkers ? (rec != null && rec.Sources.Contains("your full review") ? " · from this game's full review" : " · from your markers") : " · no markers saved: start with these windows"), 10.5, P.Dim2, FontWeights.Bold); h.Margin = new Thickness(0, 8, 0, 0); s.Children.Add(h);
                 foreach (var c in rd.Checklist)
                 {
                     string stamp = CoachsRead.Clock(c.Item1); double at = c.Item1;
@@ -241,7 +243,7 @@ namespace RivalsCompanion
             { double v = J.N(line, kv[0]); if (!double.IsNaN(v) && v >= 0) m2[kv[1]] = v; }
             if (m2.Count == 0) return null;
             dur = J.N(g, "dur");
-            prov = "From the scoreboard line you confirmed (READ MY SCREEN). Damage taken and final hits aren't on that screen; lobby averages need your match page.";
+            prov = "From the scoreboard line you confirmed. That screen doesn't show damage taken or final hits.";
             return m2;
         }
 
@@ -271,7 +273,7 @@ namespace RivalsCompanion
             {
                 g.ColumnDefinitions.Add(new ColumnDefinition());
                 var x = info[i]; double a = x[0], inten = x[7];
-                string col = x[2] > 0 ? "#FF4D5E" : x[3] > 0 ? "#FFC72C" : x[5] > 0 ? "#3DDC84" : x[4] > 0 ? "#4DA3FF" : "#FFFFFF";
+                string col = x[2] > 0 ? "#F2636F" : x[3] > 0 ? "#E9BE62" : x[5] > 0 ? "#3DDC84" : x[4] > 0 ? "#4DA3FF" : "#FFFFFF";
                 double op = inten <= 0 ? 0.06 : 0.25 + 0.65 * inten / Math.Max(1, maxI);
                 bool cur = mapScrub >= a && mapScrub < x[1];
                 var parts = new List<string>();
@@ -292,8 +294,8 @@ namespace RivalsCompanion
                     int cur = mapScrub < 0 ? (d > 0 ? -1 : n) : (int)Math.Floor(mapScrub / w);
                     int nx = Math.Max(0, Math.Min(n - 1, cur + d)); mapScrub = nx * w; ClickStamp(id, CoachsRead.Clock(mapScrub));
                 };
-                var pv = U.SubTab("◀ PREV SLICE", false, () => go(-1), 10.5); pv.Tag = "coach:map2d:pace:prev"; pv.Margin = new Thickness(0, 0, 6, 0); stp.Children.Add(pv);
-                var nx2 = U.SubTab("NEXT SLICE ▶", false, () => go(1), 10.5); nx2.Tag = "coach:map2d:pace:next"; stp.Children.Add(nx2);
+                var pv = U.SubTab("◀ Prev slice", false, () => go(-1), 10.5); pv.Tag = "coach:map2d:pace:prev"; pv.Margin = new Thickness(0, 0, 6, 0); stp.Children.Add(pv);
+                var nx2 = U.SubTab("Next slice ▶", false, () => go(1), 10.5); nx2.Tag = "coach:map2d:pace:next"; stp.Children.Add(nx2);
                 s.Children.Add(stp);
             }
             return s;
@@ -310,7 +312,7 @@ namespace RivalsCompanion
             foreach (var f in fights)
             {
                 double a = X(f.Start), b = Math.Max(a + 24, X(f.End));
-                var span = new Border { Width = b - a + 24, Height = 34, CornerRadius = new CornerRadius(17), BorderBrush = P.B("#FFC72C", 0.6), BorderThickness = new Thickness(2), Background = P.B("#FFC72C", 0.06), Tag = "coach:map2d:fightring", ToolTip = "Fight " + f.N + " · " + CoachsRead.Clock(f.Start) + " to " + CoachsRead.Clock(f.End) };
+                var span = new Border { Width = b - a + 24, Height = 34, CornerRadius = new CornerRadius(17), BorderBrush = P.B("#E9BE62", 0.6), BorderThickness = new Thickness(2), Background = P.B("#E9BE62", 0.06), Tag = "coach:map2d:fightring", ToolTip = "Fight " + f.N + " · " + CoachsRead.Clock(f.Start) + " to " + CoachsRead.Clock(f.End) };
                 Canvas.SetLeft(span, a - 12); Canvas.SetTop(span, y - 17); cv.Children.Add(span);
                 double fs = f.Start; U.Click(span, () => { mapScrub = fs; ClickStamp(id, CoachsRead.Clock(fs)); });
                 dots.Add(Tuple.Create((FrameworkElement)span, f.Start));
@@ -339,24 +341,21 @@ namespace RivalsCompanion
             if (m == null) return "";
             string sure = J.S(m, "sure"); double est = J.N(m, "est"), sc = J.N(m, "score");
             string dir = double.IsNaN(est) || double.IsNaN(sc) ? "" : est > sc + 25 ? "a little above your rank" : est < sc - 25 ? "a little below your rank" : "at your rank";
-            return "Calibration only: local SR estimate " + J.S(m, "estRank") + " (" + J.S(m, "loRank") + " to " + J.S(m, "hiRank") + ", " + (sure == "" ? "rough" : sure) + " confidence, weight " + Math.Round(SureWeight204(sure) * 100) + "%)"
+            return "Estimated rating: " + J.S(m, "estRank") + " (" + J.S(m, "loRank") + " to " + J.S(m, "hiRank") + ", " + (sure == "" ? "rough" : sure) + " estimate)"
                 + (dir != "" ? ": your games pace " + dir + "." : ".") + " It never replaces your rank.";
         }
         FrameworkElement RankHeadline204(object mi)
         {
             var p = J.G(D, "player"); var cp = J.G(p, "comp"); double sc = J.N(cp, "score");
             var m = J.G(mi, "mmr"); if (double.IsNaN(sc)) sc = J.N(m, "score");
-            string name = RankFromScore204(sc); if (name == "") name = J.S(m, "rank");
+            string name = RankFromScore204(sc); bool prot206 = RankProtected206(sc, J.S(cp, "name")); if (prot206) name = J.S(cp, "name"); if (name == "") name = J.S(m, "rank");
             if (name == "") return null;
             var s = new StackPanel { Tag = "plan:rank204" };
             var r = U.Wrap();
-            var l = U.T("YOUR RANK", 10.5, P.Dim2, FontWeights.Bold); l.VerticalAlignment = VerticalAlignment.Center; l.Margin = new Thickness(0, 0, 10, 0); r.Children.Add(l);
-            var v = U.T(name + (double.IsNaN(sc) ? "" : " · " + Math.Floor(sc).ToString("0", CultureInfo.InvariantCulture)), 22, P.Text, FontWeights.Bold); v.Tag = "plan:rank204:value"; v.VerticalAlignment = VerticalAlignment.Center; r.Children.Add(v);
-            s.Children.Add(r);
-            string prof = J.S(cp, "name");
-            var src = U.T("From your rank points (" + (double.IsNaN(J.N(cp, "score")) ? "your saved ranked games" : "your last profile reading") + ", 100 points a division)" + (prof != "" && prof != name ? "; the profile's division label said " + prof + ", the points say " + name : "") + ".", 10.5, P.Dim2);
-            src.TextWrapping = TextWrapping.Wrap; s.Children.Add(src);
-            if (m != null) { var c = U.T(CalibrationText204(m), 11.5, P.Dim); c.TextWrapping = TextWrapping.Wrap; c.Margin = new Thickness(0, 3, 0, 0); c.Tag = "plan:rank204:calib"; s.Children.Add(c); }
+            var v = U.T(name + (double.IsNaN(sc) ? "" : " · " + Math.Floor(sc).ToString("0", CultureInfo.InvariantCulture)), 16, P.Text, FontWeights.SemiBold); v.Tag = "plan:rank204:value"; v.VerticalAlignment = VerticalAlignment.Center; r.Children.Add(v);
+            s.Children.Add(r); string prof = J.S(cp, "name");
+            if (prot206) { var pr = U.T("   demotion protection keeps you there", 12.5, P.Dim); pr.VerticalAlignment = VerticalAlignment.Center; r.Children.Add(pr); }
+            s.ToolTip = "From your rank points (" + (double.IsNaN(J.N(cp, "score")) ? "your saved ranked games" : "your last profile reading") + ", 100 points a division)" + (prof != "" && prof != name ? "; the profile's division label (" + prof + ") is older" : "") + ".";
             return s;
         }
 
@@ -369,7 +368,7 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ 3. TIER & META against your own pool
-        internal static readonly string[] TierOrder204 = { "BIS", "S", "A", "B", "C", "D" };
+        internal static readonly string[] TierOrder204 = { "BIS", "S", "A", "B", "C", "D", "F", "WIS" };
         internal static int TierRank204(string t) { int i = Array.IndexOf(TierOrder204, (t ?? "").ToUpperInvariant()); return i < 0 ? 9 : i; }
         internal class PoolRow204 { public string Id, Name, Role; public int G, Ranked, Qp, Grind; public bool Pool; }
         internal List<PoolRow204> PoolRows204()
@@ -440,7 +439,7 @@ namespace RivalsCompanion
             var s = new StackPanel { Tag = "meta:cross204" };
             s.Children.Add(U.T("YOUR POOL AGAINST THIS TIER LIST", 11, P.Dim2, FontWeights.Bold));
             var se = J.A(J.G(D, "pool"), "seasons").FirstOrDefault();
-            var sub = U.T("Your " + (J.S(se, "name") != "" ? J.S(se, "name") + " " : "") + "ranked + Quick Play games (" + NZ(J.N(se, "rankedGames")) + " ranked, " + NZ(J.N(se, "qpGames")) + " QP) and your 18v18 log, checked against the tier list above.", 11, P.Dim2);
+            var sub = U.T("Your " + (J.S(se, "name") != "" ? J.S(se, "name") + " " : "") + "ranked + Quick Play games (" + NZ(J.N(se, "rankedGames")) + " ranked, " + NZ(J.N(se, "qpGames")) + " QP) and your 18v18 log, checked against the tier list on this page.", 11, P.Dim2);
             sub.TextWrapping = TextWrapping.Wrap; sub.Margin = new Thickness(0, 0, 0, 4); s.Children.Add(sub);
             var lab = new Dictionary<string, string> { { "swap", "COMFORT SWAP" }, { "sample", "LOW SAMPLE" }, { "gap", "ROLE GAP" }, { "teamup", "TEAM-UP GAP" } };
             foreach (var x in items.Take(10))
@@ -456,7 +455,7 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ self-tests
         void Pass204SelfTests(Action<string, Action> step)
         {
-            step("2.0.4 COACH'S READ: a loss with no finding still gets a concrete headline, 2-3 directives and a VOD checklist", () =>
+            step("2.0.4 Coach & map: a loss with no finding still gets a concrete headline, 2-3 directives and a VOD checklist", () =>
             {
                 var rec = new LocalTimelineRecord { Result = "loss", DurationSec = 600, Role = "Duelist", HeroName = "Spider-Man" };
                 rec.Me["kills"] = 10.0; rec.Me["deaths"] = 7.0; rec.Me["assists"] = 2.0; rec.Me["damageDealt"] = 9000.0; rec.Me["finalHits"] = 3.0;
@@ -499,7 +498,7 @@ namespace RivalsCompanion
                 if (SynthMe204(null, new Dictionary<string, object> { { "k", 1.0 } }, out prov, out du) != null) throw new Exception("K/D/A-only entry is not a stat line");
                 if (RankFromScore204(3876) != "Gold I" || RankFromScore204(3900) != "Platinum III" || RankFromScore204(double.NaN) != "") throw new Exception("rank from score: " + RankFromScore204(3876));
                 var ct = CalibrationText204(new Dictionary<string, object> { { "sure", "low" }, { "est", 3950.0 }, { "score", 3876.0 }, { "estRank", "Platinum III" }, { "loRank", "Gold I" }, { "hiRank", "Platinum II" } });
-                if (!ct.StartsWith("Calibration only: local SR estimate Platinum III") || !ct.Contains("weight 25%") || !ct.Contains("above your rank")) throw new Exception("calibration: " + ct);
+                if (!ct.StartsWith("Estimated rating: Platinum III") || !ct.Contains("low estimate") || !ct.Contains("above your rank")) throw new Exception("calibration: " + ct);
                 if (TierRank204("BIS") != 0 || TierRank204("s") != 1 || TierRank204("?") != 9) throw new Exception("tier order");
                 if (D != null && J.G(D, "pool") != null) { var mc = MetaCross204(); if (mc.Any(x => x.Length != 2 || string.IsNullOrEmpty(x[1]))) throw new Exception("meta cross rows"); }
             });

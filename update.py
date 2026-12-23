@@ -69,6 +69,8 @@ def fetch(path, name, log):
     body = get_retry(BASE + path)
     if 'vision-boot' not in body:
         raise RuntimeError(f'{path}: no data block in page')
+    if path.startswith('/heroes/') and '"/api/learn/heroes/' not in body:   # an empty shell (Hela and White Fox, 2026-12-22): keep the saved page
+        raise RuntimeError(f'{path}: page came without the hero')
     open(os.path.join(TMP, name), 'w', encoding='utf-8').write(body)
     log(f'ok {path}')
     time.sleep(1)
@@ -464,6 +466,7 @@ def fetch_yt_feed(log):
 
 
 MSTATS = os.path.join(HERE, 'data', 'match-stats.json')
+MATCH_PAGES = False   # 2.0.6 (user 2026-12-22): no RivalsVision match pages; your matches come from your own collector
 
 
 def fetch_my_match_stats(pid, log, limit=6):
@@ -472,7 +475,7 @@ def fetch_my_match_stats(pid, log, limit=6):
     in your own public match list and not read yet, newest first, at most `limit` per run, 1.5 s apart; stops on 403/429.
     Saved in data/match-stats.json: your own line, plus per-role averages of the other 11 players (numbers only: no names, no
     uids) so a game can be compared with the lobby it was played in."""
-    if str(CFG.get('rivalsvision', '')).lower() == 'off' or not pid:
+    if not MATCH_PAGES or str(CFG.get('rivalsvision', '')).lower() == 'off' or not pid:
         return
     try:
         boot = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>',

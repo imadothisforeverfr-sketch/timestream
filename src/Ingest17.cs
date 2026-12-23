@@ -25,6 +25,8 @@ namespace RivalsCompanion
         public object[] EventList;
         public bool Grind;          // 2.0.1: an 18v18 (Lord grind) game: kept out of ranked, Tilt Guard and Impact
         public string Kind = "";    // source.kind
+        public Dictionary<string, object> Replay;   // 2.0.6: the whole match, from a replay file you imported (Replay206.cs) or 2.1 the collector's "timeline" (Timeline206.cs)
+        public string TimelineWhy = "";   // 2.1: why a "timeline" was left out (never a reason to reject the file)
         public double Confidence = double.NaN; public bool NeedsReview;   // 2.0.2: source.confidence / source.needs_review (never a reason to reject)
         // 2.0.2: optional top-level "proficiency": your own hero proficiency read off the game's proficiency screen.
         // Rows that don't fit (no 4-digit heroId, level outside 1..999, negative points) are skipped, never a reason to reject.
@@ -198,6 +200,7 @@ namespace RivalsCompanion
                     if (pd.ContainsKey("pointsToNext") && pd["pointsToNext"] != null && Num(pd["pointsToNext"], out nx) && nx >= 0) row.ToNext = nx;
                     r.Proficiency.Add(row);
                 }
+            { object tl; string tw; if (root.TryGetValue("timeline", out tl)) { r.Replay = Timeline206.Clean(tl, out tw); r.TimelineWhy = tw; } if (r.Replay == null || !r.Replay.ContainsKey("lob")) { var bo = Timeline206.FromLobby(lobby); if (bo != null) { if (r.Replay == null) r.Replay = bo; else foreach (var kv in bo) r.Replay[kv.Key] = kv.Value; } } }
             r.Ok = true; r.Match = m; r.Me = me; r.EventList = ev; r.Events = ev != null ? ev.Length : 0; r.Lobby = lobby != null ? lobby.Length : 0;
             return r;
         }
@@ -242,12 +245,13 @@ namespace RivalsCompanion
         public double Impact = double.NaN, DurationSec = double.NaN;
         public int MapMarkers;
         public Dictionary<string, double> Ctx = new Dictionary<string, double>();
+        public object Review;  // 2.0.6: this game's saved review (Review206.cs), when there is one
         public object Inbox;   // 2.0.2: this game's saved collector record (data\inbox-matches.json), when there is one
         public string Award = "", HeroDont = "";   // 2.0.4: MVP / SVP; the hero's "what not to do" (kit-counters.json play_notes)
         public List<string> HeroTips = new List<string>();   // 2.0.4: how to play this hero (play_notes, then simple_tips)
         // fields only the game's servers know: shown as "Not captured locally" unless an ingest file filled them
         public static readonly string[] ServerOnly = { "healingReceived", "damageBoostReceived", "abilities" };
-        public const string NotCaptured = "Not captured locally";
+        public const string NotCaptured = "Not recorded";
         public double CtxOr(string k) { double v; return Ctx.TryGetValue(k, out v) ? v : double.NaN; }
         public double MeNum(string k)
         {
@@ -353,7 +357,7 @@ namespace RivalsCompanion
             // 3. Impact against your usual, and the rolling last-3 drop (Tilt Guard's own check)
             double ie = rec.Impact, ieU = rec.CtxOr("ieUsual");
             if (!double.IsNaN(ie) && !double.IsNaN(ieU) && ie <= ieU - 15)
-                found.Add(F("IMPACT", 1.0 + (ieU - ie) / 30.0, 4, "Impact " + Math.Round(ie) + ", " + Math.Round(ieU - ie) + " under your usual " + Math.Round(ieU) + (rec.HeroName != "" ? " on " + rec.HeroName : "") + ".", "Next game: check the ANALYSIS tab for the stat that pulled it down and fix that one first."));
+                found.Add(F("IMPACT", 1.0 + (ieU - ie) / 30.0, 4, "Impact " + Math.Round(ie) + ", " + Math.Round(ieU - ie) + " under your usual " + Math.Round(ieU) + (rec.HeroName != "" ? " on " + rec.HeroName : "") + ".", "Next game: check the Analysis tab for the stat that pulled it down and fix that one first."));
             else if (!double.IsNaN(ie) && !double.IsNaN(ieU) && ie >= ieU + 15)
                 found.Add(F("IMPACT", 0.8 + (ie - ieU) / 30.0, 9, "Impact " + Math.Round(ie) + ", " + Math.Round(ie - ieU) + " over your usual " + Math.Round(ieU) + (rec.HeroName != "" ? " on " + rec.HeroName : "") + ".", "Next game: queue the same hero while it's working.", double.NaN, true));
             double l3 = rec.CtxOr("ieLast3"), ieAll = rec.CtxOr("ieAll");
@@ -383,7 +387,7 @@ namespace RivalsCompanion
             o.Add(firstBad != null ? firstBad.Next : top.Count > 0 ? top[0].Next : rec.Me.Count == 0 && double.IsNaN(rec.Impact) ? NoData : CoachRead204.Build(rec).Directives.FirstOrDefault() ?? NoData);   // 2.0.4: a concrete directive, never "nothing stood out"
             return o;
         }
-        public const string NoData = "Not enough saved data for this game yet: its stat line comes with the next refresh, or confirm your line after READ MY SCREEN.";
+        public const string NoData = "Not enough saved data for this game yet: add a replay file, or read the end-of-match screen and confirm your line.";
     }
 
     public partial class MainWindow
@@ -418,7 +422,7 @@ namespace RivalsCompanion
                 if (!v.Ok || v.Events != 1 || v.Source != "selftest") throw new Exception("a good file was refused: " + v.Why);
                 var rec = LocalTimelineRecord.FromIngest(v);
                 string sum = rec.Summary(CoachsRead.Lines(rec));
-                if (!sum.StartsWith("WIN · — · Quick Play") || !sum.Contains("K/D/A 12/3/4") || !sum.Contains("healing received not captured locally") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
+                if (!sum.StartsWith("WIN · — · Quick Play") || !sum.Contains("K/D/A 12/3/4") || !sum.Contains("healing received not recorded") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
                 foreach (var bad in new[] {
                     ok.Replace("match-ingest.v1", "match-ingest.v9"),
                     ok.Replace("\"heroIds\":[\"1036\"]", "\"heroIds\":[]"),

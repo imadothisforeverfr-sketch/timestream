@@ -1,11 +1,11 @@
 TIMESTREAM - read me first
 ==========================
 
-Timestream is a free, fan-made Marvel Rivals helper: hero guides, counter picks,
-ranked tips. Nothing is injected into or read from the game, and there is no overlay.
+Timestream is a free, fan-made Marvel Rivals helper: reviews of your own games,
+hero guides, counter picks and ranked tips. Nothing is injected into or read from the game, and nothing is drawn over it.
 It is unofficial: NetEase has not reviewed or approved it.
-Optional MATCH tab (beta): reads the end-of-match scoreboard from a picture of
-your screen, after the game, on your PC.
+Optional screen reader: press F9 on the end-of-match scoreboard and it copies the
+numbers from a picture of your screen, on your PC.
 
 1. INSTALL IT
    Easiest: download Timestream-Setup.exe and double-click it > Install.
@@ -23,7 +23,7 @@ your screen, after the game, on your PC.
 3. IF YOUR ANTIVIRUS FLAGS IT (Bitdefender may call it "Gen:Variant.Hercule")
    That is a false alarm: a generic guess some antivirus programs make about
    small, new programs that very few people have run yet. Timestream has no
-   virus. It only downloads public pages (rivalsvision.com, rivalstracker.com,
+   virus. It only downloads public pages (such as rivalsvision.com, rivalstracker.com,
    marvelrivals.com), never changes game files, and sends nothing about you.
    Its full source code is public on the GitHub page above.
 
@@ -41,12 +41,11 @@ your screen, after the game, on your PC.
 
 4. UPDATES
    Hero stats update by themselves. When a new version of the app is out,
-   Timestream shows a NEW VERSION box: click DOWNLOAD and run the installer.
-   It keeps your player and settings.
+   Timestream shows a box in the corner. Updating keeps your player and settings.
 
 5. MORE HELP
-   USER GUIDE / "READ ME.txt" in the Timestream folder explains every tab and button.
-   SETTINGS in the top bar has the hotkey, text size, refresh and more.
-   Found a problem? Use the FEEDBACK button in the app. It's anonymous.
+   The ? at the top of the app opens the guide: every page, score and word explained.
+   The gear at the top opens Settings: hotkey, text size, refresh and more.
+   Found a problem? Use the envelope at the top of the app. It's anonymous.
 
 To remove it: Windows Settings > Apps > Installed apps > Timestream > Uninstall.

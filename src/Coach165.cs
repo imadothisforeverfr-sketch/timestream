@@ -28,20 +28,20 @@ namespace RivalsCompanion
         {
             string l = J.S(a, "l"); double sc = J.N(a, "score"), n = J.N(a, "n");
             if (double.IsNaN(sc)) return l + ": not graded yet (" + (double.IsNaN(n) ? 0 : n) + " of " + 5 + " games with a full stat line)";
-            if (J.S(a, "src") == "rv") return l + ": " + LocalTimelineRecord.NotCaptured + " (no local source records what an ult got; " + NeedsCapture.ToLowerInvariant() + ")";
+            if (J.S(a, "src") == "rv") return l + ": " + LocalTimelineRecord.NotCaptured + ". Nothing saved says what your ults got.";
             return l + ": " + J.S(a, "grade") + " (" + sc + "/100, last 10 of " + n + " games)";
         }
         UIElement GradesCard()
         {
             var g = J.G(J.G(D, "player"), "grades"); if (g == null) return null;
             var s = new StackPanel(); s.Tag = "plan:grades";
-            s.Children.Add(U.Section("Your 7 areas, graded locally"));
+            s.Children.Add(U.Section("Your 7 areas"));
             var basis = U.T("From your own saved games: each game's per-10-minute line against your role in your own lobbies (60%) and your own usual on that role (40%). Deaths and damage taken count against you. Grade = your last 10 games.", 12, P.Dim);
             basis.TextWrapping = TextWrapping.Wrap; basis.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(basis);
             int minG = (int)J.N(g, "min"); double games = J.N(g, "games");
             if (!double.IsNaN(games) && games < minG)
             {
-                var few = U.T("Needs " + minG + " games with a full stat line (you have " + games + "). UPDATE reads your games' public match pages, or read your end-of-match screen in MATCH.", 13, P.Yellow);
+                var few = U.T("Needs " + minG + " games with a full stat line (you have " + games + "). Add a replay file, or read the end-of-match screen after a game.", 13, P.Yellow);
                 few.TextWrapping = TextWrapping.Wrap; few.Tag = "plan:grades:few"; s.Children.Add(few);
             }
             foreach (var a in J.A(g, "areas"))
@@ -60,7 +60,7 @@ namespace RivalsCompanion
                 row.Children.Add(U.At(rtb, 2));
                 s.Children.Add(row);
             }
-            s.Children.Add(SrcLine("Timestream's grade from data\\match-stats.json and your saved screens (your role in your own lobbies and your own usual)"));
+            s.Children.Add(SrcLine("Timestream's own grade from your saved scoreboards (your role in your own lobbies and your own usual)"));
             return U.Card(s);
         }
 
@@ -84,10 +84,10 @@ namespace RivalsCompanion
             int min = (int)J.N(L, "min"); if (min <= 0) min = 3;
             var rows = J.A(L, kind);
             var s = new StackPanel(); s.Tag = "ledger:" + kind;
-            string title = kind == "heroes" ? "Your ledger: heroes" : kind == "maps" ? "Your ledger: maps" : "Your ledger: enemy heroes you faced";
+            string title = kind == "heroes" ? "Your results by hero" : kind == "maps" ? "Your results by map" : "Enemy heroes you faced";
             s.Children.Add(U.Section(title));
             string how = kind == "enemies"
-                ? "From your own saved end-of-match screens (MATCH > READ MY SCREEN): how your games went when the other team had each hero. Only heroes are counted, never names."
+                ? "From your own saved end-of-match screens: how your games went when the other team had each hero. Only heroes are counted, never names."
                 : "Your Quick Play and Competitive games saved on this PC: games, win rate and average Impact Score. A verdict shows from " + min + " games.";
             var ht = U.T(how, 12, P.Dim); ht.TextWrapping = TextWrapping.Wrap; ht.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(ht);
             if (rows.Length == 0)
@@ -101,7 +101,7 @@ namespace RivalsCompanion
             var few = rows.Where(r => LedgerVerdict(r, min).StartsWith("needs")).ToList();
             if (few.Count > 0)
             {
-                var tg = U.SubTab(LedgerHideFew ? "✓ HIDING FEW-GAME ROWS" : "HIDE FEW-GAME ROWS", LedgerHideFew, null, 11);
+                var tg = U.SubTab(LedgerHideFew ? "✓ Hiding few-game rows" : "Hide few-game rows", LedgerHideFew, null, 11);
                 tg.Tag = "ledger:hidefew"; tg.Cursor = System.Windows.Input.Cursors.Hand; tg.HorizontalAlignment = HorizontalAlignment.Left; tg.Margin = new Thickness(0, 0, 0, 8);
                 tg.ToolTip = "Hide the rows with fewer than " + min + " games (they show \"needs " + min + " games\"). Click again to show them.";
                 U.Click(tg, () => { LedgerHideFew = !LedgerHideFew; Show(page); });
@@ -127,7 +127,7 @@ namespace RivalsCompanion
                 if (kind == "maps")
                 {   // best and worst hero on this map, gated
                     var on = hm.Where(x => J.S(x, "m") == J.S(r, "m") && J.N(x, "g") >= min).OrderByDescending(x => J.N(x, "wr")).ToList();
-                    if (on.Count > 0) { var hb = Get(J.S(on[0], "h")); if (hb != null) nm.ToolTip = "Best here: " + hb.Name + " (" + J.S(on[0], "g") + " games, " + J.S(on[0], "wr") + "% won)"; }
+                    if (on.Count > 0) { var hb = Get(J.S(on[0], "h")); if (hb != null) nm.ToolTip = "Best here: " + hb.Name + " (" + J.S(on[0], "g") + (J.S(on[0], "g") == "1" ? " game, " : " games, ") + J.S(on[0], "wr") + "% won)"; }
                 }
                 row.Children.Add(U.At(nm, 1));
                 double ie = J.N(r, "ie"), wr = J.N(r, "wr");
@@ -135,7 +135,7 @@ namespace RivalsCompanion
                 cell(J.S(r, "g"), P.Text, 2);
                 cell(double.IsNaN(wr) ? "—" : wr + "%", isFew ? P.Dim : wr >= 50 ? (Brush)P.Green : P.Red, 3);
                 cell(double.IsNaN(ie) ? "—" : ie.ToString(CultureInfo.InvariantCulture), isFew ? P.Dim : IeBrush(ie), 4);
-                row.ToolTip = J.S(r, "g") + " games, " + J.S(r, "w") + " won" + (double.IsNaN(ie) ? "" : ", average Impact Score " + ie);
+                row.ToolTip = J.S(r, "g") + (J.S(r, "g") == "1" ? " game, " : " games, ") + J.S(r, "w") + " won" + (double.IsNaN(ie) ? "" : ", average Impact Score " + ie);
                 FrameworkElement vb;
                 if (isFew) { var t = U.T(vd, 11, P.Dim2, FontWeights.SemiBold); t.FontStyle = FontStyles.Italic; vb = t; }
                 else vb = U.Chip(vd, vd == "EVEN" ? P.Text : P.Black, vd == "STRONG" ? (Brush)P.Green : vd == "WEAK" ? (Brush)P.Red : P.Panel2, vd == "EVEN" ? P.Line : null, 11);
@@ -154,7 +154,7 @@ namespace RivalsCompanion
         UIElement MetaDiffCard()
         {
             var d = J.G(D, "diff"); if (d == null) return null;
-            var tiers = J.A(d, "tiers"); var rates = J.A(d, "rates"); var mi = J.A(d, "mapsIn"); var mo = J.A(d, "mapsOut");
+            var tiers = OwnTiersOn206 && ownLetters206 ? new object[0] : J.A(d, "tiers"); var rates = J.A(d, "rates"); var mi = J.A(d, "mapsIn"); var mo = J.A(d, "mapsOut");
             if (tiers.Length + rates.Length + mi.Length + mo.Length == 0) return null;
             var s = new StackPanel(); s.Tag = "meta:diff";
             s.Children.Add(U.Section("What changed"));
@@ -199,7 +199,7 @@ namespace RivalsCompanion
             if (act == null)
             {
                 string sugg = J.S(cfg, "focus_directive");
-                var t = U.T("Pick one thing to do every game and tick it off after each one. " + (sugg != "" ? "Your pinned focus is a good start." : "PIN AS FOCUS on a directive above, or type your own."), 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
+                var t = U.T("Pick one thing to do every game and tick it off after each one. " + (sugg != "" ? "Your pinned focus is a good start." : "Pin as focus on a tip above, or type your own."), 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
                 var tb = new TextBox { Text = sugg, FontSize = 13, Width = 380, MaxLength = 120 };
                 var row = U.Wrap(); row.Margin = new Thickness(0, 6, 0, 0);
                 var f = U.Field(tb); f.Margin = new Thickness(0, 0, 8, 4); row.Children.Add(f);
@@ -222,10 +222,10 @@ namespace RivalsCompanion
             if (pending)
             {
                 var q = U.T("Last game (" + WhenOf(lastT) + "): did you do it?", 13, P.Yellow, FontWeights.SemiBold); q.Margin = new Thickness(0, 0, 0, 4); s.Children.Add(q);
-                acts.Children.Add(U.Button("✓ YES", () => mark(true))); acts.Children.Add(U.Button("✗ NOT YET", () => mark(false)));
+                acts.Children.Add(U.Button("✓ Yes", () => mark(true))); acts.Children.Add(U.Button("✗ Not yet", () => mark(false)));
             }
             else s.Children.Add(U.T("Play a game; it asks after the game shows up here.", 12, P.Dim2));
-            acts.Children.Add(U.Button("NEW HABIT", () => { d.Remove("active"); SaveDrills(d); Show("plan"); }));
+            acts.Children.Add(U.Button("New habit", () => { d.Remove("active"); SaveDrills(d); Show("plan"); }));
             s.Children.Add(acts);
             return U.Card(s);
         }
@@ -277,7 +277,7 @@ namespace RivalsCompanion
                 box.Children.Add(U.H("BAN IDEAS", 12, P.Yellow));
                 var w = U.Wrap(); w.Tag = "counter:bans";
                 foreach (var b in bans) { var h = Get(b.Item1); if (h == null) continue; var c = U.Chip(h.Name + "  " + b.Item2.ToString("0.0", CultureInfo.InvariantCulture) + "% won", P.Text, P.Panel2, null, 12); c.ToolTip = "Win rate " + b.Item2.ToString("0.0", CultureInfo.InvariantCulture) + "%, picked in " + b.Item3.ToString("0.0", CultureInfo.InvariantCulture) + "% of games at " + RankLabel(rk) + " (meta data)."; c.Margin = new Thickness(0, 2, 6, 4); w.Children.Add(c); }
-                foreach (var h in bad) { var c = U.Chip(h.Name + "  (you lose to it)", P.Red, P.Panel2, null, 12); c.ToolTip = "From your own saved scoreboards: your ledger marks this enemy hero WEAK for you."; c.Margin = new Thickness(0, 2, 6, 4); w.Children.Add(c); }
+                foreach (var h in bad) { var c = U.Chip(h.Name + "  (you lose to it)", P.Red, P.Panel2, null, 12); c.ToolTip = "From your own saved scoreboards: this enemy hero has gone badly for you."; c.Margin = new Thickness(0, 2, 6, 4); w.Children.Add(c); }
                 box.Children.Add(w);
             }
             if (box.Children.Count > 0) s.Children.Add(box);
@@ -303,7 +303,7 @@ namespace RivalsCompanion
         void VaultMarksInto(StackPanel into, string id, bool editing)
         {
             var v = J.G(ReplaySaved, id) as Dictionary<string, object>; if (v == null) return;
-            var marks = J.A(v, "marks").OrderBy(x => StampSec(J.S(x, "at"))).ToList();
+            var marks = J.A(v, "marks").Where(x => editing || !AutoMark206(x)).OrderBy(x => StampSec(J.S(x, "at"))).ToList();
             if (marks.Count == 0 && !editing) return;
             var box = new StackPanel { Margin = new Thickness(34, 0, 0, 6), Tag = "replays:marks" };
             for (int i = 0; i < marks.Count; i++)
@@ -325,15 +325,15 @@ namespace RivalsCompanion
                     var l = J.A(v, "marks").ToList(); l.Add(new Dictionary<string, object> { { "at", st }, { "n", n } }); v["marks"] = l.Take(50).ToArray(); SaveReplays(); RenderLive();
                 };
                 var row = U.Wrap(); row.Margin = new Thickness(0, 4, 0, 0);
-                foreach (var el in new FrameworkElement[] { U.Field(at), U.Field(nt), U.Button("+ ADD", add) }) { el.Margin = new Thickness(0, 0, 6, 4); row.Children.Add(el); }
+                foreach (var el in new FrameworkElement[] { U.Field(at), U.Field(nt), U.Button("+ Add", add) }) { el.Margin = new Thickness(0, 0, 6, 4); row.Children.Add(el); }
                 box.Children.Add(U.T("Timestamped notes (time in the replay + what happened)", 11.5, P.Dim2)); box.Children.Add(row);
             }
             into.Children.Add(box);
         }
 
         // ---------------------------------------------------------------- backup / restore (local only)
-        internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/screen-matches.json", "data/prof-readings.json", "data/manual-proficiency.json", "data/grind-18v18.json", "data/inbox-matches.json",
-            "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json", "data/party.json", "data/my-matches.json" };
+        internal static readonly string[] BackupFiles = { "config.json", "data/history.json", "data/match-stats.json", "data/read-feedback.json", "data/match-reviews.json", "data/screen-matches.json", "data/prof-readings.json", "data/manual-proficiency.json", "data/grind-18v18.json", "data/inbox-matches.json",
+            "data/replays.json", "data/state.json", "data/state.b.json", "data/my-markers.json", "data/my-combos.json", "data/moments.json", "data/drills.json", "data/party.json", "data/my-matches.json", "data/hero-rates.json" };
         internal static bool BackupAllowed(string entry)
         {
             string e = (entry ?? "").Replace('\\', '/');

@@ -99,23 +99,23 @@ namespace RivalsCompanion
             return s;
         }
         // the buttons new players need most, ready to hand to EmptyState
-        Tuple<string, Action> ActUid() { return Tuple.Create<string, Action>("👤 ADD MY UID", () => ShowSetup(false)); }
-        Tuple<string, Action> ActReadScreen() { return Tuple.Create<string, Action>("READ MY SCREEN (" + MatchHotkeyText() + ")", ReadScreenNow); }
+        Tuple<string, Action> ActUid() { return Tuple.Create<string, Action>("👤 Add my UID", () => ShowSetup(false)); }
+        Tuple<string, Action> ActReadScreen() { return Tuple.Create<string, Action>("Read my screen (" + MatchHotkeyText() + ")", ReadScreenNow); }
         Tuple<string, Action> ActCounter() { return Tuple.Create<string, Action>("COUNTER PICK", () => Show("counter")); }
-        Tuple<string, Action> ActUpdate() { return Tuple.Create<string, Action>("⟳ UPDATE", ShowUpdates); }
+        Tuple<string, Action> ActUpdate() { return Tuple.Create<string, Action>("⟳ Update", ShowUpdates); }
         bool HasUid { get { return uidOk.IsMatch(J.S(cfg, "player_id")); } }
         // no games yet: with no UID, the first step is the UID; with one, play and update (or read the scoreboard off the screen)
         internal FrameworkElement GamesEmpty(string what)
         {
             return !HasUid
                 ? EmptyState("Add your Marvel Rivals UID first", what + " come from your own games: Timestream finds them with your UID (on your in-game profile). Nothing is read from the game.", ActUid(), ActReadScreen())
-                : EmptyState("No games saved yet", what + " show up after your next game: press ⟳ UPDATE, or read the end-of-match scoreboard with READ MY SCREEN.", ActUpdate(), ActReadScreen());
+                : EmptyState("No games saved yet", what + " show up after your next game: press Update at the top, or read the end-of-match scoreboard.", ActUpdate(), ActReadScreen());
         }
         // the card STATS, MY POOL, RANKED PLAN and PROFICIENCY show before there is any profile
         internal UIElement NoProfileCard(string withUid)
         {
             return U.Card(!HasUid
-                ? EmptyState("Add your Marvel Rivals UID", "Your stats, pool and plan come from your own public profile. Until then, COUNTER PICK and TIER & META work for everyone.", ActUid(), ActCounter())
+                ? EmptyState("Add your Marvel Rivals UID", "Your stats, pool and plan come from your own public profile. Until then, the hero pages, Counter pick and the Tier list work for everyone.", ActUid(), ActCounter())
                 : EmptyState("Nothing yet", withUid, ActUpdate()));
         }
 

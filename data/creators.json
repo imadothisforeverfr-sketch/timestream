@@ -1,65 +1,627 @@
 {
-  "about": "Twitch channels of players who are very good with one hero or known one-tricks. Only entries where the channel and the hero were both confirmed from public pages. Add more by hero id.",
-  "checked": "2026-12-12",
-  "1042": [
-    {
-      "n": "CringeAlarm",
-      "u": "https://www.twitch.tv/cringealarm"
-    },
-    {
-      "n": "FullMetalLamp",
-      "u": "https://www.twitch.tv/fullmetallamp"
-    }
-  ],
-  "1065": [
-    {
-      "n": "CringeAlarm",
-      "u": "https://www.twitch.tv/cringealarm"
-    }
-  ],
-  "1021": [
-    {
-      "n": "Arrge",
-      "u": "https://www.twitch.tv/arrge"
-    }
-  ],
-  "1014": [
-    {
-      "n": "PirateKingMomo",
-      "u": "https://www.twitch.tv/piratekingmomo"
-    }
-  ],
-  "1020": [
-    {
-      "n": "Dinamation",
-      "u": "https://www.twitch.tv/dinamation"
-    }
-  ],
-  "1049": [
-    {
-      "n": "TeamCaptain",
-      "u": "https://www.twitch.tv/teamcaptain001"
-    }
-  ],
-  "1036": [
-    {
-      "n": "Necros",
-      "u": "https://www.twitch.tv/necros",
-      "note": "channel confirmed live 2026-12-12 (Marvel Rivals stream); Spider-Man from press articles only, so treat as unverified"
-    }
-  ],
-  "1029": [
-    {
-      "n": "Kingsman265",
-      "u": "https://www.twitch.tv/kingsman265_twitch",
-      "note": "Magik main (PC Gamer, Jan 2026: NetEase sent him units for Magik skins); channel live with Marvel Rivals 2026-12-11. twitch.tv/kingsman265 is suspended, this is the active one."
-    }
-  ],
-  "1026": [
-    {
-      "n": "SOMJUU",
-      "u": "https://www.twitch.tv/somjuu",
-      "note": "Black Panther: added at the user's request 2026-12-12. Twitch partner streaming Marvel Rivals (twitchmetrics, streamscharts); his stream titles call him the #1 Black Panther (his own claim)."
-    }
-  ]
+ "about": "Players to watch per hero. YouTube: counted on the checked day, how many of the newest 30 videos on their own channel name the hero (30% or more, newest video under four months old). Twitch: linked from that YouTube channel and seen to exist. Entries without a count were added by hand before. Add more by hero id.",
+ "checked": "2026-12-22",
+ "1011": [
+  {
+   "n": "Monzter",
+   "yt": "https://www.youtube.com/@MonzterMR",
+   "s": "27 of the last 30 videos",
+   "tw": "https://www.twitch.tv/monztermr"
+  },
+  {
+   "n": "STW",
+   "yt": "https://www.youtube.com/@STW_Noskin",
+   "s": "23 of the last 28 videos"
+  },
+  {
+   "n": "BadGDPlayer",
+   "yt": "https://www.youtube.com/@BadGDPlayer",
+   "s": "21 of the last 30 videos",
+   "tw": "https://www.twitch.tv/badgdplayer"
+  }
+ ],
+ "1014": [
+  {
+   "n": "Gale",
+   "yt": "https://www.youtube.com/@Gale_Adelade",
+   "s": "13 of the last 30 videos",
+   "tw": "https://www.twitch.tv/gale"
+  },
+  {
+   "n": "PirateKingMomo",
+   "u": "https://www.twitch.tv/piratekingmomo"
+  }
+ ],
+ "1015": [
+  {
+   "n": "TduckTV",
+   "yt": "https://www.youtube.com/@TduckTv",
+   "s": "14 of the last 30 videos",
+   "tw": "https://www.twitch.tv/tduck2"
+  }
+ ],
+ "1016": [
+  {
+   "n": "Nexus",
+   "yt": "https://www.youtube.com/@NexuzMR",
+   "s": "25 of the last 30 videos",
+   "tw": "https://www.twitch.tv/nexuzmr"
+  },
+  {
+   "n": "BabiifaceNels",
+   "yt": "https://www.youtube.com/@BabiiFaceNels",
+   "s": "12 of the last 15 videos"
+  }
+ ],
+ "1018": [
+  {
+   "n": "Coolboyy",
+   "yt": "https://www.youtube.com/@RealCoolboyy",
+   "s": "12 of the last 14 videos",
+   "tw": "https://www.twitch.tv/coolboyy_"
+  }
+ ],
+ "1020": [
+  {
+   "n": "ISO",
+   "yt": "https://www.youtube.com/@woojinOW",
+   "s": "15 of the last 30 videos",
+   "tw": "https://www.twitch.tv/is0mr"
+  },
+  {
+   "n": "OhItsRJ",
+   "yt": "https://www.youtube.com/@Ohhitsrj",
+   "s": "9 of the last 30 videos"
+  }
+ ],
+ "1021": [
+  {
+   "n": "Arrge",
+   "yt": "https://www.youtube.com/@Arrge",
+   "s": "12 of the last 30 videos",
+   "tw": "https://www.twitch.tv/arrge"
+  }
+ ],
+ "1022": [
+  {
+   "n": "JapaneseCurry",
+   "yt": "https://www.youtube.com/@JapaneseCurry2",
+   "s": "26 of the last 30 videos",
+   "tw": "https://www.twitch.tv/japanesecurry"
+  },
+  {
+   "n": "BlackStarr1",
+   "yt": "https://www.youtube.com/@BlackStarr1x",
+   "s": "20 of the last 30 videos"
+  },
+  {
+   "n": "dutch saint",
+   "yt": "https://www.youtube.com/@dutch_saint",
+   "s": "17 of the last 30 videos",
+   "tw": "https://www.twitch.tv/dutchsaint_"
+  }
+ ],
+ "1023": [
+  {
+   "n": "Flarking Fool",
+   "yt": "https://www.youtube.com/@FlarkingFool",
+   "s": "21 of the last 30 videos"
+  },
+  {
+   "n": "Moko Plays",
+   "yt": "https://www.youtube.com/channel/UCJP9GTI28XXgyarTWlru2Kw",
+   "s": "10 of the last 30 videos"
+  }
+ ],
+ "1025": [
+  {
+   "n": "Sp33dy",
+   "yt": "https://www.youtube.com/@OCSP33DY",
+   "s": "12 of the last 30 videos",
+   "tw": "https://www.twitch.tv/ocsp33dy"
+  }
+ ],
+ "1026": [
+  {
+   "n": "Karkat",
+   "yt": "https://www.youtube.com/@karkatsg",
+   "s": "28 of the last 30 videos",
+   "tw": "https://www.twitch.tv/karkatsg"
+  },
+  {
+   "n": "haunt",
+   "yt": "https://www.youtube.com/@hauntmr",
+   "s": "26 of the last 30 videos"
+  },
+  {
+   "n": "Mie",
+   "yt": "https://www.youtube.com/@Mie_MR",
+   "s": "21 of the last 30 videos",
+   "tw": "https://www.twitch.tv/literallymie"
+  },
+  {
+   "n": "Somjuu",
+   "yt": "https://www.youtube.com/@Somjuu",
+   "s": "20 of the last 30 videos",
+   "tw": "https://www.twitch.tv/somjuu"
+  }
+ ],
+ "1027": [
+  {
+   "n": "Nesmon",
+   "yt": "https://www.youtube.com/@nesmonTV",
+   "s": "22 of the last 30 videos",
+   "tw": "https://www.twitch.tv/nesmon"
+  }
+ ],
+ "1028": [
+  {
+   "n": "Lucifer Graves",
+   "yt": "https://www.youtube.com/@Lucifer_Graves",
+   "s": "22 of the last 30 videos"
+  }
+ ],
+ "1029": [
+  {
+   "n": "chkn",
+   "yt": "https://www.youtube.com/@chkn_999",
+   "s": "24 of the last 30 videos",
+   "tw": "https://www.twitch.tv/chkn_999"
+  },
+  {
+   "n": "Kingsman265",
+   "u": "https://www.twitch.tv/kingsman265_twitch",
+   "note": "Magik main (PC Gamer, Jan 2026: NetEase sent him units for Magik skins); channel live with Marvel Rivals 2026-12-11. twitch.tv/kingsman265 is suspended, this is the active one."
+  }
+ ],
+ "1030": [
+  {
+   "n": "Multiple Choice",
+   "yt": "https://www.youtube.com/@More_Choice",
+   "s": "11 of the last 30 videos"
+  }
+ ],
+ "1031": [
+  {
+   "n": "brywun",
+   "yt": "https://www.youtube.com/@brywun",
+   "s": "14 of the last 30 videos",
+   "tw": "https://www.twitch.tv/brywun"
+  },
+  {
+   "n": "sylversoda",
+   "yt": "https://www.youtube.com/@sylversoda",
+   "s": "9 of the last 30 videos"
+  }
+ ],
+ "1032": [
+  {
+   "n": "Cirzee",
+   "yt": "https://www.youtube.com/@Treetopmenace",
+   "s": "22 of the last 30 videos",
+   "tw": "https://www.twitch.tv/treetopmenace"
+  }
+ ],
+ "1033": [
+  {
+   "n": "Deemerz",
+   "yt": "https://www.youtube.com/@Deemerz",
+   "s": "26 of the last 30 videos"
+  },
+  {
+   "n": "XLEK",
+   "yt": "https://www.youtube.com/@TheXLEK",
+   "s": "22 of the last 30 videos",
+   "tw": "https://www.twitch.tv/xlek"
+  },
+  {
+   "n": "TheRealKenzo",
+   "yt": "https://www.youtube.com/@TheRealKenzo",
+   "s": "14 of the last 30 videos",
+   "tw": "https://www.twitch.tv/therealkenzo"
+  },
+  {
+   "n": "LunaSniper",
+   "yt": "https://www.youtube.com/@LunaSniper",
+   "s": "9 of the last 30 videos"
+  }
+ ],
+ "1034": [
+  {
+   "n": "Mehtric",
+   "yt": "https://www.youtube.com/@Mehtric",
+   "s": "20 of the last 30 videos",
+   "tw": "https://www.twitch.tv/mehtric"
+  },
+  {
+   "n": "Glaze Em",
+   "yt": "https://www.youtube.com/@GlazeFTV",
+   "s": "12 of the last 30 videos"
+  }
+ ],
+ "1035": [
+  {
+   "n": "nyfoye",
+   "yt": "https://www.youtube.com/@nyfoye",
+   "s": "30 of the last 30 videos",
+   "tw": "https://www.twitch.tv/nyfoye"
+  },
+  {
+   "n": "snakeCase2",
+   "yt": "https://www.youtube.com/@snakeCase2",
+   "s": "25 of the last 30 videos",
+   "tw": "https://www.twitch.tv/snakecase2"
+  },
+  {
+   "n": "whyAndr3w",
+   "yt": "https://www.youtube.com/@whyAndr3w",
+   "s": "15 of the last 30 videos",
+   "tw": "https://www.twitch.tv/whyandr3w"
+  }
+ ],
+ "1036": [
+  {
+   "n": "falores",
+   "yt": "https://www.youtube.com/@faloress",
+   "s": "29 of the last 30 videos",
+   "tw": "https://www.twitch.tv/falores"
+  },
+  {
+   "n": "Day",
+   "yt": "https://www.youtube.com/@DayRivals",
+   "s": "24 of the last 30 videos"
+  },
+  {
+   "n": "Dantu",
+   "yt": "https://www.youtube.com/@DantuMR",
+   "s": "24 of the last 30 videos",
+   "tw": "https://www.twitch.tv/dantu___"
+  },
+  {
+   "n": "ReallyStickyMR",
+   "yt": "https://www.youtube.com/@ReallyStickyMR",
+   "s": "20 of the last 30 videos"
+  },
+  {
+   "n": "Necros",
+   "u": "https://www.twitch.tv/necros",
+   "note": "channel confirmed live 2026-12-12 (Marvel Rivals stream); Spider-Man from press articles only, so treat as unverified"
+  }
+ ],
+ "1038": [
+  {
+   "n": "iamSteven",
+   "yt": "https://www.youtube.com/@iamSt3v3n",
+   "s": "27 of the last 30 videos",
+   "tw": "https://www.twitch.tv/iamst3v3n_"
+  },
+  {
+   "n": "VBliss",
+   "yt": "https://www.youtube.com/@VBliss",
+   "s": "16 of the last 30 videos"
+  }
+ ],
+ "1039": [
+  {
+   "n": "Waelboss",
+   "yt": "https://www.youtube.com/@Waelboss",
+   "s": "21 of the last 30 videos",
+   "tw": "https://www.twitch.tv/waelboss_"
+  },
+  {
+   "n": "Jeremy",
+   "yt": "https://www.youtube.com/@ChungusJr",
+   "s": "20 of the last 30 videos",
+   "tw": "https://www.twitch.tv/lol_jeremy"
+  },
+  {
+   "n": "Chro",
+   "yt": "https://www.youtube.com/@Achromics",
+   "s": "16 of the last 30 videos",
+   "tw": "https://www.twitch.tv/achromics"
+  }
+ ],
+ "1040": [
+  {
+   "n": "DJTurtleVortex",
+   "yt": "https://www.youtube.com/@DJTurtleVortex",
+   "s": "13 of the last 30 videos",
+   "tw": "https://www.twitch.tv/djturtlevx"
+  },
+  {
+   "n": "quacklylol",
+   "yt": "https://www.youtube.com/@quacklylol",
+   "s": "10 of the last 30 videos",
+   "tw": "https://www.twitch.tv/quacklylol"
+  }
+ ],
+ "1042": [
+  {
+   "n": "Vomero",
+   "yt": "https://www.youtube.com/@02Vomero",
+   "s": "27 of the last 30 videos"
+  },
+  {
+   "n": "Flextarr",
+   "yt": "https://www.youtube.com/@Flextarrr",
+   "s": "22 of the last 30 videos"
+  },
+  {
+   "n": "CringeAlarm",
+   "u": "https://www.twitch.tv/cringealarm"
+  },
+  {
+   "n": "FullMetalLamp",
+   "u": "https://www.twitch.tv/fullmetallamp"
+  }
+ ],
+ "1043": [
+  {
+   "n": "synical",
+   "yt": "https://www.youtube.com/@1synical1",
+   "s": "25 of the last 28 videos",
+   "tw": "https://www.twitch.tv/1synical1"
+  },
+  {
+   "n": "brookss",
+   "yt": "https://www.youtube.com/@brookss_",
+   "s": "24 of the last 30 videos",
+   "tw": "https://www.twitch.tv/brookss"
+  },
+  {
+   "n": "RavsJK",
+   "yt": "https://www.youtube.com/@JKRavs",
+   "s": "10 of the last 30 videos",
+   "tw": "https://www.twitch.tv/ravsjk"
+  }
+ ],
+ "1045": [
+  {
+   "n": "Mael",
+   "yt": "https://www.youtube.com/@Maelmade7",
+   "s": "12 of the last 30 videos"
+  }
+ ],
+ "1046": [
+  {
+   "n": "OnlyLegs",
+   "yt": "https://www.youtube.com/@onlylegsMR",
+   "s": "14 of the last 30 videos",
+   "tw": "https://www.twitch.tv/onlylegs"
+  },
+  {
+   "n": "Karova",
+   "yt": "https://www.youtube.com/@KarovaMR",
+   "s": "14 of the last 30 videos",
+   "tw": "https://www.twitch.tv/karova"
+  },
+  {
+   "n": "raylene",
+   "yt": "https://www.youtube.com/@raylenettv",
+   "s": "12 of the last 30 videos",
+   "tw": "https://www.twitch.tv/raylene"
+  },
+  {
+   "n": "CandyBlueSky",
+   "yt": "https://www.youtube.com/@CandyBlueSky1999",
+   "s": "10 of the last 30 videos",
+   "tw": "https://www.twitch.tv/candybluesky"
+  }
+ ],
+ "1047": [
+  {
+   "n": "savinglee",
+   "yt": "https://www.youtube.com/@savingleeMR",
+   "s": "21 of the last 30 videos"
+  }
+ ],
+ "1048": [
+  {
+   "n": "Oneiro",
+   "yt": "https://www.youtube.com/@real_oneiro",
+   "s": "27 of the last 30 videos"
+  },
+  {
+   "n": "lolterm",
+   "yt": "https://www.youtube.com/@lolterm",
+   "s": "26 of the last 30 videos",
+   "tw": "https://www.twitch.tv/term_"
+  },
+  {
+   "n": "TAP13",
+   "yt": "https://www.youtube.com/@TAP13",
+   "s": "23 of the last 30 videos",
+   "tw": "https://www.twitch.tv/tap_"
+  },
+  {
+   "n": "HalftimeMike",
+   "yt": "https://www.youtube.com/@HalftimeMike",
+   "s": "9 of the last 30 videos"
+  }
+ ],
+ "1049": [
+  {
+   "n": "JUSTBULLA",
+   "yt": "https://www.youtube.com/@JUSTBULLA",
+   "s": "23 of the last 30 videos",
+   "tw": "https://www.twitch.tv/justbulla"
+  },
+  {
+   "n": "leftssmr",
+   "yt": "https://www.youtube.com/@leftssmr",
+   "s": "9 of the last 12 videos"
+  },
+  {
+   "n": "TeamCaptain",
+   "u": "https://www.twitch.tv/teamcaptain001"
+  }
+ ],
+ "1050": [
+  {
+   "n": "Vicisity",
+   "yt": "https://www.youtube.com/@vicisity",
+   "s": "11 of the last 30 videos"
+  },
+  {
+   "n": "Subin Marvel Rivals",
+   "yt": "https://www.youtube.com/@SubinMarvel",
+   "s": "11 of the last 30 videos"
+  }
+ ],
+ "1052": [
+  {
+   "n": "nootle",
+   "yt": "https://www.youtube.com/@nootle95",
+   "s": "30 of the last 30 videos",
+   "tw": "https://www.twitch.tv/nootle95"
+  },
+  {
+   "n": "XuonreaMR",
+   "yt": "https://www.youtube.com/@XuonreaMR",
+   "s": "21 of the last 30 videos",
+   "tw": "https://www.twitch.tv/xuonreamr"
+  },
+  {
+   "n": "Ricey",
+   "yt": "https://www.youtube.com/@riceyvx",
+   "s": "18 of the last 30 videos",
+   "tw": "https://www.twitch.tv/riceyvv"
+  },
+  {
+   "n": "Nightsss",
+   "yt": "https://www.youtube.com/@Nightsuuu",
+   "s": "10 of the last 28 videos",
+   "tw": "https://www.twitch.tv/nightsvx"
+  }
+ ],
+ "1054": [
+  {
+   "n": "PunK",
+   "yt": "https://www.youtube.com/@Punker10",
+   "s": "19 of the last 30 videos"
+  }
+ ],
+ "1055": [
+  {
+   "n": "Numb Boula",
+   "yt": "https://www.youtube.com/@NumbBoula",
+   "s": "29 of the last 30 videos",
+   "tw": "https://www.twitch.tv/numbboula"
+  },
+  {
+   "n": "GodlyNewb",
+   "yt": "https://www.youtube.com/@GodlyNewbMR",
+   "s": "22 of the last 30 videos"
+  },
+  {
+   "n": "Nightsss",
+   "yt": "https://www.youtube.com/@Nightsuuu",
+   "s": "13 of the last 28 videos",
+   "tw": "https://www.twitch.tv/nightsvx"
+  }
+ ],
+ "1056": [
+  {
+   "n": "Fumiata",
+   "yt": "https://www.youtube.com/@fumiata",
+   "s": "20 of the last 30 videos",
+   "tw": "https://www.twitch.tv/fumiata"
+  }
+ ],
+ "1057": [
+  {
+   "n": "Jumps",
+   "yt": "https://www.youtube.com/@Jumps_MR",
+   "s": "26 of the last 30 videos",
+   "tw": "https://www.twitch.tv/jumps_mr"
+  },
+  {
+   "n": "DylanDubs",
+   "yt": "https://www.youtube.com/@DylanDubs",
+   "s": "9 of the last 30 videos",
+   "tw": "https://www.twitch.tv/dylandubs"
+  }
+ ],
+ "1060": [
+  {
+   "n": "kayjii",
+   "yt": "https://www.youtube.com/@kayjii",
+   "s": "21 of the last 30 videos",
+   "tw": "https://www.twitch.tv/kayjii"
+  }
+ ],
+ "1061": [
+  {
+   "n": "Lazarus",
+   "yt": "https://www.youtube.com/@IIazarus",
+   "s": "20 of the last 30 videos"
+  }
+ ],
+ "1062": [
+  {
+   "n": "LampZadd",
+   "yt": "https://www.youtube.com/@lampzadd",
+   "s": "13 of the last 30 videos"
+  },
+  {
+   "n": "Gamma48",
+   "yt": "https://www.youtube.com/@Gamma48-p",
+   "s": "12 of the last 30 videos"
+  }
+ ],
+ "1063": [
+  {
+   "n": "pluhz",
+   "yt": "https://www.youtube.com/@pluhhz",
+   "s": "22 of the last 26 videos",
+   "tw": "https://www.twitch.tv/pluhz"
+  }
+ ],
+ "1064": [
+  {
+   "n": "OhItsRJ",
+   "yt": "https://www.youtube.com/@Ohhitsrj",
+   "s": "13 of the last 30 videos"
+  }
+ ],
+ "1065": [
+  {
+   "n": "CringeAlarm",
+   "yt": "https://www.youtube.com/@CringeAlarmm",
+   "s": "25 of the last 30 videos",
+   "tw": "https://www.twitch.tv/cringealarm"
+  },
+  {
+   "n": "SillySphark",
+   "yt": "https://www.youtube.com/@SillySphark",
+   "s": "14 of the last 30 videos",
+   "tw": "https://www.twitch.tv/sillysphark"
+  },
+  {
+   "n": "Wizbay",
+   "yt": "https://www.youtube.com/@mr.wizbay",
+   "s": "14 of the last 30 videos",
+   "tw": "https://www.twitch.tv/wizbay_live"
+  }
+ ],
+ "1067": [
+  {
+   "n": "Purpo",
+   "yt": "https://www.youtube.com/@PurpoRain.",
+   "s": "11 of the last 30 videos"
+  },
+  {
+   "n": "AkaFlexMR",
+   "yt": "https://www.youtube.com/@akaflexz",
+   "s": "10 of the last 14 videos"
+  }
+ ],
+ "1071": [
+  {
+   "n": "mikesaboveu",
+   "yt": "https://www.youtube.com/@mikesaboveu",
+   "s": "9 of the last 30 videos",
+   "tw": "https://www.twitch.tv/mikesaboveu"
+  }
+ ]
 }

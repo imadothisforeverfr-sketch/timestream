@@ -43,6 +43,9 @@ namespace RivalsCompanion
         internal string BridgeScriptUrl { get { return "http://127.0.0.1:" + BridgePort + "/timestream-rivalsvision.user.js"; } }
         static readonly Regex bridgePath = new Regex(@"^/api/players/(\d{1,18})/(summary|analysis|matches)(\?[A-Za-z0-9_=&%.,-]*)?$");
 
+        // 2.0.6: one match's review, or the comparison numbers for one hero (Review206.cs). Checked for your own ID before anything is kept.
+        static readonly Regex reviewPath = new Regex(@"^/api/(?:matches/([0-9_]{8,80})/analysis|breakdown/averages\?hero=(\d{4,5}))$");
+
         string BridgeKey()
         {
             string f = System.IO.Path.Combine(root, "data", "bridge.key");
@@ -105,7 +108,7 @@ namespace RivalsCompanion
                 string dest = hv("Sec-Fetch-Dest").ToLowerInvariant();
                 if (dest != "" && dest != "document") { BridgeReply(ns, 403, "open this address in the browser's address bar"); return; }
                 string uid = J.S(cfg, "player_id");
-                if (!uidOk.IsMatch(uid)) { BridgeReply(ns, 409, "Set your player ID in Timestream first (PLAYER in the top bar)."); return; }
+                if (!uidOk.IsMatch(uid)) { BridgeReply(ns, 409, "Set your player ID in Timestream first (the player icon at the top)."); return; }
                 BridgeReply(ns, 200, BridgeUserScript(key, uid, BridgePort), "text/plain; charset=utf-8");
                 return;
             }
@@ -134,6 +137,8 @@ namespace RivalsCompanion
         // Checks and saves one piece of player data; returns null when kept, else why not. Runs off the UI thread.
         internal string BridgeTake(string path, string json)
         {
+            var rm = reviewPath.Match(path ?? "");
+            if (rm.Success) return rm.Groups[1].Success ? TakeReview206("review", rm.Groups[1].Value, json) : TakeReview206("averages", rm.Groups[2].Value.Substring(0, 4), json);
             var m = bridgePath.Match(path ?? "");
             if (!m.Success) return "not a player data address";
             if (m.Groups[1].Value != J.S(cfg, "player_id")) return "not your player";
@@ -264,11 +269,11 @@ namespace RivalsCompanion
             {
                 Uri u; if (!Uri.TryCreate(J.S(J.G(en, "request"), "url"), UriKind.Absolute, out u)) continue;
                 if (u.Host != "rivalsvision.com" || u.Scheme != "https") continue;
-                var m = bridgePath.Match(u.PathAndQuery); if (!m.Success) continue;
+                var m = bridgePath.Match(u.PathAndQuery); bool rv6 = reviewPath.IsMatch(u.PathAndQuery); if (!m.Success && !rv6) continue;
                 var resp = J.G(en, "response"); if (J.N(resp, "status") != 200) continue;
                 var ct = J.G(resp, "content"); string body = J.S(ct, "text"); if (body == "") continue;
                 if (J.S(ct, "encoding") == "base64") { try { body = Encoding.UTF8.GetString(Convert.FromBase64String(body)); } catch { continue; } }
-                string kind = m.Groups[2].Value, at = J.S(en, "startedDateTime");
+                string kind = rv6 ? u.PathAndQuery : m.Groups[2].Value, at = J.S(en, "startedDateTime");
                 Tuple<string, string, string> was;
                 if (!best.TryGetValue(kind + m.Groups[3].Value, out was) || string.CompareOrdinal(at, was.Item1) > 0) best[kind + m.Groups[3].Value] = Tuple.Create(at, u.PathAndQuery, body);
             }
@@ -285,12 +290,12 @@ namespace RivalsCompanion
             return "Couldn't import " + System.IO.Path.GetFileName(f) + ": " + why + ". Renamed it .not-imported.har; delete it when done (it can hold your browser cookies).";
         }
 
-        // ---- MATCH tab: "▸ HOW TO" drop-down, under PLAN THIS MATCH. Everything about live match and the browser helper, step by step.
-        bool howOpen, howRvOpen;
+        // ---- MATCH tab: "▸ HOW TO" drop-down, under PLAN THIS MATCH. Where your games come from, step by step.
+        bool howOpen;
         void HowToSection(StackPanel sp)
         {
             var hdr = U.Row(U.T((howOpen ? "▾" : "▸") + " HOW TO", 12.5, P.Orange, FontWeights.Bold),
-                U.T("   your own data first; RivalsVision only as a fallback", 11.5, P.Dim2));
+                U.T("   where your games come from", 11.5, P.Dim2));
             hdr.Margin = new Thickness(0, 4, 0, 4); hdr.Tag = "match:howto"; U.Click(hdr, () => { howOpen = !howOpen; RenderLive(); });
             sp.Children.Add(hdr);
             if (!howOpen) return;
@@ -300,57 +305,16 @@ namespace RivalsCompanion
             Action<string> small = t => { var x = U.T(t, 11.5, P.Dim2); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, 2, 0, 2); box.Children.Add(x); };
 
             head("1. LOCAL FIRST (on this PC, nothing sent anywhere)");
-            line("• Collector inbox: a local collector drops match-ingest.v1 files into %AppData%\\Timestream\\inbox. Good files move to inbox\\done, bad ones (or files with another player's ID) to inbox\\rejected with a .why.txt. Turn it on in Settings > COLLECTOR (optional, off by default)." + (ingest != null ? "  Inbox: ON." : "  Inbox: off."));
-            line("• READ MY SCREEN NOW (MATCH, or the hotkey) reads your end-of-match screen on the game's monitor. Then confirm YOUR LINE so it counts as your stat line.");
-            line("• Your recordings: ▶ ATTACH MY VIDEO on a saved game links your own clip; add markers (death, ult ready / used, round start, clip, note) on COACH'S READ, and every time seeks the video or copies the time + Replay ID.");
-            small("Healing received, damage boost, ability breakdown and who killed whom stay \"Not captured locally\" here: a collector file of your own fills them (STATS > CAPTURE PATHS says how).");
+            line("• The collector (optional, off by default): a separate program that saves a file after each match. Turn it on in Settings > Collector. A file Timestream can't use is set aside with the reason." + (ingest != null ? "  It is on now." : "  It is off now."));
+            line("• A replay file: export your own game from RivalsData's replay viewer and use \"+ Replay\" on the game. It gives the most detail.\n• The screen reader: press the hotkey on the end-of-match scoreboard, check your line, then save.");
+            line("• Your own recording: attach it to a saved game under Coach & map. Every time you click there opens the video at that moment.");
+            small("You > Stats lists which numbers are missing and what fills them.");
 
-            head("2. LIVE MATCH (works by itself)");
-            line("• Set your player ID once: PLAYER in the top bar (the number on your RivalsVision profile address).");
-            line("• Live match is on by default. Settings > MATCH turns it off or on.");
-            line("• Timestream checks your public RivalsVision page every 60 seconds while Marvel Rivals is running and every 10 minutes otherwise, from any tab (CHECK NOW for right away).");
-            line("• Each recent game shows its replay code: COPY it, then in Marvel Rivals go to Career > Replays and paste it. ☆ SAVE keeps the code in Timestream.");
-            line("• ▸ SCOREBOARD opens both teams, bans and K/D/A. ▸ PLAN THIS MATCH: click your hero and theirs for counters and swaps.");
-            small("Your games, stats and win rates: press ⟳ REFRESH on STATS / MY POOL / RANKED PLAN. It re-reads everything RivalsVision shows publicly.");
-
-            // 2.0: everything about RivalsVision's own data is an opt-in fallback, collapsed by default
-            var rvh = U.T((howRvOpen ? "▾" : "▸") + " RIVALSVISION FALLBACK (optional)", 12, P.Dim, FontWeights.Bold); rvh.Margin = new Thickness(0, 12, 0, 2); rvh.Tag = "match:howto:rv"; rvh.Cursor = System.Windows.Input.Cursors.Hand;
-            rvh.ToolTip = "Only if you also want RivalsVision's own numbers: the browser helper, the clipboard and network-log ways"; U.Click(rvh, () => { howRvOpen = !howRvOpen; RenderLive(); }); box.Children.Add(rvh);
-            if (!howRvOpen) { small("Collapsed: Timestream works without it. Open it only if you want RivalsVision's own numbers too."); sp.Children.Add(box); return; }
-            head("3. WHY SOME THINGS GO OLD (RivalsVision fallback)");
-            line("• RivalsVision only re-reads your account when YOUR browser opens your profile on its site. Timestream can't ask it to.");
-            line("• RivalsVision's replay analysis (impact, game reviews, how you died) is no longer on its public pages: its site loads it in your browser only.");
-            small("Only if you want RivalsVision's own numbers too: your browser can hand them to Timestream. Three ways, all optional; the local ways above don't need any of them.");
-
-            head("4. FALLBACK A: THE BROWSER HELPER");
-            line("1) Install the Tampermonkey extension in your browser (Chrome, Edge, Firefox or Opera).");
-            line("2) With Timestream open, press INSTALL BROWSER HELPER below. Your browser opens it and Tampermonkey shows an Install button: press it.");
-            small("Chrome / Edge: if Tampermonkey says userscripts are blocked, turn on Developer mode on the extensions page (or \"Allow User Scripts\" in Tampermonkey's details).");
-            small("If your browser shows the helper as plain text instead of an Install page (Firefox does this): press Ctrl+A, Ctrl+C on that page, then Tampermonkey icon > Create a new script, select all, paste, and press Ctrl+S.");
-            line("3) From now on, open your profile on RivalsVision (OPEN MY RIVALSVISION PROFILE). The page re-reads your account and loads your analysis, and the helper passes that same data to Timestream. The status bar says \"Got your … from RivalsVision in your browser ✔\".");
-            small("It only passes on YOUR player data (your ID), only to this PC (127.0.0.1), with a secret key only your copy knows. It sends nothing to RivalsVision.");
-
-            head("5. FALLBACK B: THE CLIPBOARD (automatic)");
-            line("• If the helper can't reach Timestream (Timestream closed, or something blocked it), it copies your data to the clipboard instead.");
-            line("• Or do it by hand: on your RivalsVision profile, click the Tampermonkey icon > \"Copy my data for Timestream\".");
-            line("• Timestream notices it on the clipboard within 2 seconds and reads it in. Nothing else on your clipboard is ever read in.");
-
-            head("6. FALLBACK C: A NETWORK LOG FILE (no extension needed)");
-            line("1) Open your profile on RivalsVision, press F12 and pick the Network tab.");
-            line("2) Reload the page (F5) and wait until it has loaded (your stats and analysis show).");
-            line("3) In the Network tab, the ⤓ (Export HAR) button, or right-click any row > Save all as HAR. Save it into Timestream's imports folder (OPEN IMPORTS FOLDER).");
-            line("4) Timestream reads it within a few seconds and then deletes it, because a network log can hold your browser's cookies.");
-            small("If it had nothing usable, it's renamed .not-imported.har and the status bar says why. Delete that one yourself.");
-
-            var br = U.Wrap(); br.Margin = new Thickness(0, 12, 0, 4);
-            Action<string, Action, bool> btn = (t, a, hot) => { var b = U.Button(t, a, hot); b.Margin = new Thickness(0, 0, 8, 6); br.Children.Add(b); };
-            btn("INSTALL BROWSER HELPER", () => { if (!uidOk.IsMatch(J.S(cfg, "player_id"))) { SetStatus("Set your player ID first (PLAYER in the top bar)."); return; } if (bridge == null) StartBridge(); Open(BridgeScriptUrl); }, true);
-            btn("GET TAMPERMONKEY ↗", () => Open("https://www.tampermonkey.net/"), false);
-            if (WebOn) btn("OPEN MY RIVALSVISION PROFILE ↗", () => Open("https://rivalsvision.com/player/" + J.S(cfg, "player_id") + "?season=all"), false);
-            btn("OPEN IMPORTS FOLDER", () => { try { Directory.CreateDirectory(ImportsDir); Process.Start("explorer.exe", "\"" + ImportsDir + "\""); } catch { } }, false);
-            box.Children.Add(br);
-            string got = bridgeLast == DateTime.MinValue ? "Nothing passed on from your browser since Timestream started." : "Last data from your browser: " + AgoText((DateTime.Now - bridgeLast).TotalSeconds) + ".";
-            small(got + (BridgeOn ? (bridge != null ? "  Helper listening on 127.0.0.1:" + BridgePort + "." : "  Helper not listening (the clipboard and imports folder still work).") : "  Live match is off in Settings, so the helper is off too."));
+            head("2. AFTER A MATCH");
+            line("• A new collector file shows up in Matches and You within a few seconds, without a click.");
+            line("• A scoreboard gives your numbers next to your usual. A replay file, or the collector's in-match reading, adds the fights, who killed you, and what your ults got.");
+            line("• Next game: Heroes > Counter pick shows what to play into their team.");
+            small(InboxStatus());
             sp.Children.Add(box);
         }
 
@@ -359,7 +323,7 @@ namespace RivalsCompanion
             return @"// ==UserScript==
 // @name         Timestream: RivalsVision to the app
 // @namespace    timestream
-// @version      1.0
+// @version      1.1
 // @description  While rivalsvision.com is open, passes YOUR player data (as the page loads it for you) to Timestream on this PC. Sends nothing to RivalsVision.
 // @match        https://rivalsvision.com/*
 // @run-at       document-start
@@ -373,6 +337,7 @@ namespace RivalsCompanion
   'use strict';
   var KEY = '" + key + @"', UID = '" + uid + @"', TO = 'http://127.0.0.1:" + port + @"/rv';
   var want = /^\/api\/players\/(\d+)\/(summary|analysis|matches)(\?.*)?$/;
+  var want2 = /^\/api\/(matches\/[0-9_]+\/analysis|breakdown\/averages\?hero=\d+)$/;   // a match you open, and the comparison numbers for its hero
   var seen = {};   // newest copy of each part, for the clipboard way
   function toClipboard() {
     var items = Object.keys(seen).map(function (k) { return seen[k]; });
@@ -381,7 +346,7 @@ namespace RivalsCompanion
     return true;
   }
   function send(path, text) {
-    seen[want.exec(path)[2]] = { path: path, body: text };
+    var k = want.exec(path); seen[k ? k[2] : path.indexOf('averages') > 0 ? 'averages' : 'review'] = { path: path, body: text };
     var fail = function () { toClipboard(); };   // the app isn't listening (closed, or blocked): Timestream reads the clipboard instead
     GM_xmlhttpRequest({ method: 'POST', url: TO, data: text, timeout: 8000, onerror: fail, ontimeout: fail,
       onload: function (r) { if (r.status !== 200 && r.status !== 422) fail(); },
@@ -390,12 +355,21 @@ namespace RivalsCompanion
   GM_registerMenuCommand('Copy my data for Timestream', function () {
     if (!toClipboard()) alert('Timestream: open your RivalsVision profile first, then try again.');
   });
+  // a match page: only when you played in it; every other player's name and ID is taken out here, before it leaves the page
+  function mine(text) {
+    var d = JSON.parse(text), a = d.analysis, ps = a && a.players; if (!Array.isArray(ps)) return null;
+    if (!ps.some(function (p) { return String(p.uid) === UID; })) return null;
+    ps.forEach(function (p) { delete p.name; delete p.serverTruth; if (String(p.uid) !== UID) delete p.uid; });
+    delete a.serverTruth; delete a.projection; delete a.roleReview; delete d.record; delete d.tags;
+    return JSON.stringify(d, function (k, v) { return k === 'explain' || k === 'evidence' || k === 'title' || k === 'text' ? undefined : v; });
+  }
   function check(url, text) {
     try {
       var u = new URL(url, location.href);
       if (u.origin !== location.origin) return;
       var p = u.pathname + u.search, m = want.exec(p);
       if (m && m[1] === UID) send(p, text);
+      if (want2.test(p)) { var t = p.indexOf('averages') > 0 ? text : mine(text); if (t) send(p, t); }
     } catch (e) { }
   }
   var w = unsafeWindow, own = w.fetch;
@@ -403,7 +377,7 @@ namespace RivalsCompanion
     var pr = own.apply(this, arguments);
     try {
       var url = typeof input === 'string' ? input : (input && input.url) || String(input);
-      if (want.test(new URL(url, location.href).pathname)) pr.then(function (r) { if (r.ok) r.clone().text().then(function (t) { check(url, t); }); }, function () { });
+      var q = new URL(url, location.href); if (want.test(q.pathname) || want2.test(q.pathname + q.search)) pr.then(function (r) { if (r.ok) r.clone().text().then(function (t) { check(url, t); }); }, function () { });
     } catch (e) { }
     return pr;
   };
