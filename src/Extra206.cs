@@ -87,8 +87,8 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ the trainer's questions
-        internal static readonly string[][] QuizKinds206 = { new[] { "", "EVERYTHING" }, new[] { "Cooldown", "COOLDOWNS" }, new[] { "Damage", "DAMAGE" }, new[] { "Healing", "HEALING" }, new[] { "Duration", "DURATIONS" }, new[] { "Whose", "WHOSE ABILITY" }, new[] { "Pair", "TEAM-UPS" } };
-        internal class Fact206 { public string Id, Kind, Ask, Unit, Hero; public double V; public string Answer; }
+        internal static readonly string[][] QuizKinds206 = { new[] { "", "EVERYTHING" }, new[] { "Cooldown", "COOLDOWNS" }, new[] { "Damage", "DAMAGE" }, new[] { "Healing", "HEALING" }, new[] { "Duration", "DURATIONS" }, new[] { "Whose", "WHOSE ABILITY" }, new[] { "Pair", "TEAM-UPS" }, new[] { "Sense", "GAME SENSE" } };
+        internal class Fact206 { public string Id, Kind, Ask, Unit, Hero, Why = ""; public double V; public string Answer; public string[] Wrong; }
         static readonly Regex factRx206 = new Regex(@"^\s*(\d+(?:\.\d+)?)\s*(/s|s|m|%)?(?: (?:damage|health) per round)?\s*$", RegexOptions.CultureInvariant);
         internal static bool FactValue206(string t, out double v, out string unit) { var m = factRx206.Match(t ?? ""); unit = m.Success ? m.Groups[2].Value : ""; v = double.NaN; return m.Success && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0; }
         List<Fact206> facts206; object factsFor206;
@@ -101,6 +101,7 @@ namespace RivalsCompanion
                 foreach (var r in J.A(a, "st").Select(J.Arr).Where(r => r.Length == 2)) { string lab = Convert.ToString(r[0], CultureInfo.InvariantCulture), unit; string[] kd; double v; if (!kinds.TryGetValue(lab, out kd) || !FactValue206(Convert.ToString(r[1], CultureInfo.InvariantCulture), out v, out unit)) continue; l.Add(new Fact206 { Id = h.Id + "|" + n + "|" + lab, Kind = kd[0], Hero = h.Id, Unit = unit, V = v, Ask = h.Name + (k != "" ? " · " + k : "") + " · " + n + ": " + kd[1], Answer = FactText206(v, unit) }); }
             }
             var tu = J.G(J.G(D, "teamUps"), "rows") as Dictionary<string, object>; if (tu != null) foreach (var r in tu.Values) { var ids = J.A(r, "heroes").Select(x => Get(Convert.ToString(x, CultureInfo.InvariantCulture))).Where(x => x != null).ToList(); if (ids.Count == 2) l.Add(new Fact206 { Id = "pair|" + J.S(r, "n"), Kind = "Pair", Hero = ids[1].Id, Ask = "Who shares the team-up \"" + J.S(r, "n") + "\" with " + ids[0].Name + "?", Answer = ids[1].Name }); }
+            for (int i = 0; i < Sense302.All.Length; i++) { var q = Sense302.All[i]; l.Add(new Fact206 { Id = "sense|" + q[0], Kind = "Sense", Hero = "", Unit = "", Ask = q[0], Answer = q[1], Wrong = new[] { q[2], q[3], q[4] }, Why = q[5] }); }   // 3.0.2 (Sense302.cs)
             facts206 = l.GroupBy(f => f.Id).Select(q => q.First()).ToList(); factsFor206 = D; return facts206;
         }
         static string FactText206(double v, string unit) { return v.ToString("0.##", CultureInfo.InvariantCulture) + (unit == "" ? "" : unit == "/s" ? " per second" : unit == "%" ? "%" : " " + unit); }
@@ -111,6 +112,7 @@ namespace RivalsCompanion
         }
         internal string[] FactOptions206(Fact206 f, List<Fact206> all, Random rnd)
         {
+            if (f.Wrong != null) return f.Wrong.Concat(new[] { f.Answer }).OrderBy(x => rnd.Next()).ToArray();
             var names = f.Kind == "Whose" || f.Kind == "Pair"; List<string> wrong; if (names) { var me = Get(f.Hero); var other = heroes.Where(h => h.Name != f.Answer && !f.Ask.Contains(h.Name)).ToList(); wrong = other.Where(h => me != null && h.Role == me.Role).OrderBy(h => rnd.Next()).Concat(other.OrderBy(h => rnd.Next())).Select(h => h.Name).Distinct().Take(3).ToList(); return wrong.Concat(new[] { f.Answer }).OrderBy(x => rnd.Next()).ToArray(); }
             var vs = all.Where(x => x.Kind == f.Kind && x.Unit == f.Unit && x.V != f.V).Select(x => x.V).Distinct().OrderBy(v => Math.Abs(v - f.V)).Take(6).OrderBy(v => rnd.Next()).Take(3).Concat(new[] { f.V }).OrderBy(v => v).ToList(); return vs.Select(v => FactText206(v, f.Unit)).ToArray();
         }
@@ -121,12 +123,12 @@ namespace RivalsCompanion
         {
             var host = new StackPanel { Tag = "guide:trainer206" }; Action draw = null; draw = () =>
             {
-                host.Children.Clear(); host.Children.Add(U.Section("Ability trainer")); var kinds = U.Wrap(); kinds.Margin = new Thickness(0, 0, 0, 6); foreach (var k in QuizKinds206) { string key = k[0]; var b = U.SubTab(k[1], quizKind206 == key, () => { quizKind206 = key; draw(); }, 11); b.Tag = "trainer:kind:" + key; kinds.Children.Add(b); } host.Children.Add(kinds);
+                host.Children.Clear(); host.Children.Add(U.Section("Trainer")); var kinds = U.Wrap(); kinds.Margin = new Thickness(0, 0, 0, 6); foreach (var k in QuizKinds206) { string key = k[0]; var b = U.SubTab(k[1], quizKind206 == key, () => { quizKind206 = key; draw(); }, 11); b.Tag = "trainer:kind:" + key; kinds.Children.Add(b); } host.Children.Add(kinds);
                 var all = Facts206(); var l = all.Where(f => quizKind206 == "" || f.Kind == quizKind206).ToList(); Fact206 q = null; string[] op = null; for (int i = 0; i < 12 && (op == null || op.Length != 4 || op.Distinct().Count() != 4); i++) { q = PickFact206(l, QuizMiss206, quizRnd206); if (q == null) break; op = FactOptions206(q, all, quizRnd206); }
                 if (q == null || op == null || op.Length != 4) { host.Children.Add(U.T("Needs the hero pages: press Update at the top once.", 13, P.Dim)); return; }
                 var t = U.T(q.Ask, 14, P.Text, FontWeights.SemiBold); t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Center; t.Tag = "trainer:q"; var hero = Get(q.Hero); if (hero != null && q.Kind != "Whose" && q.Kind != "Pair") { var r0 = U.Cols(-40, 1); r0.Children.Add(U.At(U.Avatar(hero, 30), 0)); r0.Children.Add(U.At(t, 1)); r0.Margin = new Thickness(0, 4, 0, 6); host.Children.Add(r0); } else { t.Margin = new Thickness(0, 4, 0, 6); host.Children.Add(t); }
                 var res = U.T(quizTotal206 > 0 ? quizRight206 + " of " + quizTotal206 + " right" : "Pick an answer. What you get wrong comes back more often.", 12.5, P.Dim); res.Tag = "trainer:result"; res.TextWrapping = TextWrapping.Wrap; var row = U.Wrap(); row.Margin = new Thickness(0, 0, 0, 4); bool answered = false;
-                for (int i = 0; i < 4; i++) { string o = op[i]; var b = U.Button(o, () => { if (answered) return; answered = true; quizTotal206++; bool ok = o == q.Answer; if (ok) quizRight206++; QuizMark206(QuizMiss206, q.Id, ok); SaveState(); res.Text = (ok ? "Right: " : "No, it's ") + q.Answer + ".  " + quizRight206 + " of " + quizTotal206 + " right"; res.Foreground = ok ? (Brush)P.Green : P.Orange; }); b.Tag = "trainer:a" + i; row.Children.Add(b); }
+                for (int i = 0; i < 4; i++) { string o = op[i]; var b = U.Button(o, () => { if (answered) return; answered = true; quizTotal206++; bool ok = o == q.Answer; if (ok) quizRight206++; QuizMark206(QuizMiss206, q.Id, ok); SaveState(); res.Text = (ok ? "Right: " : "No, it's ") + q.Answer + ".  " + quizRight206 + " of " + quizTotal206 + " right" + (q.Why == "" ? "" : "\n" + q.Why); res.Foreground = ok ? (Brush)P.Green : P.Orange; }); b.Tag = "trainer:a" + i; row.Children.Add(b); }
                 host.Children.Add(row); host.Children.Add(res); var nx = U.Button("Next", () => draw()); nx.Tag = "trainer:next"; var nr = U.Row(nx); nr.Margin = new Thickness(0, 6, 0, 0); int left = QuizMiss206.Count; if (left > 0) { var lt = U.T(left + (left == 1 ? " answer" : " answers") + " to practise", 12, P.Dim); lt.VerticalAlignment = VerticalAlignment.Center; lt.Margin = new Thickness(10, 0, 0, 0); nr.Children.Add(lt); } host.Children.Add(nr);
             }; draw(); return U.Card(host);
         }

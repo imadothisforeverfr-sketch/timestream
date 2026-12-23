@@ -34,6 +34,11 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("3.0.2", "2026-12-23", "Time on every hero, and games without a scoreboard",
+                "Swapped heroes? With collector 0.9.2 the match page shows how long you played each one, and your stats count each hero by its real share of the game.",
+                "A game you left before the scoreboard is now listed too, marked \"no numbers\". It counts as played, won or lost, but never in your averages.",
+                "The trainer has a new part, Game sense: 36 situations with the reason behind the best answer.",
+                "Collector 0.9.2 finds the killer more often when the name in the kill feed was only partly read. It installs by itself while the collector is on."),
             new PatchNote("3.0.1", "2026-12-23", "The collector updates itself, and saves games it used to lose",
                 "While the collector is on, Timestream keeps it up to date by itself: it looks when Timestream starts, right after a game and every four hours, never during a game. A switch in Settings > Collector turns that off.",
                 "Collector 0.9.1: a game is no longer lost when the end scoreboard closes before VICTORY or DEFEAT is up.",

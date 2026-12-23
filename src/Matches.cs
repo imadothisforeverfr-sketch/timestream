@@ -39,7 +39,7 @@ namespace RivalsCompanion
 
         List<object> GamesFor(string f)
         {
-            var all = J.A(J.G(D, "player"), "recent").ToList(); Func<object, string, bool> mode = (m, w) => J.S(m, "mode").IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+            var all = Recent302(); Func<object, string, bool> mode = (m, w) => J.S(m, "mode").IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
             if (f == "Ranked") return all.Where(m => mode(m, "ranked") || mode(m, "competitive")).ToList(); if (f == "Quick Play") return all.Where(m => mode(m, "quick")).ToList();
             if (f == "Saved") return all.Where(m => KeptByYou206(J.S(m, "id"))).ToList(); if (f == "Solo" || f == "Duo" || f == "Stack") { var ids = new HashSet<string>(LiveFilterRows(all.Select(LiveRowOf).Where(x => x != null).ToList(), f).Select(x => x.Id)); return all.Where(m => ids.Contains(J.S(m, "id"))).ToList(); }
             if (f == "Reviewed") return all.Where(m => HasReview206(J.S(m, "id"))).ToList(); return all;
@@ -73,7 +73,7 @@ namespace RivalsCompanion
             var g = U.Cols(-3, -38, 1, -34); g.Children.Add(new Border { Background = o == "win" ? (Brush)P.Green : o == "loss" ? P.Red : P.Dim2, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 4, 0, 4) });
             if (h != null) { var av = U.Avatar(h, 28); av.HorizontalAlignment = HorizontalAlignment.Center; av.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(U.At(av, 1)); }
             var name = U.T((h == null ? "Unknown hero" : h.Name) + (segs.Count > 1 ? " +" + (segs.Count - 1) : ""), 13, P.Text, FontWeights.SemiBold); name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
-            var kda = U.T("  " + J.S(m, "k") + "/" + J.S(m, "d") + "/" + J.S(m, "a"), 12.5, P.Dim); kda.TextWrapping = TextWrapping.NoWrap; var l1 = new DockPanel(); DockPanel.SetDock(kda, Dock.Right); l1.Children.Add(kda); l1.Children.Add(name);
+            var kda = U.T(double.IsNaN(J.N(m, "k")) ? "  no numbers" : "  " + J.S(m, "k") + "/" + J.S(m, "d") + "/" + J.S(m, "a"), 12.5, P.Dim); if (double.IsNaN(J.N(m, "k"))) kda.ToolTip = "You left before the scoreboard, so your kills, deaths and assists aren't known. The game counts as played, not in your averages."; kda.TextWrapping = TextWrapping.NoWrap; var l1 = new DockPanel(); DockPanel.SetDock(kda, Dock.Right); l1.Children.Add(kda); l1.Children.Add(name);
             var sub = U.T((J.S(m, "map") != "" ? J.S(m, "map") : "Unknown map") + " · " + ShortMode(J.S(m, "mode")), 11.5, P.Dim2); sub.TextWrapping = TextWrapping.NoWrap; sub.TextTrimming = TextTrimming.CharacterEllipsis;
             bool rev = HasReview206(id); var l2 = new DockPanel(); Action<string, Brush, string, string> bit = (x, br, tip, tag) => { var t = U.T(x, 11, br, FontWeights.SemiBold); t.TextWrapping = TextWrapping.NoWrap; t.Margin = new Thickness(7, 0, 0, 0); t.ToolTip = tip; t.Tag = tag; DockPanel.SetDock(t, Dock.Right); l2.Children.Add(t); };
             // right to left: how much we know about the game, rank points, place, MVP / SVP

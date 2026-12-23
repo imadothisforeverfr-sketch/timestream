@@ -17,19 +17,34 @@ namespace RivalsCompanion
         bool OnMatches206 { get { return page == "match" || page == "session"; } }
         List<object> SessionGames206()
         {
-            var g = SessionGroups(J.A(J.G(D, "player"), "recent"), 45 * 60); return g.Count == 0 ? new List<object>() : g[0];
+            var g = SessionGroups(Recent302(), 45 * 60); return g.Count == 0 ? new List<object>() : g[0];
         }
+        // 3.0.2: every game for the lists: the saved ones, and those the collector saw without your numbers (you left before the scoreboard).
+        // Those count as played, won or lost, but never towards kills, averages or scores: build.py doesn't get them.
+        internal List<object> Recent302() { return WithBare302(J.A(J.G(D, "player"), "recent"), InboxMatchesRead()); }
+        internal static List<object> WithBare302(object[] recent, Dictionary<string, object> inbox)
+        {
+            var l = recent.ToList(); int n = l.Count;
+            foreach (var kv in inbox)
+            {
+                var e = kv.Value; if (!NoNumbers302(e) || IsGrindMode(J.S(e, "mode"))) continue; double t = J.N(e, "t"); string mid = J.S(e, "matchId"); if (double.IsNaN(t)) continue;
+                if (recent.Any(m => mid != "" && J.S(m, "id") == mid || Math.Abs(J.N(m, "t") - t) <= 120)) continue;   // the match list has it, with numbers
+                l.Add(new Dictionary<string, object> { { "id", "inbox:" + kv.Key }, { "h", J.S(e, "hero") }, { "t", t }, { "mode", J.S(e, "mode") }, { "map", J.S(e, "map") }, { "out", J.S(e, "out") }, { "dur", J.N(e, "dur") }, { "bare", true } });
+            }
+            return l.Count == n ? l : l.OrderByDescending(m => J.N(m, "t")).ToList();
+        }
+        internal static bool NoNumbers302(object e) { return J.G(e, "nk") is bool && (bool)J.G(e, "nk"); }
         // still going: the last game ended less than 45 minutes ago (a long match is on: up to 75)
         internal static bool SessionIsNow206(double lastEnd, double now, bool playing) { return !double.IsNaN(lastEnd) && now - lastEnd <= (playing ? 75 : 45) * 60; }
 
-        internal class SessionSums { public int G, W, L; public double K, D, A, Mins, Impact = double.NaN; public double Kda { get { return G == 0 ? double.NaN : (K + A) / Math.Max(1, D); } } }
+        internal class SessionSums { public int G, W, L; public double K, D, A, Mins, Counted, Impact = double.NaN; public double Kda { get { return G == 0 || Counted == 0 ? double.NaN : (K + A) / Math.Max(1, D); } } }
         internal static SessionSums Sums206(IEnumerable<object> games)
         {
             var s = new SessionSums(); var ie = new List<double>(); Func<object, string, double> n = (m, k) => { double v = J.N(m, k); return double.IsNaN(v) ? 0 : v; };
             foreach (var m in games)
             {
                 s.G++; if (J.S(m, "out") == "win") s.W++; else if (J.S(m, "out") == "loss") s.L++;
-                s.K += n(m, "k"); s.D += n(m, "d"); s.A += n(m, "a"); s.Mins += n(m, "dur") / 60; if (!double.IsNaN(J.N(m, "ie"))) ie.Add(J.N(m, "ie"));
+                s.K += n(m, "k"); s.D += n(m, "d"); s.A += n(m, "a"); s.Mins += n(m, "dur") / 60; if (!double.IsNaN(J.N(m, "k"))) s.Counted += n(m, "dur") / 60; if (!double.IsNaN(J.N(m, "ie"))) ie.Add(J.N(m, "ie"));
             }
             if (ie.Count > 0) s.Impact = ie.Average(); return s;
         }
@@ -65,8 +80,8 @@ namespace RivalsCompanion
             bool cmp = usual.G >= 3; Func<double, string> f1 = v => v.ToString("0.0", inv);
             tile("Won – lost", s.W + " – " + s.L, s.W > s.L ? (Brush)P.Green : s.L > s.W ? P.Red : P.Text, s.W + s.L == 0 ? s.G + (s.G == 1 ? " game" : " games") : Math.Round(100.0 * s.W / (s.W + s.L)) + "% won");
             tile("K / D / A", s.K + " / " + s.D + " / " + s.A, P.Text, s.G + (s.G == 1 ? " game" : " games"));
-            tile("KDA", f1(s.Kda), !cmp ? (Brush)P.Text : s.Kda >= usual.Kda ? P.Green : P.Orange, cmp ? "your usual " + f1(usual.Kda) : "kills + assists per death");
-            bool per = s.Mins >= 1 && usual.Mins >= 1; double d10 = per ? s.D * 10 / s.Mins : double.NaN, u10 = per ? usual.D * 10 / usual.Mins : double.NaN;
+            tile("KDA", double.IsNaN(s.Kda) ? "–" : f1(s.Kda), !cmp || double.IsNaN(s.Kda) ? (Brush)P.Text : s.Kda >= usual.Kda ? P.Green : P.Orange, cmp ? "your usual " + f1(usual.Kda) : "kills + assists per death");
+            bool per = s.Counted >= 1 && usual.Counted >= 1; double d10 = per ? s.D * 10 / s.Counted : double.NaN, u10 = per ? usual.D * 10 / usual.Counted : double.NaN;
             tile("Deaths / 10 min", per ? f1(d10) : "–", !per || !cmp ? (Brush)P.Text : d10 <= u10 ? P.Green : P.Orange, per && cmp ? "your usual " + f1(u10) : "");
             tile("Impact score", double.IsNaN(s.Impact) ? "–" : Math.Round(s.Impact).ToString(inv), double.IsNaN(s.Impact) ? (Brush)P.Dim : IeBrush(s.Impact), double.IsNaN(s.Impact) ? "no scored game yet" : double.IsNaN(usual.Impact) ? "average, of 100" : "your usual " + Math.Round(usual.Impact));
             tile("Time in matches", s.Mins >= 60 ? (int)(s.Mins / 60) + " h " + (int)(s.Mins % 60) + " min" : Math.Round(s.Mins) + " min", P.Text, "");
@@ -98,6 +113,13 @@ namespace RivalsCompanion
                 if (!SessionIsNow206(1000, 1000 + 44 * 60, false) || SessionIsNow206(1000, 1000 + 50 * 60, false) || !SessionIsNow206(1000, 1000 + 50 * 60, true) || SessionIsNow206(1000, 1000 + 80 * 60, true) || SessionIsNow206(double.NaN, 1, true)) throw new Exception("this or last session");
                 Func<string, int, int, int, double, object> g = (o, k, d, a, mins) => new Dictionary<string, object> { { "out", o }, { "k", k }, { "d", d }, { "a", a }, { "dur", mins * 60 } };
                 var s = Sums206(new[] { g("win", 10, 2, 5, 10), g("loss", 5, 3, 0, 20), g("", 1, 0, 0, 5) }); if (s.G != 3 || s.W != 1 || s.L != 1 || s.K != 16 || s.Mins != 35 || Math.Abs(s.Kda - 4.2) > 0.001) throw new Exception("totals");
+                {   // 3.0.2: a game without your numbers counts as played and won, and changes no average; it goes when the match list has the game
+                    var bare = new Dictionary<string, object> { { "m:x", new Dictionary<string, object> { { "nk", true }, { "t", 5000.0 }, { "hero", "1036" }, { "out", "win" }, { "dur", 600.0 }, { "mode", "Quick Play" }, { "matchId", "x" } } }, { "m:y", new Dictionary<string, object> { { "t", 9000.0 }, { "hero", "1036" }, { "k", 3 } } } };
+                    var known = new Dictionary<string, object> { { "id", "a" }, { "t", 1000.0 }, { "out", "loss" }, { "k", 6 }, { "d", 3 }, { "a", 0 }, { "dur", 600.0 } };
+                    var wb = WithBare302(new object[] { known }, bare); if (wb.Count != 2 || J.S(wb[0], "id") != "inbox:m:x") throw new Exception("a game without numbers isn't listed: " + wb.Count);
+                    var sb = Sums206(wb); if (sb.G != 2 || sb.W != 1 || sb.Mins != 20 || sb.Counted != 10 || sb.Kda != 2) throw new Exception("a game without numbers changed the averages");
+                    known["id"] = "x"; if (WithBare302(new object[] { known }, bare).Count != 1) throw new Exception("listed twice"); if (!double.IsNaN(Sums206(new[] { wb[0] }).Kda)) throw new Exception("KDA from nothing"); if (!(GameRow(wb[0]) is FrameworkElement)) throw new Exception("no row");
+                }
                 if (Sums206(new object[0]).G != 0) throw new Exception("no games");
                 var games = SessionGames206(); string kp = page, ki = inspectId, kt = inspectTab; bool kn = narrow; if (games.Count == 0) return;
                 Func<DependencyObject, IEnumerable<DependencyObject>> tree = null; tree = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => tree(c))); Func<string, int> count = t => tree(content).OfType<FrameworkElement>().Count(x => Equals(x.Tag, t));

@@ -976,6 +976,23 @@ def inbox_lines(entries, matches):
             if isinstance(ln.get(a), (int, float)): me[b] = float(ln[a])
         out[u] = {'src': 'stats' if 'fh' in me and 'dmg' in me else 'ocr', 'me': me, 'via': 'inbox'}
     return out
+def inbox_shares(entries, matches):
+    """3.0.2: {match uid: [{'id', 'w'}]} for the games whose heroes the collector timed ('hs'). Same game = the inbox game itself,
+    the same matchId, or a game ending within 120 s that has one of these heroes."""
+    out = {}
+    for key, e in (entries or {}).items():
+        hs = e.get('hs') if isinstance(e, dict) else None
+        if not isinstance(hs, list) or len(hs) < 2: continue
+        t = e.get('t') or 0; mid = str(e.get('matchId') or ''); ids = {str(x.get('id')) for x in hs if isinstance(x, dict)}
+        u = 'inbox:' + str(key) if 'inbox:' + str(key) in matches else mid if mid and mid in matches else next(
+            (u for u, m in matches.items() if isinstance(m, dict) and str(m.get('hero') or '')[:4] in ids and abs((m.get('t') or 0) - t) <= 120), None)
+        if u and u not in out: out[u] = hs
+    return out
+def _check_inbox_shares():
+    hs = [{'id': '1015', 'w': 0.6}, {'id': '1036', 'w': 0.4}]
+    ms = {'inbox:a': {'t': 1}, 'm7': {'t': 8000, 'hero': '1036'}, 'x': {'t': 500, 'hero': '1036'}, 'y': {'t': 900, 'hero': '1048'}}
+    assert inbox_shares({'a': {'t': 1, 'hs': hs}, 'b': {'t': 8000, 'matchId': 'm7', 'hs': hs}, 'c': {'t': 560, 'hs': hs}, 'd': {'t': 900, 'hs': hs}, 'e': {'t': 900}}, ms) == {'inbox:a': hs, 'm7': hs, 'x': hs}
+_check_inbox_shares()
 def _check_inbox_lines():
     ms = {'x': {'t': 1000, 'hero': '1036'}, 'inbox:b': {'t': 5000, 'hero': '1036'}, 'm7': {'t': 8000, 'hero': '1048'}}
     got = inbox_lines({'a': {'t': 1060, 'hero': '1036', 'k': 5, 'd': 2, 'a': 1, 'ln': {'dmg': 9000, 'heal': 0, 'hr': 50}},      # same hero within 120 s: x
@@ -1358,12 +1375,14 @@ def norm_segs(segs):
     return out
 
 
-def hero_segments(m, page_heroes, fix):
+def hero_segments(m, page_heroes, fix, timed=None):
     """Pure: (segments, src). m = the saved match; page_heroes = your hero ids from your own match page or None; fix = your entry in
-    my-matches.json or None. src: 'confirmed' | 'inferred' | 'listed' | ''."""
+    my-matches.json or None; timed = the collector's share per hero or None. src: 'confirmed' | 'measured' | 'inferred' | 'listed' | ''."""
     if isinstance(fix, dict):
         sg = norm_segs(fix.get('heroes'))
         if sg: return sg, 'confirmed'
+    sg = norm_segs(timed)
+    if len(sg) >= 2: return sg, 'measured'   # 3.0.2
     rv = str((m or {}).get('rvHero') or (m or {}).get('hero') or '')
     ids = [str(h)[:4] for h in (page_heroes or []) if re.fullmatch(r'\d{4}', str(h)[:4])]
     if len(set(ids)) >= 2:
@@ -1384,12 +1403,14 @@ def _check_hero_segments():   # 1.6.8 self-check on every build
     s3, r3 = hero_segments({'hero': '1057001'}, None, {'heroes': []})
     ok = (a == [{'id': '1036', 'w': 0.75}, {'id': '1065', 'w': 0.25}] and [x['id'] for x in b] == ['1036', '1059', '1065'] and abs(sum(x['w'] for x in b) - 1) < 0.001
           and r1 == 'confirmed' and s1[0] == {'id': '1065', 'w': 0.75} and r2 == 'inferred' and s2[0]['id'] == '1059' and s2[0]['w'] == 0.5
+          and hero_segments({'hero': '1036'}, ['1036', '1065'], None, [{'id': '1065', 'w': 0.8}, {'id': '1036', 'w': 0.2}]) == ([{'id': '1065', 'w': 0.8}, {'id': '1036', 'w': 0.2}], 'measured')
+          and hero_segments({'hero': '1036'}, None, None, [{'id': '1036', 'w': 1.0}])[1] == 'listed'
           and r3 == 'listed' and s3 == [{'id': '1057', 'w': 1.0}] and hero_segments({}, None, None) == ([], ''))
     if not ok: raise SystemExit('hero segments self-check failed: %r %r %r %r %r' % (a, b, (s1, r1), (s2, r2), (s3, r3)))
 _check_hero_segments()
 
 
-def apply_hero_fixes(matches, mstats, fixes, role_of):
+def apply_hero_fixes(matches, mstats, fixes, role_of, timed=None):
     """Every saved match: hero = the biggest segment, role = that hero's role, 'segs' / 'heroSrc' for the app. RivalsVision's own
     hero and role stay in 'rvHero' / 'rvRole', so removing a fix puts them back on the next build."""
     n = 0
@@ -1398,9 +1419,9 @@ def apply_hero_fixes(matches, mstats, fixes, role_of):
         m.setdefault('rvHero', m.get('hero')); m.setdefault('rvRole', m.get('role'))
         m['hero'], m['role'] = m.get('rvHero'), m.get('rvRole')
         line = ((mstats or {}).get(u) or {}).get('me') or {}
-        sg, src = hero_segments(m, line.get('heroes'), (fixes or {}).get(u))
+        sg, src = hero_segments(m, line.get('heroes'), (fixes or {}).get(u), (timed or {}).get(u))
         m['segs'], m['heroSrc'] = sg, src
-        if src == 'confirmed' and sg and sg[0]['id'] != str(m.get('rvHero') or '')[:4]:
+        if src in ('confirmed', 'measured') and sg and sg[0]['id'] != str(m.get('rvHero') or '')[:4]:
             m['hero'] = sg[0]['id']; m['role'] = role_of(sg[0]['id']) or ''; n += 1
     return n
 
@@ -1409,7 +1430,8 @@ try:
     _mstats0 = load_json(os.path.join(HERE, 'data', 'match-stats.json'), {})
     _fixes0 = load_json(os.path.join(HERE, 'data', 'my-matches.json'), {})
     _nfix = apply_hero_fixes(hist['matches'], _mstats0 if isinstance(_mstats0, dict) else {}, _fixes0 if isinstance(_fixes0, dict) else {},
-                             lambda h: (byid.get(h) or {}).get('role'))
+                             lambda h: (byid.get(h) or {}).get('role'),
+                             inbox_shares(load_json(os.path.join(HERE, 'data', 'inbox-matches.json'), {}), hist['matches']))
     if _nfix: print('  hero fixes applied:', _nfix)
 except Exception as ex:
     print('  hero fixes skipped:', ex)
@@ -1643,7 +1665,7 @@ try:   # 1.6.2: a bad saved match drops only this analysis, never the data build
         _party = load_json(os.path.join(HERE, 'data', 'party.json'), {})   # 1.6.7: solo / duo / stack (Impact added below once scored)
         mine['party'] = party_split(hist['matches'], _party if isinstance(_party, dict) else {}, {})
         # 1.6.8: swap games and your hero fixes, for the MATCH rows (the app reads your fixes live; this adds the inferred swaps)
-        mine['segs'] = {u: {'s': m['segs'], 'src': m.get('heroSrc')} for u, m in hist['matches'].items() if m.get('heroSrc') in ('confirmed', 'inferred')}
+        mine['segs'] = {u: {'s': m['segs'], 'src': m.get('heroSrc')} for u, m in hist['matches'].items() if m.get('heroSrc') in ('confirmed', 'inferred', 'measured')}
 except Exception as ex:
     print('skipped my_analysis:', ex); mine = None; sections['my_analysis'] = {'ok': False, 'at': '', 'why': str(ex)[:200], 'used': 'default'}
 # ---------- ImpactEngine, match-stats mode (1.6.0): a 0-100 Impact Score per game with its top plus / minus drivers ----------

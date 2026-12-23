@@ -135,7 +135,7 @@ namespace RivalsCompanion
         internal static bool FillMissing(Dictionary<string, object> keep, Dictionary<string, object> other)
         {
             if (keep == null || other == null) return false; bool any = false;
-            foreach (var k in new[] { "ab", "ev", "evs", "tm", "rounds", "pos", "left", "uc", "ob", "obk", "ot", "ul", "rv" }) if (!keep.ContainsKey(k) && other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
+            foreach (var k in new[] { "hs", "ab", "ev", "evs", "tm", "rounds", "pos", "left", "uc", "ob", "obk", "ot", "ul", "rv" }) if (!keep.ContainsKey(k) && other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
             if (!keep.ContainsKey("kl") && !keep.ContainsKey("ft") && Timeline206.BoardOnly(keep) && other.ContainsKey("kl")) foreach (var k in Timeline206.Together) keep.Remove(k);   // a whole match beats its end scoreboard
             if (!Timeline206.Together.Any(keep.ContainsKey)) foreach (var k in Timeline206.Together) if (other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
             var kl = keep.ContainsKey("ln") ? keep["ln"] as Dictionary<string, object> : null; if (keep.ContainsKey("tm") && other.ContainsKey("tm")) { var t0 = keep["tm"] as Dictionary<string, object>; var t1 = other["tm"] as Dictionary<string, object>; if (t0 != null && t1 != null) foreach (var kv in t1) if (!t0.ContainsKey(kv.Key)) { t0[kv.Key] = kv.Value; any = true; } }   // a replay imported before 2.0.6 knew more
@@ -149,9 +149,17 @@ namespace RivalsCompanion
             string om = J.S(other, "mode"); if (J.S(keep, "mode") == "Other" && om != "" && om != "Other") { keep["mode"] = om; any = true; }   // 2.0.6: "Other" = nobody could read it
             return any;
         }
+        // 3.0.2: the collector's seconds per hero as shares of the game, the same shape as your own fixes; null with one hero or none timed
+        internal static object[] HeroShares302(object me)
+        {
+            var sec = J.G(me, "heroSeconds") as Dictionary<string, object>; if (sec == null) return null;
+            var l = NormSegs(sec.Where(kv => J.N(sec, kv.Key) > 0).Select(kv => (object)new Dictionary<string, object> { { "id", kv.Key }, { "w", J.N(sec, kv.Key) } }));
+            return l.Count < 2 ? null : l.Select(x => (object)new Dictionary<string, object> { { "id", x.Id }, { "w", x.W } }).ToArray();
+        }
         internal static void AddCaptureParts(Dictionary<string, object> e, IngestResult r)
         {
             var ln = InboxLine(r.Me); if (ln.Count > 0) e["ln"] = ln;
+            var hs = HeroShares302(r.Me); if (hs != null) e["hs"] = hs;
             var ab = InboxAbilities(r.Me); if (ab != null) e["ab"] = ab;
             var ev = EventDigest(r.EventList); if (ev != null) e["ev"] = ev;
             var evs = KeepEvents206(r.EventList); if (evs != null) e["evs"] = evs; if (r.Replay != null) foreach (var kv in r.Replay) e[kv.Key] = kv.Value;   // 2.0.6: the events themselves, for the fight engine (Pass206.cs)

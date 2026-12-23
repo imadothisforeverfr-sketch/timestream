@@ -81,7 +81,7 @@ It covers your own games only. There are no player lookups or leaderboards. Time
 - **Matches**: every game you played, with a review of the one you pick. Export a **replay file** yourself from RivalsData's replay viewer and Timestream picks it up from your Downloads folder: every fight, your deaths, every ult, damage and the objective over time, where you went, the scoreboard and who killed whom.
 - **You**: Impact Score, what keeps repeating, a calendar of your games, your best games, your record by map, mode and party size, and proficiency levels, from your public profile (UID optional) and your saved games. **Season Wrapped** comes as cards you can save as pictures.
 - **Heroes**: how to play all 56, combos, techniques, abilities and what stops them. **Counter pick** shows who to swap to against the enemies you click, and **Who counters me** shows who beats your hero. The **Tier list** is Timestream's own, worked out from ranked win, pick and ban rates for the rank you choose. Hero pages also have players to watch and a place for your crosshair codes.
-- **Maps**: every ranked map with its routes, how your heroes did there and where you die. The guide has an **ability trainer** that asks what you got wrong more often.
+- **Maps**: every ranked map with its routes, how your heroes did there and where you die. The guide has a **trainer** for abilities and game sense that asks what you got wrong more often.
 - **Ranked**: points to go, wins needed, and your rank score over the season.
 - **Stream overlay (optional)**: today's record, rank and streak for OBS. Off until you turn it on.
 - **Screen reader (optional)**: press **F9** on the end-of-match scoreboard to save it. You check it before it counts.
@@ -135,15 +135,15 @@ They work together: the same match from two of them becomes one game with the de
 
 ## Known issues
 
-Current limitations, as of version 3.0.1 with collector 0.9.1.
+Current limitations, as of version 3.0.2 with collector 0.9.2.
 
 | What | Where it stands |
 |---|---|
 | The collector misses some kills | It caught 74 to 84 of every 100 kills in real matches so far. The page shows how much was seen, and gives no match score under 80 %. |
 | Quick Play or Competitive can show as "Other" | This can happen on a map newer than your collector. Games marked "Other" get no Impact Score. |
-| A match can be missing if you leave early | It is saved once the end scoreboard was up, which the game shows for about three seconds. If you leave before that, it needs a look at Tab near the end. |
+| A match can be missing if you leave early | The game shows the end scoreboard for about three seconds. If you leave before that, the match is still listed, but without your numbers unless you looked at Tab near the end. |
 | Heroes in new skins can show as unknown | The collector never guesses. It learns a skin once it has seen it clearly. |
-| Ultrawide screens | Reading them is new in collector 0.9.1 and hasn't been tried in many games yet. |
+| Ultrawide screens | Reading them is new and has only been tried with test pictures so far. |
 | 18v18 | Only your own row is read. |
 | Celestial Husk | No routes for this map yet. |
 | Your match list from the web can lag or stay empty | It comes from public pages, and your profile has to be public in the game. |

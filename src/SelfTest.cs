@@ -260,6 +260,7 @@ namespace RivalsCompanion
             // 1.6.0 Ranked Impact (src\RankedImpact.cs): the card, then Aim clicked open, then a death cause clicked open, and at 860 px
             Func<string, FrameworkElement> rvFind = tag => { Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c))); return all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => Equals(x.Tag, tag)); };
             Action<FrameworkElement> rvClick = el => { if (el != null) { el.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = el }); el.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = el }); UpdateLayout(); } };
+            shot("guide-sense", () => { quizKind206 = "Sense"; Show("guide"); UpdateLayout(); var c = rvFind("guide:trainer206"); if (c != null) { c.BringIntoView(); UpdateLayout(); } quizKind206 = ""; });   // 3.0.2
             shot("impact-session", () => { statsMode = "qp"; statsSeason = ""; Show("stats"); UpdateLayout(); var c = rvFind("impact:session"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
             shot("stats-ranked-impact", () => { statsMode = "ranked"; statsSeason = ""; Show("stats"); UpdateLayout(); var c = rvFind("rvr:card"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
             shot("stats-ranked-impact-aim", () => { statsMode = "ranked"; statsSeason = ""; Show("stats"); UpdateLayout(); rvClick(rvFind("rvr:area:aim")); var c = rvFind("rvr:area:aim"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
@@ -1150,6 +1151,7 @@ namespace RivalsCompanion
                         var s1 = HeroSegs(fx, null, "1036", out src); if (src != "confirmed" || s1[0].Id != "1065" || s1[0].W != 0.75) throw new Exception("your fix should win");
                         var inf = new Dictionary<string, object> { { "src", "inferred" }, { "s", new[] { seg("1059", 0.5), seg("1054", 0.5) } } };
                         var s2 = HeroSegs(null, inf, "1059", out src); if (src != "inferred" || s2.Count != 2) throw new Exception("page swap list should be inferred");
+                        inf["src"] = "measured"; s2 = HeroSegs(null, inf, "1059", out src); if (src != "measured" || s2.Count != 2 || SegsText(s2, src).IndexOf("50%") < 0) throw new Exception("timed heroes should show their share");
                         var old = new Dictionary<string, object> { { "src", "confirmed" }, { "s", new[] { seg("1054", 1.0) } } };
                         var s3 = HeroSegs(null, old, "1057001", out src); if (src != "listed" || s3[0].Id != "1057") throw new Exception("a fix you removed (still in an old data.json) must not come back");
                         // MATCH: ✎, editor, swap + share, save, reset

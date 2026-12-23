@@ -291,6 +291,7 @@ namespace RivalsCompanion
             strip.Children.Add(tile("K/D/A", Num(k, "0") + " / " + Num(d, "0") + " / " + Num(a, "0"), P.Text));
             strip.Children.Add(tile("KDA ", KdaText(k, d, a), P.Text));
             strip.Children.Add(tile("MAP · MODE", (map != "" ? map : "—") + (mode != "" ? " · " + mode : ""), P.Text));
+            if (segs.Count > 1 && src != "inferred" && dur > 0) strip.Children.Add(tile("HEROES", string.Join(" · ", segs.Select(x => { var he = Get(x.Id); int sc = (int)Math.Round(x.W * dur); return (he == null ? "?" : he.Name) + " " + sc / 60 + ":" + (sc % 60).ToString("00"); })), P.Text));   // 3.0.2
             strip.Children.Add(tile("LENGTH", double.IsNaN(dur) || dur <= 0 ? "—" : ((int)(dur / 60)) + ":" + ((int)(dur % 60)).ToString("00"), P.Text));
             double ie = J.N(rec, "ie"); strip.Children.Add(tile("IMPACT SCORE", double.IsNaN(ie) ? "—" : Math.Round(ie) + " / 100", IeBrush(ie)));
             // v1.7 pass 2: how complete this game's data is, and your markers (same numbers as COACH'S READ)

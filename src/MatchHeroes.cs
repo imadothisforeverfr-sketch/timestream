@@ -68,10 +68,10 @@ namespace RivalsCompanion
         {
             var s = NormSegs(J.A(fix, "heroes"));
             if (s.Count > 0) { src = "confirmed"; return s; }
-            if (J.S(built, "src") == "inferred")
+            string how = J.S(built, "src"); if (how == "inferred" || how == "measured")   // 3.0.2: measured = timed by the collector
             {
                 var b = J.A(built, "s").Select(x => new Seg { Id = SafeHero(J.S(x, "id")), W = J.N(x, "w") }).Where(x => Regex.IsMatch(x.Id, @"^\d{4}$") && !double.IsNaN(x.W)).ToList();
-                if (b.Count > 0) { src = "inferred"; return b; }
+                if (b.Count > 0) { src = how; return b; }
             }
             string rv = SafeHero(rvHero);
             if (Regex.IsMatch(rv, @"^\d{4}$")) { src = "listed"; return new List<Seg> { new Seg { Id = rv, W = 1 } }; }
@@ -161,7 +161,7 @@ namespace RivalsCompanion
             };
             var main = combo(segs.Count > 0 ? segs[0].Id : "", false); main.Tag = "hero:main";
             var swap = combo(segs.Count > 1 ? segs[1].Id : "", true); swap.Tag = "hero:swap";
-            double share = segs.Count > 1 && src == "confirmed" ? segs[0].W : 0.5;
+            double share = segs.Count > 1 && (src == "confirmed" || src == "measured") ? segs[0].W : 0.5;
             var shares = U.Wrap(); shares.Tag = "hero:shares";
             Action drawShares = null;
             drawShares = () =>
@@ -185,7 +185,7 @@ namespace RivalsCompanion
             if (src == "confirmed") { var rs = U.Button("Back to the original hero", () => ResetHeroFix(id)); rs.Tag = "hero:reset"; acts.Children.Add(rs); }
             acts.Children.Add(U.Button("Cancel", () => { heroEdit = ""; RenderLive(); }));
             box.Children.Add(acts);
-            var hint = U.T(src == "confirmed" ? "Your fix. Your stats count each hero by its share of the game." : src == "inferred" ? "Your match page lists both heroes but not how long each was played: an even split until you save one."
+            var hint = U.T(src == "confirmed" ? "Your fix. Your stats count each hero by its share of the game." : src == "inferred" ? "Your match page lists both heroes but not how long each was played: an even split until you save one." : src == "measured" ? "The collector timed your heroes in this game. Fix it if it's wrong; your stats follow."
                 : "RivalsVision's hero for this game. Fix it if it's wrong; Your stats follow.", 11.5, P.Dim2);
             hint.TextWrapping = TextWrapping.Wrap; box.Children.Add(hint);
             return box;

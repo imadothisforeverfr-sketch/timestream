@@ -98,6 +98,7 @@ source doesn't know", and the app shows `—`. Never send `0` for unknown.
 | Field | Type | Notes |
 |---|---|---|
 | `heroIds` | string[] | Required, at least one. 4-digit hero IDs, first = most played (e.g. `["1036"]`). |
+| `heroSeconds` | object | Optional (app 3.0.2, collector 0.9.2). Seconds played per hero in `heroIds`, e.g. `{"1038": 275, "1024": 35}`. Leave it out when most of the match wasn't watched. Your stats then count each hero by its share; your own fix in the app always wins. |
 | `role` | string \| null | `Vanguard`, `Duelist` or `Strategist`. |
 | `kills`, `deaths`, `assists`, `finalHits` | int \| null | |
 | `damageDealt` | int \| null | |

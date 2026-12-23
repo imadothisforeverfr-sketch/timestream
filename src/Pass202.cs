@@ -53,12 +53,13 @@ namespace RivalsCompanion
             DateTimeOffset end; if (!DateTimeOffset.TryParse(ExternalIngestSource.Str(r.Match, "endedAt"), CultureInfo.InvariantCulture, DateTimeStyles.None, out end)) return "no end time";
             var hs = J.A(r.Me, "heroIds"); string hero = hs.Length > 0 ? hs[0] as string ?? "" : "";
             double k, d, a, dur;
-            if (!NumOk(r.Me, "kills", out k) || !NumOk(r.Me, "deaths", out d) || !NumOk(r.Me, "assists", out a) || !NumOk(r.Match, "durationSec", out dur) || dur <= 0) return "nostats";
+            bool nk = !NumOk(r.Me, "kills", out k) | !NumOk(r.Me, "deaths", out d) | !NumOk(r.Me, "assists", out a);
+            if (!NumOk(r.Match, "durationSec", out dur) || dur <= 0 || nk && (r.Kind != "screen-capture" || r.Grind)) return "nostats";   // 3.0.2: a match the collector watched is listed without them
             string mid = ExternalIngestSource.Str(r.Match, "matchId"), rid = ExternalIngestSource.Str(r.Match, "replayId");
             string mode = ExternalIngestSource.Str(r.Match, "mode"), mname = ExternalIngestSource.Str(r.Match, "modeName");
             if (r.Grind) mode = "18v18"; else if (mode == "Other" && mname != "") mode = mname;
             long t = end.ToUnixTimeSeconds();
-            double q = RecordQuality(r.Kind, r.NeedsReview, r.Confidence);
+            double q = nk ? 0 : RecordQuality(r.Kind, r.NeedsReview, r.Confidence);   // any record with numbers beats one without
             var all = InboxMatches();
             // the same game: same matchId, same replay code, or the same hero ending within 120 s
             string key = all.Keys.FirstOrDefault(x =>
@@ -86,10 +87,10 @@ namespace RivalsCompanion
             else key = mid != "" ? "m:" + mid : rid != "" ? "r:" + rid : "t:" + t + ":" + hero;
             var e = new Dictionary<string, object> {
                 { "t", t }, { "mode", mode }, { "map", ExternalIngestSource.Str(r.Match, "map") }, { "hero", hero }, { "out", ExternalIngestSource.Str(r.Match, "result") },
-                { "k", (long)k }, { "d", (long)d }, { "a", (long)a }, { "dur", Math.Round(dur) }, { "kind", r.Kind }, { "name", r.Source }, { "q", Math.Round(q, 3) },
+                { "k", nk ? null : (object)(long)k }, { "d", nk ? null : (object)(long)d }, { "a", nk ? null : (object)(long)a }, { "dur", Math.Round(dur) }, { "kind", r.Kind }, { "name", r.Source }, { "q", Math.Round(q, 3) },
                 { "at", DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) } };
             if (mid != "") e["matchId"] = mid; if (rid != "") e["replayId"] = rid;
-            if (r.NeedsReview) e["needsReview"] = true;
+            if (r.NeedsReview) e["needsReview"] = true; if (nk) e["nk"] = true;
             AddCaptureParts(e, r);   // 2.0.2: stat line, abilities, event digest (Capture202.cs)
             if (upgrade) FillMissing(e, all[key] as Dictionary<string, object>);
             if (upgrade) { object up; e["upgrades"] = (all[key] is Dictionary<string, object> && ((Dictionary<string, object>)all[key]).TryGetValue("upgrades", out up) ? Convert.ToInt32(up) : 0) + 1; }
@@ -117,7 +118,7 @@ namespace RivalsCompanion
                      : saved == "upgraded" ? "18v18 game from " + r.Source + " updated with a better record."
                      : saved == "dup" ? "18v18 game from " + r.Source + " is already saved with an equal or better record."
                      : IngestGrind(r);   // no K/D/A or length: logged as one game (and its time when known)
-            string what = saved == "saved" ? "saved as one of your games" : saved == "upgraded" ? "updated a saved game with a better record"
+            string what = saved == "saved" && (r.Me == null || !r.Me.ContainsKey("kills") || r.Me["kills"] == null) ? "saved without your kills, deaths and assists (the scoreboard wasn't seen)" : saved == "saved" ? "saved as one of your games" : saved == "upgraded" ? "updated a saved game with a better record"
                 : saved == "dup" ? "already saved with an equal or better record"
                 : saved == "sample" ? "received (a sample / test file, so it isn't counted as one of your games)"
                 : saved == "nostats" ? "received (no kills / deaths / assists or length, so it isn't counted as a game)" : "not saved: " + saved;
@@ -343,6 +344,13 @@ namespace RivalsCompanion
                     if (SaveInboxMatch(V(file("ocr", "", kda))) != "dup") throw new Exception("a screen read replaced a looked-up record");
                     if (SaveInboxMatch(V(file("other", "", kda).Replace("\"collector\"", "\"timestream-collector-sample\"").Replace("\"g1\"", "\"s1\""))) != "sample") throw new Exception("a sample file was saved as a game");
                     if (SaveInboxMatch(V(file("manual", "", "").Replace("\"g1\"", "\"g2\""))) != "nostats") throw new Exception("a file without K/D/A was counted");
+                    {   // 3.0.2: a match the collector watched, left before the scoreboard: listed, then replaced by one with numbers; hero times become shares
+                        string sec = ",\"heroSeconds\":{\"" + h0.Id + "\":450,\"1099\":150}"; Func<string, string> w = m => file("screen-capture", "", m).Replace("\"g1\"", "\"g9\"").Replace("[\"" + h0.Id + "\"]", "[\"" + h0.Id + "\",\"1099\"]").Replace(end, DateTimeOffset.Now.AddMinutes(-200).ToString("o"));
+                        if (SaveInboxMatch(V(w(sec))) != "saved" || !NoNumbers302(InboxMatches()["m:g9"]) || !double.IsNaN(J.N(InboxMatches()["m:g9"], "k"))) throw new Exception("a watched match without numbers isn't kept");
+                        if (SaveInboxMatch(V(w(kda))) != "upgraded" || NoNumbers302(InboxMatches()["m:g9"]) || J.N(InboxMatches()["m:g9"], "k") != 10) throw new Exception("the numbers didn't come in later");
+                        var hs = J.A(InboxMatches()["m:g9"], "hs"); if (hs.Length != 2 || J.S(hs[0], "id") != h0.Id || J.N(hs[0], "w") != 0.75) throw new Exception("hero shares: " + js.Serialize(hs));
+                        if (SaveInboxMatch(V(w(""))) != "dup") throw new Exception("a copy without numbers replaced a full one");
+                    }
                     var g = V(file("manual", "", kda).Replace("\"g1\"", "\"g3\"").Replace("\"Quick Play\"", "\"Other\",\"modeName\":\"18 vs 18\""));
                     if (SaveInboxMatch(g) != "saved" || J.S(InboxMatches()["m:g3"], "mode") != "18v18") throw new Exception("18v18 not saved as 18v18");
                     string msg = IngestAccepted(V(file("manual", "", kda).Replace("\"g1\"", "\"g4\"").Replace(end, DateTimeOffset.Now.AddMinutes(-90).ToString("o"))));
