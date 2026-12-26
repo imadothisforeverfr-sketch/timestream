@@ -166,8 +166,18 @@
   }
  ],
  "seasons_source": "Season names as NetEase writes them (Marvel Rivals Wiki 'Seasons' category; SenseOS season list from NetEase patch notes), checked 2026-12-12.",
- "_skins_about": "skins: upcoming costumes, filled by hand once a season (user's decision 2026-12-12). Sources: the marvelrivals.gg season roadmap (e.g. https://marvelrivals.gg/season-11-5-roadmap/; it refuses automated reading, so copy from your browser) and Marvel Rivals' own X account (https://x.com/MarvelRivals) for skins announced later. Each: hero (exact app name), name, date (UTC) with date_confirmed true once dated, source (site + date), video (official Marvel Rivals YouTube link, optional). Shown on HOME and on that hero's page; drops off 2 days after its date. Roadmap skins are named by their collection (e.g. \"Winter Holiday\") until the patch notes give the real name; the app then shows only the patch-notes one (same hero, within 3 days).",
+ "_skins_about": "skins: upcoming costumes, filled by hand once a season (user's decision 2026-12-12). Sources: the marvelrivals.gg season roadmap (e.g. https://marvelrivals.gg/season-11-5-roadmap/; it refuses automated reading, so copy from your browser) and Marvel Rivals' own X account (https://x.com/MarvelRivals) for skins announced later. Each: hero (exact app name), name, date (UTC) with date_confirmed true once dated, source (site + date), video (official Marvel Rivals YouTube link, optional), until (UTC, optional: the day it goes). Shown on HOME and on that hero's page; drops off 2 days after its date. Roadmap skins are named by their collection (e.g. \"Winter Holiday\") until the patch notes give the real name; the app then shows only the patch-notes one (same hero, within 3 days).",
  "skins": [
+  {
+   "hero": "Magneto",
+   "name": "Avengers: Doomsday",
+   "date": "2026-12-17T09:00:00Z",
+   "until": "2027-01-14T09:00:00Z",
+   "date_confirmed": true,
+   "how": "event",
+   "video": "https://www.youtube.com/watch?v=Xjw-8E9EsLg",
+   "source": "Marvel Rivals' own video (free in the Path to Doomsday mode); name and end date: beebom.com, 2026-12-18, and the patch notes' dates for the mode (checked 2026-12-24)"
+  },
   {
    "hero": "Captain America",
    "name": "Avengers: Doomsday",
@@ -289,7 +299,7 @@
     "items": [
      {
       "k": "costume",
-      "t": "Iron Man, Emma Frost and Invisible Woman \"Winter Holiday\""
+      "t": "Iron Man, Emma Frost and Invisible Woman \"Winter Holiday 2026\"; Storm \"Sacred Skies\" upgrade"
      },
      {
       "k": "event",

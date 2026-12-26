@@ -63,7 +63,7 @@ namespace RivalsCompanion
     class Hero
     {
         public object Raw;
-        public string Id, Name, Role, Slug, Hp, Tier, TierRv, Speed;   // 2.1: Tier = our own letter (SetTiers206), TierRv = RivalsVision's
+        public string Id, Name, Role, Slug, Hp, Tier, Speed;
         public List<string> Roles, Stopped, Unreliable, UltStop, Mu;
         // Deadpool: players pick his role each match, so he belongs under every role he can play
         public bool Multi { get { return Roles != null && Roles.Distinct().Count() > 1; } }
@@ -81,24 +81,24 @@ namespace RivalsCompanion
         // counterwatch.gg counter ratings (build.py "vs"): counter hero id -> how strongly it beats this hero in duels and teamfights
         // (positive = it wins the matchup; general hero strength taken out), and how many players the rating comes from
         public Dictionary<string, double> Vs = new Dictionary<string, double>(); public Dictionary<string, int> VsN = new Dictionary<string, int>();
-        // Sub = our sub-role ("Brawl tank", "Hitscan", "Main healer"); Goal / Play / Strong / Weak = how they play, RivalsVision's overview
+        // Sub = our sub-role ("Brawl tank", "Hitscan", "Main healer"); Goal / Play / Strong / Weak = how they play (hero-text.json)
         public string Sub = "", Goal = "", Play = "", Strong = "", Weak = "";
         public List<string> Simple = new List<string>();   // kit-counters.json "simple_tips": plain tips for playing this hero
         public double Dps;   // primary fire damage per second (kit-counters.json "dps"), 0 = not worked out
-        // Tips = playing hero id -> RivalsVision's advice for playing that hero into this one (a tip, not a claim of a counter)
+        // Tips = playing hero id -> our advice (hero-text.json) for playing that hero into this one (a tip, not a claim of a counter)
         public Dictionary<string, string> Tips = new Dictionary<string, string>();
 
         public Hero(object r)
         {
             Raw = r;
             Id = J.S(r, "id"); Name = J.S(r, "name"); Role = J.S(r, "role"); Slug = J.S(r, "slug");
-            Hp = J.S(r, "hp"); Tier = TierRv = J.S(r, "tier");
+            Hp = J.S(r, "hp"); Tier = J.S(r, "tier");
             Roles = J.SL(r, "roles"); Stopped = J.SL(r, "stopped"); Unreliable = J.SL(r, "unreliable");
             UltStop = J.SL(J.G(r, "ult"), "stop"); Mu = J.SL(r, "mu");
             Sens = J.N(r, "sens");
             var m = J.G(r, "meta");
             if (m != null) { Wr0 = Wr = J.N(m, "wr"); Pr0 = Pr = J.N(m, "pr"); Br0 = Br = J.N(m, "br"); double g0 = J.N(m, "g"); G0 = double.IsNaN(g0) ? 0 : (int)g0; }
-            // Deadpool: RivalsVision rates each version (Vanguard / Duelist / Strategist) on its own; Wr above is the Duelist one
+            // Deadpool: each version (Vanguard / Duelist / Strategist) is rated on its own; Wr above is the Duelist one
             var mv = J.G(r, "metaV");
             if (mv != null) DpVer = string.Join(" · ", new[] { "Vanguard", "Duelist", "Strategist" }.Where(v => J.G(mv, v) != null).Select(v => v.Substring(0, v == "Strategist" ? 5 : v == "Vanguard" ? 3 : 4) + " " + J.N(J.G(mv, v), "wr").ToString("0.0", CultureInfo.InvariantCulture) + "%"));
             var off = J.G(r, "off");

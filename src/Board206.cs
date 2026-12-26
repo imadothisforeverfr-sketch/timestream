@@ -14,7 +14,7 @@ namespace RivalsCompanion
 {
     internal static class Board206
     {
-        internal class Row { public bool Mine, Me; public string Hero = "", Role = ""; public List<string> Heroes = new List<string>(); public double K, D, A, Fh, Dmg, Heal, Tk, First, FirstDown, Won, Ults, UltKills, Blk, Points = double.NaN; public int Place;
+        internal class Row { public bool Mine, Me; public string Hero = "", Role = "", Award = ""; public List<string> Heroes = new List<string>(); public double K, D, A, Fh, Dmg, Heal, Tk, First, FirstDown, Won, Ults, UltKills, Points = double.NaN; public int Place;
             public HashSet<string> No = new HashSet<string>();   // numbers nobody read for this player (a screen can't show them all): shown as a dash, never as 0
             internal bool Has(string keys) { return keys.Split(' ').All(k => !No.Contains(k)); } }
         internal const double Cap = 5;
@@ -27,8 +27,8 @@ namespace RivalsCompanion
             var o = new List<Row>(); bool most = Timeline206.Cover(raw) >= Timeline206.Enough;
             foreach (var x in J.A(raw, "lob").Take(24))
             {
-                var r = new Row { Mine = J.N(x, "s") == 1, Me = J.N(x, "me") == 1, Heroes = J.A(x, "h").Select(h => Convert.ToString(h, CultureInfo.InvariantCulture)).Where(h => h.Length == 4 && h.All(char.IsDigit)).ToList(), K = Z(J.N(x, "k")), D = Z(J.N(x, "d")), A = Z(J.N(x, "a")), Fh = Z(J.N(x, "fh")), Dmg = Z(J.N(x, "dmg")), Heal = Z(J.N(x, "heal")), Tk = Z(J.N(x, "tk")), First = Z(J.N(x, "fk")), FirstDown = Z(J.N(x, "fd")), Won = Z(J.N(x, "kw")), Ults = Z(J.N(x, "u")), UltKills = Z(J.N(x, "uk")), Blk = Z(J.N(x, "blk")) };
-                foreach (var q in new[] { "k", "d", "a", "fh", "dmg", "heal", "tk", "fk", "fd", "kw", "u", "uk", "blk" }) if (double.IsNaN(J.N(x, q)) || !most && (q == "fk" || q == "fd" || q == "kw")) r.No.Add(q);
+                var r = new Row { Award = Timeline206.Aw(J.S(x, "aw")), Mine = J.N(x, "s") == 1, Me = J.N(x, "me") == 1, Heroes = J.A(x, "h").Select(h => Convert.ToString(h, CultureInfo.InvariantCulture)).Where(h => h.Length == 4 && h.All(char.IsDigit)).ToList(), K = Z(J.N(x, "k")), D = Z(J.N(x, "d")), A = Z(J.N(x, "a")), Fh = Z(J.N(x, "fh")), Dmg = Z(J.N(x, "dmg")), Heal = Z(J.N(x, "heal")), Tk = Z(J.N(x, "tk")), First = Z(J.N(x, "fk")), FirstDown = Z(J.N(x, "fd")), Won = Z(J.N(x, "kw")), Ults = Z(J.N(x, "u")), UltKills = Z(J.N(x, "uk")) };
+                foreach (var q in new[] { "k", "d", "a", "fh", "dmg", "heal", "tk", "fk", "fd", "kw", "u", "uk" }) if (double.IsNaN(J.N(x, q)) || !most && (q == "fk" || q == "fd" || q == "kw")) r.No.Add(q);
                 if (!most) r.First = r.FirstDown = r.Won = 0;
                 if (r.Heroes.Count == 0 && J.G(raw, "seen") == null) continue; if (r.Heroes.Count > 0) { r.Hero = r.Heroes[0]; r.Role = roleOf(r.Hero) ?? ""; } o.Add(r);   // read off a screen: a player whose portrait wasn't recognized still counts
             }
@@ -61,12 +61,12 @@ namespace RivalsCompanion
                 s.Children.Add(Line206("You were #" + me.Place + " of " + placed + ", and #" + rank + " on your team." + (top.Me ? " Nobody did more." : " Most impact: " + BoardName206(top.Hero) + (top.Mine ? " on your team." : " on their team.")), 13.5, P.Text, 0));
             }
             Func<Board206.Row, string, double, string> num = (r, k, v) => r.Has(k) ? Num(v, "#,0") : "–"; Func<string, bool> any = k => all.Any(r => r.Has(k));
-            // a column nobody has a number for isn't there: a replay file knows damage taken and ults, a screen knows damage blocked
+            // a column nobody has a number for isn't there: a replay file knows ults, a screen doesn't
             var cs = new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("K / D / A", 1) }; bool imp = all.Any(r => !double.IsNaN(r.Points)); var vs = new List<Func<Board206.Row, string>> { r => num(r, "k", r.K) + " / " + num(r, "d", r.D) + " / " + num(r, "a", r.A) };
             if (imp) { cs.Insert(0, new KeyValuePair<string, double>("GAME IMPACT", narrow ? 0.8 : 0.7)); vs.Insert(0, r => double.IsNaN(r.Points) ? "–" : Pts206(r.Points)); }
             Action<string, double, Func<Board206.Row, string>> col = (n, w, v) => { cs.Add(new KeyValuePair<string, double>(n, w)); vs.Add(v); };
             if (!narrow && any("fh")) col("FINAL HITS", 0.6, r => num(r, "fh", r.Fh)); col("DAMAGE", narrow ? 0.9 : 0.8, r => num(r, "dmg", r.Dmg)); col("HEALING", narrow ? 0.9 : 0.8, r => num(r, "heal", r.Heal));
-            if (!narrow && any("tk")) col("TAKEN", 0.8, r => num(r, "tk", r.Tk)); else if (!narrow && any("blk")) col("BLOCKED", 0.8, r => num(r, "blk", r.Blk)); if (!narrow && any("fk")) col("FIRST KILLS", 0.6, r => num(r, "fk", r.First)); if (!narrow && any("u")) col("ULTS", 0.5, r => num(r, "u", r.Ults));
+            if (!narrow && any("tk")) col("TAKEN", 0.8, r => num(r, "tk", r.Tk)); if (!narrow && any("fk")) col("FIRST KILLS", 0.6, r => num(r, "fk", r.First)); if (!narrow && any("u")) col("ULTS", 0.5, r => num(r, "u", r.Ults));
             Func<Grid> cols = () => U.Cols(new[] { -34.0, narrow ? 1.5 : 1.7 }.Concat(cs.Select(x => x.Value)).ToArray());
             foreach (bool mine in new[] { true, false })
             {
@@ -77,11 +77,11 @@ namespace RivalsCompanion
                 {
                     var g1 = cols(); Brush fg = r.Me ? (Brush)P.Yellow : P.Text; g1.Children.Add(Cell206(r.Place > 0 ? r.Place.ToString() : "", r.Place == 1 ? (Brush)P.Yellow : P.Dim, 0, false, r.Place == 1));
                     var nm = U.Row(); foreach (var hid in r.Heroes.Take(narrow ? 3 : 5)) { var he = Get(hid); if (he == null) continue; var av = U.Avatar(he, nm.Children.Count == 0 ? 24 : 18); av.Margin = new Thickness(0, 0, 4, 0); av.VerticalAlignment = VerticalAlignment.Center; av.ToolTip = he.Name; nm.Children.Add(av); }
-                    var nt = U.T((r.Me ? "You · " : "") + BoardName206(r.Hero), 12.5, fg, r.Me ? FontWeights.Bold : FontWeights.Normal); nt.VerticalAlignment = VerticalAlignment.Center; nt.Margin = new Thickness(4, 0, 0, 0); nm.Children.Add(nt); g1.Children.Add(U.At(nm, 1));
+                    var nt = U.T((r.Me ? "You · " : "") + BoardName206(r.Hero), 12.5, fg, r.Me ? FontWeights.Bold : FontWeights.Normal); nt.VerticalAlignment = VerticalAlignment.Center; nt.Margin = new Thickness(4, 0, 0, 0); nm.Children.Add(nt); if (r.Award != "") { var aw = U.T(r.Award, 11, r.Award == "MVP" ? (Brush)P.Yellow : P.Dim, FontWeights.Bold); aw.VerticalAlignment = VerticalAlignment.Center; aw.Margin = new Thickness(7, 0, 0, 0); aw.Tag = "board206:award"; aw.ToolTip = r.Award == "MVP" ? "Best player of the match" : "Best player of the losing team"; nm.Children.Add(aw); } g1.Children.Add(U.At(nm, 1));
                     var v = vs.Select(q => q(r)).ToList();
                     for (int i = 0; i < v.Count; i++) g1.Children.Add(Cell206(v[i], imp && i == 0 ? (r.Points >= 0 ? (Brush)P.Green : r.Points < 0 ? P.Orange : P.Dim) : fg, i + 2, true, imp && i == 0));
                     var row = HoverRow(g1); row.Tag = r.Me ? "board206:me" : "board206:row"; string hero = r.Hero;
-                    row.ToolTip = (r.Heroes.Count == 0 ? BoardName206("") : string.Join(", ", r.Heroes.Select(HeroNameOf))) + (r.Has("fh") ? "\n" + r.Fh + " final hits" + (r.Has("kw") ? ", " + r.Won + " of them in fights their team won" : "") : "") + (r.Has("fk fd") ? "\n" + r.First + " first kills · first to die in a lost fight: " + r.FirstDown : "") + (r.Has("u tk") ? "\n" + r.Ults + " ults · " + Num(r.Tk, "#,0") + " damage taken" : "") + (r.Has("k d a fh dmg heal") ? "" : "\nA number of theirs couldn't be read, so they get no impact") + (r.Mine || hero == "" ? "" : "\nClick: how to beat " + HeroNameOf(hero));
+                    row.ToolTip = (r.Heroes.Count == 0 ? BoardName206("") : string.Join(", ", r.Heroes.Select(HeroNameOf))) + (r.Has("fh") ? "\n" + r.Fh + (r.Fh == 1 ? " final hit" : " final hits") + (r.Has("kw") ? ", " + r.Won + " of them in fights their team won" : "") : "") + (r.Has("fk fd") ? "\n" + r.First + (r.First == 1 ? " first kill ·" : " first kills ·") + " first to die in a lost fight: " + r.FirstDown : "") + (r.Has("u tk") ? "\n" + r.Ults + (r.Ults == 1 ? " ult ·" : " ults ·") + " " + Num(r.Tk, "#,0") + " damage taken" : "") + (r.Has("k d a fh dmg heal") ? "" : "\nA number of theirs couldn't be read, so they get no impact") + (r.Mine || hero == "" ? "" : "\nClick: how to beat " + HeroNameOf(hero));
                     if (!r.Mine && Get(hero) != null) U.Click(row, () => { sel = hero; Show("heroes"); }); s.Children.Add(row);
                 }
             }
@@ -134,6 +134,7 @@ namespace RivalsCompanion
             {
                 Func<DependencyObject, IEnumerable<DependencyObject>> tree = null; tree = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => tree(c))); var r = Replay206.Read(good, "me"); var src = raw(r); bool k = narrow; var rnd = new Random(207);
                 Action<object, bool> show = (o, must) => { var g = You206.From("x", o, role, HeroNameOf); if (g == null) return; foreach (var el in new[] { OwnBoard206("x", g), OwnFlow206("x", g), OwnLine206("x", g) }) { if (el == null) { if (must) throw new Exception("a part is missing"); continue; } el.Measure(new Size(narrow ? 700 : 1200, 2000)); el.Arrange(new Rect(0, 0, narrow ? 700 : 1200, 2000)); foreach (var t in tree(el).OfType<TextBlock>().Select(x => x.Text ?? "")) if (t.Contains("NaN") || t.Contains("∞")) throw new Exception("shows " + t); } };
+                ((Dictionary<string, object>)J.A(src, "lob")[0])["aw"] = "MVP"; var ob = OwnBoard206("x", You206.From("x", src, role, HeroNameOf)); eq("one MVP on the scoreboard", tree(ob).OfType<TextBlock>().Count(x => x.Tag as string == "board206:award" && x.Text == "MVP"), 1);
                 try { foreach (bool nw in new[] { false, true }) { narrow = nw; show(src, true); for (int i = 0; i < 100; i++) try { show(Break206(src, rnd, i % 2 == 0 ? 0.02 : 0.1), false); } catch (Exception ex) { throw new Exception("set " + i + ": " + ex); } } } finally { narrow = k; }
                 eq("no replay, no board", BoardTab206("nothing_1") == null, true); eq("scoreboard-only file", OwnBoard206("x", You206.From("x", M206("t", 1, "hero", "1036", "dur", 300), role, HeroNameOf)) == null, true);
             });

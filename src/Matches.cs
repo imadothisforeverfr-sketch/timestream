@@ -54,7 +54,10 @@ namespace RivalsCompanion
             var pills = U.Wrap(); pills.Margin = new Thickness(0, 8, 0, 0);
             foreach (var f in GameFilters) { string ff = f; int n = GamesFor(f).Count; if (n == 0 && gamesFilter != f && Array.IndexOf(GameFilters, f) > 3) continue; var p = U.SubTab(f, gamesFilter == f, () => { gamesFilter = ff; gamesShown = 40; FillGames(); }, 11.5); p.Tag = "games:filter:" + f; p.ToolTip = n + (n == 1 ? " game" : " games"); p.Margin = new Thickness(0, 0, 5, 4); pills.Children.Add(p); }
             gamesHead.Children.Add(pills);
-            var all = GamesFor(gamesFilter);
+            { var gp = Safe("hero and map", () => GamePicks303()); if (gp != null) gamesHead.Children.Add(gp); }   // 3.0.3 (Site303.cs)
+            var all = Narrow303(GamesFor(gamesFilter)); bool narrowed = gamesHero303 != "" || gamesMap303 != "";
+            if (narrowed) { var cl = U.T("Show every hero and map", 12, P.Yellow); cl.Tag = "games:clear303"; cl.HorizontalAlignment = HorizontalAlignment.Left; U.Click(cl, () => { gamesHero303 = gamesMap303 = ""; FillGames(); }); gamesHead.Children.Add(cl); }
+            if (all.Count == 0 && narrowed) { gamesList.Children.Add(Line206("No game fits both choices.", 12.5, P.Dim)); return; }
             if (all.Count == 0) { gamesList.Children.Add(gamesFilter == "All" ? GamesEmpty("Your games") : (UIElement)Line206(gamesFilter == "Reviewed" ? "No game has a full review yet. Add a replay file to a game." : "No " + gamesFilter + " games saved yet.", 12.5, P.Dim)); return; }
             int left = gamesShown;
             foreach (var sess in SessionGroups(all, 45 * 60))
@@ -85,7 +88,7 @@ namespace RivalsCompanion
             l2.Children.Add(sub);
             var mid = U.Col(l1, l2); mid.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(U.At(mid, 2));
             var sc = U.T(double.IsNaN(ie) ? "–" : Math.Round(ie).ToString(CultureInfo.InvariantCulture), 15, IeBrush(ie), FontWeights.SemiBold, true); sc.HorizontalAlignment = HorizontalAlignment.Right; g.Children.Add(U.At(sc, 3));
-            var b = new Border { Child = g, Tag = "sessions:row", Padding = new Thickness(0, 5, 6, 5), Margin = new Thickness(0, 1, 0, 1), CornerRadius = new CornerRadius(8), Background = on ? P.B("#FFFFFF", 0.08) : Brushes.Transparent, ToolTip = (o == "win" ? "Win" : o == "loss" ? "Loss" : "No result") + ", " + UnixToLocal(J.N(m, "t")).ToString("MMM d HH:mm", CultureInfo.InvariantCulture) + (double.IsNaN(ie) ? "" : ". Impact " + Math.Round(ie) + " of 100") };
+            var b = new Border { Child = g, Tag = "sessions:row", Padding = new Thickness(0, 5, 6, 5), Margin = new Thickness(0, 1, 0, 1), CornerRadius = new CornerRadius(8), Background = on ? P.B("#FFFFFF", 0.08) : Brushes.Transparent, ToolTip = (J.S(m, "map") != "" ? MapName(J.S(m, "map")) + " · " + ModeName(J.S(m, "mode")) + "\n" : "") + (o == "win" ? "Win" : o == "loss" ? "Loss" : "No result") + ", " + UnixToLocal(J.N(m, "t")).ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture) + (double.IsNaN(ie) ? "" : ". Impact " + Math.Round(ie) + " of 100") };
             System.Windows.Automation.AutomationProperties.SetName(b, (o == "" ? "game" : o) + " " + (h == null ? "" : h.Name) + " " + J.S(m, "map")); U.Click(b, () => InspectGame(id, HasReview206(id) ? "review" : "analysis")); MakeKeyButton(b, () => InspectGame(id, "analysis")); return b;
         }
         Border gamesAdd;
@@ -134,7 +137,7 @@ namespace RivalsCompanion
         {
             end = now; why = ""; DateTime d, t; var c = CultureInfo.InvariantCulture;
             if (!DateTime.TryParseExact((date ?? "").Trim(), new[] { "yyyy-M-d", "M/d/yyyy", "M/d" }, c, DateTimeStyles.None, out d)) { why = "Type the date like " + now.ToString("yyyy-MM-dd", c) + "."; return false; }
-            if (!DateTime.TryParseExact((time ?? "").Trim().ToUpperInvariant(), new[] { "H:mm", "h:mm tt", "h:mmtt", "h tt", "htt" }, c, DateTimeStyles.None, out t)) { why = "Type the time like 21:30 or 9:30 PM."; return false; }
+            if (!DateTime.TryParseExact((time ?? "").Trim().ToUpperInvariant(), new[] { "H:mm", "h:mm tt", "h:mmtt", "h tt", "htt" }, c, DateTimeStyles.None, out t)) { why = "Type the time like 9:30 PM or 21:30."; return false; }
             end = d.Date + t.TimeOfDay; if (end > now.AddMinutes(5)) { why = "That time hasn't happened yet."; return false; } if (end.Year < 2024) { why = "That's before Marvel Rivals came out."; return false; } return true;
         }
         internal string AddReplayGame(Replay206 r, DateTime end, string result, string mode, string map, out string id, out string code)
@@ -156,8 +159,8 @@ namespace RivalsCompanion
             foreach (var kv in all.ToList())
             {
                 var e = kv.Value as Dictionary<string, object>; if (e == null || !(J.G(e, "typed") is bool) || J.S(e, "matchId") != "") continue;
-                var l = recent.Where(x => !J.S(x, "id").StartsWith("inbox:") && H4(J.S(x, "h")) == J.S(e, "hero") && J.N(x, "k") == J.N(e, "k") && J.N(x, "d") == J.N(e, "d") && J.N(x, "a") == J.N(e, "a") && Math.Abs(J.N(x, "dur") - J.N(e, "dur")) <= 20 && Math.Abs(J.N(x, "t") - J.N(e, "t")) <= 36 * 3600).ToList();
-                if (l.Count != 1) continue; var g = l[0]; e["matchId"] = J.S(g, "id"); e["t"] = J.N(g, "t"); e["map"] = J.S(g, "map"); e["mode"] = J.S(g, "mode"); if (J.S(g, "out") != "") e["out"] = J.S(g, "out"); e.Remove("typed"); n++;
+                var l = recent.Where(x => !J.S(x, "id").StartsWith("inbox:") && H4(J.S(x, "h")) == J.S(e, "hero") && J.N(x, "k") == J.N(e, "k") && J.N(x, "d") == J.N(e, "d") && J.N(x, "a") == J.N(e, "a") && (J.G(e, "durq") != null || Math.Abs(J.N(x, "dur") - J.N(e, "dur")) <= 20) && Math.Abs(J.N(x, "t") - J.N(e, "t")) <= 36 * 3600).ToList();
+                if (l.Count != 1) continue; var g = l[0]; e["matchId"] = J.S(g, "id"); e["t"] = J.N(g, "t"); e["map"] = J.S(g, "map"); e["mode"] = J.S(g, "mode"); if (J.S(g, "out") != "") e["out"] = J.S(g, "out"); if (J.G(e, "durq") != null && J.N(g, "dur") > 0) { e["dur"] = J.N(g, "dur"); e.Remove("durq"); } e.Remove("typed"); n++;
             }
             if (n > 0) { WriteJsonFile(InboxMatchesPath, all, false, true); own206 = null; } return n;
         }

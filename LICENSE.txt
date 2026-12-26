@@ -26,8 +26,9 @@ Service, does not grant any of the rights above.
 THIRD-PARTY MATERIAL
   Marvel Rivals, its heroes, names and artwork are trademarks and copyright of
   Marvel and NetEase. Timestream is a fan-made tool and is not affiliated with,
-  endorsed or sponsored by Marvel or NetEase. No game art is included; it is
-  downloaded from the official website onto the user's own PC.
+  endorsed or sponsored by Marvel or NetEase. The nine rank icons built into the
+  app are NetEase's artwork and are not covered by the terms above. Hero
+  pictures are not included; they are downloaded onto the user's own PC.
   Release builds include Python (Python Software Foundation License; see
   python\LICENSE.txt), which remains under its own license.
 

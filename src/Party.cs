@@ -26,12 +26,9 @@ namespace RivalsCompanion
     public partial class MainWindow
     {
         internal static readonly string[] PartyKinds = { "solo", "duo", "stack" };
-        internal const double PartySessionWindow = 90 * 60;   // seconds after your last confirmed game
         string partyPathTest;   // self-test only: a temp file, so the real party.json is never touched
         Dictionary<string, object> partyTags;
         string PartyPath { get { return partyPathTest ?? System.IO.Path.Combine(root, "data", "party.json"); } }
-        bool PartyGuessOn { get { return RvLiveOn && J.G(cfg, "party_autoguess") as bool? == true; } }
-        bool PartySessionOn { get { return J.G(cfg, "party_session") as bool? == true; } }
 
         Dictionary<string, object> PartyTags()
         {
@@ -73,51 +70,6 @@ namespace RivalsCompanion
             if (p == "") return "solo";
             return PartyConfirmed(src) ? NextParty(p) : p;
         }
-        // pure: a guess goes in only where nothing is set yet (any tag, a cleared one included, always wins over a guess)
-        internal static bool ApplyPartyGuess(Dictionary<string, object> all, string id, string p, double t = 0)
-        {
-            if (all == null || string.IsNullOrEmpty(id) || !PartyKinds.Contains(p) || all.ContainsKey(id)) return false;
-            all[id] = new Dictionary<string, object> { { "p", p }, { "src", "guess" }, { "t", t } };
-            return true;
-        }
-        // pure: sticky session. Each game with no tag (or only a guess) that started within `window` seconds after your latest
-        // confirmed game before it gets that tag as "session". Never writes "confirmed"; never touches confirmed or cleared games.
-        // games: (match id, start time). Times of confirmed tags come from their "t", else from `games`.
-        internal static int InheritParty(Dictionary<string, object> all, IList<Tuple<string, double>> games, double window)
-        {
-            if (all == null || games == null) return 0;
-            Func<string, double> timeOf = id =>
-            {
-                double t = J.N(J.G(all, id), "t");
-                if (!double.IsNaN(t) && t > 0) return t;
-                var g = games.FirstOrDefault(x => x.Item1 == id); return g == null ? double.NaN : g.Item2;
-            };
-            var conf = all.Where(kv => PartyConfirmed(J.S(kv.Value, "src")) && PartyKinds.Contains(J.S(kv.Value, "p")))
-                          .Select(kv => new { p = J.S(kv.Value, "p"), t = timeOf(kv.Key) }).Where(x => !double.IsNaN(x.t)).OrderBy(x => x.t).ToList();
-            int n = 0;
-            foreach (var g in games.OrderBy(x => x.Item2))
-            {
-                var v = J.G(all, g.Item1); string src = J.S(v, "src");
-                if (v != null && src != "guess" && src != "session") continue;   // confirmed or cleared: never changed
-                var last = conf.LastOrDefault(x => x.t < g.Item2);
-                if (last == null || g.Item2 - last.t > window) continue;
-                if (src == "session" && J.S(v, "p") == last.p) continue;
-                all[g.Item1] = new Dictionary<string, object> { { "p", last.p }, { "src", "session" }, { "t", g.Item2 } };
-                n++;
-            }
-            return n;
-        }
-        // pure: one presence reading folded into the party size seen before the match. 0 = unknown.
-        // 1.6.8: the LATEST size seen in a team before the match (a friend who left no longer counts), in a match only 1-5
-        // (6 may be the whole team). Online and not in a team: alone (1). Offline: unknown again.
-        internal static int PartyObserve(int seen, string status, int party)
-        {
-            if (status == "in_team") return party >= 1 && party <= 6 ? party : seen;
-            if (status == "in_game") return party >= 1 && party <= 5 ? Math.Max(seen, party) : seen;
-            if (status == "offline") return 0;
-            if (status == "" || status == "in_game_old") return seen;
-            return 1;
-        }
         double PartyTimeOf(string id)
         {
             var r = (liveRows ?? new List<LiveMatchRow>()).FirstOrDefault(x => x.Id == id);
@@ -127,7 +79,6 @@ namespace RivalsCompanion
         {
             string src, p = PartyOf(id, out src), next = PartyAfterClick(p, src);
             PartyTags()[id] = new Dictionary<string, object> { { "p", next }, { "src", "confirmed" }, { "t", t > 0 ? t : PartyTimeOf(id) } };
-            PartyInheritNow();
             SaveParty(); ScheduleLocalRebuild();   // 1.6.8 Phase 2: STATS follows a tag within seconds
             PartyToast("Tagged " + next.ToUpperInvariant() + (map != "" ? ": " + map : ""));
         }
@@ -137,50 +88,16 @@ namespace RivalsCompanion
             SaveParty(); ScheduleLocalRebuild();
             PartyToast("Tag cleared" + (map != "" ? ": " + map : "") + ". Nothing is guessed or carried onto it again.");
         }
-        void PartyInheritNow()
-        {
-            if (!PartySessionOn || liveRows == null) return;
-            InheritParty(PartyTags(), liveRows.Select(r => Tuple.Create(r.Id, r.T)).ToList(), PartySessionWindow);
-        }
 
-        // ---- the guess (off by default): kept in memory while the game runs, saved once the game's row is listed
-        int partySeen; string partyPending = ""; double partyPendingAfter;
-        void PartyOnStatus(string status, int party, bool wasInGame)
-        {
-            if (!PartyGuessOn) { partySeen = 0; partyPending = ""; return; }
-            if (wasInGame && status != "in_game")
-            {
-                partyPending = PartyFromSize(partySeen);
-                partyPendingAfter = liveGameStart == DateTime.MinValue ? UnixNow() - 1800 : ToUnix(liveGameStart) - 120;
-                partySeen = 0;
-            }
-            partySeen = PartyObserve(partySeen, status, party);
-        }
-        // after every refresh of your match list: the pending guess, then the sticky session tags
-        void PartyApplyPending()
-        {
-            bool changed = false;
-            if (partyPending != "" && liveRows != null)
-            {
-                if (UnixNow() - partyPendingAfter > 4 * 3600) partyPending = "";   // the game never showed up: drop the guess
-                else
-                {
-                    var r = liveRows.Where(x => x.T >= partyPendingAfter).OrderBy(x => x.T).FirstOrDefault();
-                    if (r != null) { changed |= ApplyPartyGuess(PartyTags(), r.Id, partyPending, r.T); partyPending = ""; }
-                }
-            }
-            if (PartySessionOn && liveRows != null) changed |= InheritParty(PartyTags(), liveRows.Select(x => Tuple.Create(x.Id, x.T)).ToList(), PartySessionWindow) > 0;
-            if (changed) SaveParty();
-        }
 
         // ---- a short notice after a click (bottom right, any tab, 3.5 s)
         Border partyToast; internal string lastPartyToast;
-        void PartyToast(string text)
+        void PartyToast(string text, Brush edge = null)
         {
             lastPartyToast = text;
             if (shell == null || SelfTest) return;
             if (partyToast != null) shell.Children.Remove(partyToast);
-            var b = new Border { Child = U.T(text, 13, P.Text, FontWeights.SemiBold), Background = P.Panel, BorderBrush = P.Green, BorderThickness = new Thickness(1.5),
+            var b = new Border { Child = U.T(text, 13, P.Text, FontWeights.SemiBold), Background = P.Panel, BorderBrush = edge ?? P.Green, BorderThickness = new Thickness(1.5),
                 CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 8, 14, 8), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, 24, 24), IsHitTestVisible = false };
             Grid.SetRow(b, 1); partyToast = b; shell.Children.Add(b);
@@ -252,7 +169,7 @@ namespace RivalsCompanion
                 row.Children.Add(U.At(col, i++));
             }
             s.Children.Add(R(row));
-            var hint = U.T(J.N(pt, "tagged") > 0 || J.N(pt, "unconfirmed") > 0 ? "Confirmed tags only (Quick Play + Competitive). A \"DUO?\" tag in Matches doesn't count until you click it. 3 games per group before numbers show."
+            var hint = U.T(J.N(pt, "tagged") > 0 || J.N(pt, "unconfirmed") > 0 ? "Confirmed tags only (Quick Play + Ranked). A \"DUO?\" tag in Matches doesn't count until you click it. 3 games per group before numbers show."
                 : "Say how many you queued with: + Party on a game in Matches. After 3 games of each, your win rate and Impact Score for solo, duo and stack show here.", 12, P.Dim2);
             hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 8, 0, 0); s.Children.Add(hint);
             s.Children.Add(SrcLine("your own tags and your saved games on this PC; only the party size is kept, never who was in it"));

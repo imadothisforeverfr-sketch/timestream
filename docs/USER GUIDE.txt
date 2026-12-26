@@ -1,12 +1,13 @@
-TIMESTREAM - your Marvel Rivals games, hero guides and counters
+TIMESTREAM (beta) - your Marvel Rivals games, hero guides and counters
 ==================================================================
+This is a beta: some parts are new and have been tried by few people.
 
 START
   Double-click Timestream.exe (or the Timestream shortcut on your Desktop).
-  The first time, it asks three quick things:
+  The first time, it asks a few quick things:
     1. Your Marvel Rivals UID (optional). In game: open your Profile, the UID
-       is the number under your name. You can also paste your RivalsVision
-       player link. Skip it and the hero pages still work.
+       is the number under your name. Skip it and the hero pages still work.
+       If you like, your last 100 or so games are brought in with it, one time.
     2. Your rank goal for the season.
     3. This PC: install with shortcuts, and whether to turn on the screen
        reader (off unless you tick it).
@@ -15,32 +16,39 @@ START
 
 PAGES
   Home      Your last game, one thing to work on, your form, and this season's roadmap.
-  Matches   All your games, and a review of the one you pick. "+ Replay" adds a replay
-            file you exported from RivalsData's replay viewer, for every fight, death and ult.
+  Matches   All your games, and a review of the one you pick. "Save this replay" records
+            a replay you play in the game, so it's still there next season.
+            "+ Replay" adds a replay file, for every fight, death and ult.
             "Read & saved" at the top has the screen reader (F9) and your notes.
-  You       Overview, Stats, Hero pool and Proficiency, all on one page (needs your UID).
+  You       Overview, Stats, Hero pool and Proficiency, all on one page.
   Heroes    How to play every hero, combos, abilities and what stops them.
             Also: Counter pick, Who counters me and the Tier list.
   Ranked    Points and wins to your rank goal, and what to fix first (needs your UID).
   ?         The guide, the maps and the patch notes. New to Rivals? Start there.
 
 IN GAME
-  F8 shows or hides the window (change the key in Settings). Esc goes back to the game.
+  F8 shows or hides the window, F9 reads the end scoreboard, F10 stops recording a replay
+  (change the keys in Settings). Esc goes back to the game.
   Just start typing to search a hero or ability.
+
+SAVE YOUR GAMES BY THEMSELVES (optional)
+  Settings > Collector > Install the collector. It is a separate small program that reads
+  your screen while you play and saves every match. It starts and stops with the game.
 
 CHANGE PLAYER OR RANK GOAL
   Click the player icon at the top.
 
 SETTINGS
   Click the gear at the top (or right-click the tray icon > Settings):
-  hotkey, text size, stay on top, tray, web updates on or off, how often stats refresh,
-  which heroes count as your pool, update checks, and Reset to defaults.
+  keys, text size, stay on top, tray, web updates on or off, the collector, recording
+  quality and folders, updates, how often stats refresh, and Reset to defaults.
 
 UPDATES
   Hero data, win rates and the tier list update by themselves.
-  When a new version of the app is out, a box appears in the corner.
-  Click the update button: Timestream downloads the installer from GitHub, checks it,
-  closes itself, updates and reopens. Your player and settings are kept.
+  When a new version of the app is out, Timestream tells you. It downloads the installer
+  from GitHub, checks it, closes, updates and opens again. Your player, games and settings stay.
+  An update marked as needed does this by itself after a 20 second notice. It never starts
+  while Marvel Rivals is open or a replay is being recorded.
   All versions: https://github.com/imadothisforeverfr-sketch/timestream/releases
 
 FEEDBACK
@@ -48,8 +56,11 @@ FEEDBACK
   is sent, unless you type a contact yourself.
 
 PRIVACY
-  Timestream only downloads public pages, such as rivalsvision.com, rivalstracker.com,
-  counterwatch.gg and marvelrivals.com. Settings > Web turns that off.
+  Timestream only downloads public pages, such as rivalstracker.com, counterwatch.gg
+  and marvelrivals.com. Settings > Web turns that off.
+  Looking for a new version on GitHub is separate, and sends nothing about you.
+  Your UID is only used for your own public pages. If you ask for your past games,
+  rivalstracker.com and rivalsdata.com are asked about it one time.
   It never reads or changes game files, memory or settings. Your games, notes and replay
   files stay on your PC. Other players in a replay file are kept without names.
   Hero art is (c) Marvel / NetEase, downloaded from the official site onto your own PC.

@@ -1,8 +1,9 @@
 # Timestream - Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved.
 # Not open source: see LICENSE.txt. Copying, modifying or redistributing requires written permission.
-"""Refreshes data/raw from rivalsvision.com public pages (not its /api/, which robots.txt disallows),
-then rebuilds data/data.json. About one request per second, roughly a minute in total."""
+"""Refreshes data/raw from public pages (rivalstracker.com, marvelrivals.com, counterwatch.gg and a few small ones), then rebuilds
+data/data.json. About one request per second."""
 import urllib.request, urllib.error, os, re, json, time, sys, shutil
+from email.utils import parsedate_to_datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'data', 'raw')
@@ -15,14 +16,15 @@ try:  # tidy folders left behind by a run that was killed (older than an hour)
 except Exception:
     pass
 CFG = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8-sig'))
-BASE = 'https://rivalsvision.com'
 UA = {'User-Agent': 'RivalsCompanion/1.0 (personal offline cache)'}
 
 
-def get_retry(url, tries=4):
+def get_retry(url, tries=4, head=None):
+    """head: a dict that gets the answer's headers."""
     for t in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+                if head is not None: head.update({k.lower(): v for k, v in r.headers.items()})
                 return r.read().decode('utf-8')
         except urllib.error.HTTPError as e:
             # 403/429 = the site asks us to slow down or stop: never hammer it, give up for this run (QC 2026-12-12)
@@ -59,23 +61,6 @@ class Progress:
 
 P = Progress()
 ASSET_W, BUILD_W = 0.25, 3.0
-
-
-def fetch(path, name, log):
-    # config.json "rivalsvision": "off" = never ask RivalsVision for anything (the plan if they say no; see HANDOFF).
-    # The rest still updates (rivalstracker win rates, official hero pages, pictures); RivalsVision data stays as last saved.
-    if str(CFG.get('rivalsvision', '')).lower() == 'off':
-        raise RuntimeError('RivalsVision is switched off in config.json')
-    body = get_retry(BASE + path)
-    if 'vision-boot' not in body:
-        raise RuntimeError(f'{path}: no data block in page')
-    if path.startswith('/heroes/') and '"/api/learn/heroes/' not in body:   # an empty shell (Hela and White Fox, 2026-12-22): keep the saved page
-        raise RuntimeError(f'{path}: page came without the hero')
-    open(os.path.join(TMP, name), 'w', encoding='utf-8').write(body)
-    log(f'ok {path}')
-    time.sleep(1)
-    P.step()
-    return body
 
 
 # rivalstracker.com: hero win / pick / ban rates per rank (robots.txt allows all; pages are server-rendered)
@@ -168,23 +153,6 @@ def fetch_assets(log=print):
         except Exception as e:
             P.step(ASSET_W)
             log(f'asset skipped {rel}: {e}')
-    # rank crests (one per tier, ~6 KB each) from RivalsVision's public static files, never its /api/
-    for tier in ('bronze', 'silver', 'gold', 'platinum', 'diamond', 'grandmaster', 'celestial', 'eternity', 'one-above-all'):
-        dst = os.path.join(ASSETS, 'rank', tier + '-88.webp')
-        if os.path.exists(dst):
-            continue
-        try:
-            req = urllib.request.Request(BASE + '/static/game/rank/' + tier + '-88.webp', headers=UA)
-            with urllib.request.urlopen(req, timeout=30) as r:
-                data = r.read()
-            if len(data) < 500:
-                continue
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            open(dst, 'wb').write(data)
-            got += 1
-            time.sleep(0.5)
-        except Exception as e:
-            log(f'rank crest skipped {tier}: {e}')
     log(f'assets: {got} new, {len(urls)} total')
 
 
@@ -241,9 +209,8 @@ def cw_slug(name):
 def fetch_cw_maps(log, after=0.0):
     if str(CFG.get('counterwatch', '')).lower() == 'off':
         return
-    try:
-        x = open(os.path.join(RAW, 'meta.html'), encoding='utf-8').read().replace('\\"', '"')
-        names = sorted(set(re.findall(r'"name":"([^"]+)","image":"[^"]*","mode":"[^"]+","competitive":true', x)))
+    try:   # our own list of ranked maps
+        names = sorted({m['n'] for m in json.load(open(os.path.join(HERE, 'ranked-maps.json'), encoding='utf-8'))['maps']})
     except Exception as e:
         log(f'map stats skipped: {e}'); return
     d = os.path.join(RAW, 'cw'); os.makedirs(d, exist_ok=True)
@@ -285,6 +252,73 @@ def _cw_ratings(body):
                 return [{'n': r.get('heroRawName'), 's': r.get('counterScore'), 'u': r.get('distinctUsers'), 't': r.get('counterType')}
                         for r in d.get('threats') or [] if r.get('heroRawName') and isinstance(r.get('counterScore'), (int, float))]
     return None
+
+
+# 3.0.3: two single pages, once a day each. Role line-ups per rank (rivalstracker.com/team-comps) and how often every two heroes win together
+# (counterwatch.gg/stats/marvel-rivals/best-duos). Any one hero page there also holds every hero's wins against every other hero. Kept whole in raw; build.py reads them.
+LINEUP_PAGES = [('comps_rt.html', 'https://rivalstracker.com/team-comps', '__NUXT_DATA__', ''), ('matchups_rt.html', 'https://rivalstracker.com/heroes/hela', 'hero-matchups-matrix', ''), ('duos_cw.html', 'https://www.counterwatch.gg/stats/marvel-rivals/best-duos', 'ally_hero_id', 'counterwatch')]
+
+
+RATES_AGE = 11.5 * 3600   # public rates are read again every 12 hours (the app's full refresh)
+HOTLIST = 'https://www.marvelrivals.com/heroes_data/index.html'
+
+
+# NetEase puts a new set out about every two weeks. Around that time the page is looked at with every hourly refresh, otherwise with the other rates.
+HOT_DUE = (13 * 86400, 21 * 86400)
+def hot_saved():
+    """(script address, when the saved set came out (0 = not known), its first day) from the top of raw/hotlist.js."""
+    try:
+        with open(os.path.join(RAW, 'hotlist.js'), encoding='utf-8') as f: a, b = f.readline().strip(), f.readline().strip()
+    except (OSError, ValueError): return '', 0, ''
+    m = re.match(r'// released (\d+) (\d{4}-\d\d-\d\d)$', b)
+    return a[3:] if a.startswith('// ') else '', int(m.group(1)) if m else 0, m.group(2) if m else ''
+
+
+def hot_age(released, now):
+    return 50 * 60 if not released or HOT_DUE[0] < now - released < HOT_DUE[1] else RATES_AGE
+
+
+def hot_first_day(js):
+    """The first day of the newest set in the script. Languages are updated one by one, so older sets can stand next to it."""
+    return max(re.findall(r'period:\{start:"(\d{4}-\d\d-\d\d)', js) or [''])
+
+
+def fetch_hotlist(log):
+    """NetEase's Hero Hot List: win, pick and ban rates by platform and rank. The page holds no numbers; they are in its one script file,
+    whose name changes with its content, so an unchanged list costs one small request. Saved whole as raw/hotlist.js: address on line 1, on line 2
+    when this set came out (the script's own date, kept when only something else on the page changes)."""
+    p = os.path.join(RAW, 'hotlist.js'); url, released, day = hot_saved()
+    if os.path.exists(p) and time.time() - os.path.getmtime(p) < hot_age(released, time.time()): return
+    try:
+        m = re.search(r'https://www\.marvelrivals\.com/[\w/]+/js/index_[0-9a-f]+\.js', get_retry(HOTLIST, tries=2))
+        if not m: raise RuntimeError('no script on the page')
+        if released and url == m.group(0): os.utime(p); log('ok official hero rates (unchanged)'); return
+        time.sleep(1); head = {}; body = get_retry(m.group(0), tries=2, head=head)
+        new = hot_first_day(body)
+        if 'heroStats:[{datasetId:' not in body or not new: raise RuntimeError('no rates in the script')
+        if not released or new != day:
+            try: released = int(min(time.time(), parsedate_to_datetime(head['last-modified']).timestamp()))
+            except (KeyError, TypeError, ValueError): released = int(time.time())
+        open(p + '.part', 'w', encoding='utf-8').write('// %s\n// released %d %s\n%s' % (m.group(0), released, new, body)); os.replace(p + '.part', p)
+        log('ok official hero rates' + (' (a new set)' if day and new != day else ''))
+    except Exception as e:
+        log(f'skip official hero rates: {e}')
+
+
+assert hot_age(0, 5e9) < 3600 and hot_age(4e9, 4e9 + 86400) == RATES_AGE and hot_age(4e9, 4e9 + 14 * 86400) < 3600 and hot_age(4e9, 4e9 + 30 * 86400) == RATES_AGE
+assert hot_first_day('period:{start:"2026-12-11T00:00:00Z",end:"x"},period:{start:"2026-11-13T00:00:00Z"') == '2026-12-11' and hot_first_day('') == ''
+
+
+def fetch_lineups(log):
+    for f, url, has, key in LINEUP_PAGES:
+        p = os.path.join(RAW, f)
+        if key and str(CFG.get(key, '')).lower() == 'off' or os.path.exists(p) and time.time() - os.path.getmtime(p) < RATES_AGE: continue
+        try:
+            body = get_retry(url, tries=2)
+            if has not in body: raise RuntimeError('no numbers in page')
+            open(p + '.part', 'w', encoding='utf-8').write(body); os.replace(p + '.part', p); log('ok ' + f); time.sleep(1)
+        except Exception as e:
+            log(f'skip {f}: {e}')
 
 
 def fetch_cw_heroes(log, after=0.0):
@@ -397,7 +431,7 @@ def build(log):
 
 def fetch_rt_profile(pid, log):
     """rivalstracker.com/profile/<uid>: your ranked games, wins, rank and peak for every season since Season 0 (server-rendered,
-    robots.txt allows all). RivalsVision's public pages only go back to Season 9.5. Kept as raw/rtp_profile.html; if the page has
+    robots.txt allows all). Kept as raw/rtp_profile.html; if the page has
     no season data (profile never updated on rivalstracker) the last good copy stays."""
     try:
         body = get_retry(f'https://rivalstracker.com/profile/{pid}')
@@ -445,6 +479,67 @@ def fetch_patchnotes(log):
         log(f'skip patch notes (Steam): {e}')
 
 
+BALANCE_KEEP = 9
+
+
+def fetch_balance(log):
+    """NetEase's balance posts (marvelrivals.com/balancepost/): the list page, then only posts not already saved (raw/bp_<date>_<id>.html)."""
+    try:
+        idx = get_retry('https://www.marvelrivals.com/balancepost/', tries=2)
+        urls = sorted(set(re.findall(r'https://www\.marvelrivals\.com/balancepost/(\d{8})/(\d+_\d+)\.html', idx)), reverse=True)[:BALANCE_KEEP]
+        if not urls: raise RuntimeError('no posts on the page')
+        for d, i in urls:
+            p = os.path.join(RAW, f'bp_{d}_{i}.html')
+            if os.path.exists(p): continue
+            time.sleep(1); body = get_retry(f'https://www.marvelrivals.com/balancepost/{d}/{i}.html', tries=2)
+            if 'artText' not in body: raise RuntimeError('no text in the post')
+            open(p + '.part', 'w', encoding='utf-8').write(body); os.replace(p + '.part', p); log(f'ok balance post {d}')
+        for f in sorted(f for f in os.listdir(RAW) if f.startswith('bp_') and f.endswith('.html'))[:-BALANCE_KEEP]: os.remove(os.path.join(RAW, f))
+    except Exception as e:
+        log(f'skip balance posts: {e}')
+
+
+HISTORY = 'https://api.rivalstracker.com/api/hero-stats-history/%s?days=180&platform=pc'
+HISTORY_AGE = 7 * 86400   # one small read per hero, once a week
+
+
+def fetch_history(log):
+    """Each hero's public daily rates over 180 days (rivalstracker.com, Celestial and above, PC). Hero numbers only, never a player's.
+    The site saying no (403, 429) ends it for this run; nothing is tried another way."""
+    d = os.path.join(RAW, 'hist'); os.makedirs(d, exist_ok=True); got = 0
+    try: ids = sorted(set(re.findall(r'img_selecthero_(\d+?)001\.png', open(os.path.join(RAW, 'rt_all.html'), encoding='utf-8').read())))
+    except OSError: return
+    for i in ids:
+        p = os.path.join(d, i + '.json')
+        if os.path.exists(p) and time.time() - os.path.getmtime(p) < HISTORY_AGE: continue
+        try:
+            rows = [[r.get(k) for k in ('date', 'matches', 'win_rate', 'pick_rate', 'ban_rate')] for r in json.loads(get_retry(HISTORY % i, tries=2)).get('data') or []]
+            json.dump(rows, open(p + '.part', 'w', encoding='utf-8')); os.replace(p + '.part', p); got += 1; time.sleep(1)
+        except Exception as e:
+            log(f'hero history {i}: {e}')
+            if getattr(e, 'code', 0) in (403, 429): break
+    if got: log(f'ok hero history: {got} heroes')
+
+
+def fetch_past_seasons(log):
+    """Hero rates of each finished season, all ranks: one page per season, read once and kept (raw/rs_<number>.html, the table only)."""
+    try: head = open(os.path.join(RAW, 'rt_all.html'), encoding='utf-8').read()
+    except OSError: return
+    opts = re.findall(r'<option([^>]*)>\s*(Season [\d.]+)\s*<', head); now = next((n for a, n in opts if 'selected' in a), None)
+    if not now: log('skip past seasons: no season list'); return
+    for a, name in opts:
+        v = re.search(r'value="?(\d+)', a); p = os.path.join(RAW, 'rs_%s.html' % name.split()[1])
+        if name == now or not v or os.path.exists(p): continue
+        try:
+            body = get_retry('https://rivalstracker.com/heroes?season=' + v.group(1), tries=2)
+            sel = re.search(r'<option[^>]*selected[^>]*>\s*(Season [\d.]+)\s*<', body); rows = re.findall(r'(?s)<tr>.*?</tr>', body)
+            if not sel or sel.group(1) != name or len(rows) < 10: raise RuntimeError('not that season')
+            open(p + '.part', 'w', encoding='utf-8').write('\n'.join(rows)); os.replace(p + '.part', p); log('ok ' + name); time.sleep(1)
+        except Exception as e:
+            log(f'skip {name}: {e}')
+            if getattr(e, 'code', 0) in (403, 429): break
+
+
 def fetch_yt_feed(log):
     """Marvel Rivals' official YouTube channel feed (public RSS, the last 15 videos). Its "<Hero>'s New Costume Reveal" videos give each
     upcoming skin its picture (the video's thumbnail, shown by the app and cached under data\\art) and a link to watch it."""
@@ -465,104 +560,8 @@ def fetch_yt_feed(log):
         log(f'skip official shorts: {e}')
 
 
-MSTATS = os.path.join(HERE, 'data', 'match-stats.json')
-MATCH_PAGES = False   # 2.0.6 (user 2026-12-22): no RivalsVision match pages; your matches come from your own collector
-
-
-def fetch_my_match_stats(pid, log, limit=6):
-    """1.6.0 ImpactEngine: final hits, damage, damage taken, healing and accuracy for YOUR OWN recent matches, from their public
-    RivalsVision match pages (/match/<id>, the page the MATCH tab's scoreboard already reads; never /api/). Only matches that are
-    in your own public match list and not read yet, newest first, at most `limit` per run, 1.5 s apart; stops on 403/429.
-    Saved in data/match-stats.json: your own line, plus per-role averages of the other 11 players (numbers only: no names, no
-    uids) so a game can be compared with the lobby it was played in."""
-    if not MATCH_PAGES or str(CFG.get('rivalsvision', '')).lower() == 'off' or not pid:
-        return
-    try:
-        boot = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>',
-                                    open(os.path.join(RAW, 'player_all.html'), encoding='utf-8').read(), re.S).group(1))
-        items = next((v.get('items') or [] for k, v in boot['reads'].items() if '/matches' in k and isinstance(v, dict)), [])
-    except Exception as e:
-        log(f'skip match stats: {e}'); return
-    try:
-        have = json.load(open(MSTATS, encoding='utf-8'))
-        if not isinstance(have, dict): have = {}
-    except Exception:
-        have = {}
-    # a page that loaded but couldn't be read (half-loaded, briefly changed, your line missing) is tried again on later runs;
-    # only a 404 or 3 such misses mark a match as gone for good (QC 1.6.0)
-    retry = lambda u: u not in have or (isinstance(have[u], dict) and 'miss' in have[u] and have[u]['miss'] < 3)
-    # 1.6.8: games where you switched hero and the saved line has no hero list yet are read once more (your own match page only)
-    swap_todo = lambda it: (((it.get('player') or {}).get('performance') or {}).get('switched') is True and isinstance(have.get(it.get('match_uid')), dict)
-                            and isinstance(have[it['match_uid']].get('me'), dict) and 'heroes' not in have[it['match_uid']]['me'])
-    try:
-        todo = [it['match_uid'] for it in sorted([i for i in items if isinstance(i, dict)],
-                                                  key=lambda i: -(i.get('played_at') if isinstance(i.get('played_at'), (int, float)) else 0))
-                if re.fullmatch(r'[0-9_]{8,80}', str(it.get('match_uid') or '')) and (retry(it['match_uid']) or swap_todo(it))
-                and isinstance(it.get('duration_seconds'), (int, float)) and it['duration_seconds'] >= 60][:limit]
-    except Exception as e:
-        log(f'skip match stats: {e}'); return
-    if not todo:
-        return
-    num = lambda o, k: float(o.get(k) or 0) if isinstance(o.get(k), (int, float)) else 0.0
-    got = 0
-    for uid_ in todo:
-        try:
-            body = get_retry(f'{BASE}/match/{uid_}', tries=2)
-        except urllib.error.HTTPError as e:
-            if e.code in (403, 429):
-                log('match stats: RivalsVision asked us to slow down, stopping'); break
-            if e.code == 404: have[uid_] = {'gone': int(time.time())}
-            time.sleep(1.5); continue
-        except Exception as e:
-            log(f'match stats {uid_}: {e}'); time.sleep(1.5); continue
-        time.sleep(1.5)
-        try:
-            b = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>', body, re.S).group(1))
-            m = next((v for k, v in b['reads'].items() if k.startswith('/api/matches/') and isinstance(v, dict)), None)
-        except Exception:
-            m = None
-        miss = lambda: {'miss': ((have.get(uid_) or {}).get('miss') or 0) + 1, 't': int(time.time())}
-        if not m or not m.get('players'):
-            have[uid_] = miss(); continue
-        dur = float(m.get('duration_seconds') or 0)
-        line = lambda p: {'k': num(p['stats'], 'kills'), 'd': num(p['stats'], 'deaths'), 'a': num(p['stats'], 'assists'),
-                          'fh': num(p['stats'], 'final_hits'), 'dmg': num(p['stats'], 'damage'), 'tk': num(p['stats'], 'damage_taken'),
-                          'heal': num(p['stats'], 'healing'), 'acc': num(p['stats'], 'accuracy')}
-        me, lobby = None, {}
-        for p in m['players']:
-            if not isinstance(p, dict) or not isinstance(p.get('stats'), dict): continue
-            if str(p.get('uid')) == pid:
-                me = dict(line(p), hero=str(p.get('hero') or ''), role=(p.get('hero_entity') or {}).get('role') or '',
-                          perf=(p.get('performance') or {}).get('score'), camp=p.get('camp'),
-                          # 1.6.8: the heroes YOU played in this game (ids only, your own line), for hero swaps
-                          heroes=[str(x.get('id'))[:4] for x in (p.get('heroes') or []) if isinstance(x, dict) and re.fullmatch(r'\d{4}', str(x.get('id'))[:4])][:3])
-                continue
-            role = (p.get('hero_entity') or {}).get('role') or ''
-            if not role or dur < 60: continue
-            L = lobby.setdefault(role, {'n': 0})
-            L['n'] += 1
-            for k_, v_ in line(p).items():
-                L[k_] = L.get(k_, 0.0) + v_
-        if me is None:
-            have[uid_] = miss(); continue
-        for L in lobby.values():   # per-role averages, per 10 minutes (accuracy stays a plain average)
-            n_ = L['n']
-            for k_ in ('k', 'd', 'a', 'fh', 'dmg', 'tk', 'heal'): L[k_] = round(L[k_] / n_ / (dur / 600.0), 2)
-            L['acc'] = round(L['acc'] / n_, 3)
-        have[uid_] = {'t': m.get('played_at') or 0, 'dur': dur, 'me': me, 'lobby': lobby}
-        got += 1
-    try:
-        tmp = MSTATS + '.tmp'
-        json.dump(have, open(tmp, 'w', encoding='utf-8'))
-        os.replace(tmp, MSTATS)
-        log(f'ok match stats ({got} new)')
-    except Exception as e:
-        log(f'match stats not saved: {e}')
-
-
 def run_player(log=print):
-    """While Marvel Rivals is running: only your profile page (1 request), so every match gets saved before it drops
-    out of the 25 recent matches the page lists."""
+    """While Marvel Rivals is running: only your own profile, for your rank and points (rivalstracker.com)."""
     pid = str(CFG.get('player_id') or '').strip()
     if pid and not pid.isdigit():  # it goes into a web address: digits only (QC 2026-12-12)
         print('player_id in config.json is not a number, skipping your profile'); pid = ''
@@ -570,16 +569,10 @@ def run_player(log=print):
         log('no player id set'); return 1
     os.makedirs(TMP, exist_ok=True)
     P.left(1 + BUILD_W)
-    try:
-        fetch(f"/player/{pid}?season=all", 'player_all.html', log)
-    except Exception as e:
-        shutil.rmtree(TMP, ignore_errors=True)
-        log(f'skip profile: {e}'); return 1
     fetch_rt_profile(pid, log)
     for f in os.listdir(TMP):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
-    fetch_my_match_stats(pid, log, 2)
     log('building')
     build(log)
     P.step(BUILD_W)
@@ -588,66 +581,31 @@ def run_player(log=print):
 
 
 def run(log=print, quick=False):
-    """quick: only the ranked meta, tier list and your profile (3 pages, a few seconds).
-    full: also every hero page on both sites and any new art (about 2-3 minutes)."""
+    """quick: hero rates for the ranks you look at, team-ups and your profile (a few seconds).
+    full: every rank, every hero's official page and any new art (about 2 minutes)."""
     # a PC that has never had a full update (fresh install) has no hero pages saved: a quick update could only build an empty
     # data set, so it does the full one instead (1.4.1, found in the clean public-copy test)
-    if quick and not (os.path.isdir(RAW) and any(f.startswith('h_') and f.endswith('.html') for f in os.listdir(RAW))):
+    if quick and not (os.path.isdir(RAW) and any(f.startswith('o_') and f.endswith('.json') for f in os.listdir(RAW))):
         log('no hero pages saved yet: doing a full update instead of a quick one'); quick = False
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(RAW, exist_ok=True)
     pid = str(CFG.get('player_id') or '').strip()
     if pid and not pid.isdigit():  # it goes into a web address: digits only (QC 2026-12-12)
         print('player_id in config.json is not a number, skipping your profile'); pid = ''
-    pages = [('/meta', 'meta.html'), ('/tier-list', 'tier-list.html')] + ([(f"/player/{pid}?season=all", 'player_all.html')] if pid else [])
-    if not pid and os.path.exists(os.path.join(RAW, 'player_all.html')):
-        os.remove(os.path.join(RAW, 'player_all.html'))
     bad = 0
     mine = CFG.get('rank_stats_quick', ['', 'platinum', 'diamond', 'diamond-plus'])
     n_ranks = len(mine) if quick else len(RT_RANKS)
     n_assets = len([1 for _, _, fs in os.walk(ASSETS) for _ in fs]) if os.path.isdir(ASSETS) else 0
     pics_est = (800 if n_assets < 100 else 10) * ASSET_W  # first run downloads every picture
-    P.left(n_ranks + len(pages) + BUILD_W if quick else n_ranks + 1 + len(pages) + 1 + 2 * 60 + 1 + pics_est + BUILD_W)
+    P.left(n_ranks + BUILD_W if quick else n_ranks + 60 + 1 + pics_est + BUILD_W)
     fetch_ranks(log, only=mine if quick else None)
     fetch_mrcalc(log, quick)
-    if quick:
-        if pid:
-            fetch_rt_profile(pid, log)   # 1.5.1: REFRESH syncs everything from your profile, not only RivalsVision's page
-        fetch_yt_feed(log)
-        fetch_patchnotes(log)   # one small list page; posts are only downloaded when new
-        for p, n in pages:
-            try:
-                fetch(p, n, log)
-            except Exception as e:
-                bad += 1
-                P.step()
-                log(f'skip {p}: {e}')
-    else:
-        try:
-            heroes = fetch('/heroes', 'heroes.html', log)
-            learn = json.loads(re.search(r'id="vision-boot" type="application/json">(.*?)</script>', heroes, re.S).group(1))['reads']['/api/learn']
-        except Exception as e:
-            log(f'skip /heroes: {e}')
-            learn = {'heroes': []}
-        nh = len(learn['heroes'])
-        P.left(len(pages) + 1 + 2 * nh + 1 + pics_est + BUILD_W)  # their pages, the official pages (about one per hero), pictures, build
-        for p, n in pages + [('/insights', 'insights.html')]:
-            try:
-                fetch(p, n, log)
-            except Exception as e:
-                P.step()
-                log(f'skip {p}: {e}')
-        if pid:
-            fetch_rt_profile(pid, log)
-        fetch_patchnotes(log)
-        fetch_yt_feed(log)
-        for i, h in enumerate(learn['heroes'], 1):
-            try:
-                fetch(f"/heroes/{h['slug']}", f"h_{h['slug']}.html", lambda m: log(f'[{i}/{len(learn["heroes"])}] {m}'))
-            except Exception as e:
-                bad += 1
-                P.step()
-                log(f"skip {h['slug']}: {e}")
+    if pid:
+        fetch_rt_profile(pid, log)   # 1.5.1: REFRESH syncs everything from your profile
+    fetch_yt_feed(log)
+    fetch_patchnotes(log)   # one small list page; posts are only downloaded when new
+    if not quick:
+        P.left(60 + 1 + pics_est + BUILD_W)   # the official pages (about one per hero), pictures, build
         # official site: one page per hero, linked in a ring through "next"
         try:
             cur, seen = '366w78k4i4gap', set()
@@ -656,7 +614,7 @@ def run(log=print, quick=False):
                 body = get_retry(f'https://www.marvelrivals.com/heroes/{cur}/index.html')
                 m = re.search(r'window\.__HERO_DATA__ = (\{.*?\});?\s*\n', body)
                 if not m:
-                    log(f'official {cur}: no data'); break
+                    bad += 1; log(f'official {cur}: no data'); break
                 d = json.loads(m.group(1))
                 open(os.path.join(TMP, f'o_{cur}.json'), 'w', encoding='utf-8').write(json.dumps(d, ensure_ascii=False))
                 log(f"official ok {d['nickname']}")
@@ -664,15 +622,17 @@ def run(log=print, quick=False):
                 cur = (d.get('next') or {}).get('id')
                 time.sleep(1)
         except Exception as e:
-            log(f'official site skipped: {e}')
+            bad += 1; log(f'official site skipped: {e}')
     # only replace files that downloaded; keep old copies of the rest
     for f in os.listdir(TMP):
         shutil.move(os.path.join(TMP, f), os.path.join(RAW, f))
     shutil.rmtree(TMP, ignore_errors=True)
-    if pid:
-        fetch_my_match_stats(pid, log, 6 if quick else 12)
     fetch_cw_maps(log, BUILD_W if quick else 1 + pics_est + BUILD_W)
     fetch_cw_heroes(log, BUILD_W if quick else 1 + pics_est + BUILD_W)
+    fetch_lineups(log)
+    fetch_hotlist(log)
+    fetch_balance(log)
+    if not quick: fetch_past_seasons(log); fetch_history(log)
     fetch_map_pics(log, not quick, BUILD_W if quick else 1 + pics_est + BUILD_W)
     if not quick:
         P.left(1 + pics_est + BUILD_W)
@@ -690,6 +650,6 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     if '--player' in sys.argv:
         sys.exit(run_player())
-    if '--build' in sys.argv:   # 1.5.2: the browser helper saved new player data in data/raw; rebuild only, no downloads
+    if '--build' in sys.argv:   # rebuild from what is already saved, no downloads
         P.left(BUILD_W); build(print); P.step(BUILD_W); print('done'); sys.exit(0)
     run(quick='--quick' in sys.argv)

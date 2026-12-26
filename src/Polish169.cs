@@ -118,7 +118,7 @@ namespace RivalsCompanion
                 var first = sess[sess.Count - 1]; double fd = J.N(first, "dur"); var t0 = UnixToLocal(J.N(first, "t") - (double.IsNaN(fd) ? 0 : fd));   // the first game's start
                 var g = new RosterGroup
                 {
-                    Title = t0.ToString("ddd MMM d", CultureInfo.InvariantCulture) + "  ·  from " + t0.ToString("HH:mm", CultureInfo.InvariantCulture),
+                    Title = t0.ToString("ddd MMM d", CultureInfo.InvariantCulture) + "  ·  from " + t0.ToString("h:mm tt", CultureInfo.InvariantCulture),
                     Sub = string.Join(" + ", sess.Select(m => J.S(m, "mode")).Where(x => x != "").Distinct())
                 };
                 g.Chips.Add(Tuple.Create(sess.Count + (sess.Count == 1 ? " game" : " games") + " · " + w + "W " + l + "L", (Brush)P.Text, ""));
@@ -139,7 +139,7 @@ namespace RivalsCompanion
                     {
                         Label = (o == "win" ? "WIN" : o == "loss" ? "LOSS" : "—") + "   " + (hs.Count > 0 ? string.Join(" → ", hs.Select(x => x.Name)) : "Unknown hero") + "   " + J.S(m, "k") + "/" + J.S(m, "d") + "/" + J.S(m, "a"),
                         LabelBrush = o == "win" ? (Brush)P.Green : o == "loss" ? (Brush)P.Red : P.Text,
-                        Sub = (J.S(m, "map") != "" ? J.S(m, "map") : "Unknown map") + "  ·  " + J.S(m, "mode") + "  ·  " + UnixToLocal(J.N(m, "t")).ToString("HH:mm", CultureInfo.InvariantCulture) + (MarkerCount(id) > 0 ? "  ·  ⏱ " + MarkerCount(id) : ""),
+                        Sub = (J.S(m, "map") != "" ? J.S(m, "map") : "Unknown map") + "  ·  " + ModeName(J.S(m, "mode")) + "  ·  " + UnixToLocal(J.N(m, "t")).ToString("h:mm tt", CultureInfo.InvariantCulture) + (MarkerCount(id) > 0 ? "  ·  ⏱ " + MarkerCount(id) : ""),
                         Right = double.IsNaN(ie) ? "—" : Math.Round(ie).ToString(CultureInfo.InvariantCulture), RightBrush = IeBrush(ie), RightTip = double.IsNaN(ie) ? "No Impact Score for this game yet" : "Impact Score " + Math.Round(ie) + " / 100",
                         Heroes = hs, Tag = "sessions:row", Click = () => InspectGame(id, "analysis")
                     });
@@ -149,59 +149,13 @@ namespace RivalsCompanion
             return RosterCard("Your sessions", "match:sessions", "Your saved games grouped into sessions (less than 45 minutes apart). Click a game for its breakdown.", groups, "No saved games yet. They show here after a refresh.", () => GamesEmpty("Sessions"));
         }
         readonly HashSet<int> sessionsFolded = new HashSet<int>();   // flipped from the default (newest open, older folded)
-        static DateTime UnixToLocal(double t) { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(double.IsNaN(t) ? 0 : t).ToLocalTime(); }
+        static DateTime UnixToLocal(double t) { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(DateOk303(t) ? t : 0).ToLocalTime(); }
+        // a saved time a date can hold (1970 to 2100); a damaged file can say anything
+        internal static bool DateOk303(double t) { return t >= 0 && t < 4102444800; }
 
-        // ---------------------------------------------------------------- in a match with no live match ID
-        // RivalsVision's public status says "in a match" but a match has no ID until it is listed afterwards. Instead of empty rows,
-        // a small status strip says so and keeps COUNTER PICK, a note for this match, and the end-of-match capture one click away.
-        internal static string NoIdText(string status, string err)
-        {
-            if (err != "") return "Live status unavailable right now. Counter pick, notes and the end-of-match capture still work.";
-            if (status == "in_game_old") return "Last seen in a match. No live match ID yet: the game gets one once it is listed after it ends.";
-            return "In game. No live match ID yet: the game gets one once it is listed after it ends. Everything below still works now.";
-        }
-        string liveNoteDraft = "";
-        void LiveNoIdStrip(StackPanel sp, string status)
-        {
-            var box = new StackPanel();
-            var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = liveErr != "" ? P.Orange : P.Yellow, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-            var tx = U.T(NoIdText(status, liveErr), 12.5, P.Text); tx.TextWrapping = TextWrapping.Wrap; tx.VerticalAlignment = VerticalAlignment.Center;
-            var top = new DockPanel(); DockPanel.SetDock(dot, Dock.Left); top.Children.Add(dot); top.Children.Add(tx);
-            box.Children.Add(top);
-            var acts = U.Wrap(); acts.Margin = new Thickness(11, 6, 0, 0);
-            var cp = RowAct("COUNTER PICK", () => Show("counter")); cp.Tag = "live:noid:counter"; acts.Children.Add(cp);
-            var rs = RowAct("Read my screen (" + MatchHotkeyText() + ")", ReadScreenNow); rs.ToolTip = "After the match, on the end-of-match scoreboard: reads it off your screen (pixels only)."; acts.Children.Add(rs);
-            // a note for this match: kept as "pending" in replays.json and moved onto the game when it is listed
-            var nt = new TextBox { Width = 280, FontSize = 12.5, MaxLength = 160, Text = liveNoteDraft, Tag = "live:noid:note", ToolTip = "A note for this match. It joins the game's notes once the game is listed." };
-            nt.TextChanged += (s, e) => liveNoteDraft = nt.Text;
-            Action add = () => { if (AddPendingNote(nt.Text)) { liveNoteDraft = ""; RenderLive(); } };
-            nt.KeyDown += (s, e) => { if (e.Key == Key.Enter) { add(); e.Handled = true; } };
-            var nl = U.T("Note for this match", 10.5, P.Dim, FontWeights.Bold); nl.VerticalAlignment = VerticalAlignment.Center; nl.Margin = new Thickness(10, 0, 0, 4); acts.Children.Add(nl);
-            var nf = U.Field(nt); nf.Margin = new Thickness(6, 0, 4, 4); acts.Children.Add(nf);
-            var ab = RowAct("+ Note", add); ab.Tag = "live:noid:add"; acts.Children.Add(ab);
-            box.Children.Add(acts);
-            var pend = PendingNotes();
-            if (pend.Count > 0)
-            {
-                var pl = U.T("Notes waiting for this game: " + string.Join("  ·  ", pend.Select(p => (J.S(p, "at") != "" ? J.S(p, "at") + " " : "") + J.S(p, "n"))), 11.5, P.Yellow);
-                pl.TextWrapping = TextWrapping.Wrap; pl.Margin = new Thickness(11, 2, 0, 0); pl.Tag = "live:noid:pending"; box.Children.Add(pl);
-            }
-            var b = new Border { Child = box, Tag = "live:noid", Background = P.B("#E9BE62", 0.05), BorderBrush = P.B("#E9BE62", 0.28), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 6), Margin = new Thickness(0, 0, 0, 8) };
-            sp.Children.Add(b);
-        }
         List<Dictionary<string, object>> PendingNotes()
         {
             return J.A(Replays(), "pending").OfType<Dictionary<string, object>>().ToList();
-        }
-        bool AddPendingNote(string text)
-        {
-            string n = (text ?? "").Replace("\r", " ").Replace("\n", " ").Trim(); if (n == "") return false; if (n.Length > 160) n = n.Substring(0, 160);
-            string at = "";
-            if (liveGameStart != DateTime.MinValue) { var ts = DateTime.Now - liveGameStart; at = ts.TotalHours >= 1 ? ((int)ts.TotalHours) + ":" + ts.Minutes.ToString("00") + ":" + ts.Seconds.ToString("00") : ((int)ts.TotalMinutes) + ":" + ts.Seconds.ToString("00"); }
-            var l = PendingNotes(); l.Add(new Dictionary<string, object> { { "t", UnixNow() }, { "at", at }, { "n", n } });
-            Replays()["pending"] = l.Skip(Math.Max(0, l.Count - 20)).Cast<object>().ToArray();
-            SaveReplays();
-            return true;
         }
         // called after a reload: pending notes written before the newest listed game ended go onto that game (as ⏱ marks)
         // gameEnd is the game's 't' (when it ENDED); a note counts from 2 minutes before its start to 10 minutes after its end
@@ -235,6 +189,7 @@ namespace RivalsCompanion
             string p = System.IO.Path.Combine(root, "data", "match-stats.json");   // read only
             try { matchStatsCache = System.IO.File.Exists(p) ? (ReadJson(p) ?? new Dictionary<string, object>()) : new Dictionary<string, object>(); }
             catch { matchStatsCache = new Dictionary<string, object>(); }
+            { var own = J.G(J.G(D, "player"), "ownStats") as Dictionary<string, object>; if (own != null) foreach (var kv in own) if (!matchStatsCache.ContainsKey(kv.Key)) matchStatsCache[kv.Key] = kv.Value; }   // 3.0.3: your own games' lines (build.py own_stats), only in memory
             matchStatsAt = DateTime.Now; return matchStatsCache;
         }
         void InspectGame(string id, string tab)
@@ -262,7 +217,7 @@ namespace RivalsCompanion
         {
             var sp = new StackPanel { Tag = "inspect:card" };
             var head = new DockPanel();
-            if (id == "") { sp.Children.Add(GamesEmpty("Breakdowns (result, K/D/A, damage and healing against your lobby)")); return sp; }
+            if (id == "") { sp.Children.Add(GamesEmpty("Game reviews (result, K/D/A, damage and healing against your lobby)")); return sp; }
             var row = LiveList().FirstOrDefault(r => r.Id == id);
             var sv = J.G(ReplaySaved, id); var rec = J.A(J.G(D, "player"), "recent").FirstOrDefault(x => J.S(x, "id") == id);
             var ms = J.G(MatchStats(), id); var me = J.G(ms, "me");
@@ -283,33 +238,31 @@ namespace RivalsCompanion
                 return new Border { Child = c, Margin = new Thickness(0, 0, 26, 6) };   // 2.1: no boxes
             };
             if (h != null) { var av = U.Avatar(h, 44); av.Margin = new Thickness(0, 0, 14, 6); av.VerticalAlignment = VerticalAlignment.Center; strip.Children.Add(av); }
-            LiveBoard bd; liveBoards.TryGetValue(id, out bd);
-            string score = bd != null ? "  " + ScoreText(bd.Score[bd.MyCamp >= 0 ? bd.MyCamp : 0], bd.Score[bd.MyCamp >= 0 ? 1 - bd.MyCamp : 1], outc) : "";
+            string score = "";
             var rsc = J.A(ReviewOf206(id), "sc"); if (score == "" && rsc.Length == 2) score = "  " + ScoreText(rsc[0], rsc[1], outc);   // 2.0.6
             var rts = J.A(rec, "ts"); if (score == "" && rts.Length == 2) score = "  " + ScoreText(rts[0], rts[1], outc);   // your match list knows it for most games
             strip.Children.Add(tile("RESULT", (outc == "win" ? "WIN" : outc == "loss" ? "LOSS" : "—") + score, outc == "win" ? (Brush)P.Green : outc == "loss" ? (Brush)P.Red : P.Text));
             strip.Children.Add(tile("K/D/A", Num(k, "0") + " / " + Num(d, "0") + " / " + Num(a, "0"), P.Text));
             strip.Children.Add(tile("KDA ", KdaText(k, d, a), P.Text));
-            strip.Children.Add(tile("MAP · MODE", (map != "" ? map : "—") + (mode != "" ? " · " + mode : ""), P.Text));
+            strip.Children.Add(tile("MAP · MODE", (map != "" ? MapName(map) : "—") + (mode != "" ? " · " + ModeName(mode) : ""), P.Text));
             if (segs.Count > 1 && src != "inferred" && dur > 0) strip.Children.Add(tile("HEROES", string.Join(" · ", segs.Select(x => { var he = Get(x.Id); int sc = (int)Math.Round(x.W * dur); return (he == null ? "?" : he.Name) + " " + sc / 60 + ":" + (sc % 60).ToString("00"); })), P.Text));   // 3.0.2
-            strip.Children.Add(tile("LENGTH", double.IsNaN(dur) || dur <= 0 ? "—" : ((int)(dur / 60)) + ":" + ((int)(dur % 60)).ToString("00"), P.Text));
+            strip.Children.Add(tile("LENGTH", double.IsNaN(dur) || dur <= 0 ? "—" : (J.N(rec, "durq") == 1 ? "about " : "") + ((int)(dur / 60)) + ":" + ((int)(dur % 60)).ToString("00"), P.Text));
             double ie = J.N(rec, "ie"); strip.Children.Add(tile("IMPACT SCORE", double.IsNaN(ie) ? "—" : Math.Round(ie) + " / 100", IeBrush(ie)));
             // v1.7 pass 2: how complete this game's data is, and your markers (same numbers as COACH'S READ)
             bool ownLine = og != null && !double.IsNaN(og.Num("dmg")); var conf = tile("DATA", me != null || ownLine ? "Full line" : (sv ?? rec) != null && !double.IsNaN(k) ? "K/D/A only" : "—", me != null || ownLine ? (Brush)P.Green : P.Dim);
             ((FrameworkElement)conf).Tag = "inspect:conf"; ((FrameworkElement)conf).ToolTip = me != null || ownLine ? "Your stat line from your collector's file, your own match page or a scoreboard line you confirmed." : "Only kills, deaths and assists from the match list: low confidence.";
+            string doubt = Own303.Doubt(og != null ? og.Raw : null); if (doubt != "" && me == null) { conf = tile("DATA", "Check " + doubt.Split('(')[0].Trim() + (doubt.Contains(", ") ? " and more" : ""), P.Yellow); ((FrameworkElement)conf).Tag = "inspect:conf"; ((FrameworkElement)conf).ToolTip = "Read off the end scoreboard, but not surely: " + doubt + "."; }   // 3.0.3
             strip.Children.Add(conf);
             if (MarkerCount(id) > 0) { var mt = tile("MARKERS", "⏱ " + MarkerCount(id), P.Yellow); ((FrameworkElement)mt).Tag = "inspect:markers"; strip.Children.Add(mt); }
-            // codes fetched from public match pages show only while live match is on; a code you saved (★) is yours and always shows
-            string code = RvLiveOn ? CodeFor(id) : ""; if (code == "") code = J.S(sv, "code");
+            string code = J.S(sv, "code");
             var idBox = U.Col(U.T("Replay ID", 11, P.Dim2));
             var idLine = U.Row(); var ct = U.T(code == "" ? "—" : code, 14, P.Text, FontWeights.Bold); ct.FontFamily = P.Mono; ct.VerticalAlignment = VerticalAlignment.Center; idLine.Children.Add(ct);
             if (code != "") { var cb = RowAct("Copy", () => CopyCode(code)); cb.Margin = new Thickness(8, 0, 0, 0); cb.Tag = "inspect:copy"; idLine.Children.Add(cb); }
-            else if (row != null && row.HasReplay && RvLiveOn) { var gb = RowAct(liveFetching.Contains(id) ? "Getting…" : "Get code", () => LoadBoard(id, false)); gb.Margin = new Thickness(8, 0, 0, 0); idLine.Children.Add(gb); }
             idBox.Children.Add(idLine);
-            strip.Children.Add(new Border { Child = idBox, Margin = new Thickness(0, 0, 8, 6), Visibility = code == "" && !(row != null && row.HasReplay && RvLiveOn) ? Visibility.Collapsed : Visibility.Visible });
+            strip.Children.Add(new Border { Child = idBox, Margin = new Thickness(0, 0, 8, 6), Visibility = code == "" ? Visibility.Collapsed : Visibility.Visible });
             { var mp = MapThumb(map); if (mp != null && !narrow) { var hr = new DockPanel(); DockPanel.SetDock(mp, Dock.Right); hr.Children.Add(mp); hr.Children.Add(strip); sp.Children.Add(hr); } else sp.Children.Add(strip); }
             { string pl206 = PlaceLine206(id); if (pl206 != "") { var pt = Line206(pl206, 13, P.Yellow); pt.Tag = "inspect:place"; pt.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(pt); } }   // 2.1 (Bests206.cs)
-            if (whyCard != null && OnMatches206) whyCard.Visibility = LivePostPending || id == "" || id == J.S(J.G(J.G(J.G(D, "mine"), "recap"), "ie"), "uid") ? Visibility.Visible : Visibility.Collapsed;   // the score's reasons belong to the newest game
+            if (whyCard != null && OnMatches206) whyCard.Visibility = id == "" || id == J.S(J.G(J.G(J.G(D, "mine"), "recap"), "ie"), "uid") ? Visibility.Visible : Visibility.Collapsed;   // the score's reasons belong to the newest game
             var tools = (row ?? LiveRowOf(rec)) != null ? Safe("game tools", () => GameTools(row ?? LiveRowOf(rec))) as StackPanel : null;
 
             // tabs
@@ -325,23 +278,17 @@ namespace RivalsCompanion
                 var line = new DockPanel(); DockPanel.SetDock(tw, Dock.Right); line.Children.Add(tw); line.Children.Add(tabs); sp.Children.Add(line); if (tools.Children.Count > 0) sp.Children.Add(tools);
             }
             else { if (tools != null) sp.Children.Add(tools); sp.Children.Add(tabs); }
-            if (inspectTab == "scoreboard") sp.Children.Add(BoardTab206(id) ?? InspectScoreboard(id, row, bd));   // 2.0.6: a replay file has everyone (Board206.cs)
+            if (inspectTab == "scoreboard") sp.Children.Add(BoardTab206(id) ?? InspectScoreboard());   // 2.0.6: a replay file has everyone (Board206.cs)
             else if (inspectTab == "notes") sp.Children.Add(InspectNotes(id));
             else if (inspectTab == "review") sp.Children.Add(Safe("full review", () => ReviewTab206(id)));   // 2.0.6 (Review206.cs)
             else if (inspectTab == "coach") sp.Children.Add(Safe("coach's read", () => InspectCoach(id, mode, map, outc)));   // v1.7 (Engine17.cs)
-            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h, InboxEntryFor(id, h != null ? h.Id : "", double.NaN), id)); { var dg = Safe("diagnostics", () => DiagnosticsBlock(CoachRecord(id, mode, map, outc), true)); if (dg != null) { ((FrameworkElement)dg).Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(dg); } } sp.Children.Add(LobbyInsights(id, row, bd)); }   // 2.0.1 diagnostics
+            else { sp.Children.Add(InspectAnalysis(ms, me, dur, h, InboxEntryFor(id, h != null ? h.Id : "", double.NaN), id)); { var dg = Safe("diagnostics", () => DiagnosticsBlock(CoachRecord(id, mode, map, outc), true)); if (dg != null) { ((FrameworkElement)dg).Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(dg); } } }   // 2.0.1 diagnostics
             return sp;
         }
-        UIElement InspectScoreboard(string id, LiveMatchRow row, LiveBoard bd)
+        UIElement InspectScoreboard()
         {
-            if (bd != null) return BoardView(bd, id);
-            var s = new StackPanel { Tag = "inspect:board" };
-            string why = !RvLiveOn ? "Both teams' scoreboard isn't saved for this game. Your own numbers are under Full review and Analysis."
-                : row != null && !row.HasReplay ? "This game has no public match page any more. Your own numbers are under Analysis."
-                : liveFetching.Contains(id) ? "Loading the scoreboard…" : "Not loaded. Names and numbers of other players are shown, never saved.";
-            var t = U.T(why, 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
-            if (RvLiveOn && row != null && row.HasReplay && !liveFetching.Contains(id)) { var lb = U.Button("Load scoreboard", () => LoadBoard(id, false)); var lr = U.Row(lb); lr.Margin = new Thickness(-5, 8, 0, 0); s.Children.Add(lr); }
-            return s;
+            var t = U.T("Both teams' scoreboard isn't saved for this game. Your own numbers are under Full review and Analysis.", 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap;
+            return new StackPanel { Tag = "inspect:board", Children = { t } };
         }
         // bars: your number per 10 minutes against the lobby average for your role (from the same match page), side by side
         UIElement InspectAnalysis(object ms, object me, double dur, Hero h, object inboxEntry = null, string gameId = null)
@@ -375,7 +322,7 @@ namespace RivalsCompanion
             right.Children.Add(nc);
             if (narrow) { s.Children.Add(left); s.Children.Add(right); }
             else { cols.Children.Add(U.At(left, 0)); cols.Children.Add(U.At(right, 1)); s.Children.Add(cols); }
-            var lg = U.T("Per 10 minutes. The thin line is the lobby average for " + (role == "" ? "your role" : role.ToLowerInvariant() + "s") + " in this game.", 11, P.Dim2);
+            bool hasLob = new[] { "dmg", "heal", "tk" }.Any(x => !double.IsNaN(lob10(x))); var lg = U.T(!hasLob ? "Per 10 minutes. This game has no lobby numbers to compare with." : "Per 10 minutes. The thin line is the lobby average for " + (role == "" ? "your role" : role.ToLowerInvariant() + "s") + " in this game.", 11, P.Dim2);
             lg.TextWrapping = TextWrapping.Wrap; lg.Margin = new Thickness(0, 2, 0, 10); s.Children.Add(lg);
 
             // the stat table
@@ -414,66 +361,6 @@ namespace RivalsCompanion
             }
             // per-ability numbers: no allowed source lists them, so the table is left out rather than shown empty
             return s;
-        }
-        // ---- per-player insights (user GO, 2026-12-17): damage dealt and healing given by everyone in YOUR match, from the scoreboard
-        // already loaded from that match's public page (liveBoards: memory only, never written to a file, the same rule as SCOREBOARD).
-        // Damage taken, healing received, damage boost received and per-ability numbers aren't on any page Timestream may read: not shown.
-        internal class LobbyBar { public string Name, Hero; public double V; public bool Me, Mine; }
-        static List<LobbyBar> LobbyBars(LiveBoard b, string stat, string myUid)
-        {
-            var o = new List<LobbyBar>(); if (b == null) return o;
-            int myCamp = b.MyCamp;
-            foreach (var p in b.Players)
-            {
-                double v = J.N(J.G(p, "stats"), stat); if (double.IsNaN(v) || v <= 0) continue;
-                var heroes = J.A(p, "heroes").Select(x => SafeHero(J.S(x, "id"))).Where(x => x != "").ToList();
-                o.Add(new LobbyBar { Name = J.S(p, "name"), Hero = heroes.Count > 0 ? heroes[0] : SafeHero(J.S(p, "hero")), V = v, Me = J.S(p, "uid") == myUid && myUid != "", Mine = myCamp >= 0 && (int)Math.Max(-1, J.N(p, "camp")) == myCamp });
-            }
-            return o.OrderByDescending(x => x.V).ToList();
-        }
-        UIElement LobbyInsights(string id, LiveMatchRow row, LiveBoard bd)
-        {
-            var s = new StackPanel { Tag = "inspect:insights", Margin = new Thickness(0, 14, 0, 0) };
-            var th = U.T("EVERYONE IN THIS MATCH", 11.5, P.Dim, FontWeights.Bold); th.Margin = new Thickness(0, 0, 0, 2); s.Children.Add(th);
-            if (bd == null)
-            {
-                string why = !RvLiveOn ? "Damage and healing by player aren't saved for this game."
-                    : row != null && !row.HasReplay ? "This match's public page is gone, so there's no scoreboard to compare."
-                    : liveFetching.Contains(id) ? "Loading the scoreboard…" : "Load the scoreboard to compare damage and healing for all 12 players. Shown here, never saved.";
-                var t = U.T(why, 12, P.Dim2); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
-                if (RvLiveOn && row != null && row.HasReplay && !liveFetching.Contains(id)) { var lb = U.Button("Load scoreboard", () => LoadBoard(id, false)); lb.Tag = "inspect:insights:load"; var lr = U.Row(lb); lr.Margin = new Thickness(-5, 6, 0, 0); s.Children.Add(lr); }   // same wrapper as SHOW MORE: lines up with the text
-                return s;
-            }
-            var note = U.T("From this match's public scoreboard: shown here, never saved. Your team in blue, the other team in red, you in yellow.", 11, P.Dim2); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(note);
-            { var sh206 = TeamShareRow206(bd); if (sh206 != null) s.Children.Add(sh206); }   // 2.0.6
-            string uid = J.S(cfg, "player_id");
-            var dmg = LobbyBars(bd, "damage", uid); var heal = LobbyBars(bd, "healing", uid);
-            var left = LobbyColumn("Damage dealt", dmg); var right = LobbyColumn("Healing given", heal);
-            if (narrow) { s.Children.Add(left); s.Children.Add(right); }
-            else { var g = U.Cols(1, 1); left.Margin = new Thickness(0, 0, 14, 0); g.Children.Add(U.At(left, 0)); g.Children.Add(U.At(right, 1)); s.Children.Add(g); }
-            return s;
-        }
-        FrameworkElement LobbyColumn(string title, List<LobbyBar> bars)
-        {
-            var c = new StackPanel();
-            c.Children.Add(U.T(title, 12.5, P.Text, FontWeights.SemiBold));
-            if (bars.Count == 0) { c.Children.Add(U.T("—", 12, P.Dim2)); return c; }
-            double max = Math.Max(1, bars.Max(x => x.V));
-            foreach (var b in bars)
-            {
-                var r = new StackPanel { Margin = new Thickness(0, 4, 0, 0), Tag = "inspect:lobbybar" };
-                var top = new DockPanel();
-                var v = U.T(b.V >= 1000 ? (b.V / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k" : b.V.ToString("0", CultureInfo.InvariantCulture), 12, P.Text, FontWeights.Bold);
-                DockPanel.SetDock(v, Dock.Right); top.Children.Add(v);
-                var left = U.Row(); var h = Get(b.Hero);
-                if (h != null) { var av = U.Avatar(h, 20); av.Margin = new Thickness(0, 0, 6, 0); av.ToolTip = h.Name; left.Children.Add(av); }
-                else left.Children.Add(new Border { Width = 20, Height = 20, Margin = new Thickness(0, 0, 6, 0) });   // unknown hero: keep names in line
-                var nm = U.T(b.Name == "" ? "Player" : b.Name, 12, b.Me ? P.Yellow : P.Text, b.Me ? FontWeights.Bold : FontWeights.Normal); nm.VerticalAlignment = VerticalAlignment.Center; nm.TextTrimming = TextTrimming.CharacterEllipsis; left.Children.Add(nm);
-                top.Children.Add(left); r.Children.Add(top);
-                r.Children.Add(U.Bar(b.V / max, b.Me ? (Brush)P.Yellow : b.Mine ? (Brush)P.Blue : P.Red, 4));
-                c.Children.Add(r);
-            }
-            return c;
         }
 
         // one comparison bar; higherBetter null = neither (damage taken)
@@ -630,26 +517,6 @@ namespace RivalsCompanion
                 if (J.A(J.G(D, "player"), "recent").Length > 0 && !tg.Contains("sessions:row")) throw new Exception("sessions card has no rows");
                 int ir = tg.IndexOf("match:sessions"), rc = tg.IndexOf("match:recentcard"); if (rc >= 0 && ir > rc) throw new Exception("sessions should sit above RECENT MATCHES");
             });
-            step("1.6.9 no live match ID: status strip, counter pick and a note stay usable", () =>
-            {
-                if (!NoIdText("in_game", "").Contains("No live match ID")) throw new Exception("in-game text");
-                if (!NoIdText("in_game", "timeout").Contains("still work")) throw new Exception("error text");
-                var keepS = liveStatus; var keepC = liveChecked; var keepE = liveErr; var keepP = Replays().ContainsKey("pending") ? Replays()["pending"] : null;
-                try
-                {
-                    if (!uidOk.IsMatch(J.S(cfg, "player_id")) || !RvLiveOn) return;   // no UID (the public copy) or live off: the card asks for a UID / says it's off instead
-                    liveStatus = "in_game"; liveChecked = DateTime.Now; liveErr = ""; Show("matchlog"); var tg = tags();
-                    if (!tg.Contains("live:noid") || !tg.Contains("live:noid:counter") || !tg.Contains("live:noid:note")) throw new Exception("strip or its actions missing");
-                    if (!AddPendingNote("watch the left flank") || PendingNotes().Count == 0) throw new Exception("pending note not kept");
-                    var p = PendingNotes(); double now = UnixNow();
-                    // the note was written now: a game that ends in 5 minutes (it is in progress) and one that ended 5 minutes ago both take it;
-                    // a game that ended a day ago, or one that starts later, does not
-                    if (PendingFor(p, now + 300, 600).Count != 1 || PendingFor(p, now - 300, 600).Count != 1 || PendingFor(p, now - 90000, 600).Count != 0 || PendingFor(p, now + 3000, 600).Count != 0) throw new Exception("pending notes matched to the wrong game");
-                    liveErr = "timeout"; Show("matchlog"); if (!tags().Contains("live:noid")) throw new Exception("no strip when the status check fails");
-                    liveStatus = "offline"; liveErr = ""; Show("matchlog"); if (tags().Contains("live:noid")) throw new Exception("strip shown while offline");
-                }
-                finally { liveStatus = keepS; liveChecked = keepC; liveErr = keepE; if (keepP == null) Replays().Remove("pending"); else Replays()["pending"] = keepP; }
-            });
             step("1.6.9 match breakdown: strip, tabs, bars, table; missing values show —", () =>
             {
                 if (Per10(5, 300) != 10 || !double.IsNaN(Per10(5, 0)) || !double.IsNaN(Per10(double.NaN, 600))) throw new Exception("per 10");
@@ -671,22 +538,6 @@ namespace RivalsCompanion
                     var el = MatchInspect("no_such_game_2"); if (el == null) throw new Exception("no view for a game without data");
                 }
                 finally { inspectId = keepI; inspectTab = keepT; }
-            });
-            step("1.6.9 insights: damage and healing by player from the loaded scoreboard, nothing saved", () =>
-            {
-                var keepI = inspectId; var keepT = inspectTab;
-                try
-                {
-                    string mid = LiveUseSample(); var b = liveBoards[mid];
-                    var dm = LobbyBars(b, "damage", ""); if (dm.Count == 0) throw new Exception("no damage bars from the sample scoreboard");
-                    for (int i = 1; i < dm.Count; i++) if (dm[i].V > dm[i - 1].V) throw new Exception("bars not sorted");
-                    if (LobbyBars(null, "damage", "").Count != 0) throw new Exception("no scoreboard should give no bars");
-                    inspectId = mid; inspectTab = "analysis"; Show("match"); var tg = tags();
-                    if (!tg.Contains("inspect:insights") || tg.Count(x => x == "inspect:lobbybar") < dm.Count) throw new Exception("insights not drawn (" + tg.Count(x => x == "inspect:lobbybar") + ")");
-                    liveBoards.Remove(mid); Show("match"); tg = tags();
-                    if (!tg.Contains("inspect:insights") || tg.Contains("inspect:lobbybar")) throw new Exception("without a scoreboard: a load note, no bars");
-                }
-                finally { inspectId = keepI; inspectTab = keepT; LiveClearSample(); }
             });
             step("1.6.9 pending notes: written before the game is listed, they land in YOUR NOTES and BREAKDOWN > NOTES", () =>
             {

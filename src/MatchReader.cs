@@ -34,6 +34,29 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("3.5.0", "2026-12-26", "The beta: every game counts by itself",
+                "Timestream is a beta from here on. Everything works, but some parts are new and tried by few people. The envelope at the top sends what goes wrong.",
+                "Updates marked as needed now install by themselves. You see it 20 seconds ahead and can put it off for 10 minutes. It never starts while Marvel Rivals is open or a replay is being recorded, and your player, games and settings stay.",
+                "Every game counts by itself: what the collector or the screen reader saved is a full game in your list, your stats and your Impact Score. No website has to list it first.",
+                "Your past games, brought in once: type your UID on the first window, or press the button on Home, and your last 100 or so games and your ranks come with it. It asks rivalstracker.com and rivalsdata.com about your UID only, one time.",
+                "Fight player: games the collector read play back on the match page. Both teams, who is up, the kills, your ult and every fight on a time bar.",
+                "Replay viewer: a game with a replay file plays back from above with every hero moving. Follow one, see where they spent their time, or draw on it. Other players show as heroes, never by name.",
+                "Save this replay: the game only keeps replays for the season. Press it on a match, play the replay in the game, and Timestream records it with its sound until you press F10. The video stays with that match.",
+                "Match page: the turning point, who was ahead at any moment, notes on how your whole team did, and moments to watch again with what to look for.",
+                "Coach's read: every mistake now says why it mattered and gives one thing to do differently. New: dying while your team is ahead, out of your healers' reach, in the same place, or to one ability.",
+                "You: your Impact Score per role, when you play best, how your deaths split up, how long your ult takes to charge, and your record by party size, banned hero and line-up.",
+                "Hero pages: ability-icon combos with their damage for 32 heroes, 175 new techniques, which team-up partner to pick, 180 days of rates with the patches marked, every buff and nerf of the last nine patches, and the win rate against every hero.",
+                "Tier list: new scoring from ranked at Celestial and above. Win rate is half of it, picks and bans a quarter each. Also new: role line-ups, hero pairs, earlier seasons and NetEase's own rates. Many heroes moved.",
+                "Who counters me and Counter pick go by what a kit does, such as who catches a flyer or stops a dive. Ults are left out, because they are always a threat.",
+                "Your rank and points can follow what the collector reads off your screen after a ranked game. Until it has read one, rivalstracker's numbers stay.",
+                "The guide is new: team comps, roles, fights, maps and words of the game, and everything about using Timestream, each under its own button and all in one search. The trainer has trivia and a challenge for a friend.",
+                "Settings: change the keys for reading the scoreboard and for stopping a recording, and pick the video quality, the sound and the folders for recordings.",
+                "The screen reader finds your own gold row, single digits, the match length and the map much better. When a number isn't sure, the match page says which one.",
+                "With collector 0.9.4: more of your own kills and deaths, bans, MVP and SVP, and which abilities got the final hits (that last one is off until you turn it on). Rank, bans and awards haven't been tried in many real ranked games yet.",
+                "Nothing is read from RivalsVision any more.",
+                "Fixed: an update of Timestream could fail while hero data was being refreshed. The refresh now stops first, and if an update can't finish, Timestream opens again by itself.",
+                "Fixed: cooldowns with charges, wrong slows and healing on 22 abilities, Monster Hulk's numbers, team-up win rates that were up to 4 points off, and cut-off text in narrow windows.",
+                "Fixed: one damaged game file could break You and Ranked, and Follow, Heatmap and Draw in the replay viewer couldn't be switched off."),
             new PatchNote("3.0.2", "2026-12-23", "Time on every hero, and games without a scoreboard",
                 "Swapped heroes? With collector 0.9.2 the match page shows how long you played each one, and your stats count each hero by its real share of the game.",
                 "A game you left before the scoreboard is now listed too, marked \"no numbers\". It counts as played, won or lost, but never in your averages.",
@@ -213,7 +236,7 @@ namespace RivalsCompanion
                 "GUIDE: new glossary of the reasons RivalsVision's replay notes give for your deaths and good moments (opening pick, outgunned 2v1, overextended, dove without follow-up, drew attention, peeled …), and every stats term now ends with one thing to do.",
                 "RANKED PLAN: every checklist point now ends with one concrete habit instead of general advice. A red insight pill also suggests one habit to try (point at it).",
                 "Combos: removed Spider-Man's \"Binding Ties\" combo, because Binding Ties is Black Cat's team-up ability, not a Spider-Man key.",
-                "To score final hits, damage, damage taken and healing too, each REFRESH reads a few of your own recent games' public match pages (slowly, your games only). Other players' numbers are kept only as role averages, never with names."),
+                "To score final hits, damage, damage taken and healing too, Timestream uses the end scoreboards your collector, a replay file or READ MY SCREEN saved (your games only). Other players' numbers are kept only as role averages, never with names."),
             new PatchNote("1.5.2", "2026-12-15", "Your full RivalsVision data, passed on by your browser",
                 "RivalsVision now loads your replay analysis (impact, game reviews, how you died) only in your browser. A small browser helper passes your own data from your RivalsVision tab to Timestream on this PC: install it from MATCH > ▸ HOW TO (needs the free Tampermonkey extension).",
                 "Two backups need no setup: the helper copies your data to the clipboard when it can't reach Timestream (or from its menu), and Timestream picks it up; or save a network log (.har) of your RivalsVision profile into Timestream's imports folder and it's read in, then deleted.",
@@ -420,7 +443,7 @@ namespace RivalsCompanion
 
         void WhatsNewDialog(PatchNote n)
         {
-            StackPanel sp; var w = MakeDialog(this, "New in " + n.Ver, n.Title, 480, out sp);
+            StackPanel sp; var w = MakeDialog(this, "New in " + n.Ver + (n.Ver == AppVer && Beta ? " beta" : ""), n.Title, 480, out sp);
             foreach (var it in n.Items.Take(4))
             {
                 var t = U.T("•  " + it, 13, P.Text); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(t);
@@ -449,7 +472,7 @@ namespace RivalsCompanion
                 foreach (var it in n.Items) { var t = U.T("•  " + it, 13, P.Text); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 0, 0, 5); c.Children.Add(t); }
                 sp.Children.Add(U.Card(c)); first = false;
             }
-            var note = U.T("You are on " + AppVer + ". " + AppName() + " shows the newest entry once after each update.", 12, P.Dim2); note.Margin = new Thickness(10, 6, 0, 10); sp.Children.Add(note);
+            var note = U.T("You are on " + VerText + ". " + AppName() + " shows the newest entry once after each update.", 12, P.Dim2); note.Margin = new Thickness(10, 6, 0, 10); sp.Children.Add(note);
             return U.Scroll(sp);
         }
 
@@ -592,7 +615,7 @@ namespace RivalsCompanion
                 try { Thread.Sleep(restore ? 450 : 50); shot = CaptureRect(rect); }
                 catch (Exception ex) { err = "Couldn't copy the screen: " + ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() => { if (restore) BringUp(); }));
-                if (shot != null) RunRead(shot, false); else Dispatcher.BeginInvoke(new Action(() => { matchBusy = false; SetMatchMsg(err, P.Red); }));
+                if (shot != null) RunRead(shot, false, Own303.Unix(DateTime.Now)); else Dispatcher.BeginInvoke(new Action(() => { matchBusy = false; SetMatchMsg(err, P.Red); }));
             }) { IsBackground = true }.Start();
         }
 
@@ -626,11 +649,12 @@ namespace RivalsCompanion
             System.Drawing.Bitmap shot;
             try { using (var raw = new System.Drawing.Bitmap(dlg.FileName)) shot = new System.Drawing.Bitmap(raw); }
             catch (Exception ex) { SetMatchMsg("Couldn't open that picture: " + ex.Message, P.Red); return; }
+            double when; try { when = Own303.Unix(System.IO.File.GetLastWriteTime(dlg.FileName)); } catch { when = Own303.Unix(DateTime.Now); }
             matchBusy = true; SetMatchMsg("Reading the picture…", P.Yellow);
-            RunRead(shot, false);
+            RunRead(shot, false, when);
         }
 
-        void RunRead(System.Drawing.Bitmap shot, bool auto)
+        void RunRead(System.Drawing.Bitmap shot, bool auto, double when)
         {
             new Thread(() =>
             {
@@ -638,7 +662,7 @@ namespace RivalsCompanion
                 try
                 {
                     err = ScreenReader.OcrError();
-                    if (err == null) { res = ScreenReader.Read(shot, MakeOptions()); if (res.Rows.Count == 0 && res.Note == "") res.Note = "No scoreboard found on that picture."; }
+                    if (err == null) { var op = MakeOptions(); op.Now = when; res = ScreenReader.Read(shot, op); res.EndT = when; res.TimeSure = auto; if (res.Rows.Count == 0 && res.Note == "") res.Note = "No scoreboard found on that picture."; }
                 }
                 catch (Exception ex) { err = "Reading failed: " + ex.Message; }
                 finally { shot.Dispose(); }
@@ -693,11 +717,11 @@ namespace RivalsCompanion
         {
             if (!MatchAutoOn || matchBusy || curRows != null || (DateTime.Now - lastAuto).TotalSeconds < 120) return;
             var fg = GetForegroundWindow(); if (!IsGameTitle(WindowTitle(fg))) return;
-            // The screen is NOT grabbed while RivalsVision says you are in a match (no end screen exists then). Every look is a full-screen
+            // The screen is NOT grabbed while you are in a match (no end screen exists then). Every look is a full-screen
             // grab of the game's monitor, which showed as flicker over the game (user 2026-12-12). When the match ends the status changes
-            // (checked every 2 minutes while the game is open) and the looks resume; with no status at all, look at most every 30 s.
+            // and the looks resume, at most one every 30 s.
             if (liveStatus == "in_game") return;
-            if (liveStatus == "" && (DateTime.Now - lastAutoLook).TotalSeconds < 30) return;
+            if ((DateTime.Now - lastAutoLook).TotalSeconds < 30) return;
             lastAutoLook = DateTime.Now;
             // Automatic mode always needs the built-in end-of-match words too ("MEDALS" + "FINAL HITS", never on the Tab screen), even if
             // config.json changes match_markers: custom words can only make it stricter, never let it fire during a match (QC 2026-12-12).
@@ -711,7 +735,7 @@ namespace RivalsCompanion
                     if (go) { Thread.Sleep(1800); shot = CaptureMonitorOf(fg); }
                 }
                 catch { go = false; }
-                if (go && shot != null) RunRead(shot, true);
+                if (go && shot != null) RunRead(shot, true, Own303.Unix(DateTime.Now));
                 else Dispatcher.BeginInvoke(new Action(() => { matchBusy = false; }));
             }) { IsBackground = true, Priority = ThreadPriority.Lowest };
             th.Start();
@@ -907,13 +931,15 @@ namespace RivalsCompanion
             var players = curRows.Select(r => (object)new Dictionary<string, object> { { "team", r.Team }, { "name", r.Name }, { "hero", r.HeroId }, { "k", r.K }, { "d", r.D }, { "a", r.A }, { "damage", r.Damage }, { "healing", r.Healing }, { "blocked", r.Blocked } }).ToArray();
             string newId = Guid.NewGuid().ToString("N");
             var entry = new Dictionary<string, object> { { "id", newId }, { "at", curStamp }, { "result", curResult }, { "replay", curRead != null ? curRead.ReplayId : "" }, { "players", players } };
+            if (curRead != null) { if (!double.IsNaN(curRead.EndT)) entry["end"] = Math.Floor(curRead.EndT); if (curRead.TimeSure) entry["sure"] = true; if (curRead.MatchId != "") entry["mid"] = curRead.MatchId; if (!double.IsNaN(curRead.DurSec)) entry["len"] = curRead.DurSec; if (curRead.Info != "") entry["info"] = curRead.Info; }
             // v1.7 YOUR LINE (Engine17.cs): only a row you confirmed counts as your stat line for that game
-            if (myRowConfirmed && myRowIdx >= 0 && myRowIdx < curRows.Count) { entry["me"] = myRowIdx; entry["meConfirmed"] = true; entry["myLine"] = MyLineOf(curRows[myRowIdx]); }
+            { int mr = MyRow303(); if (mr >= 0) { entry["me"] = mr; entry["meConfirmed"] = true; entry["myLine"] = MyLineOf(curRows[mr]); } }   // 3.0.3: or the one with your exact name and nothing in doubt
             list.Insert(0, entry);
             try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); }
             catch (Exception ex) { SetMatchMsg("Couldn't save: " + ex.Message, P.Red); return null; }
+            string gcode = "", gwhy; try { gwhy = ScreenGame303(newId, out gcode); } catch (Exception ex) { gwhy = "It couldn't be added to your games: " + ex.Message; }   // 3.0.3 (Own303.cs)
             ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; ResetMyRow();
-            SetMatchMsg("Saved ✔ It is in your list below, and the hero icons were learned for next time.", P.Green);
+            SetMatchMsg("Saved ✔ It is in your list below, and the hero icons were learned for next time. " + (gwhy != "" ? gwhy : gcode == "saved" ? "It counts as one of your games." : "That game was in your games already."), P.Green);
             if (page == "matchlog") Show("matchlog");
             return newId;
         }
@@ -949,52 +975,6 @@ namespace RivalsCompanion
         // CHECK IT: the saved copy goes back on the reader for editing and the automatic copy is taken out, so saving again doesn't leave two
         void OpenSavedForCheck(object m, string id) { OpenSaved(m); DeleteSaved(m); SetMatchMsg("The automatic save is back on the reader: fix anything and press Save this game.", P.Yellow); }
 
-        // ------------------------------------------------------------ fill the read from RivalsVision's public /match/<id> page (user, 2026-12-12)
-        // Same rules as Live Match (LiveMatch.cs): only with live match on, public pages only (never /api/), one request at a time. The game is
-        // found among YOUR matches (replay codes you have, then your match list by time); the page's heroes, names and numbers replace what the
-        // picture got wrong. Nothing is fetched or saved beyond what SAVE THIS GAME already keeps.
-        bool rvFillBusy;
-        void FillFromRv()
-        {
-            if (curRows == null || rvFillBusy) return;
-            string uid = J.S(cfg, "player_id"); if (!RvLiveOn || !uidOk.IsMatch(uid)) return;
-            string code = curRead != null ? curRead.ReplayId ?? "" : "";
-            DateTime at; if (!DateTime.TryParseExact(curStamp, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out at)) at = DateTime.Now;
-            double readT = (at.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
-            var cands = new List<string>();
-            if (code != "") foreach (var kv in ReplayCodes) if (Convert.ToString(kv.Value) == code && matchIdOk.IsMatch(kv.Key)) cands.Add(kv.Key);
-            var byTime = new Dictionary<string, double>();
-            if (liveRows != null) foreach (var r in liveRows) if (!double.IsNaN(r.T)) byTime[r.Id] = r.T + (double.IsNaN(r.Dur) ? 0 : r.Dur);
-            try { var hd = ReadJson(System.IO.Path.Combine(root, "data", "history.json")); var hm = J.G(hd, "matches") as Dictionary<string, object>; if (hm != null) foreach (var kv in hm) { double t = J.N(kv.Value, "t"), du = J.N(kv.Value, "dur"); if (!double.IsNaN(t)) byTime[kv.Key] = t + (double.IsNaN(du) ? 0 : du); } } catch { }
-            cands.AddRange(byTime.Where(kv => Math.Abs(kv.Value - readT) < 25 * 60 && matchIdOk.IsMatch(kv.Key)).OrderBy(kv => Math.Abs(kv.Value - readT)).Select(kv => kv.Key).Take(2));
-            cands = cands.Distinct().Take(3).ToList();
-            if (cands.Count == 0) { SetMatchMsg("RivalsVision doesn't list a game of yours from around " + at.ToString("HH:mm") + " yet. It usually shows up a few minutes after the match: press Check now at the top, then try again.", P.Orange); return; }
-            rvFillBusy = true; SetMatchMsg("Looking the game up on RivalsVision…", P.Yellow);
-            var rows = curRows; var names = rows.Select(r => r.Name).ToList();
-            new Thread(() =>
-            {
-                LiveBoard found = null; string err = null;
-                foreach (var id in cands)
-                {
-                    bool back; string e1; var html = RvGet("/match/" + id, out e1, out back);
-                    if (back) { err = "RivalsVision asked us to slow down; try again in a few minutes"; break; }
-                    if (html == null) { err = e1; continue; }
-                    LiveBoard b = null; try { var boot = RvBoot(html); b = boot == null ? null : ParseMatchBoot(boot, uid); } catch { }
-                    if (b == null) continue;
-                    bool codeOk = code != "" && b.Code != "" && b.Code == code;
-                    int same = b.Players.Count(p => names.Any(n => NameSim(n, J.S(p, "name")) >= 0.75));
-                    if (codeOk || ((code == "" || b.Code == "") && same >= 4)) { found = b; break; }
-                }
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    rvFillBusy = false;
-                    if (curRows != rows) return;   // the read on screen changed meanwhile
-                    if (found == null) { SetMatchMsg(err != null ? "Couldn't look it up: " + err : "None of your recent games on RivalsVision matches this scoreboard (Replay ID or names differ).", P.Orange); return; }
-                    SetMatchMsg(ApplyRvBoard(found), P.Green);
-                    Show("matchlog");
-                }));
-            }) { IsBackground = true }.Start();
-        }
 
         // name likeness 0..1 (letters and digits only, case ignored)
         static double NameSim(string a, string b)
@@ -1009,39 +989,6 @@ namespace RivalsCompanion
             return s;
         }
 
-        // Pairs each read row with a page player (K/D/A match + name likeness), then fills hero, name and numbers. Returns what changed.
-        string ApplyRvBoard(LiveBoard b)
-        {
-            var left = b.Players.ToList(); int heroes0 = 0, names0 = 0, nums0 = 0, paired = 0;
-            Func<object, string, int> st = (p, k) => { double v = J.N(J.G(p, "stats"), k); return double.IsNaN(v) ? -1 : (int)v; };
-            var pairs = new List<Tuple<double, PlayerRow, object>>();
-            foreach (var r in curRows) foreach (var p in left)
-            {
-                double sc = NameSim(r.Name, J.S(p, "name")) + (r.K >= 0 && r.K == st(p, "kills") && r.D == st(p, "deaths") && r.A == st(p, "assists") ? 1 : 0);
-                if (sc >= 0.6) pairs.Add(Tuple.Create(sc, r, p));
-            }
-            var usedR = new HashSet<PlayerRow>(); var usedP = new HashSet<object>();
-            foreach (var t in pairs.OrderByDescending(x => x.Item1))
-            {
-                if (usedR.Contains(t.Item2) || usedP.Contains(t.Item3)) continue;
-                usedR.Add(t.Item2); usedP.Add(t.Item3); paired++;
-                var r = t.Item2; var p = t.Item3;
-                string hid = SafeHero(J.S(p, "hero"));
-                if (hid == "") hid = J.A(p, "heroes").Select(x => SafeHero(J.S(x, "id"))).FirstOrDefault(x => x != "") ?? "";
-                if (hid != "" && Get(hid) != null && hid != r.HeroId) { r.HeroId = hid; heroes0++; }
-                if (hid != "" && Get(hid) != null) r.Low.Remove("hero");
-                string pn = J.S(p, "name");
-                if (pn != "" && pn != r.Name) { r.NameAlt = r.Name; r.Name = pn; names0++; }
-                if (pn != "") r.Low.Remove("name");
-                Action<string, int, Action<int>> num = (f, v, set) => { if (v >= 0) { set(v); r.Low.Remove(f); } };
-                int k = st(p, "kills"), d = st(p, "deaths"), a = st(p, "assists"), dm = st(p, "damage"), he = st(p, "healing");
-                if ((k >= 0 && k != r.K) || (d >= 0 && d != r.D) || (a >= 0 && a != r.A) || (dm >= 0 && dm != r.Damage) || (he >= 0 && he != r.Healing)) nums0++;
-                num("k", k, v => r.K = v); num("d", d, v => r.D = v); num("a", a, v => r.A = v); num("damage", dm, v => r.Damage = v); num("healing", he, v => r.Healing = v);
-            }
-            if ((curResult ?? "") == "" && b.MyCamp >= 0 && b.Winner >= 0) curResult = b.Winner == b.MyCamp ? "Victory" : "Defeat";
-            if (curRead != null && (curRead.ReplayId ?? "") == "" && b.Code != "") curRead.ReplayId = b.Code;
-            return "Filled from RivalsVision's match page: " + paired + " of " + curRows.Count + " players found, " + heroes0 + " hero" + (heroes0 == 1 ? "" : "es") + ", " + names0 + " name" + (names0 == 1 ? "" : "s") + " and " + nums0 + " row" + (nums0 == 1 ? "" : "s") + " of numbers corrected. Blocked damage isn't on that page, so it stays as read. Check, then Save this game.";
-        }
 
         void OpenSaved(object m)
         {
@@ -1051,7 +998,7 @@ namespace RivalsCompanion
                 var r = new PlayerRow { Team = (int)J.N(po, "team"), Name = J.S(po, "name"), HeroId = J.S(po, "hero"), K = (int)J.N(po, "k"), D = (int)J.N(po, "d"), A = (int)J.N(po, "a"), Damage = (long)J.N(po, "damage"), Healing = (long)J.N(po, "healing"), Blocked = (long)J.N(po, "blocked") };
                 rows.Add(r);
             }
-            ScreenReader.DisposeIcons(curRows); curRead = new MatchRead { Rows = rows, ReplayId = J.S(m, "replay") }; curRows = rows; curResult = J.S(m, "result"); curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");   // saving again is a new copy with its own time and id
+            ScreenReader.DisposeIcons(curRows); curRead = new MatchRead { Rows = rows, ReplayId = J.S(m, "replay"), MatchId = J.S(m, "mid"), Info = J.S(m, "info"), DurSec = J.N(m, "len"), EndT = J.N(m, "end"), TimeSure = J.G(m, "sure") is bool }; { DateTime sat; if (double.IsNaN(curRead.EndT) && DateTime.TryParseExact(J.S(m, "at"), "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out sat)) curRead.EndT = Own303.Unix(sat); } curRows = rows; curResult = J.S(m, "result"); curStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");   // saving again is a new copy with its own time and id
             SetMatchMsg("Opened a saved game. Change anything and save again to add it as a new copy.", P.Dim);
             Show("matchlog");
         }
@@ -1062,6 +1009,7 @@ namespace RivalsCompanion
             if (did != "") list.RemoveAll(x => J.S(x, "id") == did);          // entries saved by this version have an id
             else list.RemoveAll(x => J.S(x, "id") == "" && J.S(x, "at") == J.S(m, "at") && J.A(x, "players").Length == J.A(m, "players").Length);   // older entries: by time and size
             try { WriteJsonFile(HistPath, new Dictionary<string, object> { { "matches", list.ToArray() } }, badFiles.Contains(HistPath), true); } catch (Exception ex) { SetMatchMsg("Couldn't delete: " + ex.Message, P.Red); return; }
+            try { DropScreenGame303(did); } catch (Exception ex) { HookError("game from a reading", ex); }
             Show("matchlog");
         }
 
@@ -1069,12 +1017,10 @@ namespace RivalsCompanion
         FrameworkElement MatchPage()
         {
             var sp = new StackPanel();
-            // 1.6.8 overhaul: live status + this session, LAST GAME, then RECENT MATCHES and SAVED REPLAYS as their own cards,
-            // then reading a scoreboard off your screen and your saved scoreboards
+            // reading a scoreboard off your screen, your saved games, your saved scoreboards, then HOW TO
             liveRecentHost = recentListTest ? new Border { Tag = "match:recentcard" } : null; liveSavedHost = new Border { Tag = "match:savedcard" };
             liveInspectHost = null; gamesList = null; gamesHead = null; whyCard = null;   // 2.1: the games and their page are GAMES (Matches.cs)
-            var liveC = LiveCard();   // fills the hosts; with live match off it is only the HOW TO line, at the very bottom
-            if (RvLiveOn) sp.Children.Add(liveC);
+            var liveC = LiveCard();   // fills the hosts; itself it is only the HOW TO line, at the very bottom
             if (liveRecentHost != null) sp.Children.Add(U.Card(liveRecentHost));
             // the reader: one row of buttons, the explanations are tooltips
             var top = new StackPanel(); top.Children.Add(U.Section("Read a scoreboard"));
@@ -1119,7 +1065,7 @@ namespace RivalsCompanion
             }
             boardListHost = new Border { Child = SavedBoardList(hist) }; hc.Children.Add(boardListHost);
             if (hist.Count > 0) sp.Children.Add(U.Card(hc));
-            if (!RvLiveOn) sp.Children.Add(liveC);
+            sp.Children.Add(liveC);
             return U.Scroll(sp);
         }
 
@@ -1143,7 +1089,7 @@ namespace RivalsCompanion
                 var del = U.Button("Delete", () => DeleteSaved(mm)); DockPanel.SetDock(del, Dock.Right); row.Children.Add(del);
                 var open = U.Button("OPEN", () => OpenSaved(mm)); DockPanel.SetDock(open, Dock.Right); row.Children.Add(open);
                 string res = J.S(mm, "result"); var rb = res == "Victory" ? P.Green : res == "Defeat" ? P.Red : P.Dim;
-                row.Children.Add(U.Row(U.T(J.S(mm, "at"), 13, P.Text), U.T("   " + (res == "" ? "result not set" : res) + "   ·   " + ps.Length + " players", 13, rb)));
+                row.Children.Add(U.Row(U.T(At12(J.S(mm, "at")), 13, P.Text), U.T("   " + (res == "" ? "result not set" : res) + "   ·   " + ps.Length + " players", 13, rb)));
                 hc.Children.Add(row);
             }
             return hc;
@@ -1170,7 +1116,7 @@ namespace RivalsCompanion
                 U.Click(b, () => { curResult = rn; for (int k = 0; k < resBtns.Count; k++) U.SetPill(resBtns[k], k == ii); });
                 rr.Children.Add(b);
             }
-            rr.Children.Add(U.T("    " + curStamp, 12, P.Dim2));
+            rr.Children.Add(U.T("    " + At12(curStamp), 12, P.Dim2));
             if (curRead != null && curRead.ReplayId != "")
             {
                 string rid = curRead.ReplayId;
@@ -1266,11 +1212,6 @@ namespace RivalsCompanion
             var bar = U.Wrap(); bar.Margin = new Thickness(0, 12, 0, 0);
             bar.Children.Add(U.Button("Save this game", SaveCurrent, true));
             var d1 = U.Button("Discard", () => { ScreenReader.DisposeIcons(curRows); curRows = null; curRead = null; ResetMyRow(); SetMatchMsg("", P.Dim); Show("matchlog"); }); bar.Children.Add(d1);
-            if (RvLiveOn && uidOk.IsMatch(J.S(cfg, "player_id")))
-            {
-                var fill = U.Button(rvFillBusy ? "Filling…" : "Fill from RivalsVision", FillFromRv); fill.ToolTip = "Finds this game in your RivalsVision match list (by its Replay ID or time) and fills heroes, names and numbers from its public match page. Only when live match is on.";
-                bar.Children.Add(fill);
-            }
             var names = U.Button("Copy all names", () => { try { Clipboard.SetText(string.Join("\r\n", curRows.Select(x => x.Name))); SetMatchMsg("Names copied: one per line.", P.Dim); } catch { } }); bar.Children.Add(names);
             c.Children.Add(bar);
             return c;

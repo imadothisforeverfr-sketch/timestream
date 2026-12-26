@@ -64,7 +64,7 @@ namespace RivalsCompanion
         // a moment that was clicked: the match flow and your track show it
         void LookAt206(string id, double at)
         {
-            if (double.IsNaN(at) || at < 0) return; lookId206 = id; lookAt206 = at; var g = OwnGame206(id); if (g != null) trackRound206[id] = Field206.RoundAt(Field206.RoundStarts(g.Raw), at);
+            if (double.IsNaN(at) || at < 0) return; lookId206 = id; lookAt206 = at; inspectTab = "review"; var g = OwnGame206(id); if (g != null) trackRound206[id] = Field206.RoundAt(Field206.RoundStarts(g.Raw), at);
             RenderLive(); Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { var el = FindTag206(liveInspectHost, "review:own:flow"); if (el != null) el.BringIntoView(); }));
         }
         static FrameworkElement FindTag206(DependencyObject d, string tag)

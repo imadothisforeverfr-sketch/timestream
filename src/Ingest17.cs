@@ -3,7 +3,7 @@
 // - ExternalIngestSource: watches %AppData%\Timestream\inbox\ for match-ingest.v1 files (FileSystemWatcher, never blocks the UI).
 //   Good files move to inbox\done, bad ones to inbox\rejected with a .why.txt. Nothing is deleted.
 // - LocalTimelineRecord + CoachsRead: the shapes the local CV engine will fill; Coach's Read returns no lines until it's built.
-// Never: game files, memory, logs or process internals; Overwolf; scraping; unofficial NetEase / RivalsVision endpoints;
+// Never: game files, memory, logs or process internals; Overwolf; scraping; unofficial endpoints;
 // other players' UIDs (a file with one is rejected). LocalCaptureSource (READ MY SCREEN) and manual entry stay the defaults.
 using System;
 using System.Collections.Generic;
@@ -27,7 +27,7 @@ namespace RivalsCompanion
         public string Kind = "";    // source.kind
         public Dictionary<string, object> Replay;   // 2.0.6: the whole match, from a replay file you imported (Replay206.cs) or 2.1 the collector's "timeline" (Timeline206.cs)
         public string TimelineWhy = "";   // 2.1: why a "timeline" was left out (never a reason to reject the file)
-        public double Confidence = double.NaN; public bool NeedsReview;   // 2.0.2: source.confidence / source.needs_review (never a reason to reject)
+        public double Confidence = double.NaN; public bool NeedsReview; public Dictionary<string, double> Sure;   // Sure, 3.0.3: how sure each number of your line is (me.confidence or source.confidenceDetail.fields)   // 2.0.2: source.confidence / source.needs_review (never a reason to reject)
         // 2.0.2: optional top-level "proficiency": your own hero proficiency read off the game's proficiency screen.
         // Rows that don't fit (no 4-digit heroId, level outside 1..999, negative points) are skipped, never a reason to reject.
         public List<ProfRow> Proficiency = new List<ProfRow>(); public int ProfSkipped;
@@ -144,7 +144,7 @@ namespace RivalsCompanion
             if (sname.Length < 1 || sname.Length > 40) { r.Why = "source.name is missing (1-40 characters)"; return r; }
             if (!Kinds.Contains(Str(src, "kind"))) { r.Why = "source.kind must be one of " + string.Join(", ", Kinds); return r; }
             r.Source = sname; r.Kind = Str(src, "kind");
-            { object cv; double cd; if (src.TryGetValue("confidence", out cv) && cv != null && Num(cv, out cd) && cd >= 0 && cd <= 1) r.Confidence = cd; object nr; r.NeedsReview = src.TryGetValue("needs_review", out nr) && nr is bool && (bool)nr; }
+            { object cv; double cd; if (src.TryGetValue("confidence", out cv) && cv != null && Num(cv, out cd) && cd >= 0 && cd <= 1) r.Confidence = cd; object nr; r.NeedsReview = src.TryGetValue("needs_review", out nr) && nr is bool && (bool)nr; r.Sure = Own303.Sure(J.G(J.G(root, "me"), "confidence") ?? J.G(J.G(src, "confidenceDetail"), "fields")); }
             // optional capture metadata: confidence (0-1) and needs_review are read by nobody yet, so they never reject a file
             var m = root.ContainsKey("match") ? root["match"] as Dictionary<string, object> : null;
             if (m == null) { r.Why = "match is missing"; return r; }
@@ -251,7 +251,7 @@ namespace RivalsCompanion
         public List<string> HeroTips = new List<string>();   // 2.0.4: how to play this hero (play_notes, then simple_tips)
         // fields only the game's servers know: shown as "Not captured locally" unless an ingest file filled them
         public static readonly string[] ServerOnly = { "healingReceived", "damageBoostReceived", "abilities" };
-        public const string NotCaptured = "Not recorded";
+        public const string NotCaptured = "Not captured locally";
         public double CtxOr(string k) { double v; return Ctx.TryGetValue(k, out v) ? v : double.NaN; }
         public double MeNum(string k)
         {
@@ -285,7 +285,7 @@ namespace RivalsCompanion
         {
             Func<string, string> n = k => { object v; return Me.TryGetValue(k, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : ServerOnly.Contains(k) ? NotCaptured.ToLowerInvariant() : "—"; };
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine((Result == "" ? "—" : Result.ToUpperInvariant()) + " · " + (Map == "" ? "—" : Map) + " · " + (Mode == "" ? "—" : Mode) + (EndedAt.HasValue ? " · " + EndedAt.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : ""));
+            sb.AppendLine((Result == "" ? "—" : Result.ToUpperInvariant()) + " · " + (Map == "" ? "—" : Map) + " · " + (Mode == "" ? "—" : MainWindow.ModeName(Mode)) + (EndedAt.HasValue ? " · " + EndedAt.Value.ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture) : ""));
             sb.AppendLine("K/D/A " + n("kills") + "/" + n("deaths") + "/" + n("assists") + " · damage " + n("damageDealt") + " · taken " + n("damageTaken") + " · healing " + n("healingGiven")
                 + " · healing received " + n("healingReceived") + " · damage boost received " + n("damageBoostReceived"));
             if (HeroName != "" || !double.IsNaN(Impact)) sb.AppendLine((HeroName != "" ? HeroName + (Role != "" ? " (" + Role + (SubRole != "" ? ", " + SubRole : "") + ")" : "") : "") + (!double.IsNaN(Impact) ? (HeroName != "" ? " · " : "") + "Impact " + Math.Round(Impact) + " / 100" : ""));
@@ -317,14 +317,14 @@ namespace RivalsCompanion
     // at most 3 findings (biggest first), then one "Next game" line. A rule whose inputs are missing is skipped, never guessed.
     public class CoachFinding
     {
-        public string Tag = "", Text = "", Next = "";
+        public string Tag = "", Text = "", Next = "", Why = "";   // Why: 3.0.3, what it cost (Coach303.cs)
         public double At = double.NaN;   // seconds into the game; NaN = no time saved
         public bool Good;
         internal double Weight; internal int Order;
     }
     public static class CoachsRead
     {
-        static string T(double s) { if (double.IsNaN(s) || s < 0) return "—"; int t = (int)Math.Round(s); return (t / 60) + ":" + (t % 60).ToString("00"); }
+        static string T(double s) { if (double.IsNaN(s) || s < 0) return "—"; int t = (int)Math.Floor(s + 0.001); return (t / 60) + ":" + (t % 60).ToString("00"); }
         public static string Clock(double s) { return T(s); }
         static string N(double v) { return double.IsNaN(v) ? "—" : v.ToString("0.#", CultureInfo.InvariantCulture); }
         static CoachFinding F(string tag, double w, int order, string text, string next, double at = double.NaN, bool good = false)
@@ -422,7 +422,7 @@ namespace RivalsCompanion
                 if (!v.Ok || v.Events != 1 || v.Source != "selftest") throw new Exception("a good file was refused: " + v.Why);
                 var rec = LocalTimelineRecord.FromIngest(v);
                 string sum = rec.Summary(CoachsRead.Lines(rec));
-                if (!sum.StartsWith("WIN · — · Quick Play") || !sum.Contains("K/D/A 12/3/4") || !sum.Contains("healing received not recorded") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
+                if (!sum.StartsWith("WIN · — · Quick Play") || !sum.Contains("K/D/A 12/3/4") || !sum.Contains("healing received not captured locally") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
                 foreach (var bad in new[] {
                     ok.Replace("match-ingest.v1", "match-ingest.v9"),
                     ok.Replace("\"heroIds\":[\"1036\"]", "\"heroIds\":[]"),

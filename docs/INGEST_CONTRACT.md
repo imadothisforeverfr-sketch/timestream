@@ -69,6 +69,7 @@ in this table wins field by field: a field that source left `null` is filled fro
 | `source.kind` | string | yes | Exactly one of `screen-capture`, `ocr`, `manual`, `replay-review`, `external_adapter`, `other` (see "Enum values" below). |
 | `source.confidence` | number \| null | no | 2.0.1. 0–1, how sure the capture is (OCR). Kept for display; never a reason to reject. |
 | `source.needs_review` | bool \| null | no | 2.0.1. `true` when a person should check the numbers. Never a reason to reject. |
+| `source.confidenceDetail.fields`, or `me.confidence` | object | no | 3.5.0. How sure each number of your line is, `{ "deaths": 0.62 }`, 0–1, by the names used in `me` (`kills`, `deaths`, `assists`, `finalHits`, `damageDealt`, `damageBlocked`, `healingGiven`, `accuracy`). Under 0.75 the match page names it. Never a reason to reject. |
 | `match` | object | yes | See below. |
 | `me` | object | yes | Your own stat line. The only player data Timestream keeps. |
 | `lobby` | array | no | Up to 12 rows. Kept with the match as team, hero and numbers only; names are never stored. |
@@ -86,9 +87,10 @@ in this table wins field by field: a field that source left `null` is filled fro
 | `durationSec` | number \| null | no | Match length in seconds. |
 | `mode` | string | yes | `Quick Play`, `Competitive`, `18v18` or `Other`. Only the first two count for streaks, Tilt Guard and sessions. `18v18` goes to the 18v18 (Lord grind) log only. |
 | `modeName` | string \| null | no | 2.0.1. The mode as the game names it, up to 40 characters. `Other` with a `modeName` matching `18v18` / `18 vs 18` is treated exactly like `mode: "18v18"`. |
+| `bans` | string[] | no | 3.5.0, collector 0.9.3. The heroes banned in a ranked match: up to 12 different 4-digit hero IDs. Read off the screen after the match, never in the ban and pick phase. Left out when nothing was read. Timestream drops bad entries and never refuses a file for them; kept as `bn`, used only for your ranked record by banned hero. |
 | `map` | string \| null | no | Map name as the game shows it. |
 | `result` | string | yes | `win`, `loss` or `draw`. |
-| `score` | string \| null | no | e.g. `"2-1"`. |
+| `score` | string \| null | no | Rounds won, yours first: `"2-1"`, `"0-2"`. 3.5.0: kept and shown when it fits the result (one digit each). Collector 0.9.3 sends it for Domination, where the rounds say it. |
 
 ### `me`
 
@@ -103,18 +105,19 @@ source doesn't know", and the app shows `—`. Never send `0` for unknown.
 | `kills`, `deaths`, `assists`, `finalHits` | int \| null | |
 | `damageDealt` | int \| null | |
 | `damageTaken` | int \| null | |
-| `damageBlocked` | int \| null | |
+| `damageBlocked` | int \| null | What the scoreboard calls blocked. It is the damage you took, and Timestream keeps it as damage taken (`tk`), also from `lob` rows (`blk`). `damageTaken` wins when both are there. |
 | `healingGiven` | int \| null | |
 | `healingReceived` | int \| null | Not on any screen Timestream reads itself. Send it only when your tool reads **your own** value from an allowed source (your match detail screen, or the opt-in external adapter); otherwise `null`. 2.0.2: shown on ANALYSIS / COACH'S READ when present. |
 | `damageBoostReceived` | int \| null | Same as `healingReceived`. |
-| `accuracy` | number \| null | 0–100. |
+| `accuracy` | number \| null | 0–100. After a hero swap the game's scoreboard does not show the whole game's accuracy, so Timestream leaves it out when `heroSeconds` names two or more heroes, or when it is 0 next to damage dealt. |
 | `abilities` | array \| null | `[{ "name": string, "uses": int\|null, "damage": int\|null, "healing": int\|null }]`, your own only. 2.0.2: kept (up to 24) and the top three show on COACH'S READ. `null` unless a source really has it. |
+| `finalHitsByAbility`, `deathsByAbility` | array \| null | Optional (app 3.5.0, collector 0.9.4 with its extras on). `[{ "heroId": string, "name": string\|null, "count": int }]`: the killer's hero and the ability of the final hit, on your final hits and on your deaths. `name` = the ability's official English name, `null` = not recognized. Final hits, never damage. Up to 60 rows, `count` 1 to 200; a row that doesn't fit is left out, the file is kept. A name that is no ability of that hero counts as unknown. Saved as `fa` and `da`. |
 | `rankPointsDelta` | int \| null | Competitive only. |
 
 ### `lobby[]` (optional; kept as team, hero and numbers)
 
-`{ "team": 0|1, "isMe": bool, "name": string|null, "heroIds": string[], "kills", "deaths", "assists", "damageDealt", "healingGiven", "damageBlocked" }`,
-each number `int|null`. Used only to draw that match's bars (EVERYONE IN THIS MATCH) while it's open.
+`{ "team": 0|1, "isMe": bool, "name": string|null, "heroIds": string[], "kills", "deaths", "assists", "damageDealt", "healingGiven", "damageBlocked", "award" }`,
+each number `int|null`; `award` is `"MVP"`, `"SVP"` or `null` (3.5.0). Used only to draw that match's bars (EVERYONE IN THIS MATCH) while it's open.
 `uid` fields are refused: a file containing any other player's UID is rejected.
 
 ### `events[]` (optional)
@@ -155,7 +158,7 @@ there is no field for a name. Times are seconds from match start (under 7200). A
 | Key | What |
 |---|---|
 | `v` | 1. Any other value: the timeline is left out. |
-| `lob` | Up to 24 rows `{s, me, h, k, d, a, fh, dmg, heal, blk, fk, fd, kw}`: `s` 1 = your team, 0 = theirs; `me` 1 = you (one row at most); `h` = hero IDs (empty = not recognized); kills, deaths, assists, final hits, damage, healing, blocked, first kills of a fight, first to die in a lost fight, final hits in won fights. |
+| `lob` | Up to 24 rows `{s, me, h, k, d, a, fh, dmg, heal, blk, fk, fd, kw, aw}`: `s` 1 = your team, 0 = theirs; `me` 1 = you (one row at most); `h` = hero IDs (empty = not recognized); kills, deaths, assists, final hits, damage, healing, blocked, first kills of a fight, first to die in a lost fight, final hits in won fights; `aw` = `"MVP"` / `"SVP"` (3.5.0), left out for everyone else. |
 | `kl` | Up to 1000 kills `[time, 1 = an enemy died / -1 = one of yours died, killer row, victim row, killer hero ID or "", victim hero ID or ""]`. |
 | `ft` | Up to 200 fights `{s start, e end, w 1 won / 0 lost / -1 even, us, th}` (kills by each side). |
 | `uc` | Up to 1500 readings of your ult charge `[time, percent 0-100]`. |
@@ -218,7 +221,7 @@ STATS > CAPTURE PATHS (inbox on) shows this table with how many saved collector 
 |---|---|---|---|
 | Position tracks (2D MAP REPLAY) | `events[].pos {x, y, space: "minimap"}` | Minimap crop (window capture) at each event; your own arrow only; normalized with the map pack's `calibration.minimap` (`MAP_LAYOUT_PACKS.md`). | Pinning a marker on the map by hand. |
 | Kill matrix (who you killed / who killed you) | `events[]` `kill {victimHeroId}`, `death {killerHeroId}` | Kill-feed region (top right), only rows that show your own name; hero portraits matched to hero IDs. No names kept. | Death causes you tag. |
-| Opening kills / deaths | derived from `kill` / `death` events | Worked out by Timestream: the first kill or death of each fight. | — |
+| Opening kills / deaths | derived from `kill` / `death` events | Worked out by Timestream: your own first kill or death in each fight, not always the fight's first. The real first kill needs the timeline (`kl`, `ft`). | — |
 | Fight windows and results | `events[]` `fight {end, result}` | Kill-feed team colours over a fight window, or the round banner. | Fights grouped by time, no result. |
 | Ult markers and what an ult got | `events[]` `ult {state}` (+ `kill` events) | Ult charge ring (bottom centre): 100% = ready, drop to 0 = used. Kills within 8 s after = what it got. | Ult markers by hand. |
 | Per-ability damage / healing | `me.abilities` | Only from a screen of your own that lists it (the in-game match detail page, if it shows abilities) or the opt-in external adapter when its API returns your own ability numbers. | Stays empty. |
@@ -337,6 +340,11 @@ to `.json` in `%AppData%\Timestream\inbox\`. Nothing here changes v1. Fields mar
 | Per-ability damage, healing received, damage boost received | ANALYSIS, COACH'S READ server line | Only from an own-player screen that shows them (the in-game match detail page) or the opt-in external adapter. If neither has them, they stay `null`. They are never estimated. | `me.abilities`, `me.healingReceived`, `me.damageBoostReceived` (existing) |
 | Other players' positions and lines | — | Not captured, by design. | — |
 
+State 2026-12-23: collector 0.9.3 does the own row from the window's own pixels (each number read three ways, then over several frames; `confidenceDetail.frames`
+says how many, so there is no `source.passes`), the confidence per number, the Tab death times (`events[]` death with `hint.src: "tab"`, plus `kl` rows)
+and the replay ID (from the scoreboard of a match opened in CAREER > HISTORY: a second file for the same match that only adds `match.replayId`; it has
+`confidence` 0 and `needs_review`, so it never replaces anything). MVP / SVP is sent since 0.9.3. Rank points come from rivalstracker on the app's side. The minimap is out: the game's HUD, as measured, has none.
+
 Order to build (the biggest gain for the least screen reading): 1. lossless own-row fallback + multi-crop passes,
 2. tab-screen death times, 3. award banner, 4. replay-menu code, 5. confidence hints, 6. periodic minimap positions.
 
@@ -344,3 +352,19 @@ Order to build (the biggest gain for the least screen reading): 1. lossless own-
 
 A breaking change makes `match-ingest.v2`. v1 files keep working for at least one major version after that.
 New optional fields can be added to v1 at any time; readers must ignore fields they don't know.
+
+## `state\live.json` (collector 0.9.3)
+The collector's own folder, not the inbox: `{"v": 1, "t": <unix seconds>, "playing": true | false}`. Written (temp file, then rename) when a
+match starts or ends, and every 10 s while one runs. Timestream only reads it while Marvel Rivals is running; `playing: true` older than 45 s
+counts as unknown. It never holds anything about the match or its players.
+
+## `state\rank.json` and `state\baseline.json` (collector 0.9.3, 2026-12-24; read by Timestream 3.5.0's build.py)
+Both hold the user's own numbers only: no names, no IDs of anyone.
+- `rank.json`: `{"v":1,"readings":[{"t","matchId","result","level","name","points","delta","score","fits"}]}`, the last 60 ranked matches. `t` = the match's end in unix seconds. `level` 1 = Bronze III to 21 = Celestial I, 22 = Eternity,
+  23 = One Above All. `points` = in the division, null when not on the screen. `delta` = won or lost. `score` = 3000 + 100 per division below + points, null when points are missing and from Eternity up; the same total as rivalstracker's.
+  `fits` = it follows from the last total known; missing when there was none.
+- `baseline.json`: written once by `collector.py --import-me <player ID>` (ID also from `TIMESTREAM_COLLECTOR_UID`); its last line of output is `{"ok", "fresh", "games", "seasons", "from", "heroes"}`. When the file is there, the import has been done.
+  `games`: `{id, t (end), map, mode, result, hero, dur, k, d, a}` and, when known, `score` / `add` (the total after the match and the change; ranked points for Competitive, the Quick Play rating otherwise), `level`, `award`, `place`,
+  `score_text`. Any of the first ten can be null. `seasons`: `{games, wins, level, peakLevel, score, peakScore, at}` per season number. `heroes`: totals per hero, `ranked` and `quick`.
+  Timestream adds the games it lacks and replaces nothing. It leaves out `Other` modes and games without a hero, length or K/D/A, and reads the file only when `who` (first 12 hex digits of SHA-256 of `timestream:` + ID) fits the ID in Settings.
+  Rank: the newest reading of rivalstracker, `baseline.json` and `rank.json` wins. A reading with `fits: false` is ignored.

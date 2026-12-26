@@ -39,7 +39,7 @@ namespace RivalsCompanion
                 How = "A replay file, or the collector when your own match details show it. Never guessed.", Derive = "It stays empty." },
             new CapturePath { Key = "br", Label = "Damage boost received", Field = "me.damageBoostReceived",
                 How = "A replay file, or the collector when your own match details show it. Never guessed.", Derive = "It stays empty." },
-            new CapturePath { Key = "line", Label = "Damage, healing, blocked, final hits", Field = "me.damageDealt, healingGiven, damageTaken, damageBlocked, finalHits, accuracy",
+            new CapturePath { Key = "line", Label = "Damage, healing, damage taken, final hits", Field = "me.damageDealt, healingGiven, damageTaken, damageBlocked, finalHits, accuracy",
                 How = "The end-of-match scoreboard, read by the collector or with Read my screen. A replay file has it too.", Derive = "The Impact Score then uses kills, deaths and assists alone." },
             new CapturePath { Key = "prof", Label = "Proficiency level", Field = "proficiency [{heroId, level, points, pointsToNext}] (2.0.2)",
                 How = "Read my screen, or the collector, on the hero's proficiency screen in the game.", Derive = "Set your level by hand under Proficiency." },
@@ -52,7 +52,7 @@ namespace RivalsCompanion
 
         // ------------------------------------------------------------ what a collector file adds to its saved game
         static readonly string[][] LineMap = {
-            new[] { "damageDealt", "dmg" }, new[] { "healingGiven", "heal" }, new[] { "damageTaken", "tk" }, new[] { "damageBlocked", "blk" },
+            new[] { "damageDealt", "dmg" }, new[] { "healingGiven", "heal" }, new[] { "damageBlocked", "tk" }, new[] { "damageTaken", "tk" },   // the scoreboard calls damage taken "blocked" (checked on 48 rows, 2026-12-24)
             new[] { "finalHits", "fh" }, new[] { "accuracy", "acc" }, new[] { "healingReceived", "hr" }, new[] { "damageBoostReceived", "br" }, new[] { "rankPointsDelta", "rpd" } };
         internal static Dictionary<string, object> InboxLine(Dictionary<string, object> me)
         {
@@ -135,7 +135,7 @@ namespace RivalsCompanion
         internal static bool FillMissing(Dictionary<string, object> keep, Dictionary<string, object> other)
         {
             if (keep == null || other == null) return false; bool any = false;
-            foreach (var k in new[] { "hs", "ab", "ev", "evs", "tm", "rounds", "pos", "left", "uc", "ob", "obk", "ot", "ul", "rv" }) if (!keep.ContainsKey(k) && other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
+            foreach (var k in new[] { "bn", "ts", "hs", "ab", "ev", "evs", "tm", "rounds", "pos", "left", "uc", "ob", "obk", "ot", "ul", "rv", "fa", "da" }) if (!keep.ContainsKey(k) && other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
             if (!keep.ContainsKey("kl") && !keep.ContainsKey("ft") && Timeline206.BoardOnly(keep) && other.ContainsKey("kl")) foreach (var k in Timeline206.Together) keep.Remove(k);   // a whole match beats its end scoreboard
             if (!Timeline206.Together.Any(keep.ContainsKey)) foreach (var k in Timeline206.Together) if (other.ContainsKey(k)) { keep[k] = other[k]; any = true; }
             var kl = keep.ContainsKey("ln") ? keep["ln"] as Dictionary<string, object> : null; if (keep.ContainsKey("tm") && other.ContainsKey("tm")) { var t0 = keep["tm"] as Dictionary<string, object>; var t1 = other["tm"] as Dictionary<string, object>; if (t0 != null && t1 != null) foreach (var kv in t1) if (!t0.ContainsKey(kv.Key)) { t0[kv.Key] = kv.Value; any = true; } }   // a replay imported before 2.0.6 knew more
@@ -156,11 +156,26 @@ namespace RivalsCompanion
             var l = NormSegs(sec.Where(kv => J.N(sec, kv.Key) > 0).Select(kv => (object)new Dictionary<string, object> { { "id", kv.Key }, { "w", J.N(sec, kv.Key) } }));
             return l.Count < 2 ? null : l.Select(x => (object)new Dictionary<string, object> { { "id", x.Id }, { "w", x.W } }).ToArray();
         }
+        // 3.0.3: rounds won, yours first ("2-1"). It has to fit the result; anything else isn't kept
+        internal static object[] TeamScore(string s, string result)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(s ?? "", @"^([0-9])-([0-9])$"); if (!m.Success) return null; int a = s[0] - '0', b = s[2] - '0';
+            return result == "win" && a > b || result == "loss" && a < b || result == "draw" && a == b ? new object[] { a, b } : null;
+        }
+        // 3.0.3: after a hero swap the game's scoreboard no longer shows the whole game's accuracy (0% next to 10,024 damage, 19% for 46%): then it isn't kept
+        internal static void WholeGameAcc(Dictionary<string, object> e)
+        {
+            var ln = J.G(e, "ln") as Dictionary<string, object>; if (ln == null || !ln.ContainsKey("acc")) return;
+            if (J.A(e, "hs").Length > 1 || J.N(ln, "acc") == 0 && J.N(ln, "dmg") > 0) ln.Remove("acc");
+        }
         internal static void AddCaptureParts(Dictionary<string, object> e, IngestResult r)
         {
             var ln = InboxLine(r.Me); if (ln.Count > 0) e["ln"] = ln;
+            if (r.Sure != null && r.Sure.Count > 0) e["cf"] = r.Sure.ToDictionary(k => k.Key, k => (object)k.Value);   // 3.0.3
             var hs = HeroShares302(r.Me); if (hs != null) e["hs"] = hs;
-            var ab = InboxAbilities(r.Me); if (ab != null) e["ab"] = ab;
+            WholeGameAcc(e); var ts = TeamScore(J.S(r.Match, "score"), J.S(r.Match, "result")); if (ts != null) e["ts"] = ts;
+            var bn = More303.Bans(r.Match); if (bn.Length > 0) e["bn"] = bn;   // 3.0.3
+            var ab = InboxAbilities(r.Me); if (ab != null) e["ab"] = ab; Ways303.Keep(e, r.Me);
             var ev = EventDigest(r.EventList); if (ev != null) e["ev"] = ev;
             var evs = KeepEvents206(r.EventList); if (evs != null) e["evs"] = evs; if (r.Replay != null) foreach (var kv in r.Replay) e[kv.Key] = kv.Value;   // 2.0.6: the events themselves, for the fight engine (Pass206.cs)
         }
@@ -211,7 +226,7 @@ namespace RivalsCompanion
             string kmT = MatrixText(J.G(ev, "km")), dmT = MatrixText(J.G(ev, "dm"));
             if (kmT != "" || dmT != "") got.Add("Who killed whom: " + (kmT != "" ? "you killed " + kmT : "") + (kmT != "" && dmT != "" ? "; " : "") + (dmT != "" ? "killed by " + dmT : "")); else miss.Add("Who killed whom");
             var ab = J.A(entry, "ab").Where(x => !double.IsNaN(J.N(x, "damage")) || !double.IsNaN(J.N(x, "healing"))).OrderByDescending(x => NZ(J.N(x, "damage")) + NZ(J.N(x, "healing"))).Take(3).ToList();
-            if (ab.Count > 0) got.Add("Top abilities: " + string.Join(", ", ab.Select(x => J.S(x, "n") + " " + N0(NZ(J.N(x, "damage")) + NZ(J.N(x, "healing")))))); else miss.Add("Damage by ability");
+            if (ab.Count > 0) got.Add("Top abilities: " + string.Join(", ", ab.Select(x => J.S(x, "n") + " " + N0(NZ(J.N(x, "damage")) + NZ(J.N(x, "healing")))))); else miss.Add("Damage per ability"); miss.Insert(kmT != "" || dmT != "" ? 0 : 1, "Damage per enemy"); miss.Add("Healing per teammate");   // no file has these two yet
             double hr = J.N(ln, "hr"), br = J.N(ln, "br");
             if (!double.IsNaN(hr)) got.Add("Healing received " + N0(hr)); else miss.Add("Healing received");
             if (!double.IsNaN(br)) got.Add("Damage boost received " + N0(br)); else miss.Add("Damage boost received");
@@ -243,25 +258,6 @@ namespace RivalsCompanion
             tb.ToolTip = "How each of these gets filled:\n" + CaptureTip("km", "abilities", "hr", "br");
             return tb;
         }
-
-        // ------------------------------------------------------------ RANKED PLAN: opening kills from collector fight logs
-        internal class OpeningRead { public string Value = "—", Sub = NeedsCapture; public double Frac = double.NaN; public int Fights; }
-        internal static OpeningRead OpeningFrom(IEnumerable<object> entries)
-        {
-            int fights = 0, ok = 0, okr = 0, okw = 0, fr = 0;
-            foreach (var e in entries ?? new object[0])
-            {
-                var ev = J.G(e, "ev"); if (ev == null) continue;
-                fights += (int)NZ(J.N(ev, "fights")); ok += (int)NZ(J.N(ev, "ok"));
-                int efr = (int)NZ(J.N(ev, "fr")); if (efr > 0) { fr += efr; okr += (int)NZ(J.N(ev, "ok")); okw += (int)NZ(J.N(ev, "okw")); }
-            }
-            var o = new OpeningRead { Fights = fights };
-            if (fr > 0 && okr > 0) { o.Value = okw + " of " + okr; o.Sub = "fights won after your opening kill"; o.Frac = (double)okw / okr; }
-            else if (fights > 0) { o.Value = ok + " of " + fights; o.Sub = "fights you opened with a kill (fight result not captured)"; o.Frac = (double)ok / fights; }
-            return o;
-        }
-        internal string UltValueLocal() { return UltValueText(InboxMatchesRead().Values.Where(x => !IsGrindMode(J.S(x, "mode")))); }
-        internal OpeningRead OpeningLocal() { var all = InboxMatchesRead(); return OpeningFrom(all.Values.Where(x => !IsGrindMode(J.S(x, "mode")))); }
 
         // ------------------------------------------------------------ STATS: CAPTURE PATHS
         internal int CapturedCount(string key, IEnumerable<object> entries)
@@ -337,11 +333,6 @@ namespace RivalsCompanion
                 var dg2 = EventDigest(evs2);
                 if (J.N(dg2, "fr") != 2 || J.N(dg2, "fw") != 1 || J.N(dg2, "okw") != 1 || J.N(dg2, "ok") != 1) throw new Exception("fight windows");
                 if (EventDigest(null) != null || EventDigest(new object[0]) != null || EventDigest(new object[] { ev(5, "assist", null) }) != null) throw new Exception("empty digest");
-                var op = OpeningFrom(new object[] { new Dictionary<string, object> { { "ev", dg2 } } });
-                if (op.Value != "1 of 1" || !op.Sub.Contains("won")) throw new Exception("opening (fight results): " + op.Value);
-                op = OpeningFrom(new object[] { new Dictionary<string, object> { { "ev", dg } } });
-                if (op.Value != "1 of 2" || !op.Sub.Contains("not captured")) throw new Exception("opening (no results): " + op.Value);
-                if (OpeningFrom(new object[0]).Value != "—" || OpeningFrom(null).Sub != NeedsCapture) throw new Exception("opening empty");
                 // stat line: nulls stay out, 0 is kept, negatives refused (except rank points)
                 var me = new Dictionary<string, object> { { "damageDealt", 12000 }, { "healingGiven", 0 }, { "healingReceived", null }, { "damageTaken", -3 }, { "rankPointsDelta", -18 }, { "accuracy", 41.26 },
                     { "abilities", new object[] { new Dictionary<string, object> { { "name", "Web Cluster" }, { "uses", 30 }, { "damage", 5200 } }, new Dictionary<string, object> { { "name", "" } } } } };
@@ -381,14 +372,13 @@ namespace RivalsCompanion
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                     var rows = all(card).OfType<FrameworkElement>().Where(x => Equals(x.Tag, "stats:capture:row")).ToList();
                     if (rows.Count != CapturePaths.Length || rows.Any(x => !(x.ToolTip as string ?? "").Contains("Without it:"))) throw new Exception("capture rows");
-                    // one saved collector game with a fight log: counts show, the opening tile has a number
+                    // one saved collector game with a fight log: counts show
                     var dg = EventDigest(new object[] { new Dictionary<string, object> { { "at", 30.0 }, { "type", "kill" }, { "data", new Dictionary<string, object> { { "victimHeroId", "1036" } } } } });
                     var e = new Dictionary<string, object> { { "t", 1797570127L }, { "hero", "1036" }, { "mode", "Competitive" }, { "matchId", "abc" }, { "ev", dg }, { "ln", new Dictionary<string, object> { { "dmg", 9000.0 }, { "hr", 300.0 } } } };
                     WriteJsonFile(tmp, new Dictionary<string, object> { { "m:abc", e } }, false, true);
                     card = CapturePathsCard();
                     var txt = all(card).OfType<TextBlock>().Select(x => x.Text).ToList();
                     if (!txt.Contains("1 of 1 collector game")) throw new Exception("captured count: " + string.Join(" | ", txt));
-                    if (OpeningLocal().Value != "1 of 1") throw new Exception("opening tile from the inbox: " + OpeningLocal().Value);
                     if (InboxEntryFor("abc", "", double.NaN) == null || InboxEntryFor("", "1036", 1797570127 + 100) == null || InboxEntryFor("", "1036", 1797570127 + 500) != null || InboxEntryFor("", "1048", 1797570127) != null) throw new Exception("entry lookup");
                     var rec = new LocalTimelineRecord { MatchKey = "abc", HeroId = "1036" };
                     var line = ServerLine(NotCapturedLine, InboxEntryFor(rec), "coach:server", 11);

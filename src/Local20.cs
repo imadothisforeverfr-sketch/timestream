@@ -1,6 +1,6 @@
 // Timestream 2.0 local-first overhaul (user GO 2026-12-18). Local data only: no scraping, no unofficial NetEase endpoints, no Overwolf;
 // ImpactEngine, RankedImpact and subroles.json are only read.
-// - RANKED PLAN without RivalsVision's replay review: no area rating, no RV +/- rows. Tiles, WHY YOU DIED, STRENGTHS, the briefing
+// - RANKED PLAN without the old profile page's replay review: no area rating, no RV +/- rows. Tiles, WHY YOU DIED, STRENGTHS, the briefing
 //   come from your local grades (build.py local_grades: your role in your own lobbies + your own usual), Tilt Guard and the death causes
 //   you tagged; what has no local source says "Not captured locally".
 // - RANKED READ: one line the RANK SCORE trend, the streak / Tilt Guard banner and the Hidden MMR card all agree with.
@@ -23,8 +23,8 @@ namespace RivalsCompanion
 {
     public partial class MainWindow
     {
-        internal const string NeedsCapture = "Not recorded";   // 2.0.1: no nudge toward an outside collector
-        internal const string NoTracks = "Where you were: not recorded";
+        internal const string NeedsCapture = "Not captured locally";   // 2.0.1: no nudge toward an outside collector
+        internal const string NoTracks = "Where you were: not captured locally";
         static double NZ(double v) { return double.IsNaN(v) ? 0 : v; }
 
         // ------------------------------------------------------------ RANKED READ (trend + streak + tilt + MMR in one voice)
@@ -45,7 +45,7 @@ namespace RivalsCompanion
             else if (lean == "above" && (r.Down || r.Losing))
                 r.Why = "Your wins still pay more than your losses cost, so the estimate leans above your rank, but " + (r.Down && r.Losing ? "your trend is down and you've lost " + sn + " in a row" : r.Down ? "your trend is down" : "you've lost " + sn + " in a row") + ": treat that lean as weak until that turns.";
             else if (lean == "below" && tr.State == "up") r.Why = "Your trend is up, but losses still cost more than wins pay: the estimate stays below your rank until wins pay more.";
-            else r.Why = "The trend, the streak and your estimated rating point the same way.";
+            else r.Why = "The trend, the streak and the local rating estimate point the same way.";
             if (r.Warn || r.Losing) r.Tilt = "Tilt Guard: after 2 ranked losses in a row, take 10 minutes before the next ranked game.";
             return r;
         }
@@ -63,7 +63,7 @@ namespace RivalsCompanion
             var h = U.T(rr.Head, 15, rr.Down || rr.Losing ? (Brush)P.Orange : P.Text, FontWeights.SemiBold); h.TextWrapping = TextWrapping.Wrap; h.Tag = "plan:ranked-read:head"; s.Children.Add(h);
             if (rr.Why != "") { var w = U.T(rr.Why, 12.5, P.Dim); w.TextWrapping = TextWrapping.Wrap; w.Margin = new Thickness(0, 3, 0, 0); w.Tag = "plan:ranked-read:why"; s.Children.Add(w); }
             if (rr.Tilt != "") { var t = U.T(rr.Tilt, 12.5, P.Yellow, FontWeights.SemiBold); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, 3, 0, 0); t.Tag = "plan:ranked-read:tilt"; s.Children.Add(t); }
-            s.Children.Add(SrcLine("the trend covers the same games as the rank score chart (" + (J.S(mi, "rankScope") != "" ? J.S(mi, "rankScope") : "ranked") + "); the streak and Tilt Guard count ranked games only; the estimated rating uses the saved ranked games that still count toward your rank"));
+            s.Children.Add(SrcLine("the trend covers the same games as the rank score chart (" + (J.S(mi, "rankScope") != "" ? J.S(mi, "rankScope") : "ranked") + "); the streak and Tilt Guard count ranked games only; the local rating estimate uses the saved ranked games that still count toward your rank"));
             var c = U.Card(s); c.Tag = "plan:ranked-read"; return c;
         }
 
@@ -74,7 +74,7 @@ namespace RivalsCompanion
             { "fights", "Fight contribution: be in range when your team engages; arrive with them, not after." },
             { "utility", "Abilities and utility: spend a cooldown in every fight, and keep one escape for the way out." },
             { "pos", "Positioning: stand where your healer can see you, with cover to back off to." },
-            { "survival", "Survival: back off at half health and let your tank take the first contact." } };
+            { "surv", "Survival: back off at half health and let your tank take the first contact." } };
         int localUltMarks, localDeathMarks;
         void CountLocalMarks()
         {
@@ -84,7 +84,8 @@ namespace RivalsCompanion
         }
         internal static List<object> LocalAreas(object p)
         {
-            return J.A(J.G(p, "grades"), "areas").Where(a => J.S(a, "src") == "local" && !double.IsNaN(J.N(a, "score"))).ToList();
+            return J.A(J.G(p, "grades"), "areas").Where(a => J.S(a, "k") != "ults" && J.S(a, "src") == "local" &&   // Ultimates has its own rule, so it can't be ranked against the rest
+                !double.IsNaN(J.N(a, "score"))).ToList();
         }
         void LocalPlanBody(StackPanel sp, object p, object mi)
         {
@@ -95,12 +96,10 @@ namespace RivalsCompanion
             var tl = J.G(J.G(mi, "tilt"), "ranked"); var st = J.G(mi, "rankedStreak"); bool warn = J.S(tl, "warn") == "True";
             var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) }; tiles.Tag = "plan:tiles:local";
             Action<string, Border, string> tile = (tip, b, tag) => { var lt = LinkTile(tip, () => Show("match"), b); lt.Tag = tag; tiles.Children.Add(lt); };
-            var opn = OpeningLocal();   // 2.0.2: from the kill / death (and fight) events of your collector files
-            if (opn.Fights > 0) tile(opn.Fights > 0 ? "From " + opn.Fights + " fights in your collector files (kill feed). " + CaptureTip("open", "fight") : "Opening kills need a fight log. " + CaptureTip("open", "fight"),
-                Tile("OPENING KILL → FIGHT WON", opn.Value, opn.Fights > 0 ? (Brush)P.Green : P.Dim2, opn.Sub, opn.Frac, null), "plan:tile:opening");
+            FirstTiles303(tile);   // 3.0.3: the real first kill of each fight, Competitive only
             if (tagged > 0) tile("From the death causes you tagged (traded deaths don't count as avoidable)", tagged > 0 ? Tile("AVOIDABLE DEATHS", (tagged - traded).ToString(CultureInfo.InvariantCulture), P.Red, "of " + tagged + " deaths you tagged", (tagged - traded) / tagged, P.G(0, "#C84A62", "#F2636F"))
                 : Tile("AVOIDABLE DEATHS", "—", P.Dim2, NeedsCapture, double.NaN, null), "plan:tile:avoidable");
-            if (localUltMarks > 0 || UltValueLocal() != "") tile("Ults you marked under Coach & map. What an ult got: " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), Tile(localUltMarks > 0 ? "ULT MARKERS" : "YOUR ULTS", localUltMarks > 0 ? localUltMarks.ToString() : UltValueLocal().Split(' ')[0] + " of " + UltValueLocal().Split(' ').Skip(2).FirstOrDefault(), localUltMarks > 0 ? (Brush)P.Yellow : P.Dim2, UltValueLocal() != "" ? UltValueLocal() : "ult value: " + LocalTimelineRecord.NotCaptured.ToLowerInvariant(), double.NaN, null), "plan:tile:ults");
+            UltTile303(tile);
             int sn = (int)NZ(J.N(st, "n")); bool sw = J.S(st, "win") == "True";
             tile("Tilt Guard on your ranked games", Tile("TILT GUARD", warn || (!sw && sn >= 2) ? "PAUSE" : "OK", warn || (!sw && sn >= 2) ? (Brush)P.Orange : P.Green, sn >= 2 ? (sw ? "won " : "lost ") + sn + " ranked in a row" : "no ranked streak", double.NaN, null), "plan:tile:tilt");
             if (!narrow) tiles.Columns = Math.Max(1, tiles.Children.Count);   // 2.1: a tile with nothing in it isn't drawn
@@ -108,7 +107,8 @@ namespace RivalsCompanion
 
             // briefing (local) + why you died (your tags) + ranked heroes
             var areas = LocalAreas(p);
-            var two = U.Cols(3, 2);
+            // 3.0.3: two columns that each fill up on their own: a short card no longer leaves a hole next to a long one
+            var two = U.Cols(3, 2); var lc303 = new StackPanel(); var rc303 = new StackPanel(); two.Children.Add(U.At(lc303, 0)); two.Children.Add(U.At(rc303, 1));
             var cl = new StackPanel(); cl.Tag = "plan:briefing:local";
             cl.Children.Add(U.Section("Gameplay briefing"));
             cl.Children.Add(InfoLine("From your own saved games: how you compare with your role in your own lobbies and with your own usual, losing runs, and the death causes you tagged.", "ⓘ where this comes from · weakest first", new Thickness(0, 0, 0, 8)));
@@ -136,7 +136,7 @@ namespace RivalsCompanion
                 var none = U.T(areas.Count == 0 ? "This needs 5 saved games with damage and healing. Add a replay file, or read the scoreboard after a game." : "Nothing stands out as weak, and no losing run. Keep doing what you do.", 13, areas.Count == 0 ? P.Yellow : P.Green);
                 none.TextWrapping = TextWrapping.Wrap; none.Tag = "plan:briefing:none"; cl.Children.Add(none);
             }
-            two.Children.Add(U.At(U.Card(cl), 0));
+            lc303.Children.Add(U.Card(cl));
 
             var dc = new StackPanel(); dc.Tag = "plan:why";
             dc.Children.Add(U.Section("Why you died", P.G(90, "#E0A046", "#C84A62")));
@@ -169,11 +169,10 @@ namespace RivalsCompanion
                 if (few) { wt.ToolTip = "Win rate shows from 3 ranked games on this hero."; wt.Tag = "plan:hero-few"; }
                 row.Children.Add(U.At(wt, 2)); row.Margin = new Thickness(0, 3, 0, 3); dc.Children.Add(row);
             }
-            two.Children.Add(U.At(U.Card(dc), 1));
-            sp.Children.Add(R(two));
+            rc303.Children.Add(U.Card(dc));
 
             // strengths / what's losing games from your local areas; one card for what has no local source
-            var sw3 = U.Cols(1, 1, 1);
+            var sw3 = U.Cols(1, 1);
             Func<string, IEnumerable<object>, bool, string, FrameworkElement> areaCard = (title, list, good, empty) =>
             {
                 var s = new StackPanel(); s.Tag = good ? "plan:strengths" : "plan:losing";
@@ -192,11 +191,10 @@ namespace RivalsCompanion
             sw3.Children.Add(U.At(areaCard("Strengths", areas.Where(a => J.N(a, "score") >= 60).OrderByDescending(a => J.N(a, "score")).Take(3), true, "No area at B or better yet."), 0));
             sw3.Children.Add(U.At(areaCard("What's losing games", areas.Where(a => J.N(a, "score") < 45).OrderBy(a => J.N(a, "score")).Take(3), false, "No area under C: nothing is clearly losing games."), 1));
             var nc = NotOnThisPcCard(tagged);
-            sw3.Children.Add(U.At(nc, 2));
-            sp.Children.Add(R(sw3));
+            lc303.Children.Add(R(sw3)); rc303.Children.Add(nc);
             var gc = Safe("grades", () => GradesCard()); var dc2 = Safe("drill", () => DrillCard());
-            var gr2 = U.Cols(3, 2); if (gc != null) gr2.Children.Add(U.At(gc, 0)); if (dc2 != null) gr2.Children.Add(U.At(dc2, gc != null ? 1 : 0));
-            if (gr2.Children.Count > 0) sp.Children.Add(R(gr2));
+            if (gc != null) lc303.Children.Add(gc); if (dc2 != null) rc303.Children.Add(dc2);
+            FoldSections(lc303, "plan", 0); FoldSections(rc303, "plan", 0); var cols303 = R(two); cols303.Tag = "plan:cols"; sp.Children.Add(cols303);
         }
 
         // ------------------------------------------------------------ COACH'S READ, 2-zone board
@@ -223,7 +221,7 @@ namespace RivalsCompanion
         FrameworkElement MapReplay(string id, LocalTimelineRecord rec)
         {
             var s = new StackPanel { Tag = "coach:map2d", Margin = new Thickness(0, 8, 0, 0) };
-            D_ = D; var L = ResolveMapLayout(rec.Map);
+            D_ = D; var rounds = MapRounds(rec.Map).Select(x => x.Item1.Replace(" (arcade layout)", "")).ToList(); string rd303 = RoundShown303(id, rec, rounds); var L = rd303 == "" ? ResolveMapLayout(rec.Map) : RoundLayout303(rd303);
             var evs = rec.Events.Where(e => e.At >= 0).OrderBy(e => e.At).ToList();
             var fights = MarkerSequence(rec);
             if (mapFight > fights.Count) mapFight = 0;
@@ -239,6 +237,10 @@ namespace RivalsCompanion
             fchip(0, "ALL");
             for (int i = 0; i < fights.Count && i < 10; i++) fchip(i + 1, "F" + (i + 1));
             s.Children.Add(head);
+            if (rounds.Count > 0)
+            {   // 3.0.3: a Domination map has a picture for each round
+                var rw = U.Wrap(); rw.Tag = "coach:map2d:rounds"; foreach (var r in new[] { "" }.Concat(rounds)) { string rr = r; var c = U.SubTab(r == "" ? "Whole match" : r, rd303 == r, () => { mapRound303 = id + "|" + rr; RenderLive(); }, 10.5); c.Tag = "coach:map2d:round:" + r; c.Margin = new Thickness(0, 2, 4, 2); rw.Children.Add(c); } s.Children.Add(rw);
+            }
 
             // the canvas: 1000 wide, height by the layout's aspect; a Viewbox scales it to any width
             double W = 1000, H = Math.Round(1000 * L.Aspect);
@@ -388,15 +390,26 @@ namespace RivalsCompanion
             var notes = new List<string>();
             if (placed.Count == 0 && laneN > 0) notes.Add(NoTracks + ": your " + laneN + (laneN == 1 ? " marker sits" : " markers sit") + " on the time lane at the bottom of the map (placed by when, not where).");
             if (placed.Count == 0) notes.Add((laneN > 0 ? "Real positions come" : NoTracks + ". Markers fill in by themselves") + " from the screen reader or the collector" + (saved.Count > 0 ? "; pinning one by hand below is optional." : "."));
-            if (CombinedMaps.ContainsKey(L.Slug)) notes.Add(L.Name + " has its own layout each round, so the lanes stand in for the picture.");
+            if (CombinedMaps.ContainsKey(L.Slug)) notes.Add(L.Name + " has its own layout each round: pick one above. Here the lanes stand in for the picture.");
             if (L.Source == "schematic") notes.Add(L.Name == "" ? "No map saved for this game: a plain grid stands in." : "Built-in " + (L.Mode != "" ? L.Mode.ToLowerInvariant() + " " : "") + "layout for " + L.Name + " (from its mode, not to scale). Nothing to set up.");
             else if (L.Source == "pack" || L.Source == "blueprint") notes.Add("Layout: your " + (L.Source == "pack" ? "map pack" : "blueprint") + " in assets\\maps.");
+            int other = rounds.Count == 0 ? 0 : withPos.Count(e => !proj.ContainsKey(e) && rounds.Any(r => RoundSpaces303(r).Contains(e.Space))); offMap -= other; if (other > 0) notes.Add(other + (other == 1 ? " position is" : " positions are") + " on another round's picture.");
             if (offMap > 0) notes.Add(offMap + (offMap == 1 ? " position is" : " positions are") + " in another map space and can't be placed here. Pin again to fix it.");
             if (L.Unplaced > 0) notes.Add(L.Unplaced + " of your map markers can't be placed on this map picture.");
             if (L.Note != "") notes.Add(L.Note + ".");
             notes.Add("Only your own markers and position; other players are never placed.");
             var nt = U.T(string.Join(" ", notes), 11, P.Dim2); nt.TextWrapping = TextWrapping.Wrap; nt.Margin = new Thickness(0, 4, 0, 0); nt.Tag = placed.Count == 0 ? "coach:map2d:none" : "coach:map2d:note"; s.Children.Add(nt);
             return s;
+        }
+        // a round of a Domination map: its pack, or its picture. A spot on it belongs to that round only
+        string mapRound303 = "";   // "<game id>|<round>"
+        internal static string[] RoundSpaces303(string round) { string g = MapSlug(round); return new[] { "pack:" + g, "picture:" + g }; }
+        internal static MapLayout RoundLayout303(string round) { var L = ResolveMapLayout(round); if (L.Space == "picture") L.Space = "picture:" + MapSlug(round); return L; }
+        // the round you picked, else the one with most of this game's spots, else the whole match
+        string RoundShown303(string id, LocalTimelineRecord rec, List<string> rounds)
+        {
+            if (mapRound303.StartsWith(id + "|", StringComparison.Ordinal)) { string r = mapRound303.Substring(id.Length + 1); if (r == "" || rounds.Contains(r)) return r; }
+            var best = rounds.Select(r => new { r, n = rec.Events.Count(e => !double.IsNaN(e.X) && RoundSpaces303(r).Contains(e.Space)) }).OrderByDescending(x => x.n).FirstOrDefault(); return best != null && best.n > 0 ? best.r : "";
         }
         static void BitmapSourceSafe(Canvas cv, string path, double W, double H)
         {
@@ -464,8 +477,10 @@ namespace RivalsCompanion
             line("Ults", localUltMarks > 0 ? localUltMarks + " ult markers" : "add Ult markers", localUltMarks > 0 ? (Brush)P.Green : P.Orange, "plan:nopc:est");
             line("Death causes", taggedDeaths > 0 ? taggedDeaths + " tagged" : "tag a cause on a death", taggedDeaths > 0 ? (Brush)P.Green : P.Orange, "plan:nopc:est");
             head("NEEDS A REPLAY FILE OR THE COLLECTOR", "plan:nopc:unavailable");
-            foreach (var x in new[] { "Who killed whom", "Damage by ability", "Healing received, damage boost received" })
-                line(x, "not in your saved games yet", P.Dim2, "plan:nopc:na");
+            var kn3 = More303.Known(InboxMatchesRead().Values); int ki = 0;   // 3.0.3: said "not yet" even when it was saved
+            foreach (var x in new[] { "Who killed whom", "Damage per ability", "Healing received, damage boost received" })
+            { int n3 = kn3[ki++]; line(x, n3 > 0 ? "saved for " + GamesN206(n3) : ki == 1 ? "not in your saved games yet" : NeedsCapture, n3 > 0 ? (Brush)P.Green : P.Dim2, "plan:nopc:na"); }
+            line("Damage per enemy, healing per teammate", NeedsCapture, P.Dim2, "plan:nopc:na");   // no screen, file or export has them (docs/GAP_LIST.md)
             var w = U.Wrap(); w.Margin = new Thickness(0, 6, 0, 0);
             Action<string, string, Action> btn = (label, tip, go) => { var b = U.Button(label, go); b.ToolTip = tip; b.Margin = new Thickness(0, 0, 6, 4); b.Tag = "plan:resolve"; w.Children.Add(b); };
             btn("+ Markers on last game", "Open your last game's Coach & map tab to add your deaths and ults", () => OpenLastCoach());
@@ -518,7 +533,11 @@ namespace RivalsCompanion
                     if (pl != null && J.G(D, "mine") != null)
                         foreach (var need in new[] { "plan:ranked-read", "plan:tiles:local", "plan:tile:tilt", "plan:briefing:local", "plan:why", "plan:notcaptured", "plan:strengths", "plan:losing" })
                             if (!tg.Contains(need)) throw new Exception("RANKED PLAN lacks " + need);
-                    if (pl != null && J.G(D, "mine") != null && !tx.Any(x => x.Contains(NeedsCapture))) throw new Exception("no \"" + NeedsCapture + "\" tag where there's no local source");
+                    if (pl != null && J.G(D, "mine") != null)
+                    {   // a row is two runs, so its text is read from the content
+                        var miss = els().OfType<TextBlock>().Where(x => Equals(x.Tag, "plan:nopc:na")).Select(x => new System.Windows.Documents.TextRange(x.ContentStart, x.ContentEnd).Text).ToList();
+                        foreach (var w in new[] { "Damage per enemy, healing per teammate: " + NeedsCapture, "Damage per ability: " }) if (!miss.Any(x => x.Contains(w))) throw new Exception("What's still missing lacks \"" + w + "\": " + string.Join(" | ", miss));
+                    }
                     Show("mystats"); tg = tags(); if (tg.Contains("rvr:card")) throw new Exception("STATS still shows RivalsVision's replay review card");
                 }
                 finally { if (pl != null) { if (hadA) pl["areas"] = ka; else pl.Remove("areas"); if (hadS) pl["areasSrc"] = ks; else pl.Remove("areasSrc"); } Show("home"); }
@@ -579,6 +598,15 @@ namespace RivalsCompanion
                     string pr = CoachVodPrompt(id, null, null, null); if (System.Text.RegularExpressions.Regex.IsMatch(pr, @"\d{7,}")) throw new Exception("a long id in the prompt");
                 }
                 finally { replaysPathTest = keepP; replays = keep; inspectId = keepI; inspectTab = keepT; mapFight = 0; mapScrub = -1; mapPinFor = ""; try { File.Delete(tmp); } catch { } LiveClearSample(); Show("home"); }
+                // 3.0.3: a Domination map: whole match or one round; a spot stays on its own round, and the round with your spots opens first
+                {
+                    var rr = MapRounds("Celestial Husk"); if (rr.Count == 3)
+                    {
+                        var r0 = new LocalTimelineRecord { Map = "Celestial Husk", DurationSec = 300 }; string sp = RoundLayout303(rr[1].Item1).Space; if (sp == "picture" || RoundLayout303(rr[0].Item1).Space == sp) throw new Exception("rounds share a space: " + sp);
+                        r0.Events.Add(new TimelineEvent { At = 50, Type = "death", X = 0.5, Y = 0.5, Space = sp }); var e0 = MapReplay("round-test", r0); Func<int> dots0 = () => all(e0).OfType<FrameworkElement>().Count(x => Equals(x.Tag, "coach:map2d:dot:death")); if (dots0() != 1) throw new Exception("spot not on its round");
+                        mapRound303 = "round-test|" + rr[0].Item1; e0 = MapReplay("round-test", r0); if (dots0() != 0 || !all(e0).OfType<TextBlock>().Any(x => (x.Text ?? "").Contains("another round's picture"))) throw new Exception("spot on the wrong round"); mapRound303 = "round-test|"; e0 = MapReplay("round-test", r0); if (all(e0).OfType<FrameworkElement>().Any(x => Equals(x.Tag, "coach:map2d:picture"))) throw new Exception("whole match has a picture"); mapRound303 = "";
+                    }
+                }
                 // a record with no map and no events never throws
                 var empty = new LocalTimelineRecord(); var el = MapReplay("no-such-game", empty) as StackPanel;
                 if (el == null || !all(el).OfType<TextBlock>().Any(x => (x.Text ?? "").Contains(NoTracks))) throw new Exception("empty map replay");
@@ -608,8 +636,8 @@ namespace RivalsCompanion
                     try
                     {
                         inspectId = J.S(g0, "id"); inspectTab = "coach"; Show("match"); var tg = tags();
-                        int top = tg.IndexOf("coach:top"), bar = tg.IndexOf("coach:scrub"), map = tg.IndexOf("coach:map2d"), an = tg.IndexOf("coach:card:analytics"), mu = tg.IndexOf("coach:card:matchup"), im = tg.IndexOf("coach:card:impact"), rp = tg.IndexOf("coach:card:replay");
-                        if (top < 0 || bar < top || map < bar || an < map || mu < an || im < mu || rp < im || tg.Count(x => x == "coach:server") != 1) throw new Exception("board order: " + string.Join(",", new[] { top, bar, map, an, mu, im, rp }));
+                        int top = tg.IndexOf("coach:top"), bar = tg.IndexOf("coach:scrub"), map = tg.IndexOf("coach:map2d"), an = tg.IndexOf("coach:card:analytics"), im = tg.IndexOf("coach:card:impact"), rp = tg.IndexOf("coach:card:replay");
+                        if (top < 0 || bar < top || map < bar || an < map || im < an || rp < im || tg.Count(x => x == "coach:server") != 1) throw new Exception("board order: " + string.Join(",", new[] { top, bar, map, an, im, rp }));
                     }
                     finally { inspectId = keepI; inspectTab = keepT; Show("home"); }
                 }

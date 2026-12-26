@@ -44,12 +44,18 @@ namespace RivalsCompanion
             return seasonCache ?? (seasonCache = new Dictionary<string, object>());
         }
 
-        // The in-game name from the saved public profile page (data\raw\player_all.html, og:title), for data built before 1.3.4.
+        // The in-game name from the saved public profile page (data\raw\rtp_profile.html, its title), for data built before 1.3.4.
         string profileName;
-        // 1.6.0: RivalsVision's page title ends in " · Rivals Vision"; the welcome shows the player's name only (the app is independent)
+        // 1.6.0: the old profile page's title ended in " · Rivals Vision"; the welcome shows the player's name only (the app is independent)
         internal static string StripSiteName(string n)
         {
             return System.Text.RegularExpressions.Regex.Replace(n ?? "", @"\s*[·|\-–—:]\s*rivals\s*vision\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        }
+        // your name from the title of your rivalstracker page: "<name> Marvel Rivals Stats & Match History"
+        internal static string NameFromPage(string html)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(html ?? "", "<title>(.{1,60}?)(?: Marvel Rivals)? Stats (?:&amp;|&) Match History");
+            return m.Success ? System.Net.WebUtility.HtmlDecode(m.Groups[1].Value).Trim() : "";
         }
         string ProfileNameFromPage()
         {
@@ -57,12 +63,11 @@ namespace RivalsCompanion
             profileName = "";
             try
             {
-                var f = System.IO.Path.Combine(root, "data", "raw", "player_all.html");
+                var f = System.IO.Path.Combine(root, "data", "raw", "rtp_profile.html");
                 if (File.Exists(f))
                 {
                     string head; using (var rd = new StreamReader(f, System.Text.Encoding.UTF8)) { var buf = new char[20000]; int n = rd.Read(buf, 0, buf.Length); head = new string(buf, 0, n); }
-                    var m = System.Text.RegularExpressions.Regex.Match(head, "og:title\" content=\"([^\"]{1,80})\"");
-                    if (m.Success) profileName = StripSiteName(System.Net.WebUtility.HtmlDecode(m.Groups[1].Value));
+                    profileName = NameFromPage(head);
                 }
             }
             catch { }
@@ -113,15 +118,15 @@ namespace RivalsCompanion
         {
             var e = J.G(SkinPics(), hero + "|" + name);
             string url = J.S(e, "img");
-            if (!url.StartsWith("https://yt3.ggpht.com/", StringComparison.OrdinalIgnoreCase)) return null;   // only official Marvel Rivals posts
+            if (!new[] { "https://yt3.ggpht.com/", "https://i.ytimg.com/vi/", "https://r.res.easebar.com/pic/" }.Any(u => url.StartsWith(u, StringComparison.OrdinalIgnoreCase))) return null;   // only official Marvel Rivals posts, video stills and patch notes
             var cr = J.A(e, "crop").Select(x => Convert.ToDouble(x, CultureInfo.InvariantCulture)).ToArray();
             if (cr.Length != 4) return null;
-            string rel = "art/skins/" + System.Text.RegularExpressions.Regex.Replace((hero + "-" + name).ToLowerInvariant(), "[^a-z0-9]+", "-") + ".png";
+            string rel = "art/skins/" + System.Text.RegularExpressions.Regex.Replace((hero + "-" + name).ToLowerInvariant(), "[^a-z0-9]+", "-") + "-" + ((int)(cr[0] * 1000)) + "-" + ((int)(cr[1] * 1000)) + "-" + ((int)(cr[3] * 1000)) + ".png";   // a new crop is a new file
             var b = U.Bmp(rel, 0);
             if (b != null || SelfTest || artTrying.Contains(rel)) return b;
             artTrying.Add(rel);
-            string id = System.Text.RegularExpressions.Regex.Replace(url.Substring(22), "[^A-Za-z0-9_-]", "_");
-            string src = System.IO.Path.Combine(root, "data", "art", "src", id.Substring(0, Math.Min(48, id.Length)) + ".jpg");
+            string id = System.Text.RegularExpressions.Regex.Replace(url.Substring(url.IndexOf('/', 8) + 1), "[^A-Za-z0-9_-]", "_");
+            string src = System.IO.Path.Combine(root, "data", "art", "src", id.Substring(0, Math.Min(64, id.Length)) + ".jpg");
             string path = System.IO.Path.Combine(root, "data", rel.Replace('/', '\\'));
             new System.Threading.Thread(() =>
             {
@@ -143,7 +148,7 @@ namespace RivalsCompanion
                         int w = Math.Min((int)(cr[2] * fr.PixelWidth), fr.PixelWidth - x), h = Math.Min((int)(cr[3] * fr.PixelHeight), fr.PixelHeight - y);
                         if (x < 0 || y < 0 || w < 20 || h < 20) return;
                         System.Windows.Media.Imaging.BitmapSource cut = new System.Windows.Media.Imaging.CroppedBitmap(fr, new Int32Rect(x, y, w, h));
-                        if (w > 720) cut = new System.Windows.Media.Imaging.TransformedBitmap(cut, new ScaleTransform(720.0 / w, 720.0 / w));
+                        if (w > 540) cut = new System.Windows.Media.Imaging.TransformedBitmap(cut, new ScaleTransform(540.0 / w, 540.0 / w));
                         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(cut));
                         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
                         using (var f = File.Create(path + ".part")) enc.Save(f);
@@ -234,6 +239,7 @@ namespace RivalsCompanion
             }
             var hc = U.Card(hd); hc.ClipToBounds = true; sp.Children.Add(hc);
             { var cp205 = CollectorPrompt205(); if (cp205 != null) sp.Children.Add(cp205); }   // 2.0.5: the optional collector, asked once (Pass205.cs)
+            { var im = Safe("past games", ImportCard303); if (im != null) sp.Children.Add(im); }   // 3.0.3: asked once (Import303.cs)
 
             // ---- tonight (needs the UID)
             if (p != null) { var tn = Safe("tonight", () => TonightRow(p)); if (tn != null) sp.Children.Add(tn); var lf = Safe("last games", () => LastGamesCard(p)); if (lf != null) sp.Children.Add(lf); }
@@ -269,7 +275,7 @@ namespace RivalsCompanion
         // "source" (who announced it, where, when), "video" (official Marvel Rivals YouTube link, optional) }]. Only skins NetEase / Marvel
         // announced themselves go in; the video is linked, never copied. Skins whose date has passed by more than 2 days drop off.
         // heroName null: HOME (all of them); else only that hero's (hero page). Returns null when there is nothing to show.
-        bool skinsAll;   // HOME: show every skin available now, not just the first 8
+        bool skinsAll;   // HOME: show every skin available now, not just the first two rows
         class SkinRow { public string Hero, Name, How, Source, Link, Video, VideoTitle; public DateTime? From, Until; public bool NoVideoPic; public List<string> Channels = new List<string>(); public bool Drop { get { return (How ?? "").IndexOf("drop", StringComparison.OrdinalIgnoreCase) >= 0 || (VideoTitle ?? "").IndexOf("Twitch", StringComparison.OrdinalIgnoreCase) >= 0; } } }   // 1.6.6: NoVideoPic = the video's thumbnail is not this costume
         UIElement SkinsCard(DateTime nowUtc, string heroName)
         {
@@ -282,45 +288,29 @@ namespace RivalsCompanion
             var comingAll = rows.Where(r => r.From == null || r.From.Value > nowUtc).ToList();
             var coming = comingAll.Where(r => !own(r)).OrderBy(r => r.From ?? DateTime.MaxValue).ThenBy(r => r.Hero).ToList();
             int hiddenOwned = comingAll.Count - coming.Count;
-            var now = rows.Where(r => r.From != null && r.From.Value <= nowUtc).OrderBy(r => own(r) ? 1 : 0).ThenBy(r => r.Video == "" ? 1 : 0).ThenBy(r => r.Until ?? DateTime.MaxValue).ThenBy(r => r.Hero).ToList();
+            var now = rows.Where(r => r.From != null && r.From.Value <= nowUtc).OrderBy(r => own(r) ? 1 : 0).ThenBy(r => r.Until ?? DateTime.MaxValue).ThenBy(r => r.Hero).ToList();
 
-            double tw = heroName == null ? (narrow ? 228 : 248) : 300;
             var c = new StackPanel();
-            var head = U.Wrap(); head.Children.Add(U.Section(heroName == null ? "Skins" : "Skins for " + heroName));
+            var head = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 2) };
+            var ht = U.Section(heroName == null ? "Skins" : "Skins for " + heroName); ht.Margin = new Thickness(0); ht.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(ht);
             if (heroName == null)
             {
-                // MY SKINS: the RivalsData paste; 🔔: tray reminders for your top and favourite heroes' skins
-                var mb = U.Button(skinPasteOpen ? "My skins ▲" : "✓ My skins (" + owned.Count + ")", () => { skinPasteOpen = !skinPasteOpen; Show(page); });
-                mb.Margin = new Thickness(14, 0, 0, 0); mb.VerticalAlignment = VerticalAlignment.Center;
-                mb.ToolTip = "Mark the skins you own: paste your RivalsData page, or click the round ✓ on a tile.";
-                head.Children.Add(mb);
+                // the RivalsData paste, and the tray reminders for your top and favourite heroes' skins
                 bool remOn = SkinRemindersOn;
-                var rb = U.Button(remOn ? "🔔 Reminders on" : "🔕 Reminders off", () => { state["skinReminders"] = !SkinRemindersOn; SaveState(); Show(page); });
-                rb.Margin = new Thickness(8, 0, 0, 0); rb.VerticalAlignment = VerticalAlignment.Center;
-                rb.ToolTip = "A small notice by the clock when a skin for one of your top 5 heroes or your ♥ favourites comes out, and 3 days before a store skin leaves. Skins you own are left out.";
-                head.Children.Add(rb);
+                var rb = U.Button(remOn ? "Reminders on" : "Reminders off", () => { state["skinReminders"] = !SkinRemindersOn; SaveState(); Show(page); });
+                rb.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(rb, Dock.Right); head.Children.Add(rb);
+                rb.ToolTip = "A small notice by the clock when a skin for one of your top 5 heroes or your ♥ favorites comes out, and 3 days before a store skin leaves. Skins you own are left out.";
+                var mb = U.Button(skinPasteOpen ? "Close my skins" : owned.Count > 0 ? "My skins (" + owned.Count + ")" : "My skins", () => { skinPasteOpen = !skinPasteOpen; Show(page); });
+                mb.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(mb, Dock.Right); head.Children.Add(mb);
+                mb.ToolTip = "Mark the skins you own: paste your RivalsData page, or click \"+ Mine\" under a skin.";
             }
             c.Children.Add(head);
             if (heroName == null && skinPasteOpen) c.Children.Add(SkinPastePanel(rows));
-            Action<string, List<SkinRow>, int> section = (label, list, max) =>
-            {
-                if (list.Count == 0) return;
-                var lh = U.Row(U.H(label, 14, P.Dim), U.T("   " + list.Count, 12.5, P.Dim2, FontWeights.SemiBold)); lh.Margin = new Thickness(0, 6, 0, 6);
-                c.Children.Add(lh);
-                var wrap = U.Wrap();
-                foreach (var r in list.Take(max)) wrap.Children.Add(SkinTile(r, nowUtc, tw, own(r)));
-                c.Children.Add(wrap);
-                if (list.Count > max)
-                {
-                    var more = U.Button("Show all " + list.Count + " ▼", () => { skinsAll = true; Show(page); }); more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 4, 0, 0);
-                    c.Children.Add(more);
-                }
-            };
-            section("COMING SOON", coming, 99);
-            if (hiddenOwned > 0) { var ho = U.T("✓ " + hiddenOwned + " coming skin" + (hiddenOwned == 1 ? "" : "s") + " you already own " + (hiddenOwned == 1 ? "is" : "are") + " not shown.", 11.5, P.Dim2); ho.Margin = new Thickness(2, 0, 0, 6); c.Children.Add(ho); }
-            section("AVAILABLE NOW", now, heroName != null || skinsAll ? 99 : 8);
-            var note = U.T("From Marvel Rivals' weekly patch notes (marvelrivals.com, and the same posts on Steam) and official costume reveal videos. Click a skin to watch its showcase on their YouTube channel; right-click for the patch notes; the round ✓ marks it as yours.", 11, P.Dim2);
-            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 8, 0, 0); c.Children.Add(note);
+            SkinTiles(c, "Coming soon", coming, 0, nowUtc, own);
+            if (hiddenOwned > 0) { var ho = U.T(hiddenOwned + " coming skin" + (hiddenOwned == 1 ? "" : "s") + " you already own " + (hiddenOwned == 1 ? "is" : "are") + " not shown.", 11.5, P.Dim2); ho.Margin = new Thickness(0, 8, 0, 0); c.Children.Add(ho); }
+            SkinTiles(c, "Available now", now, heroName != null || skinsAll ? 0 : 2, nowUtc, own);
+            var note = U.T("Dates from Marvel Rivals' patch notes and roadmap, pictures from their own posts and videos. Right-click a skin for its patch notes.", 11, P.Dim2);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 12, 0, 0); c.Children.Add(note);
             return U.Card(c);
         }
 
@@ -343,7 +333,7 @@ namespace RivalsCompanion
                 // the roadmap names a skin by its collection; once the patch notes list the real one (same hero, within 3 days), that one wins
                 if (d != null && rows.Any(r => r.Hero == J.S(x, "hero") && r.From != null && Math.Abs((r.From.Value - d.Value).TotalDays) <= 3)) continue;
                 string v = System.Text.RegularExpressions.Regex.Match(J.S(x, "video"), @"[?&]v=([\w-]{11})").Groups[1].Value;
-                rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = d, How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "video"), Video = v,
+                rows.Add(new SkinRow { Hero = J.S(x, "hero"), Name = J.S(x, "name"), From = d, Until = SeasonDate(x, "until"), How = J.S(x, "how"), Source = J.S(x, "source"), Link = J.S(x, "video"), Video = v,
                     Channels = J.SL(x, "channels").Where(u => u.StartsWith("https://www.twitch.tv/", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://www.tiktok.com/", StringComparison.OrdinalIgnoreCase)).ToList() });
             }
             // 2.0.1 (user, HOME note: "we got the mag skin twice"): two official reveal videos for the same costume (no name yet) made two
@@ -353,6 +343,7 @@ namespace RivalsCompanion
             {
                 var keep = g.Last();
                 foreach (var r in g) if (r != keep) rows.Remove(r);
+                if (rows.Any(r => r != keep && r.Name != "" && r.Hero.Equals(keep.Hero, StringComparison.OrdinalIgnoreCase) && g.Any(k => k.Video == r.Video))) { rows.Remove(keep); continue; }
                 var named = rows.FirstOrDefault(r => r != keep && r.Name != "" && r.Hero.Equals(keep.Hero, StringComparison.OrdinalIgnoreCase) && r.Video == "" && (r.Until == null || r.Until.Value > nowUtc));
                 if (named != null) { named.Video = keep.Video; named.VideoTitle = keep.VideoTitle; named.NoVideoPic = keep.NoVideoPic; rows.Remove(keep); }
             }
@@ -360,7 +351,7 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ skins you own (1.4.1)
-        // Saved per PC in state.json "skinsOwned" ("hero|costume", lower case). Filled from a RivalsData paste (below) or the round ✓ on a tile.
+        // Saved per PC in state.json "skinsOwned" ("hero|costume", lower case). Filled from a RivalsData paste (below) or "+ Mine" under a skin.
         static string SkinKey(string hero, string name) { return ((hero ?? "").Trim() + "|" + (name ?? "").Trim()).ToLowerInvariant(); }
         HashSet<string> OwnedSkins() { return new HashSet<string>(J.SL(state, "skinsOwned").Select(s => s.ToLowerInvariant())); }
         void SetSkinsOwned(IEnumerable<SkinRow> list, bool on)
@@ -471,11 +462,11 @@ namespace RivalsCompanion
             sp.Children.Add(steps);
             if (SkinWatching)
             {
-                var w = U.T("● Watching for your copy (until " + skinWatchUntil.ToString("HH:mm") + "). Only a copy that names a skin listed here is used; anything else you copy is ignored and not kept.", 12, P.Green, FontWeights.SemiBold);
+                var w = U.T("● Watching for your copy (until " + Clk12(skinWatchUntil) + "). Only a copy that names a skin listed here is used; anything else you copy is ignored and not kept.", 12, P.Green, FontWeights.SemiBold);
                 w.TextWrapping = TextWrapping.Wrap; w.Margin = new Thickness(0, 0, 0, 6); sp.Children.Add(w);
             }
             var how = U.T("Timestream never opens or downloads anything from RivalsData itself (its terms don't allow apps to read it): your browser shows the page and you copy it. "
-                + "Only the skins on this card can be found (the current season's store, events and reveals). You can also click the round ✓ on any tile.", 11.5, P.Dim2);
+                + "Only the skins on this card can be found (the current season's store, events and reveals). You can also click \"+ Mine\" under a skin.", 11.5, P.Dim2);
             how.TextWrapping = TextWrapping.Wrap; how.Margin = new Thickness(0, 0, 0, 6); sp.Children.Add(how);
             var box = new TextBox { AcceptsReturn = true, AcceptsTab = true, TextWrapping = TextWrapping.NoWrap, Height = 80, MaxLength = 200000, FontSize = 13,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Text = skinPasteText };
@@ -497,7 +488,7 @@ namespace RivalsCompanion
             var ownedNow = known.Where(r => r.Name != "" && OwnedSkins().Contains(SkinKey(r.Hero, r.Name))).ToList();
             if (ownedNow.Count > 0)
             {
-                var clr = U.Button("Unmark my " + ownedNow.Count + " skins", () => { if (Notice("Skins you own", "Unmark all " + ownedNow.Count + " skins on this card? You can mark them again any time.", "Unmark", "Cancel")) { SetSkinsOwned(ownedNow, false); Show(page); } });
+                var clr = U.Button("Unmark my " + ownedNow.Count + (ownedNow.Count == 1 ? " skin" : " skins"), () => { if (Notice("Skins you own", (ownedNow.Count == 1 ? "Unmark the 1 skin" : "Unmark all " + ownedNow.Count + " skins") + " on this card? You can mark " + (ownedNow.Count == 1 ? "it" : "them") + " again any time.", "Unmark", "Cancel")) { SetSkinsOwned(ownedNow, false); Show(page); } });
                 clr.ToolTip = "Takes the ✓ off every skin on this card."; btns.Children.Add(clr);
             }
             sp.Children.Add(btns);
@@ -602,13 +593,13 @@ namespace RivalsCompanion
 
         // ------------------------------------------------------------ Shorts thumbnails (1.4.1)
         // Reveal videos are mostly YouTube Shorts: their 16:9 picture (mqdefault) is a narrow frame between blurred copies of itself.
-        // Shorts also have a sharp 9:16 picture (oar2.jpg, 1080x1920); ordinary videos don't (404). That one is downloaded once, a 16:9
-        // band across the head and upper body (the costume) is cut out and kept as data\art\skins\short-<id>.png. A 404 leaves a
-        // short-<id>.no marker so it is asked only once. Null until the picture is there (the tile shows mqdefault meanwhile).
+        // Shorts also have a sharp 9:16 picture (oar2.jpg, 1080x1920); ordinary videos don't (404). That one is downloaded once, a 4:5
+        // part with the figure is cut out and kept as data\art\skins\tall-<id>.png. A 404 leaves a
+        // tall-<id>.no marker so it is asked only once. Null until the picture is there (the tile shows mqdefault meanwhile).
         System.Windows.Media.Imaging.BitmapSource ShortPic(string video)
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(video ?? "", @"^[\w-]{11}$")) return null;
-            string rel = "art/skins/short-" + video + ".png";
+            string rel = "art/skins/tall-" + video + ".png";
             var b = U.Bmp(rel, 0);
             string path = System.IO.Path.Combine(root, "data", rel.Replace('/', '\\')), no = System.IO.Path.ChangeExtension(path, ".no");
             if (b == null && File.Exists(path) && !SelfTest) { try { File.Delete(path); } catch { } }   // 1.6.6: a saved picture that no longer opens is fetched again, not shown as a broken tile
@@ -643,118 +634,17 @@ namespace RivalsCompanion
             }) { IsBackground = true }.Start();
             return null;
         }
-        // 1.6.6: the small tag on a tile that shows the hero's own art: never "no official picture" while one is still downloading
-        internal static string SkinPicTag(bool pending, bool trailerOnly) { return pending ? "reveal picture not loaded yet" : trailerOnly ? "trailer: hero art shown" : "no official picture yet"; }
-        // The 16:9 band of a tall picture from 10% down (checked on 5 reveal Shorts: face and upper body sit at 15-40%), scaled to 720 wide.
+        // The 4:5 part of a tall picture from 4% down (checked on 19 reveal Shorts, 2026-12-24: the figure fills it), scaled to 540 wide.
         // Null for a picture that isn't tall (not a Short's 9:16 frame).
         static System.Windows.Media.Imaging.BitmapSource ShortBand(System.Windows.Media.Imaging.BitmapSource fr)
         {
             int W = fr.PixelWidth, H = fr.PixelHeight;
             if (W < 200 || H < W * 1.3) return null;
-            int h = (int)Math.Round(W * 9.0 / 16), y = Math.Min((int)Math.Round(H * 0.10), H - h);
+            int h = (int)Math.Round(W * 1.25), y = Math.Min((int)Math.Round(H * 0.04), H - h);
             System.Windows.Media.Imaging.BitmapSource cut = new System.Windows.Media.Imaging.CroppedBitmap(fr, new Int32Rect(0, y, W, h));
-            if (W > 720) cut = new System.Windows.Media.Imaging.TransformedBitmap(cut, new ScaleTransform(720.0 / W, 720.0 / W));
+            if (W > 540) cut = new System.Windows.Media.Imaging.TransformedBitmap(cut, new ScaleTransform(540.0 / W, 540.0 / W));
             cut.Freeze();
             return cut;
-        }
-
-        // One skin as a tile: picture (reveal video thumbnail, else the hero's official card art), status badge, hero, costume, how and when.
-        FrameworkElement SkinTile(SkinRow r, DateTime nowUtc, double w, bool owned = false)
-        {
-            var h = heroes.FirstOrDefault(y => y.Name.Equals(r.Hero, StringComparison.OrdinalIgnoreCase));
-            Func<DateTime, string> day = t => t.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture).ToUpperInvariant();
-            double ih = Math.Round(w * 9 / 16);
-            var pic = new Grid { Height = ih, ClipToBounds = true };
-            bool usePic = r.Video != "" && !r.NoVideoPic;   // 1.6.6: a trailer's thumbnail can be another hero: never used as the costume's picture
-            System.Windows.Media.Imaging.BitmapSource img = usePic ? ShortPic(r.Video) : null;   // a Short's sharp vertical picture, cut to the costume
-            if (img == null && usePic) img = SeasonArt(new Dictionary<string, object> { { "art", "https://i.ytimg.com/vi/" + r.Video + "/mqdefault.jpg" } });
-            bool picPending = img == null && usePic;   // the reveal has a picture; it just isn't on this PC yet
-            string post = J.S(J.G(SkinPics(), r.Hero + "|" + r.Name), "post");
-            bool cutOut = false;
-            if (img == null && r.Name != "") { img = SkinPic(r.Hero, r.Name); cutOut = img != null; }   // no video: the costume cut from an official Marvel Rivals image
-            bool art = img == null && h != null;
-            if (img == null && h != null) img = U.Bmp(h.Card, 600) ?? U.Bmp(h.Avatar, 300);
-            if (art)
-            {
-                // no official picture of this costume yet (checked 2026-12-12: patch notes, Dev Vision, Steam posts and the official YouTube
-                // channel have none for some): the hero's own official art, full colour, on a role-coloured backdrop, with a small tag saying so
-                string rc = P.RoleHex(h.Role);
-                pic.Children.Add(new Border { Background = P.G(0, "#0F1114", rc) });
-                pic.Children.Add(new Border { Background = P.Halftone(0.08) });
-                if (img != null) pic.Children.Add(new Image { Source = img, Stretch = Stretch.UniformToFill, Width = Math.Round(ih * 0.9), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 18, 0) });
-                var tagNo = new Border { Background = P.B("#000000", 0.55), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 8),
-                    Child = U.T(SkinPicTag(picPending, r.Video != "" && r.NoVideoPic), 10.5, P.B("#FFFFFF", 0.85)) };
-                pic.Children.Add(tagNo);
-            }
-            else pic.Children.Add(new Border { Background = img != null ? (Brush)new ImageBrush(img) { Stretch = Stretch.UniformToFill, AlignmentY = cutOut ? AlignmentY.Top : AlignmentY.Center } : P.Panel2 });
-            // status badge
-            string badge; Brush bb;
-            if (r.From == null) { badge = r.How == "revealed" ? "REVEALED" : "COMING"; bb = P.Hot; }
-            else if (r.From.Value > nowUtc) { badge = "COMING " + day(r.From.Value); bb = P.Yellow; }
-            else { badge = "OUT NOW"; bb = P.Green; }
-            if (owned) { badge = "✓ Owned"; bb = P.Green; }
-            var bdg = U.Slant(U.H(badge, 11.5, P.Black), bb, new Thickness(8, 2, 8, 2), -12);
-            bdg.HorizontalAlignment = HorizontalAlignment.Left; bdg.VerticalAlignment = VerticalAlignment.Top; bdg.Margin = new Thickness(8, 8, 0, 0);
-            pic.Children.Add(bdg);
-            if (r.Name != "")
-            {
-                // the round ✓: mark / unmark as yours
-                var mark = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 8, 0),
-                    Background = owned ? (Brush)P.Green : P.B("#000000", 0.55), BorderBrush = P.B("#FFFFFF", owned ? 0 : 0.6), BorderThickness = new Thickness(1.5), Cursor = Cursors.Hand,
-                    ToolTip = owned ? "You own this. Click to unmark." : "Own it? Click to mark it as yours (it then drops off the coming-soon list and the skin reminders).",
-                    Child = new TextBlock { Text = "✓", FontSize = 14, FontWeight = FontWeights.Bold, Foreground = owned ? P.Black : P.B("#FFFFFF", 0.8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-                var rr = r;
-                mark.MouseLeftButtonUp += (s, e) => { SetSkinsOwned(new[] { rr }, !owned); e.Handled = true; Show(page); };
-                mark.MouseLeftButtonDown += (s, e) => e.Handled = true;
-                pic.Children.Add(mark);
-            }
-            {
-                var play = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = P.B("#000000", 0.6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 8),
-                    Child = new TextBlock { Text = r.Video != "" ? "▶" : post != "" ? "↗" : "🔍", FontSize = r.Video != "" ? 14 : 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 1) } };
-                pic.Children.Add(play);
-            }
-            // text
-            var txt = new StackPanel { Margin = new Thickness(12, 9, 12, 11) };
-            var hn = U.T(r.Hero.ToUpperInvariant(), 10.5, h != null ? (Brush)P.RoleB(h.Role) : P.Dim, FontWeights.Bold); txt.Children.Add(hn);
-            var nm = U.H(r.Name != "" ? r.Name : "New costume", 17, P.Text); nm.TextTrimming = TextTrimming.CharacterEllipsis; nm.TextWrapping = TextWrapping.NoWrap; nm.Margin = new Thickness(0, 1, 0, 3); txt.Children.Add(nm);
-            string how = r.How == "store" ? "Store" : r.How == "event" ? "Event reward" : r.How == "rank reward" ? "Rank reward" : r.How == "revealed" ? "Revealed" : r.How;
-            string when = r.From == null ? "date not announced yet" : r.From.Value > nowUtc ? "from " + r.From.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) + " · in " + Math.Max(1, (int)Math.Ceiling((r.From.Value - nowUtc).TotalDays)) + " d"
-                : r.Until != null ? (r.How == "store" ? "in store until " : "until ") + r.Until.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture) : r.How == "store" ? "in store now" : "out now";
-            if (r.How == "store" && r.From != null && r.From.Value <= nowUtc) { how = ""; when = Cap(when); }   // 1.4.21: "In store until Fri Jan 8"
-            var sub = U.T((how != "" ? how + "  ·  " : "") + when, 12, P.Dim); sub.TextTrimming = TextTrimming.CharacterEllipsis; txt.Children.Add(sub);
-            if (r.Drop)
-            {
-                // 2.0.1 (user, HOME note): a drop skin links to the streams that give it. Channels named in season.json "channels" first;
-                // otherwise Twitch's own list of Marvel Rivals streams with drops turned on.
-                var dl = new TextBlock { FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap }; dl.Tag = "skin:drops";
-                Action<string, string> add = (label, url) =>
-                {
-                    if (dl.Inlines.Count > 0) dl.Inlines.Add(new System.Windows.Documents.Run("  ·  ") { Foreground = P.Dim2 });
-                    var hl = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(label)) { Foreground = P.Purple }; string u0 = url;
-                    hl.PreviewMouseLeftButtonUp += (s, e) => { Open(u0); e.Handled = true; };
-                    dl.Inlines.Add(hl);
-                };
-                foreach (var ch in r.Channels.Take(3)) add("▶ " + ch.TrimEnd('/').Split('/').Last() + " ↗", ch);
-                add(r.Channels.Count > 0 ? "all drops streams ↗" : "▶ Watch a drops stream ↗", "https://www.twitch.tv/directory/category/marvel-rivals?filter=drops");
-                txt.Children.Add(dl);
-            }
-            var tile = new Border { Width = w, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(10), Background = P.Panel2, BorderBrush = P.Line, BorderThickness = new Thickness(1), ClipToBounds = true };
-            tile.Child = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = U.Col(pic, txt) };
-            // click: the official reveal video; no video known yet: a search for this costume on Marvel Rivals' own YouTube channel.
-            // Right-click: the patch notes it came from.
-            string q = Uri.EscapeDataString((r.Hero + " " + (r.Name != "" ? r.Name : "") + " costume").Replace("  ", " "));
-            bool postOk = post.StartsWith("https://www.youtube.com/post/", StringComparison.OrdinalIgnoreCase);
-            string link = r.Video != "" ? "https://www.youtube.com/watch?v=" + r.Video : postOk ? post : "https://www.youtube.com/@MarvelRivals/search?query=" + q;
-            string notes = r.Link.StartsWith("https://www.marvelrivals.com/", StringComparison.OrdinalIgnoreCase) || r.Link.StartsWith("https://store.steampowered.com/news/app/2767030/", StringComparison.OrdinalIgnoreCase) ? r.Link : "";
-            tile.ToolTip = (r.Video != "" ? (r.VideoTitle != "" ? r.VideoTitle : "Official reveal video") + "\nClick to watch it on Marvel Rivals' YouTube channel."
-                                          : postOk ? "Picture from Marvel Rivals' official post (no reveal video for this one).\nClick to open the post."
-                                          : "Click to look for its showcase on Marvel Rivals' YouTube channel.")
-                + (notes != "" ? "\nRight-click for the patch notes." : "") + "\nSource: " + r.Source;
-            tile.Cursor = Cursors.Hand;
-            tile.MouseEnter += (s, e) => tile.BorderBrush = P.Hot; tile.MouseLeave += (s, e) => tile.BorderBrush = P.Line;
-            tile.MouseLeftButtonUp += (s, e) => { Open(link); e.Handled = true; };
-            if (notes != "") tile.MouseRightButtonUp += (s, e) => { Open(notes); e.Handled = true; };
-            return tile;
         }
 
         // A hero card for HOME. For "next", the hero shows only when hero_confirmed; the date only when start_confirmed.
@@ -807,7 +697,7 @@ namespace RivalsCompanion
                 {
                     var bits = new List<string>();
                     if (h.Role != "") bits.Add(h.Role);
-                    if (!double.IsNaN(h.Wr) && h.G >= MinWrGames) bits.Add(Pct(h.Wr) + " win rate at " + RankLabel(statRank));
+                    if (RateOk303(h)) bits.Add(Pct(h.Wr) + " win rate at " + RateRank303() + (HotOn303 ? " (NetEase)" : ""));
                     if (bits.Count > 0) info.Children.Add(U.T(string.Join("  ·  ", bits), 13, P.Dim));
                     var p = J.G(D, "player"); var pr = J.A(p, "prof").FirstOrDefault(x => J.S(x, "id") == h.Id);
                     if (pr != null) info.Children.Add(U.T("You: level " + J.S(pr, "lv") + " proficiency", 13, P.Green));
@@ -846,7 +736,7 @@ namespace RivalsCompanion
         {
             var cp = J.G(p, "comp"); double score = J.N(cp, "score");
             int goal = RankLevel(GoalName());
-            if (double.IsNaN(score) || goal <= 0 || CurLevel() >= TopLevel) return null;
+            if (double.IsNaN(score) || goal <= 0 || goal >= TopLevel || CurLevel() >= TopLevel) return null;   // One Above All is a place in the top 500, not a number of points
             int level = CurLevel();   // 2.0.6: demotion protection
             double goalScore = 3000 + (goal - 1) * 100, togo = Math.Max(0, goalScore - score);
             var road = Road(score, goal); double wins = road.WinsToGo;   // 1.5.0: your own points per win and per loss
@@ -998,13 +888,13 @@ namespace RivalsCompanion
         }
 
         // a roadmap line opens what it's about: a new hero or costume opens that hero (the first hero the line names), anything else
-        // (mode, event, item, season) opens GUIDE > PATCH NOTES, where the official notes for that week land
+        // (mode, event, item, season) opens the official patch notes page in the browser (the app's own Patch notes page only lists Timestream's versions)
         void RoadmapLink(Border rb, string kind, string text)
         {
             var named = heroes.Where(h => h.Name.Length > 2 && Regex.IsMatch(text, @"\b" + Regex.Escape(h.Name) + @"\b", RegexOptions.IgnoreCase))
                               .OrderBy(h => text.IndexOf(h.Name, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
             if ((kind == "hero" || kind == "costume") && named != null) { string id = named.Id; Link(rb, "Open " + named.Name + (kind == "costume" ? " (and their costumes under Skins on Home)" : ""), () => SelectHero(id)); }
-            else Link(rb, "Open the patch notes: the official notes for each week", () => Show("notes"));
+            else Link(rb, "Open Marvel Rivals' official patch notes in your browser", () => Open("https://www.marvelrivals.com/gameupdate/"));
         }
 
         // ALL SEASONS: one tile per season (name as NetEase writes it, start month, its new heroes), newest first.
@@ -1098,7 +988,7 @@ namespace RivalsCompanion
                     if (tx.Contains("Qc Owned Coat")) throw new Exception("owned coming skin still shown");
                     if (!tx.Contains("Qc Other Coat")) throw new Exception("other coming skin missing");
                     if (!tx.Any(t => t.Contains("1 coming skin you already own"))) throw new Exception("no 'already own' line");
-                    var tile = SkinTile(new SkinRow { Hero = "Thor", Name = "Qc Owned Coat", How = "store", From = DateTime.UtcNow.AddDays(-1), Source = "", Link = "", Video = "" }, DateTime.UtcNow, 248, true);
+                    var tile = SkinTile(new SkinRow { Hero = "Thor", Name = "Qc Owned Coat", How = "store", From = DateTime.UtcNow.AddDays(-1), Source = "", Link = "", Video = "" }, DateTime.UtcNow, true);
                     if (!all(tile).OfType<TextBlock>().Any(t => t.Text == "✓ Owned")) throw new Exception("owned tile has no OWNED badge");
                     skinPasteOpen = true; Show("home"); skinPasteOpen = false; Show("home");
                     // reminders: top/favourite heroes only, store skin leaving in <= 3 days, new skin in its first 3 days, owned left out
@@ -1151,20 +1041,36 @@ namespace RivalsCompanion
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                     var live = SkinRows(nowU).First(r => r.Name == "Qc Live Coat");
-                    var tile = SkinTile(live, nowU, 248, false);
-                    string want = "In store until " + live.Until.Value.ToLocalTime().ToString("ddd MMM d", CultureInfo.InvariantCulture);
+                    var tile = SkinTile(live, nowU, false);
+                    string want = (live.Until.Value.ToLocalTime().Date == DateTime.Now.Date ? "Until " + live.Until.Value.ToLocalTime().ToString("h:mm tt", CultureInfo.InvariantCulture) + " today" : "In store until " + live.Until.Value.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture));
                     if (!all(tile).OfType<TextBlock>().Any(t => t.Text == want)) throw new Exception("tile does not say '" + want + "'");
                 }
                 finally { if (keep == null) dd.Remove("skins"); else dd["skins"] = keep; }
             });
-            step(L + "skins: a Short's 9:16 picture is cut to a 16:9 band across the costume; a 16:9 picture is refused", () =>
+            step(L + "skins: a Short's 9:16 picture is cut to 4:5; a 16:9 picture is refused", () =>
             {
                 var tall = System.Windows.Media.Imaging.BitmapSource.Create(1080, 1920, 96, 96, PixelFormats.Gray8, null, new byte[1080 * 1920], 1080);
                 var band = ShortBand(tall);
-                if (band == null || band.PixelWidth != 720 || Math.Abs(band.PixelHeight - 405) > 1) throw new Exception("band " + (band == null ? "null" : band.PixelWidth + "x" + band.PixelHeight));
+                if (band == null || band.PixelWidth != 540 || Math.Abs(band.PixelHeight - 675) > 1) throw new Exception("band " + (band == null ? "null" : band.PixelWidth + "x" + band.PixelHeight));
                 var wide = System.Windows.Media.Imaging.BitmapSource.Create(320, 180, 96, 96, PixelFormats.Gray8, null, new byte[320 * 180], 320);
                 if (ShortBand(wide) != null) throw new Exception("a 16:9 picture was cut");
                 if (ShortPic("not-an-id") != null) throw new Exception("bad video id accepted");
+            });
+            step(L + "skins: a costume without a picture says so and shows no art in its place; no 'New costume' name; tiles fill the row", () =>
+            {
+                Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
+                all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(x => all(x)));
+                var bare = all(SkinTile(new SkinRow { Hero = "Thor", Name = "", How = "revealed", Source = "", Link = "", Video = "" }, DateTime.UtcNow)).ToList();
+                var tx = bare.OfType<TextBlock>().Select(t => t.Text).ToList();
+                if (!tx.Contains("No official picture yet") || !tx.Contains("Name not announced") || !tx.Contains("Date not announced") || tx.Contains("New costume") || tx.Contains("+ Mine")) throw new Exception("bare tile: " + string.Join(" / ", tx));
+                Brush dot; if (SkinWhen(new SkinRow { How = "event", From = t0.AddDays(-5), Until = t0.AddDays(2) }, t0, out dot).StartsWith("Event until ") != true || dot != (Brush)P.Red) throw new Exception("a skin leaving in 2 days is not marked");
+                var g = new TileGrid(); for (int i = 0; i < 5; i++) g.Children.Add(new Portrait());
+                foreach (var w in new[] { 1330.0, 790.0, 400.0 })
+                {
+                    g.Measure(new Size(w, double.PositiveInfinity)); g.Arrange(new Rect(0, 0, w, g.DesiredSize.Height)); int n = g.Cols(w);
+                    var last = (FrameworkElement)g.Children[Math.Min(n, 5) - 1]; double right = last.TranslatePoint(new Point(last.ActualWidth, 0), g).X;
+                    if (last.ActualWidth < 172 || (n <= 5 && Math.Abs(right - w) > n)) throw new Exception("tiles at " + w + ": " + n + " columns, " + last.ActualWidth + " wide, right edge " + right);
+                }
             });
         }
         // DueSkinReminders over a given list (the self-test's own skins) instead of SkinRows

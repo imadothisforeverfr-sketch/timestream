@@ -16,6 +16,9 @@ first match wins:
 
 `assets\maps` sits next to `Timestream.exe`. It's empty in the release; nothing in it is uploaded or sent anywhere.
 
+A Domination map has a picture for each round, so it has one pack per round, under the round's own name (`celestial-codex.json`).
+The 2D map replay shows the rounds as buttons; a marker pinned on one round stays on that round.
+
 ## The pack
 
 ```json
@@ -53,6 +56,13 @@ first match wins:
 
 All coordinates are **normalized**: `x` from the left, `y` from the top, both 0 to 1. A file with a coordinate outside 0..1,
 a bad license, or a schema other than `map-layout.v1` is skipped, and the map replay says why.
+
+A pack whose `calibration.picture` is `[1, 1, 0, 0]` is drawn on this PC's own layout picture, when it has one.
+
+## Making one from a replay
+
+`tools/make-map-pack.py` draws the lanes from where people walked in your own imported replays: the busiest way from each spawn
+to the point, and a second way if there is one. It needs the map's line-up (LINE UP under the replay viewer).
 
 ## How positions are placed
 

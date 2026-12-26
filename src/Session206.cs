@@ -29,7 +29,7 @@ namespace RivalsCompanion
             {
                 var e = kv.Value; if (!NoNumbers302(e) || IsGrindMode(J.S(e, "mode"))) continue; double t = J.N(e, "t"); string mid = J.S(e, "matchId"); if (double.IsNaN(t)) continue;
                 if (recent.Any(m => mid != "" && J.S(m, "id") == mid || Math.Abs(J.N(m, "t") - t) <= 120)) continue;   // the match list has it, with numbers
-                l.Add(new Dictionary<string, object> { { "id", "inbox:" + kv.Key }, { "h", J.S(e, "hero") }, { "t", t }, { "mode", J.S(e, "mode") }, { "map", J.S(e, "map") }, { "out", J.S(e, "out") }, { "dur", J.N(e, "dur") }, { "bare", true } });
+                l.Add(new Dictionary<string, object> { { "id", "inbox:" + kv.Key }, { "h", J.S(e, "hero") }, { "t", t }, { "mode", J.S(e, "mode") }, { "map", MapName(J.S(e, "map")) }, { "out", J.S(e, "out") }, { "dur", J.N(e, "dur") }, { "bare", true } });
             }
             return l.Count == n ? l : l.OrderByDescending(m => J.N(m, "t")).ToList();
         }
@@ -54,9 +54,9 @@ namespace RivalsCompanion
             var games = SessionGames206();
             if (games.Count == 0)
             {
-                if (CollectorDir206 != "") return U.Scroll(U.Card(GamesEmpty("Your session")));
+                if (CollectorDir206 != "") return U.Scroll(U.Card(GamesEmpty("Your sessions")));
                 var how = U.T("Want your games to come in by themselves? The collector reads your screen while you play and hands each match to Timestream.", 12.5, P.Dim); how.TextWrapping = TextWrapping.Wrap;
-                return U.Scroll(U.Col(U.Card(GamesEmpty("Your session")), U.Card(U.Col(U.Section("Games by themselves (optional)"), how, InstallRow206(null)))));
+                return U.Scroll(U.Col(U.Card(GamesEmpty("Your sessions")), U.Card(U.Col(U.Section("Games by themselves (optional)"), how, InstallRow206(null)))));
             }
             if (!games.Any(m => J.S(m, "id") == inspectId)) { inspectId = J.S(games[0], "id"); inspectTab = HasReview206(inspectId) ? "review" : "analysis"; }
             sessionBar206 = new Border { Tag = "session:bar" }; FillSessionBar206();
@@ -70,7 +70,7 @@ namespace RivalsCompanion
             var first = games[games.Count - 1]; double fd = J.N(first, "dur"); var from = UnixToLocal(J.N(first, "t") - (double.IsNaN(fd) ? 0 : fd)); var to = UnixToLocal(J.N(games[0], "t"));
             bool now = SessionIsNow206(J.N(games[0], "t"), UnixNow(), !SelfTest && RivalsRunning()); var inv = CultureInfo.InvariantCulture;
             var sp = new StackPanel(); var title = U.T(now ? "This session" : "Last session", 17, P.Text, FontWeights.SemiBold, true); title.Tag = "session:title";
-            var when = U.T("   " + from.ToString("ddd, MMM d", inv) + "  ·  " + from.ToString("HH:mm", inv) + " to " + (now ? "now" : to.ToString("HH:mm", inv)) + (now ? "" : "  ·  your next game starts a new one"), 12, P.Dim); when.VerticalAlignment = VerticalAlignment.Center;
+            var when = U.T("   " + from.ToString("ddd, MMM d", inv) + "  ·  " + from.ToString("h:mm tt", inv) + " to " + (now ? "now" : to.ToString("h:mm tt", inv)) + (now ? "" : "  ·  your next game starts a new one"), 12, P.Dim); when.VerticalAlignment = VerticalAlignment.Center;
             var head = U.Wrap(); head.Children.Add(title); head.Children.Add(when); sp.Children.Add(head);
             var tiles = new UniformGrid { Columns = narrow ? 3 : 6, Margin = new Thickness(0, 10, 0, 0), Tag = "session:tiles" };
             Action<string, string, Brush, string> tile = (l, v, b, sub) =>

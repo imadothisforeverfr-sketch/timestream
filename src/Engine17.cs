@@ -1,11 +1,11 @@
 // Timestream v1.7 engine, first shippable slice (user GO, 2026-12-18). Local-first only: no Overwolf, no game files / memory / logs,
-// no scraping, no unofficial NetEase or RivalsVision endpoints, nothing stored about other players.
+// no scraping, no unofficial endpoints, nothing stored about other players.
 // - RankTrend: RANKED PLAN's WINS NEEDED trend line, from the same points as the RANK SCORE chart (rankStart + mine.rankGraph)
 // - BuildTimeline: a LocalTimelineRecord for one game from what this PC already has (recent games, match-stats, Impact, Tilt Guard,
 //   subroles.json (read only), confirmed scoreboard lines, ⏱ marks, moments, notes, my-markers.json)
 // - Coach's Read tab on MATCH BREAKDOWN (CoachsRead in Ingest17.cs) + COPY STRUCTURED SUMMARY (text + JSON)
 // - YOUR LINE: after READ MY SCREEN, confirm (or edit, in the table) which row is you before it counts as your stat line
-// ImpactEngine (Impact.cs, RankedImpact.cs) and subroles.json are only read, never changed.
+// ImpactEngine (Impact.cs) and subroles.json are only read, never changed.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -128,7 +128,7 @@ namespace RivalsCompanion
                 var line = ScreenLineFor(id, end);
                 if (line != null)
                 {
-                    foreach (var k in new[] { "kills", "deaths", "assists", "damageDealt", "healingGiven", "damageBlocked" }) { double v = J.N(line, k); if (!double.IsNaN(v) && v >= 0) rec.Me[k] = v; }
+                    foreach (var k in new[] { "kills", "deaths", "assists", "damageDealt", "healingGiven", "damageBlocked" }) { double v = J.N(line, k); if (!double.IsNaN(v) && v >= 0) { rec.Me[k] = v; if (k == "damageBlocked") rec.Me["damageTaken"] = v; } }   // the scoreboard's "blocked" is damage taken
                     rec.Sources.Add("your confirmed scoreboard line"); rec.Confirmed = true;
                 }
                 else if (src0 != null)
@@ -229,7 +229,7 @@ namespace RivalsCompanion
             if (SelfTest) return true;   // the self-test never touches the clipboard
             try { Clipboard.SetText(t); return true; } catch (Exception ex) { SetLiveNote("Couldn't copy: " + ex.Message, P.Red); return false; }
         }
-        static string CoachModeLabel(string m) { return m == "Competitive" ? "Competitive (ranked)" : m; }
+        static string CoachModeLabel(string m) { return ModeName(m); }
         // ---- hybrid Coach's Read (user, 2026-12-18): factor strip + moment cards + matchup + local replay slot. Every number is from
         // this PC's saved data or the scoreboard already loaded for this game (memory only); anything missing is left out or shown as —.
         internal class CoachFactor { public string Label, Value; public int Tone; }   // tone: 1 good, -1 bad, 0 neutral
@@ -298,64 +298,10 @@ namespace RivalsCompanion
             var tag = U.T((f.Good ? "✓ " : "⚠ ") + f.Tag, 10.5, f.Good ? (Brush)P.Green : P.Orange, FontWeights.Bold); top.Children.Add(tag);
             c.Children.Add(top);
             var tx = U.T(f.Text, 13, P.Text); tx.TextWrapping = TextWrapping.Wrap; tx.Margin = new Thickness(0, 2, 0, 0); tx.Tag = "coach:line"; c.Children.Add(tx);
-            var nx = U.T("→ " + f.Next, 12, P.Yellow); nx.TextWrapping = TextWrapping.Wrap; nx.Margin = new Thickness(0, 2, 0, 0); nx.Tag = "coach:next"; c.Children.Add(nx);
+            if (!string.IsNullOrEmpty(f.Why)) { var wy = U.T(f.Why, 12, P.Dim); wy.TextWrapping = TextWrapping.Wrap; wy.Margin = new Thickness(0, 2, 0, 0); wy.Tag = "coach:why"; c.Children.Add(wy); }
+            var nx = U.T("→ " + f.Next, 12, P.Yellow); nx.TextWrapping = TextWrapping.Wrap; nx.Margin = new Thickness(0, 2, 0, 0); nx.Tag = "coach:next"; if (!string.IsNullOrEmpty(f.Next)) c.Children.Add(nx);
             return new Border { Child = c, Background = P.Panel2, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 7), Margin = new Thickness(0, 0, 0, 6),
                 BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = f.Good ? (Brush)P.Green : P.Orange, Tag = "coach:moment" };
-        }
-        // your share of your team and the enemy players in your role, from the scoreboard already loaded for this game (never saved, never copied)
-        FrameworkElement CoachMatchup(string id, LocalTimelineRecord rec)
-        {
-            var s = new StackPanel { Tag = "coach:matchup", Margin = new Thickness(0, 10, 0, 0) };
-            s.Children.Add(U.T("MATCHUP", 11, P.Dim2, FontWeights.Bold));
-            LiveBoard b; liveBoards.TryGetValue(id, out b);
-            string uid = J.S(cfg, "player_id");
-            var me = b != null ? b.Players.FirstOrDefault(p => J.S(p, "uid") == uid && uid != "") : null;
-            if (b == null || me == null)
-            {
-                var t = U.T(b == null ? "— (needs both teams' scoreboard)" : "— (your row isn't on this scoreboard)", 11.5, P.Dim2); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
-                return s;
-            }
-            int camp = (int)Math.Max(-1, J.N(me, "camp"));
-            var team = b.Players.Where(p => (int)Math.Max(-1, J.N(p, "camp")) == camp).ToList();
-            var foes = b.Players.Where(p => (int)Math.Max(-1, J.N(p, "camp")) != camp).ToList();
-            Func<object, string, double> st = (p, k) => J.N(J.G(p, "stats"), k);
-            // share of your team: kills, deaths, damage, healing (healing only when you healed)
-            var sw = U.Wrap(); sw.Margin = new Thickness(0, 3, 0, 4);
-            foreach (var k in new[] { new[] { "kills", "Kills" }, new[] { "deaths", "Deaths" }, new[] { "damage", "Damage" }, new[] { "healing", "Healing" } })
-            {
-                double mine = st(me, k[0]), sum = team.Sum(p => { double v = st(p, k[0]); return double.IsNaN(v) ? 0 : v; });
-                if (double.IsNaN(mine) || sum <= 0 || (k[0] == "healing" && mine <= 0)) continue;
-                int rank = 1 + team.Count(p => st(p, k[0]) > mine);
-                bool most = rank == 1; string place = most ? "most on team" : rank + (rank == 2 ? "nd" : rank == 3 ? "rd" : "th") + " on team";
-                Brush fg = k[0] == "deaths" ? (most ? (Brush)P.Red : P.Text) : (most ? (Brush)P.Green : P.Text);
-                var chip = new Border { Background = P.Panel2, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 4), Margin = new Thickness(0, 0, 6, 4), Tag = "coach:share",
-                    Child = U.Col(U.T(k[1] + "  " + Math.Round(mine / sum * 100) + "%", 12.5, fg, FontWeights.SemiBold), U.T(place, 10.5, P.Dim2)) };
-                sw.Children.Add(chip);
-            }
-            s.Children.Add(sw);
-            // the other team's players in your role (by their first hero), else their top damage
-            Func<object, Hero> heroOf = p => { var hs = J.A(p, "heroes").Select(x => SafeHero(J.S(x, "id"))).Where(x => x != "").ToList(); return Get(hs.Count > 0 ? hs[0] : SafeHero(J.S(p, "hero"))); };
-            var lane = foes.Where(p => { var h = heroOf(p); return h != null && rec.Role != "" && h.Role == rec.Role; }).OrderByDescending(p => st(p, "damage")).Take(3).ToList();
-            string laneTitle = "Their " + (rec.Role != "" ? rec.Role.ToLowerInvariant() + "s" : "players");
-            if (lane.Count == 0) { lane = foes.OrderByDescending(p => st(p, "damage")).Take(1).ToList(); laneTitle = "Their top damage"; }
-            if (lane.Count == 0) return s;
-            var lt = U.T(laneTitle + " against you", 11, P.Dim); lt.Margin = new Thickness(0, 2, 0, 2); s.Children.Add(lt);
-            Func<double, string> f0 = v => double.IsNaN(v) ? "—" : v >= 1000 ? (v / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k" : v.ToString("0", CultureInfo.InvariantCulture);
-            Func<object, bool, FrameworkElement> line = (p, isMe) =>
-            {
-                var g = U.Cols(-24, 1, -76, -60); g.Margin = new Thickness(0, 1, 0, 1); g.Tag = isMe ? "coach:duel:me" : "coach:duel";
-                var h = heroOf(p); if (h != null) { var av = U.Avatar(h, 20); g.Children.Add(U.At(av, 0)); }
-                var nm = U.T(isMe ? "You" + (h != null ? " · " + h.Name : "") : J.S(p, "name") + (h != null ? " · " + h.Name : ""), 12, isMe ? P.Yellow : P.Text, isMe ? FontWeights.SemiBold : FontWeights.Normal);
-                nm.TextTrimming = TextTrimming.CharacterEllipsis; nm.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(U.At(nm, 1));
-                var kda = U.T(f0(st(p, "kills")) + "/" + f0(st(p, "deaths")) + "/" + f0(st(p, "assists")), 12, P.Dim); kda.HorizontalAlignment = HorizontalAlignment.Right; kda.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(U.At(kda, 2));
-                double dv = st(p, "damage"), myd = st(me, "damage");
-                var dm = U.T(f0(dv), 12, isMe ? P.Yellow : (!double.IsNaN(dv) && !double.IsNaN(myd) && dv > myd ? (Brush)P.Red : P.Text), FontWeights.SemiBold); dm.HorizontalAlignment = HorizontalAlignment.Right; dm.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(U.At(dm, 3));
-                return g;
-            };
-            s.Children.Add(line(me, true));
-            foreach (var p in lane) s.Children.Add(line(p, false));
-            var nt = U.T("K/D/A and damage from this game's scoreboard: shown here, never saved or copied.", 10.5, P.Dim2); nt.Margin = new Thickness(0, 3, 0, 0); nt.TextWrapping = TextWrapping.Wrap; s.Children.Add(nt);
-            return s;
         }
         // the replay slot: your own recording and the replay code only (no 2D viewer, no outside tracker)
         FrameworkElement CoachReplaySlot(string id)
@@ -456,7 +402,6 @@ namespace RivalsCompanion
             Func<string, FrameworkElement, FrameworkElement> card = (tag, el) => Zone(el, tag);
             var left = new StackPanel();
             left.Children.Add(card("coach:card:analytics", CoachDimsBlock(rec)));
-            left.Children.Add(card("coach:card:matchup", CoachMatchup(id, rec)));
             var right = new StackPanel { Margin = new Thickness(narrow ? 0 : 10, 0, 0, 0) };
             right.Children.Add(card("coach:card:impact", CoachFactorStrip(id, rec)));
             right.Children.Add(card("coach:card:replay", CoachReplaySlot(id)));
@@ -475,14 +420,15 @@ namespace RivalsCompanion
 
         // ------------------------------------------------------------ YOUR LINE (scoreboard read: confirm which row is you)
         int myRowIdx = -1; bool myRowConfirmed;
-        void ResetMyRow() { myRowIdx = -1; myRowConfirmed = false; }
+        bool myRowNamed;   // 3.0.3: the row the game highlights, or the one with your exact name
+        void ResetMyRow() { myRowIdx = -1; myRowConfirmed = myRowNamed = false; }
         void GuessMyRow()
         {
-            myRowConfirmed = false; myRowIdx = -1;
-            if (curRows == null) return;
-            string me = J.S(J.G(D, "player"), "name").Trim();
+            myRowConfirmed = myRowNamed = false; myRowIdx = -1;
+            if (curRows == null) return; if (curRead != null && curRead.MyRow >= 0 && curRead.MyRow < curRows.Count) { myRowIdx = curRead.MyRow; myRowNamed = true; return; }
+            string me = J.S(J.G(D, "player"), "name").Trim(); if (me == "") me = J.S(cfg, "player_name").Trim();
             if (me == "") return;
-            for (int i = 0; i < curRows.Count; i++) if (string.Equals((curRows[i].Name ?? "").Trim(), me, StringComparison.OrdinalIgnoreCase)) { myRowIdx = i; return; }
+            for (int i = 0; i < curRows.Count; i++) if (string.Equals((curRows[i].Name ?? "").Trim(), me, StringComparison.OrdinalIgnoreCase)) { myRowIdx = i; myRowNamed = true; return; }
         }
         static Dictionary<string, object> MyLineOf(PlayerRow r)
         {
@@ -498,7 +444,7 @@ namespace RivalsCompanion
             {
                 var t = U.T("Which row is you? Your line becomes your stat line for this game once you confirm it (other players' rows are never used). Pick your name:", 12.5, P.Dim); t.TextWrapping = TextWrapping.Wrap; s.Children.Add(t);
                 var w = U.Wrap(); w.Margin = new Thickness(0, 6, 0, 0);
-                for (int i = 0; i < curRows.Count; i++) { int ii = i; var b = RowAct(curRows[i].Name != "" ? curRows[i].Name : "Row " + (i + 1), () => { myRowIdx = ii; myRowConfirmed = false; Show("matchlog"); }); b.Tag = "reader:myline:pick"; b.Margin = new Thickness(0, 0, 4, 4); w.Children.Add(b); }
+                for (int i = 0; i < curRows.Count; i++) { int ii = i; var b = RowAct(curRows[i].Name != "" ? curRows[i].Name : "Row " + (i + 1), () => { myRowIdx = ii; myRowConfirmed = myRowNamed = false; Show("matchlog"); }); b.Tag = "reader:myline:pick"; b.Margin = new Thickness(0, 0, 4, 4); w.Children.Add(b); }
                 s.Children.Add(w);
                 return U.Card(s);
             }
@@ -570,7 +516,7 @@ namespace RivalsCompanion
                     throw new Exception("lines: " + string.Join(" | ", l1));
                 if (!l1.Take(3).Any(x => x.StartsWith("Impact 30, 20 under your usual 50"))) throw new Exception("impact rule: " + string.Join(" | ", l1));
                 string sum = rec.Summary(l1), js = rec.Json(l1);
-                if (!sum.StartsWith("LOSS · Krakoa · Competitive") || !sum.Contains("healing received not recorded") || !sum.Contains("damage boost received not recorded") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
+                if (!sum.StartsWith("LOSS · Krakoa · Ranked") || !sum.Contains("healing received not captured locally") || !sum.Contains("damage boost received not captured locally") || sum.Contains("NaN")) throw new Exception("summary: " + sum);
                 var parsed = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(js) as Dictionary<string, object>;
                 if (parsed == null || J.S(parsed, "schema") != "timestream-summary.v1" || J.A(parsed, "notCapturedLocally").Length != 3 || J.G(J.G(parsed, "me"), "healingReceived") != null || J.A(parsed, "coachRead").Length != 5)
                     throw new Exception("json: " + js);
@@ -586,7 +532,7 @@ namespace RivalsCompanion
                     inspectId = id; inspectTab = "coach"; Show("match");
                     var tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
                     if (!tg.Contains("inspect:tab:coach") || !tg.Contains("inspect:coach") || !tg.Contains("inspect:coach:copy") || tg.Count(x => x == "coach:server") != 1 || tg.Count(x => x == "coach:line") < 1
-                        || !tg.Contains("coach:factors") || !tg.Contains("coach:matchup") || !tg.Contains("coach:replay")) throw new Exception("tab parts missing");
+                        || !tg.Contains("coach:factors") || !tg.Contains("coach:replay")) throw new Exception("tab parts missing");
                     if (!els().OfType<TextBlock>().Any(x => Equals(x.Tag, "coach:server") && (x.Text.EndsWith(LocalTimelineRecord.NotCaptured) || x.Text.StartsWith("From your collector file:")) && (x.ToolTip as string ?? "").Contains("replay file"))) throw new Exception("server-only fields don't say Not recorded");
                     var rc206 = CoachRecord(id, null, null, null); int want206 = CoachsRead.Findings(rc206).Count(f => !IsWrong206(id, f)) + Math.Min(5, FightRead206(rc206).Findings.Count(f => !IsWrong206(id, f)));   // 2.0.6: the fight findings are cards too
                     if (tg.Count(x => x == "coach:moment") != want206 || tg.Count(x => x == "coach:next") != tg.Count(x => x == "coach:moment")) throw new Exception("one moment card + one next-game cue per finding");
@@ -614,28 +560,6 @@ namespace RivalsCompanion
                     if (ht.Count > 0 && ht.Any(x => x.Text != want)) throw new Exception("HOME trend differs from RANKED PLAN: " + string.Join(" | ", ht.Select(x => x.Text)));
                     if (ht.Count == 0 && !hTexts.Any(x => x.Equals("goal reached", StringComparison.OrdinalIgnoreCase))) throw new Exception("no trend line on HOME");
                 }
-                var keepI = inspectId; var keepT = inspectTab; object keepUid = J.G(cfg, "player_id");
-                try
-                {
-                    if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = "1234567890";   // the sample's "you" (memory only)
-                    string mid = LiveUseSample(); liveOpen = ""; var b = liveBoards[mid];   // only the breakdown's copy of the board
-                    string uid0 = J.S(cfg, "player_id");
-                    inspectId = mid; inspectTab = "scoreboard"; Show("match");
-                    var tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
-                    if (uid0 != null && tg.Count(x => x == "board:me") != 1) throw new Exception("your row isn't highlighted once (" + tg.Count(x => x == "board:me") + ")");
-                    if (tg.Count(x => x == "board:bar") < 2) throw new Exception("no damage / healing bars on the scoreboard");
-                    // COACH'S READ on the same loaded board: your share of the team + their players in your role; the copy never holds them
-                    inspectTab = "coach"; Show("match"); tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
-                    if (!tg.Contains("coach:duel:me") || tg.Count(x => x == "coach:share") < 2) throw new Exception("matchup not drawn from the loaded scoreboard");
-                    lastCoachCopy = ""; CopyCoachSummary(mid, null, null, null);
-                    var others = b.Players.Where(x => J.S(x, "uid") != uid0).Select(x => J.S(x, "name")).Where(x => x.Length >= 3).ToList();
-                    if (others.Any(x => lastCoachCopy.Contains(x))) throw new Exception("the copied summary holds another player's name");
-                    inspectTab = "analysis"; Show("match"); tg = els().Select(x => x.Tag as string).Where(x => x != null).ToList();
-                    if (tg.Contains("inspect:insights:load") || !tg.Contains("inspect:lobbybar")) throw new Exception("ANALYSIS asks to load a scoreboard SCOREBOARD already has");
-                    if (tg.Contains("inspect:bar") && (!tg.Contains("inspect:notcaptured") || els().OfType<TextBlock>().Any(x => x.Text == "Healing received" || x.Text == "Damage boost received")))
-                        throw new Exception("server-only numbers should be one Not recorded line");
-                }
-                finally { inspectId = keepI; inspectTab = keepT; if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; LiveClearSample(); Show("home"); }
             });
             step("1.7 YOUR LINE: pick, confirm, save to a temp file, then it becomes the game's stat line", () =>
             {

@@ -1,8 +1,10 @@
-# Timestream
+# Timestream (beta)
 
 A free, fan-made Windows companion for **Marvel Rivals**: reviews of your own games, hero guides, counter picks, the tier list and your road to the rank you want.
 
 **[⬇ Download the latest version](https://github.com/imadothisforeverfr-sketch/timestream/releases/latest)**: get `Timestream-Setup.exe` and run it.
+
+> **This is a beta.** Everything below works, but some parts are new and have been tried by few people. Report what goes wrong with **Feedback** in the app or an [issue](https://github.com/imadothisforeverfr-sketch/timestream/issues). Already have Timestream? Press **Update now** when it asks, or run the new installer over the old one. Your player, games and settings stay.
 
 [Overview](#overview) · [Screenshots](#screenshots) · [What it does](#what-it-does) · [How it works](#how-it-works) · [Privacy](#private-and-hands-off-the-game) · [Known issues](#known-issues)
 
@@ -25,11 +27,11 @@ It covers your own games only. There are no player lookups or leaderboards. Time
 
 ## Screenshots
 
-**This session**: the games of your latest sitting next to your usual, and the review of the game you pick
+**A match**: what stood out, how the match went, and everyone's numbers
 
-<img src="docs/screenshots/session.png" alt="This session with a match review" width="100%">
+<img src="docs/screenshots/session.png" alt="A match review" width="100%">
 
-**Home**: your last game, one thing to work on, your form, and the season roadmap with new skins
+**Home**: your last game, one thing to work on, and your form. Further down: the season roadmap and new skins
 
 <img src="docs/screenshots/home.png" alt="Home" width="100%">
 
@@ -78,24 +80,26 @@ It covers your own games only. There are no player lookups or leaderboards. Time
 
 ## What it does
 - **Home**: your last game, the one thing to work on, your form, and what's coming this season.
-- **Matches**: every game you played, with a review of the one you pick. Export a **replay file** yourself from RivalsData's replay viewer and Timestream picks it up from your Downloads folder: every fight, your deaths, every ult, damage and the objective over time, where you went, the scoreboard and who killed whom.
-- **You**: Impact Score, what keeps repeating, a calendar of your games, your best games, your record by map, mode and party size, and proficiency levels, from your public profile (UID optional) and your saved games. **Season Wrapped** comes as cards you can save as pictures.
-- **Heroes**: how to play all 56, combos, techniques, abilities and what stops them. **Counter pick** shows who to swap to against the enemies you click, and **Who counters me** shows who beats your hero. The **Tier list** is Timestream's own, worked out from ranked win, pick and ban rates for the rank you choose. Hero pages also have players to watch and a place for your crosshair codes.
-- **Maps**: every ranked map with its routes, how your heroes did there and where you die. The guide has a **trainer** for abilities and game sense that asks what you got wrong more often.
+- **Matches**: every game you played, with a review of the one you pick. Export a **replay file** yourself from RivalsData's replay viewer and Timestream picks it up from your Downloads folder: every fight, your deaths, every ult, damage and the objective over time, the scoreboard, who killed whom, and a **replay viewer** with every hero moving.
+- **You**: Impact Score, what keeps repeating, a calendar of your games, your best games, your record by map, mode and party size, and proficiency levels, from your saved games. **Season Wrapped** comes as cards you can save as pictures.
+- **Heroes**: how to play all 56, combos, techniques, abilities and what stops them. **Counter pick** shows who to swap to against the enemies you click, and **Who counters me** shows who beats your hero. The **Tier list** is Timestream's own, worked out from win, pick and ban rates in ranked at Celestial and above. The page also has the rates at every rank, role line-ups and hero pairs. Hero pages also have players to watch and a place for your crosshair codes.
+- **Maps**: every ranked map with its routes, how your heroes did there and where you die. The guide has a **trainer** for abilities, game sense and trivia that asks what you got wrong more often, and a challenge to share with a friend.
 - **Ranked**: points to go, wins needed, and your rank score over the season.
 - **Stream overlay (optional)**: today's record, rank and streak for OBS. Off until you turn it on.
 - **Screen reader (optional)**: press **F9** on the end-of-match scoreboard to save it. You check it before it counts.
 - **Collector (optional)**: reads your screen while you play and saves every match by itself. It is [its own project](https://github.com/imadothisforeverfr-sketch/timestream-collector) and not part of this download: one button in **Settings > Collector** gets it. Timestream starts it with the game, and it stops when you close the game.
 - **This session**: the games of your latest sitting with their totals, next to your usual.
-- **F8** shows Timestream over the game, **Esc** goes back. Change the key in **Settings**. The **?** at the top opens the guide, which explains every page and score.
+- **F8** shows Timestream over the game, **Esc** goes back. Change the keys in **Settings**. The **?** at the top opens the guide, which explains every page and score.
 - Can start with Windows, in the tray, so there is nothing to open. Off until you turn it on.
-- Tells you when a new version is out. The installer updates it and keeps your settings.
+- **Fight player**: a game the collector read plays back on its match page, with both teams, the kills, your ult and every fight on a time bar.
+- **Save this replay (optional)**: the game only keeps replays for the season. Press it on a match, play the replay in the game, and Timestream records it to a video on your PC until you press **F10**.
+- **Updates**: Timestream looks on GitHub a few times a day. From 3.5.0 on, an update marked as needed installs by itself after a 20 second notice. It never starts while Marvel Rivals is open, and your player, games and settings stay.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    W["Public web pages<br/>heroes, maps, rates,<br/>your public profile"] --> T["Timestream<br/>on your PC"]
+    W["Public web pages<br/>heroes, maps, rates,<br/>your rank"] --> T["Timestream<br/>on your PC"]
     G["Marvel Rivals<br/>on your screen"] -. "optional" .-> C["Collector"]
     C -- "one file per match" --> T
     R["Your replay files<br/>(optional)"] --> T
@@ -116,37 +120,41 @@ flowchart LR
 
 | | What you do | What you get |
 |---|---|---|
-| Public profile | add your player ID once | your match list and season stats, when your profile is public |
+| Your player ID | add it once (optional) | your rank and name, and if you ask for it your last 100 or so games, brought in one time |
 | Collector | install it once | the scoreboard of all 12 players, fights, deaths and ults |
 | Replay file | export a game from RivalsData's replay viewer | the most detail: positions, every ult, damage and the objective over time |
 
 They work together: the same match from two of them becomes one game with the details of both.
 
 ## Private, and hands off the game
-- Never touches the game: nothing injected, no game memory, files or settings read or changed, nothing drawn over it. It only checks whether the game is running, by the program's name. The screen reader looks at a picture of your screen. NetEase has not reviewed or approved it.
+- Never touches the game: nothing injected, no game memory, files or settings read or changed, nothing drawn over it. It only checks whether the game is running, by the program's name. The screen reader looks at a picture of your screen. A replay is recorded only after you press Save this replay: the game's window and the game's sound, never your microphone. NetEase has not reviewed or approved it.
 - Never shows anything the game hides, like enemy picks. In Counter pick, the enemy team is only what you click.
 - In your Downloads folder it only looks at files named `replay*.json`, and copies them; a switch in Settings turns that off.
 - Other players from a replay file are kept as heroes and numbers, never names or IDs. A scoreboard you read with F9 and save keeps the names on it, on your PC only.
-- Only downloads public pages: rivalsvision.com, rivalstracker.com and marvelrivals.com (including the weekly patch notes, for skins), counterwatch.gg (counter ratings and hero numbers per map), map layout pictures from static.dotgg.gg, the public hero data on GitHub (mr-calculator), Steam's public news feed for Marvel Rivals (skins and the store), and Marvel Rivals' official YouTube video list and the pictures of their trailer and costume reveal videos. One switch in Settings turns all of it off.
+- Only downloads public pages: rivalstracker.com and marvelrivals.com (including the weekly patch notes, for skins), counterwatch.gg (counter ratings and hero numbers per map), map layout pictures from static.dotgg.gg, the public hero data on GitHub (mr-calculator), Steam's public news feed for Marvel Rivals (skins and the store), and Marvel Rivals' official YouTube video list and the pictures of their trailers, costume reveal videos and posts. One switch in Settings turns all of it off.
+- Looks on its own GitHub page for a new version a few times a day, also with that switch off. Nothing about you is sent. The installer is checked against what GitHub lists before it runs.
 - Downloads the collector from its GitHub page only when you press Install. While the collector is on, it then looks there every few hours for a newer version and installs it, never during a game. A switch in Settings turns that off.
-- Never contacts RivalsVision's private /api/, and never contacts RivalsData.
-- No account, and nothing about you is sent. Feedback is anonymous.
+- Bringing in your past games is optional and happens once: the collector asks rivalstracker.com and rivalsdata.com about your own player ID. Nothing about other players is kept. After that, your games come from your own PC.
+- No account. The only thing about you that goes to a website is your player ID, to open your own public pages. Feedback is anonymous.
 - Hero art is © Marvel / NetEase and is downloaded from the official site onto your own PC; it is not included here.
 
 ## Known issues
 
-Current limitations, as of version 3.0.2 with collector 0.9.2.
+Current limitations, as of version 3.5.0 beta with collector 0.9.4.
 
 | What | Where it stands |
 |---|---|
-| The collector misses some kills | It caught 74 to 84 of every 100 kills in real matches so far. The page shows how much was seen, and gives no match score under 80 %. |
+| The collector misses some kills | In seven Quick Play games it caught 380 of 394 kills. Ranked games have not been measured with this version. The page shows how much was seen, and gives no match score under 80 %. |
 | Quick Play or Competitive can show as "Other" | This can happen on a map newer than your collector. Games marked "Other" get no Impact Score. |
 | A match can be missing if you leave early | The game shows the end scoreboard for about three seconds. If you leave before that, the match is still listed, but without your numbers unless you looked at Tab near the end. |
+| Rank points, bans and MVP / SVP are new | The collector reads them from the screens after a ranked match. They have not been tried in many real games yet. |
+| Recording a replay is new | It was tested on one PC, not yet with many replays. It needs Windows 10 (version 1903) or newer and 5 GB of free space. |
+| Versions before 3.5.0 | They only ask you to update. Updates install by themselves from 3.5.0 on. |
 | Heroes in new skins can show as unknown | The collector never guesses. It learns a skin once it has seen it clearly. |
 | Ultrawide screens | Reading them is new and has only been tried with test pictures so far. |
 | 18v18 | Only your own row is read. |
 | Celestial Husk | No routes for this map yet. |
-| Your match list from the web can lag or stay empty | It comes from public pages, and your profile has to be public in the game. |
+| Your rank from the web can lag or stay empty | It comes from a public page, and your profile has to be public in the game. |
 | Windows or an antivirus may warn about the installer | It isn't signed with a paid certificate. See below. |
 
 To report a problem, [open an issue](https://github.com/imadothisforeverfr-sketch/timestream/issues) or use **Feedback** in the app.

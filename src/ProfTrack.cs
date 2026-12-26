@@ -5,7 +5,7 @@
 //   * Points readings: what the player types into STATS > PROFICIENCY GOAL, or reads off a screenshot of the game's
 //     proficiency screen that they pick (Windows' built-in OCR, the same as the match reader; never game files).
 //     Saved in data\prof-readings.json as {hero: [{lv, pts, at}]}.
-//   * RivalsVision's level readings (history.json prof ups).
+//   * the old profile page's level readings (history.json prof ups).
 // build.py turns them into player.profLearn[hero] = {pp10, lo, hi, min, pts, n, src, lv, sure}: points per 10 minutes of
 // play, with how sure it is. ProfGoal uses it when it is at least "medium" sure, so STATS, MY POOL and PROFICIENCY show one
 // estimate.

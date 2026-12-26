@@ -19,7 +19,7 @@ namespace RivalsCompanion
     {
         static string WrDate(double t)
         {
-            if (double.IsNaN(t) || t <= 0) return "";
+            if (!DateOk303(t) || t <= 0) return "";
             return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t).ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture);
         }
 
@@ -30,13 +30,13 @@ namespace RivalsCompanion
             double g = J.N(w, "g"), wins = J.N(w, "w"), losses = J.N(w, "l"), wr = J.N(w, "wr"), hrs = J.N(w, "h");
             Func<double, string> n0 = v => double.IsNaN(v) ? "—" : Math.Round(v).ToString(CultureInfo.InvariantCulture);
             Func<double, string> games = v => n0(v) + (Math.Round(v) == 1 ? " game" : " games");
-            var intro = U.T(WrDate(J.N(w, "from")) + " to " + WrDate(J.N(w, "to")) + " · Quick Play + Competitive games Timestream saved", 12, P.Dim);
+            var intro = U.T(WrDate(J.N(w, "from")) + " to " + WrDate(J.N(w, "to")) + " · Quick Play + Ranked games Timestream saved", 12, P.Dim);
             intro.Margin = new Thickness(0, 0, 0, 8); sp.Children.Add(intro);
             { var cb = U.Button("Show it as cards", () => OpenSeasonCards206(w)); cb.Tag = "wrapped:cards"; cb.HorizontalAlignment = HorizontalAlignment.Left; cb.Margin = new Thickness(0, 0, 0, 10); sp.Children.Add(cb); }
 
             // headline numbers
             var md = J.G(w, "modes");
-            string modes = "Quick Play " + n0(J.N(J.G(md, "Quick Play"), "g")) + " · Competitive " + n0(J.N(J.G(md, "Competitive"), "g"));
+            string modes = "Quick Play " + n0(J.N(J.G(md, "Quick Play"), "g")) + " · Ranked " + n0(J.N(J.G(md, "Competitive"), "g"));
             var st = J.G(w, "streak");
             var tiles = new UniformGrid { Columns = U.GridCols(narrow, 4) };
             tiles.Children.Add(LinkTile("Open Matches: your games one by one", () => Show("match"), Tile("GAMES", n0(g), P.Text, n0(wins) + " won · " + n0(losses) + " lost · " + (double.IsNaN(wr) ? "—" : wr.ToString("0.#", CultureInfo.InvariantCulture) + "%"), double.IsNaN(wr) ? 0 : wr / 100, wr >= 50 ? (Brush)P.Green : P.Red)));
@@ -70,10 +70,8 @@ namespace RivalsCompanion
             {
                 var tt = U.T("Best game: " + n0(J.N(top, "s")) + " Impact on " + th.Name + (J.S(top, "map") != "" ? " at " + J.S(top, "map") : "") + ", " + n0(J.N(top, "k")) + " / " + n0(J.N(top, "d")) + " / " + n0(J.N(top, "a")) + ", " + J.S(top, "mode") + ", " + WrDate(J.N(top, "t")) + (J.S(top, "win") == "True" ? " (won)" : "") + ".", 12.5, P.Text);
                 tt.TextWrapping = TextWrapping.Wrap; tt.Margin = new Thickness(0, 4, 0, 0); left.Children.Add(tt);
-                // REVIEW-1.6 CBI 7: with a replay code saved, the best game opens on MATCH (its scoreboard and code)
                 string bid = J.S(top, "id");
-                if (bid != "" && CodeFor(bid) != "") { tt.Tag = "wrapped:best-open"; Link(tt, "Open this game in Matches (replay code " + CodeFor(bid) + ")", () => { Show("match"); LoadBoard(bid, true); }); }
-                else tt.ToolTip = "Save this game's replay code in Matches and this line opens it.";
+                if (bid != "") { tt.Tag = "wrapped:best-open"; Link(tt, "Open this game in Matches", () => InspectGame(bid, "review")); }
             }
             cols.Children.Add(U.At(left, 0));
 

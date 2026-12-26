@@ -30,7 +30,7 @@ namespace RivalsCompanion
         public int Team;                                   // 0 = top block, 1 = bottom block
         public string Name = "", HeroId = "", Uid = "";
         public string NameAlt;                             // the other reading of the name (full-frame vs cell re-read), shown as a one-click suggestion
-        public int K = -1, D = -1, A = -1;
+        public int K = -1, D = -1, A = -1, Final = -1;     // Final = final hits, only read by shape (Own303.cs)
         public long Damage = -1, Healing = -1, Blocked = -1;
         public HashSet<string> Low = new HashSet<string>(); // fields to double-check: name, hero, k, d, a, damage, healing, blocked
         public Rectangle IconRect; public float[] Icon; public Bitmap IconBmp;
@@ -47,11 +47,16 @@ namespace RivalsCompanion
         public string Note = "";
         public int Width, Height;
         public string StatOrder = "";
+        public string MatchId = "", Info = ""; public double DurSec = double.NaN;   // 3.0.3 (Own303.cs): the ID line, the text at the top right, the match length
+        public Dictionary<string, double> MyConf = new Dictionary<string, double>();   // your row: how sure each number is, 0..1
+        public int MyRow = -1;                                                      // the row the game highlights as yours
+        public double EndT = double.NaN; public bool TimeSure;                      // when the match ended, unix; sure = read as it ended
         public List<string> Log = new List<string>();
     }
 
     public class ReadOptions
     {
+        public double Now = double.NaN;                                       // unix time of the picture: a match ID from another day is a misread. NaN = not known
         public string[] StatOrder = { "damage", "healing", "blocked" };       // used when the header can't be read
         public string[] Markers = { "MEDALS", "FINAL HITS" };                 // ALL of these words must be on screen for it to count as the end-of-match scoreboard
         public Func<float[], KeyValuePair<string, double>> HeroMatcher;       // icon descriptor -> (hero id, similarity 0..1)
@@ -204,11 +209,24 @@ namespace RivalsCompanion
             return Regex.IsMatch(d, @"^\d{9,14}$") ? d : "";
         }
 
+        // 3.0.3: the game paints your own row gold on lilac, which OCR reads badly or not at all. It is made white on dark first (Own303.cs),
+        // and that row is you, whatever name it carries.
         public static MatchRead Read(Bitmap shot, ReadOptions opt)
+        {
+            double y; using (var plain = Own303.PlainOwnRow(shot, out y))
+            {
+                var r = ReadCore(plain ?? shot, opt, y); if (plain != null) { r.MyRow = r.Rows.FindIndex(q => Math.Abs(q.IconRect.Y + q.IconRect.Height / 2.0 - y) < Math.Max(8, q.IconRect.Height * 0.5)); r.Log.Add("own row at " + (int)y + ": row " + r.MyRow); }
+                try { Digits303.Fill(shot, r); } catch (Exception ex) { r.Log.Add("shapes: " + ex.Message); }
+                try { Own303.ReadFacts(shot, r, opt.Now); } catch (Exception ex) { r.Log.Add("facts: " + ex.Message); }
+                
+                return r;
+            }
+        }
+        static MatchRead ReadCore(Bitmap shot, ReadOptions opt, double ownY)
         {
             var res = new MatchRead { Width = shot.Width, Height = shot.Height };
             Action<string> log = s => res.Log.Add(s);
-            var words = OcrFull(shot);
+            var words = OcrFull(shot); if (!double.IsNaN(ownY)) Own303.OwnWords(shot, ownY, words);
             log("OCR found " + words.Count + " words");
             if (words.Count == 0) { res.Note = "I couldn't read any text on that picture. If the game is in true fullscreen, switch it to Borderless in the game's video settings."; return res; }
 
@@ -687,7 +705,7 @@ namespace RivalsCompanion
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     var r = Read(shot, new ReadOptions { HeroScores = guess });
-                    sb.AppendLine("read in " + sw.ElapsedMilliseconds + " ms, " + shot.Width + "x" + shot.Height + ", result=" + r.Result + ", marker=" + r.MarkerSeen + ", rows=" + r.Rows.Count + ", replay=" + r.ReplayId + ", note=" + r.Note);
+                    sb.AppendLine("match id=" + r.MatchId + ", length=" + r.DurSec + ", info=" + r.Info); sb.AppendLine("read in " + sw.ElapsedMilliseconds + " ms, " + shot.Width + "x" + shot.Height + ", result=" + r.Result + ", marker=" + r.MarkerSeen + ", rows=" + r.Rows.Count + ", replay=" + r.ReplayId + ", note=" + r.Note);
                     foreach (var l in r.Log) sb.AppendLine("  " + l);
                     int ri = 0;
                     foreach (var p in r.Rows)

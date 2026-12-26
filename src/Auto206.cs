@@ -39,13 +39,38 @@ namespace RivalsCompanion
         {
             if (SelfTest || auto206 != null) return;
             auto206 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
-            auto206.Tick += (s, e) => { try { CollectorTick206(); } catch (Exception ex) { HookError("collector start", ex); } try { DownloadsTick206(); } catch (Exception ex) { HookError("replay pick up", ex); } };
+            auto206.Tick += (s, e) => { try { CollectorTick206(); } catch (Exception ex) { HookError("collector start", ex); } try { RankTick303(); } catch (Exception ex) { HookError("rank reading", ex); } try { DownloadsTick206(); } catch (Exception ex) { HookError("replay pick up", ex); } try { KeepTick303(); } catch (Exception ex) { HookError("save a replay", ex); } };
             auto206.Start();
         }
+        // "" = game closed, "open" = Marvel Rivals is running (its process name, nothing else), "in_game" = the collector sees a match on screen.
+        // The collector writes state\live.json {"v":1,"t":unix seconds,"playing":true} every 10 seconds while a match is on; older than 45 s says nothing.
+        internal static string MatchState206(bool up, object live, double now)
+        {
+            if (!up) return ""; double t = J.N(live, "t"); return J.S(live, "playing") == "True" && now - t < 45 && now - t > -45 ? "in_game" : "open";
+        }
+        void MatchStateTick206(bool up)
+        {
+            object live = null; string f = CollectorOn205 && CollectorDir206 != "" ? Path.Combine(CollectorDir206, "state", "live.json") : "";
+            if (up && f != "" && File.Exists(f)) try { live = ReadJson(f); } catch { }
+            string s = MatchState206(up, live, UnixNow()); if (s == liveStatus) return;
+            bool was = liveWasInGame; liveStatus = s; liveWasInGame = s == "in_game"; if (!was && liveWasInGame) liveGameStart = DateTime.Now;
+            if (progTrack == null || progTrack.Visibility != Visibility.Visible) SetStatus("");   // an update's own line stays
+        }
+        // 3.0.3: the collector reads your rank after the game is already in the list (state\rank.json, up to 90 s later): when that file is newer than
+        // the numbers on screen they are built again, once per change, so the points show without an update. Also for a reading made while the app was closed.
+        DateTime rankAsked303 = DateTime.MinValue;
+        internal static bool RankDue303(DateTime rank, DateTime data, DateTime asked, DateTime now) { return rank > data && rank != asked && (now - rank).TotalSeconds >= 2; }
+        void RankTick303()
+        {
+            if (!CollectorOn205 || CollectorDir206 == "") return; string f = Path.Combine(CollectorDir206, "state", "rank.json"), d = Path.Combine(root, "data", "data.json"); if (!File.Exists(f) || !File.Exists(d)) return;
+            DateTime t = File.GetLastWriteTimeUtc(f); if (!RankDue303(t, File.GetLastWriteTimeUtc(d), rankAsked303, DateTime.UtcNow)) return;
+            rankAsked303 = t; ScheduleLocalRebuild(FastRebuildSecs, "Your rank points are in ✔");
+        }
+        internal string MatchStateText206 { get { return liveStatus == "in_game" ? "In a match" : liveStatus == "open" ? "Marvel Rivals is open" : ""; } }
         void CollectorTick206()
         {
-            if (!CollectorOn205) return;
-            bool up = GameUp(); if (up) collectorLook301 = true;   // look for a newer collector once the game is closed
+            bool up = GameUp(); MatchStateTick206(up); if (!CollectorOn205) return;
+            if (up) collectorLook301 = true;   // look for a newer collector once the game is closed
             if (collector206 != null && collector206.HasExited)
             {
                 int code = collector206.ExitCode; collector206.Dispose(); collector206 = null;
@@ -69,7 +94,7 @@ namespace RivalsCompanion
             if (CollectorDir206 == "") return "The collector isn't on this PC yet. Press Install the collector.";
             if (!CollectorAuto206) return "You start the collector yourself.";
             if (collectorFails206 > 0) return "The collector stopped: " + collectorErr206;
-            if (collector206 != null || collectorOther206) return "Reading your match now.";
+            if (collector206 != null || collectorOther206) return liveStatus == "in_game" ? "In a match: reading it now." : "Marvel Rivals is open. Waiting for your next match.";
             return "Starts by itself when Marvel Rivals opens.";
         }
 
@@ -154,6 +179,13 @@ namespace RivalsCompanion
                     File.WriteAllText(Path.Combine(col, ".venv", "Scripts", "pythonw.exe"), ""); eq("next to it", FindCollector206("", app), col); eq("a wrong path falls back", FindCollector206("Z:\\no", app), col);
                 }
                 finally { CollectorHomeTest206 = null; try { Directory.Delete(d, true); } catch { } }
+            });
+            step("in a match: game closed, game open, a match on screen, an old or broken note from the collector, and the words for each", () =>
+            {
+                Func<object, object, object> n = (p, t) => new Dictionary<string, object> { { "v", 1 }, { "playing", p }, { "t", t } };
+                eq("closed", MatchState206(false, n(true, 1000.0), 1000), ""); eq("open", MatchState206(true, null, 1000), "open"); eq("match", MatchState206(true, n(true, 995.0), 1000), "in_game"); eq("over", MatchState206(true, n(false, 995.0), 1000), "open");
+                eq("old", MatchState206(true, n(true, 900.0), 1000), "open"); eq("broken", MatchState206(true, n(true, "x"), 1000), "open"); eq("from the future", MatchState206(true, n(true, 2000.0), 1000), "open");
+                string k = liveStatus; try { liveStatus = "in_game"; eq("words", MatchStateText206, "In a match"); SetStatus(""); eq("status bar", string.Concat(statusLeft.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)).Contains("In a match"), true); liveStatus = "open"; eq("words 2", MatchStateText206, "Marvel Rivals is open"); } finally { liveStatus = k; SetStatus(""); }
             });
             step("2.0.6 automatic: replay files are taken from Downloads once, other files never, and the download stays", () =>
             {

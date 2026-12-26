@@ -42,7 +42,8 @@ namespace RivalsCompanion
                 }
                 o.Add(L);
             }
-            // 2. damage → final hit conversion
+            // 2. damage → final hit conversion. Not for a healer: letting others finish is the job
+            if (rec.Role != "Strategist")
             {
                 var L = new DiagLayer { Key = "conversion", Title = "DAMAGE → FINAL HITS" };
                 if (double.IsNaN(dmg) || double.IsNaN(fh) || fh <= 0) { L.Gap = true; L.Value = "—"; L.Read = NeedsCapture + ": damage and final hits come from your match page or a confirmed scoreboard line."; }
@@ -70,7 +71,8 @@ namespace RivalsCompanion
                     L.Read = dies && !quiet ? "You were in the fights but died more than your usual " + usual.ToString("0.0", CultureInfo.InvariantCulture) + ": over-committing."
                         : dies && quiet ? "You died more than usual and took part less than your lobby's role: caught out between fights."
                         : quiet ? "You stayed alive but took part less than your lobby's role (" + lobbyKA.ToString("0.0", CultureInfo.InvariantCulture) + "): too far back."
-                        : "Deaths and fight share in line with your usual and the lobby.";
+                        : double.IsNaN(usual) && double.IsNaN(lobbyKA) ? "Nothing to compare with yet: this needs a few more games on this hero."
+                        : "Deaths and fight share in line with " + (double.IsNaN(lobbyKA) ? "your usual." : double.IsNaN(usual) ? "the lobby." : "your usual and the lobby.");
                     L.Next = dies ? "Next game: back off at half health; one less death a fight is worth more than one more kill." : quiet ? "Next game: be in range when your team engages, from cover." : "";
                     L.Conf = !double.IsNaN(usual) && !double.IsNaN(lobbyKA) ? "HIGH" : !double.IsNaN(usual) || !double.IsNaN(lobbyKA) ? "MED" : "LOW";
                     L.Sample = "this game vs " + (!double.IsNaN(usual) ? "your usual" : "") + (!double.IsNaN(usual) && !double.IsNaN(lobbyKA) ? " + " : "") + (!double.IsNaN(lobbyKA) ? "your lobby" : "") + (double.IsNaN(usual) && double.IsNaN(lobbyKA) ? "nothing to compare" : "");
@@ -96,7 +98,7 @@ namespace RivalsCompanion
                     int diedAfter = used.Count(u => ev.Any(x => x.Type == "death" && x.At >= u.At && x.At - u.At <= PostUltWindow));
                     L.Value = used.Count + " used" + (holds.Count > 0 ? " · held " + Math.Round(holds.Average()) + " s on average" : "") + (lost > 0 ? " · " + lost + " lost holding it" : "");
                     L.Read = (lost > 0 ? "You died holding your ult " + lost + (lost == 1 ? " time" : " times") + ". " : "")
-                        + (diedAfter > 0 ? diedAfter + " of " + used.Count + " ults were followed by your death within " + (int)PostUltWindow + " s. " : "")
+                        + (diedAfter > 0 ? diedAfter + " of " + used.Count + (used.Count == 1 ? " ult was" : diedAfter == 1 ? " ults was" : " ults were") + " followed by your death within " + (int)PostUltWindow + " s. " : "")
                         + (holds.Any(h => h > 60) ? "Some ults waited over a minute: fights went by without them." : lost == 0 && diedAfter == 0 ? "Your ults went out without throwing you away." : "");
                     L.Next = lost > 0 || holds.Any(h => h > 60) ? "Next game: use it in the next fight you're in once it's ready; a held ult wins nothing." : diedAfter > 0 ? "Next game: ult from cover or with an escape ready." : "";
                     L.Conf = ready.Count + used.Count >= 4 ? "MED" : "LOW"; L.Sample = (ready.Count + used.Count) + " ult markers";

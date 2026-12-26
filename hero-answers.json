@@ -1,0 +1,1063 @@
+{
+ "note": "Ours: what to do once an enemy has used an ability to get away or stay alive, and what each team-up does (a = alone, b = with the partner on your team). fp = the official text on the day we wrote it; a line whose text changed is left out until it is checked.",
+ "escapes": {
+  "Hulk": [
+   {
+    "n": "Incredible Leap",
+    "t": "Each leap has to be charged first. Catch him right after he lands: slow or root him before the next one is ready."
+   },
+   {
+    "n": "Indestructible Guard",
+    "t": "The shield is spent. Burst him before it comes back; Banner is far easier to finish than Hulk."
+   }
+  ],
+  "The Punisher": [
+   {
+    "n": "Vantage Connection",
+    "t": "The zipline is his only quick way out. Once it's used he has to walk, so a diver can stay on him."
+   },
+   {
+    "n": "Scourge Grenade",
+    "t": "No smoke to hide in and no hop backwards. Peek him or dive him while it recharges."
+   }
+  ],
+  "Storm": [
+   {
+    "n": "Goddess Boost",
+    "t": "Her burst of speed and damage is gone. She flies slowly without it, so hitscan can track her."
+   }
+  ],
+  "Loki": [
+   {
+    "n": "Deception",
+    "t": "Once he shows again he can't vanish for a while. Go for the real one, not the copies."
+   },
+   {
+    "n": "Devious Exchange",
+    "t": "He can't swap places again yet. If you find the real Loki he has to run on foot."
+   }
+  ],
+  "Human Torch": [
+   {
+    "n": "Plasma Body",
+    "t": "One charge down. After the second he only drifts, which is when hitscan and hooks land."
+   }
+  ],
+  "Doctor Strange": [
+   {
+    "n": "Cloak Of Levitation",
+    "t": "He can't lift off again soon. A strike from above or behind his shield now catches him on the ground."
+   },
+   {
+    "n": "Shield Of The Seraphim",
+    "t": "With the shield down or broken his whole team is open. Shoot past him at once."
+   }
+  ],
+  "Mantis": [
+   {
+    "n": "Spore Slumber",
+    "t": "Her sleep is the only thing that stops a dive. Once it misses or hits a tank, jump on her."
+   }
+  ],
+  "Hawkeye": [
+   {
+    "n": "Skyward Leap",
+    "t": "He can't jump clear again for a few seconds. Close in; he is weakest at arm's length."
+   },
+   {
+    "n": "Crescent Slash",
+    "t": "His push is gone. A diver who waits for it can stay in his face."
+   }
+  ],
+  "Captain America": [
+   {
+    "n": "Liberty Rush",
+    "t": "His charge is spent. Slow him or wall him off now, before he gets back to his healers."
+   },
+   {
+    "n": "Living Legend",
+    "t": "Once the shield drops, pour damage in before it starts to recover."
+   }
+  ],
+  "Rocket Raccoon": [
+   {
+    "n": "Jetpack Dash",
+    "t": "Count two dashes. After the second he can only run along walls, so corner him in the open."
+   }
+  ],
+  "Hela": [
+   {
+    "n": "Astral Flock",
+    "t": "This is her one escape. When the crows land, follow straight away: she has nothing else for a while."
+   },
+   {
+    "n": "Soul Drainer",
+    "t": "Her stun is spent. That's the safest time to dive her."
+   }
+  ],
+  "Cloak & Dagger": [
+   {
+    "n": "Dark Teleportation (the fade)",
+    "t": "The fade saves the whole team from one big hit. Bait it, then use your ultimate or your burst."
+   }
+  ],
+  "Black Panther": [
+   {
+    "n": "Spirit Rend",
+    "t": "Without a mark to refresh it, the dash is down for seconds. Stand close together and hit him before he resets."
+   },
+   {
+    "n": "Spinning Kick",
+    "t": "If both the kick and the dash are used he has to run. Slow or stun him right then."
+   }
+  ],
+  "Groot": [
+   {
+    "n": "Ironwood Wall",
+    "t": "The big wall is spent. Push through the gap or shoot the backline before he builds another."
+   },
+   {
+    "n": "Thornlash Wall",
+    "t": "When both charges are out he has little cover left. Break them and he is a large, slow target."
+   }
+  ],
+  "Ultron": [
+   {
+    "n": "Dynamic Flight",
+    "t": "He can't dash again for a while and floats at a steady speed. Hitscan heroes should look up now."
+   }
+  ],
+  "Magik": [
+   {
+    "n": "Stepping Discs",
+    "t": "She has two and can't be hurt during one. Hold your stun for the end of the second."
+   },
+   {
+    "n": "Umbral Incursion",
+    "t": "No lunge to chase or leave with. Back away and shoot."
+   }
+  ],
+  "Moon Knight": [
+   {
+    "n": "Moonlight Hook",
+    "t": "The hook is his way up and out. Once it's used he is stuck at the height he picked."
+   }
+  ],
+  "Luna Snow": [
+   {
+    "n": "Absolute Zero",
+    "t": "Her freeze is her only defense, since she has no dash. Once it's gone she can be dived."
+   }
+  ],
+  "Squirrel Girl": [
+   {
+    "n": "Tail Bounce",
+    "t": "Her big jump is spent, so she has to stay on the ground. Close the distance."
+   },
+   {
+    "n": "Squirrel Blockade",
+    "t": "No trap to hold you. Rush her before the next one is ready."
+   }
+  ],
+  "Black Widow": [
+   {
+    "n": "Edge Dancer",
+    "t": "The kick that throws you up is spent, and with it her best answer to a diver. Rush her now."
+   }
+  ],
+  "Iron Man": [
+   {
+    "n": "Armor Overdrive",
+    "t": "The strong beam mode is over. He hits less hard now, so challenge him in the air."
+   },
+   {
+    "n": "Hyper-Velocity",
+    "t": "If he has burned his energy he only hovers. Shoot him before it fills up again."
+   }
+  ],
+  "Venom": [
+   {
+    "n": "Venom Swing",
+    "t": "He dived with it, so he has to walk or leap home. Block the way back and burst him."
+   },
+   {
+    "n": "Symbiotic Resilience",
+    "t": "The extra health is a one-time wall. Wait until it fades, then focus him before he gets it back."
+   }
+  ],
+  "Spider-Man": [
+   {
+    "n": "Web-Swing",
+    "t": "Every swing costs a charge. When he has just come in with two or three he can't leave quickly."
+   },
+   {
+    "n": "Get Over Here!",
+    "t": "His pull is gone for a while, and most of his burst with it. Turn on him now."
+   }
+  ],
+  "Magneto": [
+   {
+    "n": "Metal Bulwark",
+    "t": "The ally bubble is spent. Whoever he was guarding can be dived now."
+   },
+   {
+    "n": "Iron Bulwark",
+    "t": "His own bubble is down, so burst him before it comes back."
+   }
+  ],
+  "Scarlet Witch": [
+   {
+    "n": "Mystic Projection",
+    "t": "She has two. After the second one she can't pass through damage, so hold your burst until then."
+   }
+  ],
+  "Thor": [
+   {
+    "n": "Storm Surge",
+    "t": "The dash costs Thorforce. If he spent it going in, he has little left to get out with."
+   },
+   {
+    "n": "Awakening Rune",
+    "t": "When the glow ends his ranged damage ends with it. Push him then."
+   }
+  ],
+  "Mister Fantastic": [
+   {
+    "n": "Reflexive Rubber",
+    "t": "His damage-soaking shape is over. Shoot him now; before, you were only feeding it."
+   },
+   {
+    "n": "Flexible Elongation",
+    "t": "No target to pull himself to again yet. Kite him."
+   }
+  ],
+  "Winter Soldier": [
+   {
+    "n": "Trooper's Fist",
+    "t": "The charge is his way in and his way out. Once it's used he has to walk."
+   },
+   {
+    "n": "Bionic Hook",
+    "t": "No hook, no grab. Hold the angle he can't reach."
+   }
+  ],
+  "Peni Parker": [
+   {
+    "n": "Cyber-Bond",
+    "t": "Back in a few seconds, so don't chase on this alone. Break the nest first, then fight her away from it."
+   },
+   {
+    "n": "Bionic Spider-Nest",
+    "t": "With the nest broken she loses its web and its drones. Take the ground before the next one."
+   }
+  ],
+  "Star-Lord": [
+   {
+    "n": "Stellar Shift",
+    "t": "Two dodges, each a free reload. After the second he can be hit: aim where the roll ends."
+   },
+   {
+    "n": "Rocket Propulsion",
+    "t": "With his fuel burned he can't fly off. Chase him then."
+   }
+  ],
+  "Blade": [
+   {
+    "n": "Scarlet Shroud",
+    "t": "The parry is short and comes back quickly. Wait it out, then hit; don't fire into it."
+   },
+   {
+    "n": "Daywalker Dash",
+    "t": "After two dashes he is on foot. Slow or knock him back."
+   }
+  ],
+  "Namor": [
+   {
+    "n": "Blessing Of The Deep",
+    "t": "The bubble is a long cooldown and his only cover. Once it pops, dive him, but break the squids first."
+   }
+  ],
+  "Adam Warlock": [
+   {
+    "n": "Soul Bond",
+    "t": "The link is a very long cooldown. After it ends, burst one of them; the damage no longer spreads."
+   },
+   {
+    "n": "Regenerative Cocoon",
+    "t": "Watch where the cocoon goes. He comes back weak, and a second death soon after is final."
+   }
+  ],
+  "Jeff the Land Shark": [
+   {
+    "n": "Hide And Seek",
+    "t": "He dives as long as his energy lasts. When he pops up, hit him: it refills slowly."
+   }
+  ],
+  "Psylocke": [
+   {
+    "n": "Psychic Stealth",
+    "t": "She can't vanish again for a while. Mark her when she appears and stay on her."
+   },
+   {
+    "n": "Psi-Blade Dash",
+    "t": "Two dashes. After the second she is stuck where she stands, so turn on her then."
+   }
+  ],
+  "Wolverine": [
+   {
+    "n": "Feral Leap",
+    "t": "He grabbed someone and now has no leap. Tanks: walk away from him, everyone else shoot."
+   },
+   {
+    "n": "Undying Animal",
+    "t": "The damage reduction is short. Wait, then burst him before he heals."
+   }
+  ],
+  "Invisible Woman": [
+   {
+    "n": "Veiled Step",
+    "t": "The double jump that hides her is down. Go in now, before she vanishes again."
+   },
+   {
+    "n": "Force Physics",
+    "t": "Her push and pull is used. Nothing keeps a diver off her for the moment."
+   }
+  ],
+  "The Thing": [
+   {
+    "n": "Yancy Street Charge",
+    "t": "The spot where he stops blocks dashes for a few seconds. Walk out of it first, then kite him: he has nothing left to catch you with."
+   },
+   {
+    "n": "Embattled Leap",
+    "t": "He jumped to an ally and left a gap where he stood. Go for the one he left."
+   }
+  ],
+  "Iron Fist": [
+   {
+    "n": "K'un-Lun Kick",
+    "t": "His second way to stick to you is gone. Get distance or use your knockback now."
+   },
+   {
+    "n": "Dragon's Defense",
+    "t": "Stop shooting during the block, then hit him when it drops."
+   }
+  ],
+  "Emma Frost": [
+   {
+    "n": "Diamond Form",
+    "t": "The form ends by itself. Stay out of grab range until it does, then she is a normal shield tank."
+   },
+   {
+    "n": "Carbon Crush",
+    "t": "The grab missed or is spent. You can stand close again for a few seconds."
+   }
+  ],
+  "Phoenix": [
+   {
+    "n": "Telepathic Illusion",
+    "t": "She has slipped away once and can't again soon. Follow the real one, not the copy."
+   }
+  ],
+  "Daredevil": [
+   {
+    "n": "Demon Assault",
+    "t": "His long dash is spent. He needs a hook on someone to leave, so stay close to your team."
+   },
+   {
+    "n": "Objection!",
+    "t": "The spin that sends shots back is over. Shoot him now."
+   }
+  ],
+  "Angela": [
+   {
+    "n": "Assassin's Charge",
+    "t": "She needs speed to be a threat. After the charge she slows down: hit her before she builds it again."
+   },
+   {
+    "n": "Shielded Stance",
+    "t": "With the shield broken or put away she goes down quickly for a tank."
+   }
+  ],
+  "Deadpool": [
+   {
+    "n": "Hazardous Hijinks",
+    "t": "His dash came with damage. After the last one he only has jumps, so back off and shoot."
+   },
+   {
+    "n": "Healing Factor",
+    "t": "He can't heal himself up again for a long time. Commit now."
+   }
+  ],
+  "Gambit": [
+   {
+    "n": "Cajun Charge",
+    "t": "Two dashes. When both are used he has to stand and heal, so go for him."
+   }
+  ],
+  "Elsa Bloodstone": [
+   {
+    "n": "Helix Advance",
+    "t": "The dash is down. Keep your range and her shotgun hardly hurts."
+   },
+   {
+    "n": "Ruthless Pursuit",
+    "t": "It has a second stage that throws her back. Wait for both, then chase."
+   }
+  ],
+  "White Fox": [
+   {
+    "n": "Spirit Sanctuary",
+    "t": "This jump to a teammate is her safest save. Once it's gone, dive her."
+   },
+   {
+    "n": "Fox Form Awakening",
+    "t": "In fox form she is quick and jumps often. Leave her alone until it ends."
+   }
+  ],
+  "Black Cat": [
+   {
+    "n": "Cat's Cradle",
+    "t": "Her lunge is spent. She now depends on Phantom Pursuit and what she can buy."
+   },
+   {
+    "n": "Phantom Pursuit",
+    "t": "It makes her tougher, not untouchable. Keep shooting, and catch her when it ends."
+   }
+  ],
+  "Devil Dinosaur": [
+   {
+    "n": "Savage Predation",
+    "t": "The pounce is used. He is big and slow without it: spread out and shoot."
+   },
+   {
+    "n": "Buddy Barrier",
+    "t": "When the bubble drops, burst whoever was inside it."
+   }
+  ],
+  "Cyclops": [
+   {
+    "n": "Optic Ascent",
+    "t": "He is up high and can't jump again soon. Watch where he comes down."
+   },
+   {
+    "n": "Propulsion Burst",
+    "t": "His push is gone, so a diver can stay on him."
+   }
+  ],
+  "Jubilee": [
+   {
+    "n": "Sparking Sprint",
+    "t": "The sprint is short and comes back fast. Chase right as it ends."
+   }
+  ],
+  "Rogue": [
+   {
+    "n": "Defensive Stance",
+    "t": "The block drains as she holds it. Hit her when it runs out; don't feed it."
+   },
+   {
+    "n": "Fatal Attraction",
+    "t": "No dash left, so she can't follow you or leave. Kite her."
+   }
+  ],
+  "The Hood": [
+   {
+    "n": "Void Walk",
+    "t": "You can't hurt him while he's gone, but he has to come back. Wait at the spot and hit him then."
+   }
+  ],
+  "Gorr the God Butcher": [
+   {
+    "n": "Living Abyss",
+    "t": "This is his long one. When he comes out of it he has no quick way home."
+   },
+   {
+    "n": "Shadow Harvest",
+    "t": "He warps to one of his berserkers. Kill them first and he has nowhere to go."
+   }
+  ],
+  "Nightcrawler": [
+   {
+    "n": "Smoke Shift",
+    "t": "Two dashes, and a third press takes him back to the start. Leave someone at the place he came from."
+   },
+   {
+    "n": "Tandem Teleport",
+    "t": "He fetched an ally back to where he stood. He can't do it again soon, so go for the next one who strays."
+   }
+  ],
+  "Dracula": [
+   {
+    "n": "Phantom Cloud",
+    "t": "Hold your fire while he's a cloud. When he forms again he has no way out for a while."
+   },
+   {
+    "n": "Crimson Surge",
+    "t": "Two pulls. After the second he can't drag you in, so keep your distance and shoot."
+   }
+  ]
+ },
+ "teamups": {
+  "\"HEL-YEAH, HONEY\"": {
+   "a": "His pistols or his swords get one more upgrade: homing bubbles for the pistols, and for the swords a burst on every third hit.",
+   "b": "Both weapons get it.",
+   "fp": "6c3bc213"
+  },
+  "ABYSSAL FLAMES": {
+   "a": "His bite becomes a wide flaming slash for a while.",
+   "b": "Each slash leaves a spark, and three sparks explode.",
+   "fp": "9dc78e07"
+  },
+  "ALLIED AGENTS": {
+   "a": "Rifle hits build Focus. At three, the next bullet goes through people, hurts more and gives her bonus health.",
+   "b": "A crit keeps Focus going, so it lasts until she misses one.",
+   "fp": "ea88cbac"
+  },
+  "AMMO OVERLOAD": {
+   "a": "A throwable device: stand near it to fire faster.",
+   "b": "The device also gives endless ammo.",
+   "fp": "d8f1c359"
+  },
+  "ASGARDIANS OF THE GALAXY": {
+   "a": "Shows enemies in an area, then a slam keeps those it hits on the ground.",
+   "b": "She gets bonus health for each enemy the slam hits.",
+   "fp": "bb6d89a8"
+  },
+  "ATLAS BOND": {
+   "a": "Sends a fox that hurts enemies and heals allies, and clears bad effects from her.",
+   "b": "The fox also comes back to her.",
+   "fp": "a63d53df"
+  },
+  "BESTIAL HUNT": {
+   "a": "His shots go through people and hurt more for a while.",
+   "b": "The same shots also break enemy walls and shields faster.",
+   "fp": "ffdf22b9"
+  },
+  "BINDING TIES": {
+   "a": "Turn of Fortune becomes a web grapple with two charges. It steals Fortune and marks the target; her next hit on a marked enemy does extra damage.",
+   "b": "Grappling someone who is already marked holds them in place for a moment.",
+   "fp": "e881bf39"
+  },
+  "BLADE OF KHONSHU": {
+   "a": "A short dash with four sword waves that bounce between enemies.",
+   "b": "Each of his whirlwind slashes adds one more wave.",
+   "fp": "17e48781"
+  },
+  "BLAST SLASH": {
+   "a": "Longer claws, and Vicious Rampage becomes a short lunge with a flurry of slashes.",
+   "b": "The effect is always on.",
+   "fp": "95510071"
+  },
+  "BLEED FOR BATTLE": {
+   "a": "Taking damage builds stacks for Bloodline Awakening.",
+   "b": "Heavy damage starts it at once, with more stacks and a higher limit.",
+   "fp": "a09d28fa"
+  },
+  "BLOOD LEECH": {
+   "a": "Cellular Corrosion also drains health from everyone it's tied to and gives it to him.",
+   "b": "Some of his other abilities now heal him in one burst too.",
+   "fp": "2fd2a4b7"
+  },
+  "BLOOD MOON": {
+   "a": "A trap that raises an ankh and throws enemies toward its middle.",
+   "b": "The trap also calls down several talons.",
+   "fp": "973d1c00"
+  },
+  "BUBBLE BUDDIES": {
+   "a": "He hides in a bubble where nothing can hurt him, and heals.",
+   "b": "More healing, and healing past full becomes bonus health.",
+   "fp": "b3c35cb0"
+  },
+  "BURNING BULLETS": {
+   "a": "Her rifle fires faster, and the plasma blast hits at once with no charging.",
+   "b": "The plasma blast gets a second charge.",
+   "fp": "2fae02db"
+  },
+  "CHAIN OF CYTTORAK": {
+   "a": "The chain ties two enemies and drags them to the same spot.",
+   "b": "It ties more than two.",
+   "fp": "e8ff68ce"
+  },
+  "CHAOS COLLISION": {
+   "a": "A zone that hurts enemies and weakens their damage and healing the longer they stay. Press again to jump to its middle.",
+   "b": "The jump sends out a wave that throws enemies toward him.",
+   "fp": "f2f5b477"
+  },
+  "CHILLING CHARISMA": {
+   "a": "A wave that hurts, slows and pushes back everyone it hits.",
+   "b": "One more charge, and the wave crashes down at the end for a second hit and slow.",
+   "fp": "36b31d5a"
+  },
+  "CIRCLE OF LIFE": {
+   "a": "Psionic Detonation becomes a fire mark: a small blast that stuns, then two bigger ones, each leaving sparks.",
+   "b": "Every blast leaves more sparks.",
+   "fp": "2f9c4cea"
+  },
+  "CLOBBERIN' RESEARCH DEPT.": {
+   "a": "In brawler stance his punch can be charged. Hits give bonus health and a full charge throws enemies up.",
+   "b": "His grip becomes a charged hammer slam with the same bonuses.",
+   "fp": "05623a03"
+  },
+  "COMPREHENSIVE DEFENSE": {
+   "a": "His spin now blocks shots from every side, hurts everyone near and gives Fury for each shot sent back.",
+   "b": "He heals while spinning.",
+   "fp": "8d250afa"
+  },
+  "COSMIC CYCLONE": {
+   "a": "Teammates in his Soul Bond move faster.",
+   "b": "They also hit harder.",
+   "fp": "f73426d7"
+  },
+  "DAMISA-YAO": {
+   "a": "A burst around him that hurts, slows and leaves his marks.",
+   "b": "It also throws enemies toward him.",
+   "fp": "17cb6717"
+  },
+  "DEEP WRATH": {
+   "a": "Each KO she helps with leaves a squid there. Piercing Night makes it shoot the nearest enemy.",
+   "b": "Every shot of her ultimate leaves a squid too.",
+   "fp": "74525ddb"
+  },
+  "DEVILISH AFFAIR": {
+   "a": "Two crossing chain swings that hurt and slow whoever is in front.",
+   "b": "Wider swings, and hits give Fury.",
+   "fp": "e669f32a"
+  },
+  "DIMENSIONAL SHORTCUT": {
+   "a": "Jumps back to where he was a few seconds ago with bonus health, and the end point explodes and leaves marks.",
+   "b": "He can stop the trip halfway.",
+   "fp": "6b86d21c"
+  },
+  "DIVINE ARMORY": {
+   "a": "Throw a spear that refills Thorforce per enemy hit, then jump to where it landed for a second hit.",
+   "b": "The jump also gives bonus health.",
+   "fp": "50e73c78"
+  },
+  "DUALITY DANCE": {
+   "a": "Links everyone near. Hurting linked enemies or healing linked allies heals her.",
+   "b": "Crits bring her freeze and her healing mode back sooner.",
+   "fp": "55a0e81f"
+  },
+  "ESU ALUMNUS": {
+   "a": "A web bomb that hurts and slows.",
+   "b": "It leaves a sticky area behind: staying in it slows more and then stuns.",
+   "fp": "e06b8011"
+  },
+  "EXPERT INSTINCT": {
+   "a": "Each KO he helps with brings his abilities back sooner, until he dies.",
+   "b": "His passive gives more bonus health.",
+   "fp": "805d22c3"
+  },
+  "EXPLOSIVE ENTANGLEMENT": {
+   "a": "Her block stops much more damage, and what it soaks up makes the next Southern Brawl stronger.",
+   "b": "That punch also throws enemies back, with extra damage if they hit a wall.",
+   "fp": "43f3ebbf"
+  },
+  "FANTASTIC AMPLIFIER": {
+   "a": "More room for elasticity, and he can swell up whenever he wants.",
+   "b": "His ultimate's bounces throw enemies up.",
+   "fp": "ada6a16f"
+  },
+  "FAVORABLE ODDS": {
+   "a": "Two spinning cards that heal allies and throw enemies up.",
+   "b": "At the end the cards snap together and explode for more healing and damage.",
+   "fp": "f2d70c46"
+  },
+  "FEAST OF FANGS": {
+   "a": "Under half health he keeps making blood for a while.",
+   "b": "He makes more and can hold more.",
+   "fp": "b252a534"
+  },
+  "FELINE ALLIANCE": {
+   "a": "Taking damage fills a meter. When it's full she can set off a blast that pushes enemies away and gives her speed and bonus health.",
+   "b": "She can set it off at any time, full or not.",
+   "fp": "700e1735"
+  },
+  "FIERY SPARKS": {
+   "a": "Sparks fly at nearby enemies on their own.",
+   "b": "Each spark that hits gives him bonus health.",
+   "fp": "46f4a14a"
+  },
+  "FIRST FAMILY": {
+   "a": "She and allies near her turn invisible, with healing and speed. It comes back when they stay out of the fight.",
+   "b": "More healing and speed, and it lasts longer.",
+   "fp": "2bc02506"
+  },
+  "FLAWLESS DESIGN": {
+   "a": "Cosmic Cluster heals allies too.",
+   "b": "It also explodes where it lands.",
+   "fp": "34d2d6fc"
+  },
+  "FLORA MUNITIONS": {
+   "a": "Throws seeds that grow into thorns. Stepping on one hurts and roots.",
+   "b": "More thorns, and they hurt more.",
+   "fp": "bb4e789f"
+  },
+  "FROZEN HAVEN": {
+   "a": "Freezes in place inside a block of ice: safe, can be healed, and heals allies a little.",
+   "b": "Much stronger healing for allies.",
+   "fp": "abaaf126"
+  },
+  "GAMMA CHARGE": {
+   "a": "Armor Overdrive also gives him a shield and much stronger shots and beam.",
+   "b": "His ultimate gives a shield too, and hits harder the further it flies.",
+   "fp": "df0379dd"
+  },
+  "GAMMA FASTBALL": {
+   "a": "For a while he moves and attacks faster, and can't be stopped when his health gets low.",
+   "b": "When both agree, he throws Wolverine at the enemy.",
+   "fp": "a7dba46f"
+  },
+  "GAMMA MAELSTROM": {
+   "a": "His burst charges much faster and no longer stops his own healing.",
+   "b": "Some of the energy stays after each burst and it doesn't fade.",
+   "fp": "ba092d5c"
+  },
+  "GAMMA MONSTRO": {
+   "a": "One more squid that attacks the nearest enemy, speeds up on crits and fires a beam when his ability lands.",
+   "b": "Inside his bubble the squid comes back sooner and hits harder.",
+   "fp": "8eabb8a3"
+  },
+  "GODS OF THUNDER": {
+   "a": "Wind Blade becomes a beam that hits at once and bursts on the target.",
+   "b": "Bolt Rush jumps from enemy to enemy.",
+   "fp": "c6b2f5dd"
+  },
+  "GUARDIAN OF THE DEEP": {
+   "a": "Tendrils keep healing the allies they reach, and healing past full becomes bonus health.",
+   "b": "They also hurt enemies nearby.",
+   "fp": "70aacede"
+  },
+  "GUMBO CHIMICHANGAS": {
+   "a": "A leap that scatters exploding food where he lands.",
+   "b": "Landing also stuns.",
+   "fp": "95a15d23"
+  },
+  "HEL TENDRILS": {
+   "a": "Her stun becomes tendrils that pull enemies together and slow those who try to leave.",
+   "b": "Piercing Night fires more thorns, and each direct hit heals her.",
+   "fp": "61f8e77a"
+  },
+  "HELLFIRE SPARKS": {
+   "a": "With her attack speed up, her shots hit at once, can crit and heal her.",
+   "b": "That mode stays on for good.",
+   "fp": "efec623b"
+  },
+  "HEX FIREWORKS": {
+   "a": "Dark Seal can be set off a second time: it hurts and makes enemies take more damage.",
+   "b": "She heals while she is phased out.",
+   "fp": "df17b5d9"
+  },
+  "HIVE MIND": {
+   "a": "A claw that goes through enemies and throws them toward him on the way back.",
+   "b": "His berserkers hit a bit harder and slow.",
+   "fp": "1dd5d221"
+  },
+  "HOPE & SOUL": {
+   "a": "Every teleport leaves a field that hurts enemies and heals allies.",
+   "b": "Every teleport also gives bonus health.",
+   "fp": "be03462b"
+  },
+  "ICED OUT DIAMOND": {
+   "a": "A cold blast that slows, or in diamond form a wall of ice that blocks shots and people.",
+   "b": "In diamond form everything she does slows.",
+   "fp": "48431d0d"
+  },
+  "IRON & STONE": {
+   "a": "An uppercut that throws enemies up, with a sweeping kick to follow.",
+   "b": "The follow-up hits harder.",
+   "fp": "628f51a6"
+  },
+  "JAWS OF FATE": {
+   "a": "A rain that keeps healing her and her team.",
+   "b": "During her ultimate Jeff can swim inside the storm and make a small one of his own.",
+   "fp": "eefe00f1"
+  },
+  "KINETIC KIN": {
+   "a": "For a while he moves faster, jumps higher and fires both beams faster.",
+   "b": "Both beams fire faster still.",
+   "fp": "2dfeff59"
+  },
+  "KUMIHO PALM": {
+   "a": "His flurry also heals allies near him.",
+   "b": "He can start the flurry from much further away.",
+   "fp": "ce2f9522"
+  },
+  "LIGHT & DARK DARTS": {
+   "a": "A ring of darts hurts enemies and heals her, leaving a dark zone she can hide in.",
+   "b": "A bigger zone, and the darts fire again each time she hides in it.",
+   "fp": "bd3c7bc2"
+  },
+  "LOUDMOUTH MERCS": {
+   "a": "Her bullet makes the target turn on it, slows and hurts those nearby, then comes back to heal her and raise her passive's limit.",
+   "b": "Her passive fills much faster.",
+   "fp": "2216266c"
+  },
+  "LUCKY LOAN": {
+   "a": "An orb that refills tail energy and sends out waves: allies get speed and healing, enemies get hurt and slowed.",
+   "b": "For a while her tail abilities cost nothing.",
+   "fp": "0adf5047"
+  },
+  "LUMINOUS MOON": {
+   "a": "A dash no one can hit, ending in a wave that heals him and allies nearby.",
+   "b": "A longer dash, and a bigger, stronger wave.",
+   "fp": "8fead211"
+  },
+  "MAGNETIC RESONANCE": {
+   "a": "A copy of him on the enemy's side that moves and casts as he does.",
+   "b": "The copy has much more health and stays until it's broken or called back.",
+   "fp": "2f639a68"
+  },
+  "MAMMALIAN BOND": {
+   "a": "Throws out acorns that heal and bring a teammate's abilities back sooner, also when picked up.",
+   "b": "More charges.",
+   "fp": "4afe2159"
+  },
+  "MENTAL PROJECTION": {
+   "a": "A copy dashes forward while she vanishes. When she attacks, the copy does the same.",
+   "b": "She can press again to trade places with the copy.",
+   "fp": "124847dd"
+  },
+  "METALLIC CHAOS": {
+   "a": "Summons a greatsword that cuts whoever is in front.",
+   "b": "His cannon can be charged with rings, and each ring spent fires another sword.",
+   "fp": "805ab6a9"
+  },
+  "MOONLIT SLASH": {
+   "a": "His katana slash becomes a wave: allies are healed and take more healing, enemies take more damage.",
+   "b": "Three waves in a row.",
+   "fp": "d0904571"
+  },
+  "MR. & MRS. X": {
+   "a": "For a while every hit sets off a small blast that hurts enemies and heals allies nearby.",
+   "b": "The effect never ends.",
+   "fp": "dd4e1038"
+  },
+  "MR. POOL'S INTERDIMENSIONAL TOY BOX": {
+   "a": "A Deadpool plushie that draws enemies to it while it heals allies.",
+   "b": "It draws them harder and hurts them too.",
+   "fp": "c77fd16c"
+  },
+  "NEW MOON'S SHADOW": {
+   "a": "His veil becomes a barrier that stops shots, hurts those who walk through and explodes when it breaks.",
+   "b": "A stronger barrier, and his own shots bounce between enemies after passing through it.",
+   "fp": "922ef356"
+  },
+  "OBLIVION SHROUD": {
+   "a": "Both veils push enemies back and stay where they end. One weakens enemy damage through it, the other enemy healing.",
+   "b": "Wider veils, and allies who pass through hit harder.",
+   "fp": "bf36152e"
+  },
+  "ODIN'S UNACKNOWLEDGED": {
+   "a": "Sends a copy forward that charges and carries enemies with it.",
+   "b": "Two charges.",
+   "fp": "de34f9aa"
+  },
+  "PAIR OF THREES": {
+   "a": "He runs faster, jumps higher, and his hits leave a charge that explodes a moment later.",
+   "b": "He also heals all the time it lasts.",
+   "fp": "c5bf1968"
+  },
+  "PARKER POWER-UP": {
+   "a": "A sticky bomb: throw it in time and it hurts and marks enemies. Hold it too long and it blows up on him but refills his web shots.",
+   "b": "Marks from his web shots give him bonus health when they go off.",
+   "fp": "0d7290ba"
+  },
+  "PLANET X PALS": {
+   "a": "His attack mode fires spores that hurt enemies and give allies healing and bonus health.",
+   "b": "He can ride on Groot, and the spores stay longer.",
+   "fp": "78b8a5d0"
+  },
+  "PREHISTORIC TRAP": {
+   "a": "Diablo guards her trap: he holds whoever comes near and leaves gas that keeps hurting.",
+   "b": "The trap comes back sooner instead of having a second charge.",
+   "fp": "5b05a167"
+  },
+  "PRIMAL PUNISHMENT": {
+   "a": "His bite becomes two cannons whose shots explode.",
+   "b": "The Punisher can ride on his back and takes less damage; the dinosaur takes a share of it. The rider keeps only his guns and grenade.",
+   "fp": "5f19e00b"
+  },
+  "PROTECTIVE SIBLINGS": {
+   "a": "He vanishes for a moment with a burst that hurts enemies and heals allies, then drops back down for a second hit.",
+   "b": "The energy comes back at the end: one more heal and hit, and it throws enemies toward him.",
+   "fp": "88ed561c"
+  },
+  "PSIONIC FOX": {
+   "a": "Fox form costs no tail energy and always lasts its full time.",
+   "b": "Fox form comes back much sooner.",
+   "fp": "4d0cf9d5"
+  },
+  "PSIONIC VORTEX": {
+   "a": "His burst pulls enemies toward him, and his shield is stronger.",
+   "b": "Damage from the burst becomes bonus health.",
+   "fp": "b5303dfe"
+  },
+  "RAGNAROK REBIRTH": {
+   "a": "A killing blow doesn't end him at once: he fights on with draining health and comes back if he helps with a KO.",
+   "b": "A KO by either of them brings him back at once, with more health and healing.",
+   "fp": "e32ff65f"
+  },
+  "RAGNARÖK": {
+   "a": "Turns his weapon into a scythe with a wide swing that keeps enemies on the ground for a moment.",
+   "b": "A longer reach, and hits give him and allies near bonus health.",
+   "fp": "0efce43e"
+  },
+  "ROCKET NETWORK": {
+   "a": "An armored nest that drops drones and armor packs with bonus health.",
+   "b": "The nest repairs itself, and Rocket's beacon makes webs, drones and mines too.",
+   "fp": "63466e76"
+  },
+  "SAVAGE SLAM": {
+   "a": "A high jump and slam that hurts, and brings his other abilities back sooner depending on his health.",
+   "b": "Enemies hit also take more damage for a while.",
+   "fp": "16095371"
+  },
+  "SENBONZAKURA STRIKE": {
+   "a": "Blast Arrow becomes arrows he can stack while drawing, then fire one after another.",
+   "b": "They stack faster and explode where they land.",
+   "fp": "2175b5dd"
+  },
+  "SLIM AND RED": {
+   "a": "Ricochet Force sets the target on fire. A blast or beam on a burning target deals much of the rest at once.",
+   "b": "Each of those bursts brings Ricochet Force back sooner.",
+   "fp": "0134a902"
+  },
+  "SORCERERS SUPREME": {
+   "a": "Her burst becomes a stream of missiles while she holds the button.",
+   "b": "More room for energy, and it fills faster when she attacks.",
+   "fp": "0c70567c"
+  },
+  "SP//DR SYNC": {
+   "a": "Puts his healing patch on every ally at once.",
+   "b": "Firewall works from every drone.",
+   "fp": "460d8224"
+  },
+  "SPARKLING STAFF": {
+   "a": "He spins his staff: it heals allies near him, hurts enemies up close and blocks most shots.",
+   "b": "His two staff hits also give healing over time.",
+   "fp": "33ab00eb"
+  },
+  "SPIRIT BREAKER": {
+   "a": "Damage on the crystal she summons turns into bonus health for her.",
+   "b": "Breaking it gives bonus health at once and brings her next one back sooner.",
+   "fp": "17386a2a"
+  },
+  "SQUIRREL MISSILE": {
+   "a": "A homing missile that explodes on hit.",
+   "b": "Her trap fires one as well.",
+   "fp": "cb0c56ff"
+  },
+  "STAR BLOSSOM": {
+   "a": "Healing the same teammate twice spreads the healing around them.",
+   "b": "The first heal already spreads.",
+   "fp": "a29e9815"
+  },
+  "STAR-SOUL": {
+   "a": "Place a beacon he can teleport back to from anywhere. If he dies he comes back there.",
+   "b": "Every KO he helps with brings the beacon back sooner.",
+   "fp": "c09b7d3d"
+  },
+  "STARK PROTOCOL": {
+   "a": "His ray becomes several shots at once.",
+   "b": "Firewall also fires homing missiles at enemies near.",
+   "fp": "1b2e135e"
+  },
+  "STARS ALIGNED": {
+   "a": "He leaps to a teammate, gives both bonus health and takes part of that teammate's damage.",
+   "b": "Both can agree to crash together, giving everyone near bonus health and speed. The teammate he leaps to gets speed too.",
+   "fp": "6e814cef"
+  },
+  "STORMING IGNITION": {
+   "a": "A fire blast that leaves a whirl, burning enemies and pulling them in.",
+   "b": "Storm's ultimate catches fire when it crosses his tornado, and tornadoes that cross his flames make new ones.",
+   "fp": "168533ff"
+  },
+  "SURF & TURF": {
+   "a": "His beam becomes a water spray that hurts enemies and heals allies.",
+   "b": "Jeff can ride on his head. Both take less damage and keep healing, and Jeff can only use his basic heals.",
+   "fp": "596d9e8c"
+  },
+  "SYMBIOTE BOND": {
+   "a": "He grows spikes around him that hurt nearby enemies and push them away.",
+   "b": "Tendrils also hold on to enemies and keep hurting them.",
+   "fp": "a5fd1791"
+  },
+  "TELEKINETIC BEATDOWN": {
+   "a": "A shockwave. If it hits, the Phoenix punches the target and jumps to others nearby, leaving sparks and healing her.",
+   "b": "One more spark per punch, more healing and more punches.",
+   "fp": "9091a99b"
+  },
+  "THUNDER OVERDRIVE": {
+   "a": "A ring of lightning around his beam hurts enemies near its edge.",
+   "b": "Armor Overdrive comes back much sooner.",
+   "fp": "b8ddec11"
+  },
+  "TIMELESS VETERANS": {
+   "a": "A new electric burst that hurts and pushes enemies back.",
+   "b": "It pushes further and keeps them on the ground.",
+   "fp": "82c3b376"
+  },
+  "TWO IN ONE": {
+   "a": "His fists burn for a while: jabs splash and heavy punches explode in front of him.",
+   "b": "The Torch can lift him and slam him down for damage and a stun, and he lands with burning fists.",
+   "fp": "1704b9d9"
+  },
+  "UNBREAKABLE FORCES": {
+   "a": "Armor that gives more bonus health the more he is hurt.",
+   "b": "More of it, and as he takes damage it sends out healing for the team.",
+   "fp": "f7765487"
+  },
+  "UNITED SIBLINGS": {
+   "a": "A fire shield for one ally: it blocks damage, heals those near, makes team shots through it stronger and slows enemies who cross it.",
+   "b": "A bigger and much stronger shield.",
+   "fp": "e44364bf"
+  },
+  "VAMPIRIC KIN": {
+   "a": "A field where allies heal from the damage they do.",
+   "b": "The field also heals them on its own.",
+   "fp": "b30300ad"
+  },
+  "VAMPIRIC VERSES": {
+   "a": "Blood swords that go through enemies, corrode them and spin where they stop.",
+   "b": "Press again to call them back for a second hit.",
+   "fp": "e0806628"
+  },
+  "VIBRANIUM MECH": {
+   "a": "Her main gun fires faster and hits harder for a while.",
+   "b": "It also puts a shield in front of her and makes the gun cost less.",
+   "fp": "71cf0b5e"
+  },
+  "VIBRANT VITALITY": {
+   "a": "His healing circle covers more ground.",
+   "b": "Placing it also hurts enemies inside and lifts them a little.",
+   "fp": "cb91ff42"
+  },
+  "VILLAIN'S ILLUSION": {
+   "a": "He can turn into any fallen hero for a while, without their ultimate.",
+   "b": "It lasts a bit longer, and dying in that shape or in his ultimate only turns him back into Loki.",
+   "fp": "f7a8abd0"
+  },
+  "VITALITY PACT": {
+   "a": "When she dies she floats as a soul, heals allies nearby and picks where to come back. Natural Anger also makes her self-healing stronger.",
+   "b": "As a soul she can link teammates, who heal and share damage.",
+   "fp": "03ad297c"
+  },
+  "VOID PENTAGRAM": {
+   "a": "Stepping inside her circle gives energy back, and each step summons a demon.",
+   "b": "The demons are tougher and reach further.",
+   "fp": "e12f3208"
+  },
+  "VOLTAIC UNION": {
+   "a": "After two hits his shield throw becomes four lightning throws that go through people.",
+   "b": "Each hit also hurts those around the target.",
+   "fp": "ad6a5e6c"
+  },
+  "WILD WALL": {
+   "a": "A wall that heals allies near it and gives bonus health.",
+   "b": "After enough healing it grows and heals more.",
+   "fp": "bbcfac60"
+  }
+ }
+}

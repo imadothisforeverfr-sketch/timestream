@@ -32,8 +32,10 @@ namespace RivalsCompanion
     // Fixed rules, no model, no network: the same events always give the same read. A rule whose events are missing is skipped.
     public static class FightEngine206
     {
-        public const double Gap = 20, UltWin = 8, Trade = 5, Stagger = 25, Held = 45, Far = 20, Down = 2;
+        public const double Gap = 20, UltWin = 8, Trade = 5, Stagger = 25, Held = 45, Idle = 8, Far = 20, Down = 2;
         static CoachFinding F(string tag, double w, double at, bool good, string text, string next) { return new CoachFinding { Tag = tag, Weight = w, At = at, Good = good, Text = text, Next = next }; }
+        // an ult read within 2 s of a death was pressed: the two are read a moment apart
+        internal static bool Pressed(IEnumerable<FightEvent206> ev, double at) { return ev.Any(u => u.Type == "ult" && Math.Abs(u.At - at) <= 2); }
         static string C(double s) { return CoachsRead.Clock(s); }
 
         public static List<Fight206> Group(List<FightEvent206> ev)
@@ -100,7 +102,7 @@ namespace RivalsCompanion
                         fd.Add(F("ULT HELD", 1.0 + Math.Min(1, (e.At - ready) / 180), ready, false, "Ult ready at " + C(ready) + ", used at " + C(e.At) + ": held " + Math.Round(e.At - ready) + " s.", "Next game: plan it for the next fight as soon as it's ready."));
                     ready = double.NaN;
                 }
-                else if (e.Type == "death" && !double.IsNaN(ready) && e.At - ready > 3)
+                else if (e.Type == "death" && !double.IsNaN(ready) && e.At - ready >= Idle && !Pressed(ev, e.At))
                     fd.Add(F("DIED WITH ULT", 1.45, e.At, false, "You died with your ult ready (since " + C(ready) + ").", "Next game: with ult up, use it before you're low, or back off."));
             }
             // back-to-back deaths, and deaths that were traded
@@ -119,6 +121,11 @@ namespace RivalsCompanion
             if (late.Count >= 2 && late.Count * 2 >= deaths.Count)
                 fd.Add(F("STAYED TOO LONG", 1.55, late[0].At, false, late.Count + " of your " + deaths.Count + " deaths came with your team already " + Down + " or more players down.", "Next game: when you're two down, leave and come back with everyone."));
             var lateUlt = ev.Where(e => e.Type == "ult" && e.Them - e.Us >= Down && !r.Fights.Any(f => f.Won == true && e.At >= f.Start - UltWin && e.At <= f.End + 1)).ToList();
+            // one ult gets one verdict: with 2 or more team kills it paid off, with fewer it was late
+            Func<FightEvent206, double> ultKills = e => Math.Max(e.Team > 0 ? e.Team : 0, kills.Count(k => k.At > e.At && k.At <= e.At + UltWin));
+            Func<FightEvent206, CoachFinding> praise = e => fd.FirstOrDefault(x => x.Tag == "ULT PAID OFF" && x.At == e.At);
+            lateUlt.RemoveAll(e => praise(e) != null && ultKills(e) >= 2);
+            foreach (var u in lateUlt) { var p = praise(u); if (p != null) fd.Remove(p); }
             foreach (var u in lateUlt) fd.Add(F("ULT TOO LATE", 1.35, u.At, false, "You used your ult with " + u.Us + " of yours up against " + u.Them + ", and the fight wasn't won.", "Next game: use it while the numbers are even, or keep it for the next fight."));
             // one enemy hero behind most of your deaths
             var nem = deaths.Where(d => d.Hero != "").GroupBy(d => d.Hero).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault();
@@ -203,6 +210,7 @@ namespace RivalsCompanion
         {
             var r = FightEngine206.Build(EventsOf206(rec), rec != null ? rec.Role : "", rec != null ? rec.DurationSec : double.NaN, HeroNameOf);
             if (rec != null && rec.Review != null) { double l = Review206.LongestLife(rec.Review); if (!double.IsNaN(l)) r.LongestLife = Math.Round(l); }   // it knows when rounds and respawns were
+            if (rec != null && rec.Review == null && rec.Inbox != null && rec.HeroId != "") { var g = new You206.Game { Raw = rec.Inbox, Hero = rec.HeroId.Length > 4 ? rec.HeroId.Substring(0, 4) : rec.HeroId, Role = rec.Role, Dur = rec.DurationSec, Ev = EventsOf206(rec), Read = r }; Deepen303(g); }   // 3.0.3: why it mattered
             return r;
         }
 
@@ -226,7 +234,7 @@ namespace RivalsCompanion
             var g = new Grid(); g.Children.Add(MomentCard(f));
             var b = RowAct("Wrong", () => { MarkWrong206(id, f); RenderLive(); }); b.Tag = "coach:wrong"; b.HorizontalAlignment = HorizontalAlignment.Right; b.VerticalAlignment = VerticalAlignment.Bottom; b.Margin = new Thickness(0, 0, 6, 12);
             b.ToolTip = "Not true for this game? This hides it here. After three of the same kind, that kind stops leading a game. Saved on this PC only.";
-            var card = (Border)g.Children[0]; card.Padding = new Thickness(10, 6, 76, 7); if (OwnGame206(id) != null) Lookable206(card, id, f.At);
+            var card = (Border)g.Children[0]; card.Padding = new Thickness(10, 6, 76, 7); var og = OwnGame206(id); if (og != null && og.Dur >= 60 && Board206.Lead(og.Raw).Count >= 4) Lookable206(card, id, f.At);
             g.Children.Add(b); return g;
         }
 
@@ -303,32 +311,6 @@ namespace RivalsCompanion
             v.Sort(); int n = v.Count; return n % 2 == 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
         }
 
-        // ------------------------------------------------------------ 3d. your share of your team (from the loaded scoreboard, never saved)
-        static List<object[]> TeamShare206(LiveBoard b, string uid)   // {label, share 0..1, place, team size}
-        {
-            var o = new List<object[]>(); if (b == null || string.IsNullOrEmpty(uid)) return o;
-            var me = b.Players.FirstOrDefault(p => J.S(p, "uid") == uid); if (me == null) return o;
-            double camp = J.N(me, "camp"); var team = b.Players.Where(p => J.N(p, "camp") == camp).ToList(); if (team.Count < 2) return o;
-            foreach (var st in new[] { new[] { "damage", "Damage" }, new[] { "final_hits", "Final hits" }, new[] { "healing", "Healing" }, new[] { "damage_taken", "Damage taken" }, new[] { "deaths", "Deaths" } })
-            {
-                Func<object, double> val = p => J.N(J.G(p, "stats"), st[0]);
-                double mine = val(me), sum = team.Select(val).Where(x => !double.IsNaN(x)).Sum(); if (double.IsNaN(mine) || sum <= 0) continue;
-                o.Add(new object[] { st[1], mine / sum, 1 + team.Count(p => val(p) > mine), team.Count });
-            }
-            return o;
-        }
-        FrameworkElement TeamShareRow206(LiveBoard b)
-        {
-            var sh = TeamShare206(b, J.S(cfg, "player_id")); if (sh.Count == 0) return null;
-            var w = U.Wrap(); w.Tag = "inspect:share206"; w.Margin = new Thickness(0, 0, 0, 8);
-            foreach (var x in sh)
-            {
-                int pl = (int)x[2];
-                var c = U.Col(U.T(((string)x[0]).ToUpperInvariant(), 10, P.Dim2, FontWeights.Bold), U.T(Math.Round((double)x[1] * 100) + "% of your team", 13, P.Text, FontWeights.SemiBold), U.T(pl == 1 ? "most on your team" : "#" + pl + " of " + x[3], 11, P.Dim));
-                w.Children.Add(new Border { Child = c, Background = P.Panel2, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 5, 14, 6), Margin = new Thickness(0, 0, 8, 6) });
-            }
-            return w;
-        }
 
         // ------------------------------------------------------------ 4. ability trainer (GUIDE): cooldowns from the hero pages already on this PC
         internal class Quiz206 { public string Hero = "", Key = "", Ability = ""; public string[] Options; public int Right; }
@@ -372,6 +354,11 @@ namespace RivalsCompanion
                 if (!by("SAME KILLER").Text.StartsWith("H1036 got you 3 times out of 4") || by("ULT HELD").At != 100 || by("DIED WITH ULT").At != 120) throw new Exception("details: " + by("SAME KILLER").Text);
                 if (r.LongestLife != 190 || r.BestLife != 3) throw new Exception("lives " + r.LongestLife + " / " + r.BestLife);
                 if (FightEngine206.Build(ev, "Strategist", 600, null).Findings.Any(f => f.Tag == "ULT, NO KILL")) throw new Exception("a healer's ult judged by kills");
+                foreach (var tk in new[] { 1.0, 3.0 })   // an ult used three players down, in a lost fight: one verdict, never both
+                {
+                    var ue = E206(40, "ult"); ue.Us = 3; ue.Them = 6; ue.Paid = 1; ue.Team = tk; var lf = FightEngine206.Build(new[] { E206(28, "fight", "", 60, false), ue }, "Duelist", 300, null).Findings.Where(f => f.Tag == "ULT PAID OFF" || f.Tag == "ULT TOO LATE").Select(f => f.Tag).ToList();
+                    if (string.Join(",", lf) != (tk >= 2 ? "ULT PAID OFF" : "ULT TOO LATE")) throw new Exception("one ult, " + tk + " team kills: " + string.Join(", ", lf));
+                }
                 var none = FightEngine206.Build(null, "", double.NaN, null); if (none.Fights.Count + none.Findings.Count != 0) throw new Exception("findings from nothing");
                 if (FightEngine206.Build(new[] { E206(10, "kill"), E206(15, "death") }, "Duelist", 300, null).Findings.Any(f => f.Tag == "OPENING KILL" || f.Tag == "FIRST TO DIE")) throw new Exception("said who won a fight nobody recorded");
             });
@@ -399,14 +386,11 @@ namespace RivalsCompanion
                 }
                 finally { feedbackTest206 = null; feedback206 = keep; heads206.Clear(); foreach (var x in new[] { f, f + ".bak", f + ".tmp" }) try { File.Delete(x); } catch { } }
             });
-            step("2.0.6 your usual (3+ games on the hero, median), team share and the ability trainer", () =>
+            step("2.0.6 your usual (3+ games on the hero, median) and the ability trainer", () =>
             {
                 Func<string, double, double, object> g = (h, dmg, dur) => new Dictionary<string, object> { { "dur", dur }, { "me", new Dictionary<string, object> { { "hero", h }, { "dmg", dmg } } } };
                 var st = new Dictionary<string, object> { { "a", g("1036", 6000, 600) }, { "b", g("1036", 20000, 1200) }, { "c", g("10361", 8000, 600) }, { "x", g("1036", 99999, 600) }, { "d", g("1011", 1, 600) } };
                 if (Usual206(st, "x", "1036", "dmg") != 8000 || !double.IsNaN(Usual206(st, "x", "1011", "dmg"))) throw new Exception("usual " + Usual206(st, "x", "1036", "dmg"));
-                Func<string, int, double, object> pl = (u, camp, dmg) => new Dictionary<string, object> { { "uid", u }, { "camp", camp }, { "stats", new Dictionary<string, object> { { "damage", dmg } } } };
-                var b = new LiveBoard(); foreach (var p in new[] { pl("7", 1, 3000), pl("8", 1, 6000), pl("9", 1, 1000), pl("10", 2, 90000) }) b.Players.Add(p);
-                var sh = TeamShare206(b, "7"); if (sh.Count != 1 || Math.Abs((double)sh[0][1] - 0.3) > 1e-9 || (int)sh[0][2] != 2 || (int)sh[0][3] != 3 || TeamShare206(b, "none").Count != 0) throw new Exception("share");
                 if (Seconds206("12 s") != 12 || !double.IsNaN(Seconds206("12 volleys")) || !double.IsNaN(Seconds206("no cooldown"))) throw new Exception("cooldown text");
                 var rnd = new Random(5);
                 for (int i = 0; i < 40; i++) { var q = NextQuiz206(rnd); if (q == null) { if (heroes.Count > 10) throw new Exception("no question"); break; } if (q.Options.Length != 4 || q.Options.Distinct().Count() != 4 || q.Right < 0) throw new Exception("options " + string.Join(",", q.Options)); }

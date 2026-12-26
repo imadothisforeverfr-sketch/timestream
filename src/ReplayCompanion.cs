@@ -2,7 +2,7 @@
 // Copyright (c) 2026 imadothisforeverfr-sketch. All rights reserved. Not open source: see LICENSE.txt.
 //
 //   Your own recording of a game (optional): replays.json saved[id].videoPath, a path YOU pick in a file dialog. Timestream never
-//   scans a folder, never copies the video, and refuses any file inside a game, Steam or launcher folder. BACK UP keeps the path only.
+//   copies the video, and refuses any file inside a game, Steam or launcher folder. BACK UP keeps the path only.
 //   Times in your replay notes (3:40, 1:02:03) are links: with a video attached they open it at that time in a small player;
 //   without one they copy "3:40 · Replay ID <code>" for the in-game replay (Career → Replays) and highlight that note.
 //   MATCH: ⏱ on a game row opens a quick note box (time + what happened). Adding a note saves the replay to your list (★):
@@ -16,6 +16,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -25,9 +26,6 @@ namespace RivalsCompanion
     {
         static readonly Regex stampRx = new Regex(@"(?<![\d:])(?:\d{1,2}:)?\d{1,2}:[0-5]\d(?![\d:])");
         static readonly string[] videoExt = { ".mp4", ".m4v", ".mov", ".wmv", ".avi", ".mkv", ".webm" };
-        // folders that belong to the game or a launcher: a video there is never used (only the folder part is checked)
-        static readonly string[] gameDirBits = { "\\steamapps\\", "\\steamlibrary\\", "\\steam\\", "marvel rivals", "marvelrivals", "marvel_rivals", "marvel-rivals",
-            "\\epic games\\", "\\netease\\", "\\program files\\", "\\program files (x86)\\" };
         string markAdd = "", markHi = "";
         internal string stampLast = "";   // self-test: what the last time click did ("seek:220" / "copy:3:40 · Replay ID …")
 
@@ -40,8 +38,8 @@ namespace RivalsCompanion
             if (path == "" || !System.IO.Path.IsPathRooted(path)) return "Pick a video file.";
             string ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
             if (!videoExt.Contains(ext)) return "That isn't a video file (mp4, m4v, mov, wmv, avi, mkv, webm).";
-            string dir = ((System.IO.Path.GetDirectoryName(path) ?? "") + "\\").ToLowerInvariant().Replace('/', '\\');
-            if (gameDirBits.Any(b => dir.Contains(b)))
+            // folders that belong to the game or a launcher are never used; recorders name a folder in Videos after the game, and that one is fine
+            if (!Fight303.ClipOk((System.IO.Path.GetDirectoryName(path) ?? "") + "\\", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)))
                 return "That folder belongs to a game or launcher. Timestream never uses files there: pick a recording you saved yourself (for example in Videos).";
             if (!System.IO.File.Exists(path)) return "That file isn't there any more.";
             return "";
@@ -53,7 +51,12 @@ namespace RivalsCompanion
         {
             var v = J.G(ReplaySaved, id) as Dictionary<string, object>;
             if (v != null) return v;
-            var r = LiveList().FirstOrDefault(x => x.Id == id); if (r == null) return null;
+            var r = LiveList().FirstOrDefault(x => x.Id == id);
+            if (r == null)   // 3.0.3: an older game of yours, no longer in the short list
+            {
+                var g = OwnGame206(id); if (g == null) return null; Func<string, int> n = k => { double x = g.Num(k); return double.IsNaN(x) ? 0 : (int)x; };
+                r = new LiveMatchRow { Id = id, T = g.T, Dur = g.Dur, Map = g.Map, Mode = g.Mode, Hero = g.Hero, Out = g.Won == true ? "win" : g.Won == false ? "loss" : "", K = n("k"), D = n("d"), A = n("a") };
+            }
             ToggleSavedQuiet(r);
             return J.G(ReplaySaved, id) as Dictionary<string, object>;
         }
@@ -67,7 +70,7 @@ namespace RivalsCompanion
             why = ReplayVideoRefused(path);
             if (why != "") return false;
             var v = SavedEntry(id); if (v == null) { why = "That game isn't in your list."; return false; }
-            v["videoPath"] = System.IO.Path.GetFullPath(path.Trim());
+            v["videoPath"] = System.IO.Path.GetFullPath(path.Trim()); v.Remove("videoStart");
             SaveReplays(); return true;
         }
         void PickVideo(string id)
@@ -82,8 +85,99 @@ namespace RivalsCompanion
         void RemoveVideo(string id)
         {
             var v = J.G(ReplaySaved, id) as Dictionary<string, object>; if (v == null) return;
-            v.Remove("videoPath"); SaveReplays(); RenderLive();
+            v.Remove("videoPath"); v.Remove("videoStart"); SaveReplays(); RenderLive();
         }
+
+        // ------------------------------------------------------------ 3.0.3: save a replay for good. The game keeps its replays for the season only. Press the button,
+        // go to the game and play the replay: Rec303 records the game's window from the moment it is in front until F10, Stop, the game closes or 45 minutes.
+        // It starts within 15 minutes of the press, never later, so a match you play afterwards isn't recorded.
+        // Your own recorder works too: the first new recording of a minute or more that is finished within 4 hours is attached. One game at a time.
+        const double keepWait303 = 4 * 3600; bool keepBusy303;
+        string KeepFor303 { get { double f = J.N(cfg, "keep_from"); return f > 0 && UnixNow() - f < keepWait303 ? J.S(cfg, "keep_id") : ""; } }
+        void SetKeep303(string id) { if (id == "") { cfg.Remove("keep_id"); cfg.Remove("keep_from"); } else { cfg["keep_id"] = id; cfg["keep_from"] = UnixNow(); } if (!SelfTest) try { WriteCfg(); } catch (Exception ex) { HookError("save a replay", ex); } }
+        void StartKeep303(string id)
+        {
+            if (SavedEntry(id) == null) { SetLiveNote("That game isn't in your list.", P.Orange); return; }
+            SaveReplays(); SetKeep303(id); string code = CodeFor(id); if (code == "") code = J.S(J.G(ReplaySaved, id), "code");
+            if (code != "" && !SelfTest) try { Clipboard.SetText(code); } catch { code = ""; }
+            SetLiveNote(Rec303.Supported ? "Now go to the game and play the replay" + (code != "" ? " (its Replay ID is copied)" : "") + ". Recording starts there by itself; " + RecKey303 + " stops it."
+                : "Play the replay in the game and record it with your recorder" + (code != "" ? " (its Replay ID is copied)" : "") + ". When you stop, the video is attached to this game.", P.Green);
+            RecTimer303();
+        }
+
+        const double recWait303 = 15 * 60, recMax303 = 45 * 60; const int REC_HOTKEY_ID = 0x5245; Rec303 rec303; string recId303 = ""; DispatcherTimer recTick303; TextBlock recText303; bool recHook303;
+        string RecKey303 { get { var t = J.S(cfg, "record_hotkey"); return t == "" ? "F10" : t; } }
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+        // the game itself: its whole title, not a web page or a folder with that name
+        internal static bool RecWindow303(string title, string cls) { return string.Equals((title ?? "").Replace(" ", ""), "MarvelRivals", StringComparison.OrdinalIgnoreCase) && cls != "CabinetWClass" && cls != "ExploreWClass" && !(cls ?? "").StartsWith("Chrome_", StringComparison.Ordinal) && !(cls ?? "").StartsWith("Mozilla", StringComparison.Ordinal); }
+        static string ClassOf303(IntPtr h) { var s = new System.Text.StringBuilder(128); GetClassName(h, s, 128); return s.ToString(); }
+        // "record" now, "wait" for the game's window, or "" = nothing to do
+        internal static string RecDue303(double secsSincePress, bool gameInFront, bool recording) { return recording || double.IsNaN(secsSincePress) || secsSincePress < 0 || secsSincePress > recWait303 ? "" : gameInFront ? "record" : "wait"; }
+        internal static string RecName303(DateTime t, string hero, string map) { string n = t.ToString("yyyy-MM-dd HH-mm", CultureInfo.InvariantCulture) + " " + (hero + " " + map).Trim(); foreach (char c in System.IO.Path.GetInvalidFileNameChars()) n = n.Replace(c, ' '); return Regex.Replace(n, " +", " ").Trim(); }
+        // an unfinished recording of ours, left by a crash or a power cut: it can't be played. Never another program's file
+        internal static bool RecLeft303(string name, double hours) { return hours > 24 && Regex.IsMatch(name, @"^\d{4}-\d\d-\d\d \d\d-\d\d( .*)?\.mp4\.part$"); }
+        static string RecClock303(double s) { return (int)(s / 60) + ":" + ((int)s % 60).ToString("00"); }
+
+        void RecTimer303()
+        {
+            if (SelfTest || recTick303 != null || !Rec303.Supported) return; recTick303 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            recTick303.Tick += (s, e) => { try { RecTick303(); } catch (Exception ex) { HookError("recorder", ex); } }; recTick303.Start();
+        }
+        void RecTick303()
+        {
+            if (rec303 != null) { if (recText303 != null) recText303.Text = "● Recording " + RecClock303(rec303.Seconds); if (rec303.Seconds > recMax303) rec303.Stop(); return; }
+            string id = KeepFor303; var fg = GetForegroundWindow(); string due = id == "" ? "" : RecDue303(UnixNow() - J.N(cfg, "keep_from"), GameUp() && RecWindow303(WindowTitle(fg), ClassOf303(fg)), false);
+            if (due == "") { recTick303.Stop(); recTick303 = null; RenderLive(); } else if (due == "record") StartRec303(id, fg);
+        }
+        void StartRec303(string id, IntPtr window)
+        {
+            string dir = RecDir303; SetKeep303("");
+            try { System.IO.Directory.CreateDirectory(dir); if (new System.IO.DriveInfo(System.IO.Path.GetPathRoot(dir)).AvailableFreeSpace < 5L << 30) { SetLiveNote("Not recorded: less than 5 GB are free on that disk.", P.Orange); return; } }
+            catch (Exception ex) { SetLiveNote("Not recorded: " + ex.Message, P.Orange); return; }
+            try { foreach (var f in System.IO.Directory.GetFiles(dir, "*.mp4.part")) if (RecLeft303(System.IO.Path.GetFileName(f), (DateTime.Now - System.IO.File.GetLastWriteTime(f)).TotalHours)) System.IO.File.Delete(f); } catch (Exception ex) { HookError("recorder", ex); }
+            var v = J.G(ReplaySaved, id); double t = J.N(v, "t"); var when = t > 0 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t).ToLocalTime() : DateTime.Now; string hero = J.S(v, "hero"), nm = RecName303(when, hero == "" ? "" : HeroNameOf(hero), MapName(J.S(v, "map"))), path = System.IO.Path.Combine(dir, nm + ".mp4");
+            for (int i = 2; System.IO.File.Exists(path); i++) path = System.IO.Path.Combine(dir, nm + " (" + i + ").mp4");
+            var hw = new WindowInteropHelper(this).Handle; if (!recHook303) { recHook303 = true; HwndSource.FromHwnd(hw).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) => { if (msg == 0x0312 && w.ToInt64() == REC_HOTKEY_ID) { handled = true; StopRec303(); } return IntPtr.Zero; }); }
+            RegisterHotkeyText(hw, RecKey303, REC_HOTKEY_ID); recId303 = id; var q = RecQuality303(J.S(cfg, "record_quality")); var r = rec303 = new Rec303 { Lines = q[0], WantSound = J.S(cfg, "record_sound") != "False" }; r.Done += x => Dispatcher.BeginInvoke(new Action(() => EndRec303(x, path))); r.Start(window, path + ".part", q[1]); RenderLive();
+        }
+        void StopRec303() { if (rec303 != null) rec303.Stop(); }
+        // finished: the video gets its name only now, so a broken one is never taken for a good one
+        void EndRec303(Rec303 r, string path)
+        {
+            if (rec303 != r) return; rec303 = null; string id = recId303, part = path + ".part"; recId303 = ""; recText303 = null; try { UnregisterHotKey(new WindowInteropHelper(this).Handle, REC_HOTKEY_ID); } catch { }
+            try
+            {
+                if (r.Error != null || r.Seconds < 5) { if (System.IO.File.Exists(part)) System.IO.File.Delete(part); SetLiveNote(r.Error != null ? "The recording didn't work: " + r.Error : "Stopped right away, so nothing was kept.", P.Orange); return; }
+                System.IO.File.Move(part, path); TakeKeep303(id, path); if (r.WantSound && !r.Sound) PartyToast("Saved without sound: Windows didn't let Timestream record the game's sound.", P.Orange);
+            }
+            catch (Exception ex) { HookError("recorder", ex); SetLiveNote("The recording couldn't be saved: " + ex.Message, P.Orange); }
+        }
+        // closing Timestream while it records: the video is finished first
+        void QuitRec303() { var r = rec303; if (r == null) return; string p = r.Path; r.Stop(); if (r.Wait(8000)) EndRec303(r, p.Substring(0, p.Length - 5)); }
+        // the finished recording to take, or null: started at most 15 minutes before the button, a minute or longer, and untouched for 20 seconds
+        internal static Fight303.Clip KeepPick303(IEnumerable<Fight303.Clip> all, double from, double now, ICollection<string> used)
+        {
+            return all.Where(c => !double.IsNaN(c.From) && c.From > from - 900 && c.To > from && c.To - c.From >= 60 && now - c.To >= 20 && !used.Contains(c.Path)).OrderBy(c => c.To).FirstOrDefault();
+        }
+        // a recorder still has it open for writing: not finished
+        static bool Finished303(string path) { try { using (new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read)) return true; } catch (System.IO.IOException) { return false; } catch (UnauthorizedAccessException) { return false; } }
+        void KeepTick303()
+        {
+            if (rec303 != null || keepBusy303 || J.S(cfg, "keep_id") == "") return; RecTimer303(); string id = KeepFor303; if (id == "") { SetKeep303(""); RenderLive(); return; }
+            double from = J.N(cfg, "keep_from"); string own = ClipsDir303, vid = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+            var used = new HashSet<string>(ReplaySaved.Values.Select(x => J.S(x, "videoPath")).Where(x => x != ""), StringComparer.OrdinalIgnoreCase); keepBusy303 = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Fight303.Clip c = null; try { var l = Fight303.Scan(vid, vid, videoExt); if (own != "") l.AddRange(Fight303.Scan(own, vid, videoExt)); c = KeepPick303(l, from, UnixNow(), used); if (c != null && !Finished303(c.Path)) c = null; } catch (Exception ex) { HookError("save a replay", ex); }
+                Dispatcher.BeginInvoke(new Action(() => { keepBusy303 = false; if (c != null && KeepFor303 == id) TakeKeep303(id, c.Path); }));
+            });
+        }
+        void TakeKeep303(string id, string path)
+        {
+            string why; SetKeep303(""); if (AttachVideo(id, path, out why)) SetLiveNote("Replay saved with its game: " + System.IO.Path.GetFileName(path) + ". Keep the file where it is.", P.Green); else SetLiveNote(why, P.Orange);
+        }
+        // where the game starts in the attached video: the loading screen and the menus before it
+        double VideoStart303(string id, string path) { if (!string.Equals(path, VideoOf(id), StringComparison.OrdinalIgnoreCase)) return 0; double s = J.N(J.G(ReplaySaved, id), "videoStart"); return s > 0 ? s : 0; }
 
         // a time was clicked: seek your video, else copy the time + Replay ID for the in-game replay
         internal void ClickStamp(string id, string at)
@@ -93,9 +187,10 @@ namespace RivalsCompanion
             if (vid != "" && System.IO.File.Exists(vid))
             {
                 stampLast = "seek:" + sec; markHi = id + "|" + st;
-                if (!SelfTest) OpenReplayPlayer(id, vid, sec);
+                if (!SelfTest) OpenReplayPlayer(id, vid, sec + (int)VideoStart303(id, vid));
                 return;
             }
+            double inClip; var clip = vid == "" ? ClipAt303(id, sec, out inClip) : null; if (clip != null) { ClipAt303(id, sec, out inClip); stampLast = "clip:" + (int)inClip; markHi = id + "|" + st; if (!SelfTest) OpenReplayPlayer(id, clip.Path, (int)inClip); return; }   // 3.0.3: a recording from the folder you picked
             string code = CodeFor(id); if (code == "") code = J.S(J.G(ReplaySaved, id), "code");
             string text = st + (code != "" ? " · Replay ID " + code : "");
             stampLast = "copy:" + text; markHi = id + "|" + st;
@@ -142,8 +237,24 @@ namespace RivalsCompanion
             if (vid == "")
             {
                 var b = U.Button("▶ Attach my video", () => PickVideo(id)); b.Tag = "replay:attach";
-                b.ToolTip = "Your own recording of this game (for example from your recorder or Windows Game Bar). Only its path is kept; Timestream never copies it or looks in folders.";
+                b.ToolTip = "Your own recording of this game (for example from your recorder or Windows Game Bar). Only its path is kept; Timestream never copies it.";
                 row.Children.Add(b);
+                if (rec303 != null && recId303 == id)
+                {
+                    var w = recText303 = U.T("● Recording " + RecClock303(rec303.Seconds), 12, P.Red, FontWeights.SemiBold); w.Tag = "replay:recording"; w.VerticalAlignment = VerticalAlignment.Center; w.Margin = new Thickness(8, 0, 6, 0); row.Children.Add(w);
+                    row.Children.Add(U.Button("■ Stop (" + RecKey303 + ")", StopRec303));
+                }
+                else if (KeepFor303 == id)
+                {
+                    bool soon = Rec303.Supported && UnixNow() - J.N(cfg, "keep_from") <= recWait303;
+                    var w = U.T(soon ? "Play the replay in the game: recording starts when the game is in front, " + RecKey303 + " stops it." : "Waiting for your own recording of this replay…", 12, P.Yellow); w.TextWrapping = TextWrapping.Wrap; w.Tag = "replay:keeping"; w.VerticalAlignment = VerticalAlignment.Center; w.Margin = new Thickness(8, 0, 6, 0); row.Children.Add(w);
+                    row.Children.Add(U.Button("Cancel", () => { SetKeep303(""); RenderLive(); }));
+                }
+                else
+                {
+                    var k = U.Button("● Save this replay", () => StartKeep303(id)); k.Tag = "replay:keep"; k.Margin = new Thickness(8, 0, 0, 0);
+                    k.ToolTip = "The game keeps replays for the season only. Press this and play the replay in the game. Timestream records the game's window and sound, nothing else, into the folder set in Settings > Recording. Your own recorder works too: its finished video, a minute or longer, is attached."; row.Children.Add(k);
+                }
             }
             else
             {
@@ -243,6 +354,11 @@ namespace RivalsCompanion
             playB = new Button0(U.Button("❚❚", () => { if (playing) me.Pause(); else me.Play(); playing = !playing; ((TextBlock)FindText(playB.B)).Text = playing ? "❚❚" : "▶"; }));
             var ctl = U.Row(U.Button("−10 s", () => me.Position = me.Position - TimeSpan.FromSeconds(10)), playB.B, U.Button("+10 s", () => me.Position = me.Position + TimeSpan.FromSeconds(10)), bar, clock);
             ctl.Margin = new Thickness(-5, 8, 0, 6);
+            if (string.Equals(path, VideoOf(id), StringComparison.OrdinalIgnoreCase))
+            {
+                var sb = U.Button("Game starts here", () => { var v = J.G(ReplaySaved, id) as Dictionary<string, object>; if (v == null) return; v["videoStart"] = Math.Round(me.Position.TotalSeconds, 1); SaveReplays(); PartyToast("Set: the game starts at " + fmt(me.Position.TotalSeconds) + " in this video."); });
+                sb.ToolTip = "Press this when the match clock starts. The times in your notes then open the right moment."; ctl.Children.Add(sb);
+            }
             sp.Children.Add(new Border { Child = me, Background = Brushes.Black });
             sp.Children.Add(ctl);
             var marks = J.A(J.G(ReplaySaved, id), "marks").OrderBy(x => StampSec(J.S(x, "at"))).ToList();
@@ -253,7 +369,7 @@ namespace RivalsCompanion
                 {
                     string st = J.S(x, "at"), n = J.S(x, "n");
                     var c = U.Chip("⏱ " + st + "  " + (n.Length > 40 ? n.Substring(0, 40) + "…" : n), P.Text, P.Panel2, null, 11.5); c.Cursor = Cursors.Hand; c.Margin = new Thickness(0, 0, 6, 4);
-                    U.Click(c, () => { me.Position = TimeSpan.FromSeconds(StampSec(st)); me.Play(); playing = true; });
+                    U.Click(c, () => { me.Position = TimeSpan.FromSeconds(StampSec(st) + VideoStart303(id, path)); me.Play(); playing = true; });
                     ml.Children.Add(c);
                 }
                 sp.Children.Add(ml);

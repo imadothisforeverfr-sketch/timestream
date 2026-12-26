@@ -3,9 +3,9 @@
 //
 // build.py scores every saved Quick Play / Competitive game 0-100 (50 = a typical player of your role in your games) from its
 // per-10-minute stats and lists what moved the score most (drivers). Kills, deaths and assists come from every saved game;
-// final hits, damage, damage taken and healing only from games whose public RivalsVision match page update.py has read
+// final hits, damage, damage taken and healing from your own games (saved lines, your collector, replay files)
 // (data\match-stats.json, your own line plus per-role lobby averages, never names). This file only shows the numbers:
-//   STATS: the Impact Score card (average, wins vs losses, last 30 games, per hero, how well it agrees with RivalsVision)
+//   STATS: the Impact Score card (average, wins vs losses, last 30 games, per hero, how well it agrees with older saved ratings)
 //   STATS last game recap + MATCH tab "Last game" card: the game's score and its drivers.
 using System;
 using System.Collections.Generic;
@@ -21,7 +21,7 @@ namespace RivalsCompanion
     public partial class MainWindow
     {
         static readonly Dictionary<string, string> ieLabel = new Dictionary<string, string> {
-            { "k", "Kills" }, { "d", "Deaths" }, { "a", "Assists" }, { "fh", "Final hits" }, { "dmg", "Damage" }, { "tk", "Damage taken" },
+            { "k", "Kills" }, { "d", "Deaths" }, { "a", "Assists" }, { "fh", "Final hits" }, { "dmg", "Damage" }, { "tk", "Damage taken" }, { "acc", "Accuracy" },
             { "heal", "Healing" }, { "feed", "Damage without final hits" } };
 
         static Brush IeBrush(double s) { return double.IsNaN(s) ? (Brush)P.Dim : s >= 60 ? (Brush)P.Green : s < 40 ? (Brush)P.Red : P.Text; }
@@ -52,7 +52,7 @@ namespace RivalsCompanion
             // 1.6.0 beta check (user): never NaN / blank / a bare 0; say plainly when there are too few games
             if (double.IsNaN(n) || n < 1)
             {
-                var none = U.T("No scored games yet. Play a Quick Play or Competitive game, then press Update at the top.", 13.5, P.Dim);
+                var none = U.T("No scored games yet. Play a Quick Play or ranked game, then press Update at the top.", 13.5, P.Dim);
                 none.TextWrapping = TextWrapping.Wrap; sp.Children.Add(none);
                 var c0 = U.Card(sp); c0.Tag = "impact:card:none"; return c0;
             }
@@ -83,13 +83,13 @@ namespace RivalsCompanion
                 var lbl = U.T("oldest → newest (middle line = 50)", 11, P.Dim2); lbl.Margin = new Thickness(0, 0, 0, 4); sp.Children.Add(lbl);   // 1.6.3: own line, flush left
             }
             var trendEl = IeTrendLine(J.G(ie, "trend")); if (trendEl != null) sp.Children.Add(trendEl);   // 1.6.2: last 10 vs the 20 before
-            foreach (var re in J.A(ie, "roles").Take(3)) { var rl = IeRoleLine(re); if (rl != null) sp.Children.Add(rl); }   // 1.6.2: per role, per 10 min vs typical
+            var perRole = IeRolesBlock(ie); if (perRole != null) sp.Children.Add(perRole);
             if (J.G(ie, "session") != null) sp.Children.Add(IeSessionBlock(J.G(ie, "session")));   // 1.6.0: game-to-game swings of your latest session
             var hw = U.Wrap(); hw.Margin = new Thickness(0, 2, 0, 4);
             foreach (var e in J.A(ie, "heroes")) { var h = Get(J.S(e, "id")); if (h == null) continue; hw.Children.Add(U.Chip(h.Name + " " + sc(J.N(e, "v")) + " (" + J.N(e, "g") + ")", IeBrush(J.N(e, "v")), P.Panel2, null, 11.5)); }
             sp.Children.Add(hw);
             var bench = IeBenchLine(J.G(ie, "bench")); if (bench != null) sp.Children.Add(bench);   // 1.6.8 Phase 4
-            sp.Children.Add(InfoLine("Timestream scores each Quick Play and Competitive game itself: your kills, deaths and assists per 10 minutes, and, for the " + sN + " of these games whose public match page it has read, final hits, damage, damage taken and healing too. "
+            sp.Children.Add(InfoLine("Timestream scores each Quick Play and ranked game itself: your kills, deaths and assists per 10 minutes, and, for the " + sN + " of these games with a full stat line, final hits, damage, damage taken and healing too. "
                 + "Each is compared with what players of the same role did in your own games' lobbies; dealing lots of damage with few final hits costs extra. 50 is typical, 75+ is a big game, under 25 a rough one. "
                 + "The game has no official formula. Fights, setups and saves show in a game's full review.",
                 "ⓘ how the Impact Score works", new Thickness(0)));
@@ -121,7 +121,33 @@ namespace RivalsCompanion
             Func<string, string, string> one = (k, lab) => { double y = J.N(you, k), b = J.N(typ, k); return double.IsNaN(y) ? "" : F1s(y) + " " + lab + (double.IsNaN(b) ? "" : " (typical " + F1s(b) + ")"); };
             var parts = new[] { one("k", "kills"), one("d", "deaths"), one("a", "assists") }.Where(x => x != "").ToArray();
             if (parts.Length == 0) return "";
-            return role + ", " + g + (g == 1 ? " game" : " games") + ": " + string.Join(", ", parts) + " per 10 min · Impact Score " + J.S(r, "ie");
+            return role + ", " + g + (g == 1 ? " game" : " games") + ": " + string.Join(", ", parts) + " per 10 min";
+        }
+        // 3.0.3 (user, 2026-12-26: "add impact per role"): your average per role, all three side by side, in wins and in losses
+        internal static string IeRoleSub(object r)
+        {
+            double g = J.N(r, "g"), w = J.N(r, "w"), win = J.N(r, "win"), loss = J.N(r, "loss");
+            if (double.IsNaN(g) || g < 1) return "Shows from 3 games";
+            var ab = new[] { double.IsNaN(win) ? "" : Math.Round(win) + " in wins", double.IsNaN(loss) ? "" : Math.Round(loss) + " in losses" }.Where(x => x != "").ToArray();
+            return g + (g == 1 ? " game" : " games") + (double.IsNaN(w) ? "" : ", " + w + " won") + (ab.Length == 0 ? "" : "\n" + string.Join(", ", ab)) + (g < 10 ? "\nSettles from 10 games" : "");
+        }
+        UIElement IeRolesBlock(object ie)
+        {
+            var rows = J.A(ie, "roles"); if (rows.Length == 0) return null;
+            var sp = new StackPanel { Margin = new Thickness(0, 10, 0, 4), Tag = "impact:roles" };
+            var head = U.Row(U.T("IMPACT PER ROLE  ", 11.5, P.Dim, FontWeights.Bold), U.T("your last 60 scored games", 11.5, P.Dim2)); head.Margin = new Thickness(0, 0, 0, 6); sp.Children.Add(head);
+            var tiles = new UniformGrid { Columns = 3 };
+            foreach (var role in new[] { "Vanguard", "Duelist", "Strategist" })
+            {
+                var r = rows.FirstOrDefault(x => J.S(x, "r") == role); double v = J.N(r, "ie");
+                var t = Tile(role.ToUpperInvariant(), double.IsNaN(v) ? "—" : Math.Round(v).ToString(CultureInfo.InvariantCulture), IeBrush(v), null, double.IsNaN(v) ? double.NaN : v / 100, IeBar(double.IsNaN(v) ? 50 : v));
+                var sub = U.T(IeRoleSub(r), 11.5, P.Dim); sub.TextWrapping = TextWrapping.Wrap; ((StackPanel)t.Child).Children.Add(sub);
+                t.Tag = "impact:role:" + role.ToLowerInvariant(); t.ToolTip = "50 is a typical " + role + " in your own games. A game counts for the role you played most in it.";
+                tiles.Children.Add(t);
+            }
+            sp.Children.Add(tiles);
+            foreach (var re in rows.Take(3)) { var rl = IeRoleLine(re); if (rl != null) sp.Children.Add(rl); }   // 1.6.2: per 10 min vs typical
+            return sp;
         }
         UIElement IeRoleLine(object r)
         {
@@ -150,7 +176,7 @@ namespace RivalsCompanion
             string line = IeSessionLine(se); if (line == "") return sp;
             double from = J.N(se, "from"), to = J.N(se, "to");
             var ep = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-            string when = double.IsNaN(from) ? "" : ep.AddSeconds(from).ToLocalTime().ToString("MMM d, HH:mm", CultureInfo.InvariantCulture) + (double.IsNaN(to) ? "" : "–" + ep.AddSeconds(to).ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture));
+            string when = !DateOk303(from) ? "" : ep.AddSeconds(from).ToLocalTime().ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture) + (!DateOk303(to) ? "" : "–" + ep.AddSeconds(to).ToLocalTime().ToString("h:mm tt", CultureInfo.InvariantCulture));
             sp.Children.Add(U.Row(U.T("LATEST SESSION  ", 11.5, P.Dim, FontWeights.Bold), U.T(when, 11.5, P.Dim2)));
             double avg = J.N(se, "avg"), us = J.N(se, "usual");
             var tb = U.T(line, 13, double.IsNaN(us) ? P.Text : avg >= us + 3 ? (Brush)P.Green : avg <= us - 3 ? (Brush)P.Red : P.Text); tb.TextWrapping = TextWrapping.Wrap; sp.Children.Add(tb);
@@ -158,7 +184,7 @@ namespace RivalsCompanion
             {
                 string k = J.S(e, "k"), lab; if (!ieLabel.TryGetValue(k, out lab)) lab = k;
                 bool good = J.S(e, "good") == "True";
-                sp.Children.Add(U.T((good ? "▲ " : "▼ ") + lab + " per 10 min: " + J.N(e, "r").ToString("0.0#", CultureInfo.InvariantCulture) + "× what your role usually does, over " + J.N(e, "n") + " games", 12.5, good ? P.Green : P.Red));
+                sp.Children.Add(U.T((good ? "▲ " : "▼ ") + lab + " per 10 min: " + J.N(e, "r").ToString("0.0", CultureInfo.InvariantCulture) + "× what your role usually does, over " + J.N(e, "n") + (J.N(e, "n") == 1 ? " game" : " games"), 12.5, good ? P.Green : P.Red));
             }
             sp.ToolTip = "Games less than 45 minutes apart count as one session. This compares whole games, not rounds.";
             return new Border { Child = sp, Tag = "impact:session" };
@@ -208,27 +234,21 @@ namespace RivalsCompanion
         UIElement MatchLastGameCard()
         {
             var mi = J.G(D, "mine"); var r = J.G(mi, "recap"); var g = J.G(r, "ie");
-            bool wait = LivePostPending;
             if (g == null)
             {
-                if (!wait && !uidOk.IsMatch(J.S(cfg, "player_id"))) return null;
-                var e = U.Col(U.Section("Last game"), U.T(wait ? LivePostWaitText() : "No game with an Impact Score saved yet. Your next game shows here once it's in your match list.", 13, wait ? P.Yellow : P.Dim));
+                if (!uidOk.IsMatch(J.S(cfg, "player_id"))) return null;
+                var e = U.Col(U.Section("Last game"), U.T("No game with an Impact Score saved yet. Your next game shows here once it's in your match list.", 13, P.Dim));
                 U.Kid<TextBlock>(e, 1, k => k.TextWrapping = TextWrapping.Wrap);
-                var ec = U.Card(e); ec.Tag = wait ? "impact:last:waiting" : "impact:last:none"; return ec;
+                var ec = U.Card(e); ec.Tag = "impact:last:none"; return ec;
             }
             var s = new StackPanel();
-            if (wait)
-            {
-                var wt = U.T(LivePostWaitText() + " Below: the game before it.", 13, P.Yellow, FontWeights.SemiBold); wt.TextWrapping = TextWrapping.Wrap;
-                wt.Margin = new Thickness(0, 0, 0, 8); wt.Tag = "impact:last:waiting"; s.Children.Add(wt);
-            }
             string hid = J.S(r, "hero"); var hero = hid.Length >= 4 ? Get(hid.Substring(0, 4)) : null;
             bool won = J.S(r, "win") == "True";
             s.Children.Add(U.Section("Why this Impact Score", won ? (Brush)P.G(0, "#38A877", "#4CCB92") : P.G(0, "#C84A62", "#F2636F")));
             var top = U.Row();
             if (hero != null) { var av = U.Avatar(hero, 34); av.Margin = new Thickness(0, 0, 10, 0); top.Children.Add(av); }
             top.Children.Add(U.Col(U.H((won ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant()) + (hero != null ? " · " + hero.Name : "") + "   " + F1(J.N(r, "k")) + "/" + F1(J.N(r, "d")) + "/" + F1(J.N(r, "a")), 17, won ? P.Green : P.Red),
-                U.T(J.S(r, "mode") + " · " + J.S(r, "map") + " · " + Math.Round(J.N(r, "dur") / 60) + " min · " + WhenOf(J.N(r, "t")), 12, P.Dim)));
+                U.T(ModeName(J.S(r, "mode")) + " · " + MapName(J.S(r, "map")) + " · " + Mins303(r) + " · " + WhenOf(J.N(r, "t")), 12, P.Dim)));
             if (J.S(g, "uid") != "") { var pc = PartyChip(J.S(g, "uid"), J.S(r, "map"), J.N(r, "t"), () => Show("match")); pc.VerticalAlignment = VerticalAlignment.Top; pc.Margin = new Thickness(12, 4, 0, 0); top.Children.Add(pc); }   // 1.6.7
             s.Children.Add(top);
             s.Children.Add(ImpactGameBlock(g, true));
@@ -236,12 +256,11 @@ namespace RivalsCompanion
             s.Children.Add(LastGamePills(r, g));                            // 1.6.5: quick stat pills
             string uid = J.S(g, "uid");
             var acts = U.Row(); acts.Margin = new Thickness(-5, 8, 0, 0);
-            if (uid != "" && RvLiveOn) acts.Children.Add(U.Button("▸ Scoreboard", () => { LoadBoard(uid, true); ShowAt("match", "live:recent"); }));
             acts.Children.Add(U.Button("Copy recap", () => { try { Clipboard.SetText(LastGameRecapText(r, g, hero)); SetLiveNote("Recap copied.", P.Green); RenderLive(); } catch (Exception ex) { HookError("recap copy", ex); } }));
             if (uid != "") acts.Children.Add(U.Button(momentOpen ? "▾ + Moment" : "+ Moment", () => { momentOpen = !momentOpen; Show("match"); }));
             s.Children.Add(acts);
             if (uid != "") s.Children.Add(MomentsBlock(uid, g));             // 1.6.5 Tier 2
-            s.Children.Add(SrcLine("Timestream's Impact Score from your saved match" + (J.S(g, "src") == "stats" ? " and its public RivalsVision match page" : J.S(g, "src") == "ocr" ? " and your own end-of-match screen" : "") + "; You > Stats has the details"));
+            s.Children.Add(SrcLine("Timestream's Impact Score from your saved match" + (J.S(g, "src") == "stats" ? "" : J.S(g, "src") == "ocr" ? " and your own end-of-match screen" : "") + "; You > Stats has the details"));
             var c = U.Card(s); c.Tag = "impact:last"; return c;
         }
 
@@ -266,11 +285,10 @@ namespace RivalsCompanion
         string MomentsPath { get { return momentsPathTest ?? System.IO.Path.Combine(root, "data", "moments.json"); } }
         Dictionary<string, object> LoadMoments() { try { return System.IO.File.Exists(MomentsPath) ? (ReadJson(MomentsPath) ?? new Dictionary<string, object>()) : new Dictionary<string, object>(); } catch { return new Dictionary<string, object>(); } }
         internal static int MomentPoints(string k) { var e = MomentKinds.FirstOrDefault(x => x[0] == k); return e == null ? 0 : int.Parse(e[2]); }
-        // points the moments add: yours (from moments.json now, so an edit shows at once) + RivalsVision's review moments (from the build), capped
-        internal static int MomentDelta(IEnumerable<object> mine, IEnumerable<object> rvList)
+        // points your moments add (from moments.json now, so an edit shows at once), capped
+        internal static int MomentDelta(IEnumerable<object> mine)
         {
-            var my = (mine ?? new object[0]).ToList();   // 1.6.8 Phase 5: your own moments replace RivalsVision's (theirs count only when you logged none)
-            int d = my.Sum(x => MomentPoints(J.S(x, "k"))) + (my.Count > 0 ? 0 : (rvList ?? new object[0]).Where(x => J.S(x, "src") == "rv").Sum(x => (int)J.N(x, "p")));
+            int d = (mine ?? new object[0]).Sum(x => MomentPoints(J.S(x, "k")));
             return Math.Max(-MomentCap, Math.Min(MomentCap, d));
         }
         // 1.6.8 Phase 4: how far to trust this game's score (build.py ie_conf: data completeness + sample size) and what it was measured against
@@ -303,7 +321,7 @@ namespace RivalsCompanion
         {
             string src = J.S(g, "src");
             var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0); w.Tag = "impact:tier";
-            string t1 = src == "stats" ? "FROM THE MATCH PAGE" : src == "ocr" ? "FROM YOUR SCREEN" : "KILLS, DEATHS, ASSISTS ONLY";   // 1.6.8: confidence has its own badge
+            string t1 = src == "stats" ? "FROM THE SCOREBOARD" : src == "ocr" ? "FROM YOUR SCREEN" : "KILLS, DEATHS, ASSISTS ONLY";   // 1.6.8: confidence has its own badge
             var c1 = U.Chip(t1, src == "stats" ? (Brush)P.Green : src == "ocr" ? P.Yellow : P.Dim, P.Panel2, P.Line, 11.5);
             c1.ToolTip = "Your numbers per 10 minutes next to other players of your role in your own games. Fewer deaths means a higher score. " + (src == "kda" ? "Read the end-of-match screen or add a replay file for the full stat line." : "");
             w.Children.Add(c1);
@@ -327,12 +345,13 @@ namespace RivalsCompanion
                 add((J.N(dv, "x") >= 1000 ? (J.N(dv, "x") / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k" : F1s(J.N(dv, "x"))) + (J.S(dv, "k") == "dmg" ? " damage" : " healing") + " / 10 min");
             return w;
         }
+        static string DrvWord303(string k) { switch (k) { case "k": return "kills"; case "d": return "deaths"; case "a": return "assists"; case "dmg": return "damage"; case "heal": return "healing"; case "fh": return "final hits"; case "tk": return "damage taken"; default: return k; } }
         internal static string LastGameRecapText(object r, object g, Hero hero)
         {
             string res = J.S(r, "win") == "True" ? "WIN" : J.S(r, "out") == "loss" ? "LOSS" : J.S(r, "out").ToUpperInvariant();
-            var drv = J.A(g, "drv").Take(3).Select(x => (J.N(x, "p") >= 0 ? "▲ " : "▼ ") + J.S(x, "k")).ToArray();
-            return res + (hero != null ? " · " + hero.Name : "") + " · " + F1s(J.N(r, "k")) + "/" + F1s(J.N(r, "d")) + "/" + F1s(J.N(r, "a")) + " · " + J.S(r, "map") + " · " + J.S(r, "mode")
-                + " · " + Math.Round(J.N(r, "dur") / 60) + " min · Impact " + J.S(g, "s") + "/100" + (J.G(g, "sm") != null ? " (with moments " + J.S(g, "sm") + ")" : "")
+            var drv = J.A(g, "drv").Take(3).Select(x => (J.N(x, "p") >= 0 ? "▲ " : "▼ ") + DrvWord303(J.S(x, "k"))).ToArray();
+            return res + (hero != null ? " · " + hero.Name : "") + " · " + F1s(J.N(r, "k")) + "/" + F1s(J.N(r, "d")) + "/" + F1s(J.N(r, "a")) + " · " + MapName(J.S(r, "map")) + " · " + ModeName(J.S(r, "mode"))
+                + " · " + Mins303(r) + " · Impact " + J.S(g, "s") + "/100" + (J.G(g, "sm") != null ? " (with moments " + J.S(g, "sm") + ")" : "")
                 + (drv.Length > 0 ? " · " + string.Join(", ", drv) : "") + " — Timestream";
         }
         // 1.6.8 Phase 5: HOW YOU DIE, from your own tags only (build.py death_causes: moments + death causes on your replay notes)
@@ -360,7 +379,7 @@ namespace RivalsCompanion
                 var foot = U.T(top != "" && DeathTips.TryGetValue(top, out tip) ? "Most often: " + MomentLabel(top).Replace("Death: ", "") + ". " + tip
                     : g + (g == 1 ? " game" : " games") + " tagged, need " + (min - g) + " more before Timestream names your most common cause.", 12.5, top != "" ? P.Yellow : P.Dim);
                 foot.TextWrapping = TextWrapping.Wrap; foot.Margin = new Thickness(0, 6, 0, 0); foot.Tag = "deaths:foot"; sp.Children.Add(foot);
-                sp.Children.Add(U.T(J.N(dz, "n") + " deaths tagged in " + g + (g == 1 ? " game" : " games") + ". Your tags replace RivalsVision's review moments in the Impact Score.", 11.5, P.Dim2));
+                sp.Children.Add(U.T(J.N(dz, "n") + " deaths tagged in " + g + (g == 1 ? " game" : " games") + ". They count in the Impact Score too.", 11.5, P.Dim2));
             }
             var card = U.Card(sp); card.Tag = "mine:deaths"; return card;
         }
@@ -368,11 +387,10 @@ namespace RivalsCompanion
         {
             var box = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Tag = "impact:moments" };
             var mineList = J.A(LoadMoments(), uid).ToList();
-            var rv = J.A(J.G(g, "mom"), "list").Where(x => J.S(x, "src") == "rv").ToList();
-            if (mineList.Count + rv.Count > 0)
+            if (mineList.Count > 0)
             {
-                int dlt = MomentDelta(mineList, rv); double s0 = J.N(g, "s");
-                var head = U.T("With moments: " + Math.Max(0, Math.Min(100, s0 + dlt)) + " / 100 (" + (dlt >= 0 ? "+" : "−") + Math.Abs(dlt) + " from " + (mineList.Count + rv.Count) + (mineList.Count + rv.Count == 1 ? " moment" : " moments") + ", capped at ±" + MomentCap + ")", 13, dlt >= 0 ? P.Green : P.Red, FontWeights.SemiBold);
+                int dlt = MomentDelta(mineList); double s0 = J.N(g, "s");
+                var head = U.T("With moments: " + Math.Max(0, Math.Min(100, s0 + dlt)) + " / 100 (" + (dlt >= 0 ? "+" : "−") + Math.Abs(dlt) + " from " + mineList.Count + (mineList.Count == 1 ? " moment" : " moments") + ", capped at ±" + MomentCap + ")", 13, dlt >= 0 ? P.Green : P.Red, FontWeights.SemiBold);
                 box.Children.Add(head);
                 for (int i = 0; i < mineList.Count; i++)
                 {
@@ -382,11 +400,6 @@ namespace RivalsCompanion
                         + (EventSwing.ContainsKey(k) && EventSwing[k] != 0 ? "  · " + SwingText(k) : ""), 12.5, P.Text));   // 1.6.8 Phase 6: estimated win swing
                     var del = U.T("  ✕ remove", 11.5, P.Dim2); Link(del, "Remove this moment", () => SaveMoment(uid, null, idx)); row.Children.Add(del);
                     box.Children.Add(row);
-                }
-                foreach (var x in rv)
-                {
-                    double pts = J.N(x, "p");
-                    box.Children.Add(U.T((J.S(x, "at") != "" ? J.S(x, "at") + "  " : "") + J.S(x, "n") + "  " + (mineList.Count > 0 ? "(RivalsVision review, not counted: yours replace it)" : (pts > 0 ? "+" + pts : pts < 0 ? "−" + (-pts) : "0") + "  (RivalsVision review)"), 12.5, P.Dim));
                 }
             }
             if (momentOpen)

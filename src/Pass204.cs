@@ -63,9 +63,10 @@ namespace RivalsCompanion
             var worst = sig.OrderBy(s => s.Gap).FirstOrDefault(); var best = sig.OrderByDescending(s => s.Gap).FirstOrDefault();
             // the collector's event digest: openings, fights, ult value (no times, counts only)
             var ev = J.G(rec.Inbox, "ev");
-            double ok = J.N(ev, "ok"), od = J.N(ev, "od"), fr = J.N(ev, "fr"), fw = J.N(ev, "fw"), ultU = J.N(ev, "ultU"), ultHit = J.N(ev, "ultHit");
+            // 3.0.3: the fights' real first kill, both teams (First303). ev.ok / ev.od are your own first event in a fight, which can come after someone else's
+            var f3 = First303.Read(new object[] { rec.Inbox }); double ok = f3.Games == 1 ? f3.Kill.N : double.NaN, od = f3.Games == 1 ? f3.Death.N : double.NaN, fr = J.N(ev, "fr"), fw = J.N(ev, "fw"), ultU = J.N(ev, "ultU"), ultHit = J.N(ev, "ultHit");
             bool openLeak = !double.IsNaN(od) && !double.IsNaN(ok) && od >= 2 && od > ok;
-            if (!double.IsNaN(od) && !double.IsNaN(ok)) r.Signals.Add("Openings " + ok + " first kills / " + od + " first deaths (collector)");
+            if (!double.IsNaN(od) && !double.IsNaN(ok)) r.Signals.Add("First kill of a fight: yours " + ok + ", you died first " + od + " (collector)");
             if (!double.IsNaN(fr) && fr > 0) r.Signals.Add("Fights won " + fw + " of " + fr + " (collector)");
             if (!double.IsNaN(ultU) && ultU > 0 && !double.IsNaN(ultHit)) r.Signals.Add("Ults with a kill " + ultHit + " of " + ultU + " (collector)");
             double lb = rec.CtxOr("lossesBefore"), l3 = rec.CtxOr("ieLast3"), ieAll = rec.CtxOr("ieAll"), ie = rec.Impact, ieU = rec.CtxOr("ieUsual");
@@ -100,7 +101,7 @@ namespace RivalsCompanion
                 case "fh": dir.Add("Finish kills: switch to the enemy under 30% health instead of spreading damage (" + N1(worst.Mine) + " final hits vs " + N1(worst.Base) + " per 10 min)."); break;
                 case "heal": dir.Add("Heal first: keep healing whoever is taking damage; shoot only when everyone is over 70% (" + N1(worst.Mine) + " vs " + N1(worst.Base) + " per 10 min)."); break;
                 case "tk": dir.Add("Take more space as " + hn + ": stand in front so the enemy shoots you, not your backline (" + N1(worst.Mine) + " vs " + N1(worst.Base) + " damage taken per 10 min)."); break;
-                case "open": dir.Add("Stop dying first: hold the first duel until a teammate is with you (first death in " + od + " fights)."); break;
+                case "open": dir.Add("Stop dying first: hold the first duel until a teammate is with you (you were the first to die in " + od + " fights)."); break;
                 default:
                     if (best != null && best.Gap > 0) dir.Add("Keep what worked: " + (best.Key == "deaths" ? "you died " + Math.Round(best.Gap * 100) + "% less than " : best.Name.ToLowerInvariant() + " was " + Math.Round(best.Gap * 100) + "% over ") + best.BaseLabel + "; play the next game the same way.");
                     break;
@@ -171,7 +172,7 @@ namespace RivalsCompanion
         }
         // the collector's saved line fills what the match page / screen read didn't (never overwrites)
         static readonly string[][] InboxToMe204 = {
-            new[] { "dmg", "damageDealt" }, new[] { "heal", "healingGiven" }, new[] { "tk", "damageTaken" }, new[] { "blk", "damageBlocked" },
+            new[] { "dmg", "damageDealt" }, new[] { "heal", "healingGiven" }, new[] { "tk", "damageTaken" },
             new[] { "fh", "finalHits" }, new[] { "acc", "accuracy" }, new[] { "hr", "healingReceived" }, new[] { "br", "damageBoostReceived" } };
         internal static void FillFromInbox204(LocalTimelineRecord rec)
         {
@@ -230,7 +231,7 @@ namespace RivalsCompanion
                 foreach (var k in new[] { "dmg", "heal", "tk", "fh", "acc" }) { double v = J.N(ln, k); if (!double.IsNaN(v)) me[k] = k == "acc" && v > 1 ? v / 100 : v; }
                 dur = J.N(inboxEntry, "dur");
                 string kind = J.S(inboxEntry, "kind");
-                prov = "From your collector file" + (kind != "" ? " (" + kind + ")" : "") + ": your own line only. Lobby averages need your match page, so the bars show your number alone.";
+                prov = J.S(inboxEntry, "name") == Own303.Source ? "From the scoreboard Timestream read. It doesn't show damage taken or final hits." : "From your collector file" + (kind != "" ? " (" + kind + ")" : "") + ".";
                 return me;
             }
             if (string.IsNullOrEmpty(id)) return null;
@@ -256,7 +257,7 @@ namespace RivalsCompanion
             var s = new StackPanel { Tag = "coach:map2d:pace", Margin = new Thickness(0, 4, 0, 0) };
             var head = U.Wrap();
             var ht = U.T("PACE", 10.5, P.Dim2, FontWeights.Bold); ht.Margin = new Thickness(0, 0, 8, 0); ht.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(ht);
-            var lg = U.T(evs.Count > 0 ? "each slice is " + Math.Round(w) + " s; colour = what your markers say (red deaths, yellow ults, blue rounds, green kills); click = jump there" : "each slice is " + Math.Round(w) + " s; no markers yet, so slices only step your recording", 10.5, P.Dim2);
+            var lg = U.T(evs.Count > 0 ? "each slice is " + Math.Round(w) + " s; color = what your markers say (red deaths, yellow ults, blue rounds, green kills); click = jump there" : "each slice is " + Math.Round(w) + " s; no markers yet, so slices only step your recording", 10.5, P.Dim2);
             lg.VerticalAlignment = VerticalAlignment.Center; lg.TextWrapping = TextWrapping.Wrap; head.Children.Add(lg);
             s.Children.Add(head);
             var g = new Grid { Height = 22, Margin = new Thickness(0, 3, 0, 0) };
@@ -334,14 +335,14 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ 3. RANKED PLAN: your rank first, the estimate as calibration
-        internal static string RankFromScore204(double score) { return double.IsNaN(score) || score < 3000 ? "" : RankName((int)Math.Floor((score - 3000) / 100) + 1); }
+        internal static string RankFromScore204(double score) { return double.IsNaN(score) || score < 3000 ? "" : RankName(Math.Min(TopLevel - 1, (int)Math.Floor((score - 3000) / 100) + 1)); }
         internal static double SureWeight204(string sure) { return sure == "high" ? 0.75 : sure == "medium" ? 0.5 : sure == "low" ? 0.25 : 0.1; }
         internal static string CalibrationText204(object m)
         {
             if (m == null) return "";
             string sure = J.S(m, "sure"); double est = J.N(m, "est"), sc = J.N(m, "score");
             string dir = double.IsNaN(est) || double.IsNaN(sc) ? "" : est > sc + 25 ? "a little above your rank" : est < sc - 25 ? "a little below your rank" : "at your rank";
-            return "Estimated rating: " + J.S(m, "estRank") + " (" + J.S(m, "loRank") + " to " + J.S(m, "hiRank") + ", " + (sure == "" ? "rough" : sure) + " estimate)"
+            return "Local estimate: " + J.S(m, "estRank") + " (" + J.S(m, "loRank") + " to " + J.S(m, "hiRank") + ", " + (sure == "" ? "rough" : sure) + " estimate)"
                 + (dir != "" ? ": your games pace " + dir + "." : ".") + " It never replaces your rank.";
         }
         FrameworkElement RankHeadline204(object mi)
@@ -386,6 +387,8 @@ namespace RivalsCompanion
             foreach (var x in J.A(se, "qp")) take(x, "qp");
             var gh = J.G(J.G(J.G(D, "player"), "grind18"), "heroes") as Dictionary<string, object>;
             if (gh != null) foreach (var kv in gh) { var h = Get(kv.Key); if (h == null) continue; take(new Dictionary<string, object> { { "id", kv.Key }, { "n", h.Name }, { "role", h.Role }, { "g", J.N(kv.Value, "g") } }, "18v18"); }
+            // 3.0.3: heroes you pinned, or that another season put in your pool, are in your pool here too
+            foreach (var id in pool) { PoolRow204 r; var h = Get(id); if (o.TryGetValue(id, out r)) r.Pool = true; else if (h != null) o[id] = new PoolRow204 { Id = id, Name = h.Name, Role = h.Role, Pool = true }; }
             return o.Values.ToList();
         }
         internal List<string[]> MetaCross204()   // {kind, text}
@@ -396,7 +399,7 @@ namespace RivalsCompanion
             // comfort swaps: a pool hero below A with a same sub-role hero in S / BIS
             foreach (var r in mine.OrderByDescending(x => x.G))
             {
-                var h = Get(r.Id); if (h == null || TierRank204(h.Tier) <= 2) continue;
+                var h = Get(r.Id); if (h == null || r.G == 0 || TierRank204(h.Tier) <= 2) continue;
                 var alt = heroes.Where(x => x.Id != h.Id && x.Role == h.Role && x.Sub != "" && x.Sub == h.Sub && TierRank204(x.Tier) <= 1).OrderBy(x => TierRank204(x.Tier)).ToList();
                 if (alt.Count == 0) alt = heroes.Where(x => x.Id != h.Id && x.Role == h.Role && TierRank204(x.Tier) <= 1).OrderBy(x => TierRank204(x.Tier)).Take(2).ToList();
                 if (alt.Count == 0) continue;
@@ -409,7 +412,7 @@ namespace RivalsCompanion
             foreach (var r in mine)
             {
                 var h = Get(r.Id); if (h == null) continue; double mg = J.N(J.G(h.Raw, "meta"), "g");
-                if (!double.IsNaN(mg) && mg < 300) o.Add(new[] { "sample", h.Name + ": the tier list rates it from only " + mg + " games; treat " + h.Tier + " as a guess." });
+                if (!HotOn303 && !double.IsNaN(mg) && mg < 300) o.Add(new[] { "sample", h.Name + ": the tier list rates it from only " + mg + " games; treat " + h.Tier + " as a guess." });
                 if (r.Ranked > 0 && r.Ranked < 5) o.Add(new[] { "sample", h.Name + ": " + r.Ranked + " ranked " + (r.Ranked == 1 ? "game" : "games") + " this season; your ranked win rate on it means little before 5." });
             }
             // role gaps: no pool hero at A or better in a role
@@ -478,6 +481,8 @@ namespace RivalsCompanion
                 var r3 = new LocalTimelineRecord { Result = "loss", DurationSec = 600, Role = "Duelist" }; r3.Me["kills"] = 12.0; r3.Me["deaths"] = 6.0; r3.Me["assists"] = 2.0;
                 r3.Ctx["usualD10"] = 6.0; r3.Ctx["usualK10"] = 12.0; r3.Ctx["usualA10"] = 2.0;
                 r3.Inbox = new Dictionary<string, object> { { "k", 12.0 }, { "ev", new Dictionary<string, object> { { "ok", 1.0 }, { "od", 4.0 } } }, { "ln", new Dictionary<string, object> { { "dmg", 15000.0 } } } };
+                if (CoachRead204.Build(r3).Headline.Contains("died first")) throw new Exception("your own first death in a fight was called the fight's first");
+                r3.Inbox = M206("k", 12.0, "ln", M206("dmg", 15000.0), "lob", L206(M206("s", 1, "me", 1), M206("s", 0)), "kl", L206(L206(10, -1, 1, 0), L206(60, -1, 1, 0), L206(120, -1, 1, 0), L206(200, -1, 1, 0), L206(300, 1, 0, 1), L206(305, -1, 1, 0)), "ft", L206(M206("s", 10, "e", 12, "w", 0), M206("s", 60, "e", 62, "w", 0), M206("s", 120, "e", 122, "w", 0), M206("s", 200, "e", 202, "w", 0), M206("s", 300, "e", 310, "w", 1)));
                 FillFromInbox204(r3);
                 if (r3.MeNum("damageDealt") != 15000 || r3.MeNum("kills") != 12 || !r3.Sources.Contains("your collector file")) throw new Exception("inbox fill");
                 var rd3 = CoachRead204.Build(r3); if (!rd3.Headline.Contains("died first in 4")) throw new Exception("openings: " + rd3.Headline);
@@ -498,7 +503,7 @@ namespace RivalsCompanion
                 if (SynthMe204(null, new Dictionary<string, object> { { "k", 1.0 } }, out prov, out du) != null) throw new Exception("K/D/A-only entry is not a stat line");
                 if (RankFromScore204(3876) != "Gold I" || RankFromScore204(3900) != "Platinum III" || RankFromScore204(double.NaN) != "") throw new Exception("rank from score: " + RankFromScore204(3876));
                 var ct = CalibrationText204(new Dictionary<string, object> { { "sure", "low" }, { "est", 3950.0 }, { "score", 3876.0 }, { "estRank", "Platinum III" }, { "loRank", "Gold I" }, { "hiRank", "Platinum II" } });
-                if (!ct.StartsWith("Estimated rating: Platinum III") || !ct.Contains("low estimate") || !ct.Contains("above your rank")) throw new Exception("calibration: " + ct);
+                if (!ct.StartsWith("Local estimate: Platinum III") || !ct.Contains("low estimate") || !ct.Contains("above your rank")) throw new Exception("calibration: " + ct);
                 if (TierRank204("BIS") != 0 || TierRank204("s") != 1 || TierRank204("?") != 9) throw new Exception("tier order");
                 if (D != null && J.G(D, "pool") != null) { var mc = MetaCross204(); if (mc.Any(x => x.Length != 2 || string.IsNullOrEmpty(x[1]))) throw new Exception("meta cross rows"); }
             });

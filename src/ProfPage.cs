@@ -29,8 +29,8 @@ namespace RivalsCompanion
     public partial class MainWindow
     {
         // ------------------------------------------------------------ manual proficiency levels
-        // RivalsVision's proficiency can be days old. A level typed here (state.json "profManual": hero id -> {lv, at}) is shown instead of the
-        // source level until RivalsVision's own level reaches it. It is merged into the loaded data in memory only: data.json is never changed.
+        // the old profile page's proficiency can be days old. A level typed here (state.json "profManual": hero id -> {lv, at}) is shown instead of the
+        // source level until the old profile page's own level reaches it. It is merged into the loaded data in memory only: data.json is never changed.
         int ProfMaxLv()
         {
             int m = 70;
@@ -64,7 +64,7 @@ namespace RivalsCompanion
                 if (double.IsNaN(ml) || ml < 1) { man.Remove(id); dropped = true; continue; }
                 var x = list.FirstOrDefault(e => J.S(e, "id") == id) as Dictionary<string, object>;
                 double src = x == null ? 0 : J.N(x, "lv"); if (double.IsNaN(src)) src = 0;
-                if (src >= ml) { man.Remove(id); dropped = true; continue; }   // RivalsVision caught up: its level wins again
+                if (src >= ml) { man.Remove(id); dropped = true; continue; }   // the read level caught up: it wins again
                 int lv = (int)Math.Min(ml, ProfMaxLv()); string tier = TierOfLevel(lv);
                 if (x == null) { x = new Dictionary<string, object> { { "id", id } }; list.Add(x); }
                 x["srcLv"] = src; x["lv"] = lv; x["t"] = tier == "" ? J.S(x, "t") : tier; x["man"] = true;
@@ -72,7 +72,7 @@ namespace RivalsCompanion
             pl["prof"] = list.ToArray();
             if (dropped) { if (man.Count == 0) state.Remove("profManual"); SaveState(); }
         }
-        // Sets (or, for a level at or below RivalsVision's own, removes) one manual level. Invalid input is ignored. Returns true when something changed.
+        // Sets (or, for a level at or below the old profile page's own, removes) one manual level. Invalid input is ignored. Returns true when something changed.
         bool SetManualProf(string id, string text)
         {
             int lv; if (!int.TryParse((text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out lv)) return false;
@@ -277,7 +277,7 @@ namespace RivalsCompanion
             head.Children.Add(poolTop);
             var rule = U.T("A hero joins your pool once you have " + J.S(pd, "rule").Replace(" or ", ", or ") + (J.S(pd, "from") != "" ? " in " + J.S(pd, "from") + " ranked" : " in ranked") + ". Play these when you can; learn others when the pool runs out (bans, counters).", 13.5, P.Dim);
             rule.TextWrapping = TextWrapping.Wrap;
-            rule.ToolTip = "Built from your own results and updated with every stats refresh. A hero joins when you have " + J.S(pd, "rule") + ". Your current pool comes from " + J.S(pd, "from") + " ranked, plus any hero you pinned yourself (shown with a pin). Change the rule in Settings > Advanced.";
+            rule.ToolTip = "Built from your own results and updated with every stats refresh. A hero joins when you have " + J.S(pd, "rule") + ". Your current pool comes from " + (J.S(pd, "from") != "" ? J.S(pd, "from") + " " : "") + "ranked, plus any hero you pinned yourself (shown with a pin). Change the rule in Settings > Advanced.";
             rule.Cursor = Cursors.Help; head.Children.Add(rule);
             var pinned = J.SL(pd, "pinned");
             var cg = U.Cols(1, 1, 1); int ci = 0;
@@ -489,7 +489,7 @@ namespace RivalsCompanion
             sp.Children.Add(steps);
             if (RdWatching)
             {
-                var w = U.T("● Watching for your copy (until " + rdWatchUntil.ToString("HH:mm") + "). Only a copy with hero levels is used; anything else you copy is ignored and not kept.", 12, P.Green, FontWeights.SemiBold);
+                var w = U.T("● Watching for your copy (until " + Clk12(rdWatchUntil) + "). Only a copy with hero levels is used; anything else you copy is ignored and not kept.", 12, P.Green, FontWeights.SemiBold);
                 w.TextWrapping = TextWrapping.Wrap; w.Margin = new Thickness(0, 0, 0, 6); sp.Children.Add(w);
             }
             var how = U.T("Or paste it yourself: click the box below and press Ctrl+V. Timestream never opens or downloads anything from RivalsData itself: your browser shows the page and you copy it. Nothing changes until you press Apply. "
@@ -549,7 +549,7 @@ namespace RivalsCompanion
                 foreach (var r in rows.OrderByDescending(r => r.Changes).ThenBy(r => r.H.Name))
                 {
                     int nw = Math.Max(r.Lv, r.Src);
-                    string note = !r.Changes ? "no change" : r.Lv < r.Src ? "RivalsVision already says LV " + r.Src : nw < r.Cur ? "lower than your manual level" : "";
+                    string note = !r.Changes ? "no change" : r.Lv < r.Src ? "already read as LV " + r.Src : nw < r.Cur ? "lower than your manual level" : "";
                     if (r.Raw != r.Lv) note = (note == "" ? "" : note + " · ") + "pasted " + r.Raw + ", max is " + ProfMaxLv();
                     var line = U.Row(U.Avatar(r.H, 24), U.T("  " + r.H.Name + "  ", 12.5, r.Changes ? P.Text : P.Dim),
                         U.T((r.Cur > 0 ? "LV " + r.Cur : "—") + " → LV " + nw, 12.5, r.Changes ? P.Orange : P.Dim, FontWeights.Bold));
@@ -590,21 +590,21 @@ namespace RivalsCompanion
             render();
             var c = U.Card(sp); return c;   // default margin: lines up with the other cards
         }
-        // Heroes RivalsVision's proficiency list doesn't have (2026-12-12: Dracula, out Dec 11, list last read Dec 8). Says why, and lets you type a level.
+        // Heroes your proficiency list doesn't have (2026-12-12: Dracula, out Dec 11, list last read Dec 8). Says why, and lets you type a level.
         UIElement MissingProfCard(object[] prof)
         {
             var have = new HashSet<string>(prof.Select(x => J.S(x, "id")));
             var miss = heroes.Where(h => !have.Contains(h.Id) && !h.Multi).ToList();
             if (miss.Count == 0) return null;
             var sa = J.G(J.G(D, "player"), "srcAt"); double pr = J.N(sa, "prof");
-            DateTime? read = double.IsNaN(pr) || pr <= 0 ? (DateTime?)null : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(pr).ToLocalTime();
+            DateTime? read = !DateOk303(pr) || pr <= 0 ? (DateTime?)null : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(pr).ToLocalTime();
             object cur, next; SeasonNow(out cur, out next, DateTime.UtcNow);
             var cStart = SeasonDate(cur, "start"); string newHero = J.S(cur, "hero");
             var c = new StackPanel();
             c.Children.Add(U.Section("Not in your proficiency data yet"));
             string why = "Your saved proficiency list doesn't have " + (miss.Count == 1 ? miss[0].Name : miss.Count + " heroes") + ".";
             if (read.HasValue && cStart.HasValue && read.Value < cStart.Value.ToLocalTime() && miss.Any(h => h.Name.Equals(newHero, StringComparison.OrdinalIgnoreCase)))
-                why += " It was last read " + read.Value.ToString("MMM d, HH:mm", CultureInfo.InvariantCulture) + ", before " + newHero + " came out, so " + newHero + " can't be in it yet.";
+                why += " It was last read " + read.Value.ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture) + ", before " + newHero + " came out, so " + newHero + " can't be in it yet.";
             else why += " Usually that means you haven't played them yet, or your profile hasn't been read since.";
             why += " Played them? Set your level here, or read the game's proficiency screen.";
             var wt = U.T(why, 13, P.Text); wt.TextWrapping = TextWrapping.Wrap; wt.Margin = new Thickness(0, 0, 0, 8); c.Children.Add(wt);

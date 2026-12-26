@@ -17,6 +17,7 @@ namespace RivalsCompanion
     internal static class Data206
     {
         internal const int MinPlayers = 100;      // a matchup rating from fewer players is left out
+        internal const double Heals = 500;        // healing per 10 minutes under this isn't worth a line
         internal const double MinRating = 2.0;    // smaller than this is close to even
         internal class Pair { public string Id; public double V; public int N; }
         // good = enemies this hero beats, bad = enemies that beat them. Vs[c] on a hero = how strongly c beats that hero.
@@ -49,11 +50,21 @@ namespace RivalsCompanion
             }
             return n < 3 || t < 1200 ? null : new[] { k * 600 / t, d * 600 / t, a * 600 / t, n };
         }
+        // {damage, healing, final hits, damage taken} per 10 minutes on one hero, each over the games that have it; NaN under 3 games or 20 minutes. Not read is never 0.
+        internal static double[] Output(IEnumerable<object> games)
+        {
+            var l = games.ToList(); return new[] { "dmg", "heal", "fh", "tk" }.Select(k => { var g = l.Where(x => J.N(x, "dur") >= 60 && J.N(x, k) >= 0).ToList(); double t = g.Sum(x => J.N(x, "dur")); return g.Count < 3 || t < 1200 ? double.NaN : g.Sum(x => J.N(x, k)) * 600 / t; }).ToArray();
+        }
+        // one number over every map that has it, a map with more games counting more; NaN with fewer than 3 maps
+        internal static double Weighted(IEnumerable<object> rows, string k)
+        {
+            var l = rows.Where(x => J.N(x, k) >= 0).Select(x => new { V = J.N(x, k), W = J.N(x, "pm") > 0 ? J.N(x, "pm") : 1 }).ToList(); return l.Count < 3 ? double.NaN : l.Sum(x => x.V * x.W) / l.Sum(x => x.W);
+        }
         // the hero's own average and the role's, over every map that has numbers. null when there are too few maps.
         internal static double[] Average(IEnumerable<object> rows)
         {
             var l = rows.Where(x => !double.IsNaN(J.N(x, "k")) && !double.IsNaN(J.N(x, "d")) && !double.IsNaN(J.N(x, "a"))).ToList();
-            return l.Count < 3 ? null : new[] { l.Average(x => J.N(x, "k")), l.Average(x => J.N(x, "d")), l.Average(x => J.N(x, "a")) };
+            return l.Count < 3 ? null : new[] { Weighted(l, "k"), Weighted(l, "d"), Weighted(l, "a") };
         }
         internal static string F1(double v) { return v.ToString("0.0", CultureInfo.InvariantCulture); }
     }
@@ -65,6 +76,8 @@ namespace RivalsCompanion
         {
             return J.A(J.G(D, "player"), "recent").Where(m => (hero == "" || H4(J.S(m, "h")) == H4(hero)) && (map == "" || CwSlug(J.S(m, "map")) == CwSlug(map))).ToList();
         }
+        // your games on this hero that count for "per 10 minutes": no swap, no 18v18. The chart and the table use the same ones.
+        List<object> OwnFull206(Hero h) { return GamesOn206(h.Id, "").Where(m => J.S(m, "sw") != "True" && !J.S(m, "mode").Contains("18")).ToList(); }
         void OpenMap206(string name) { mapSel = name; Show("maps"); }
 
         // ------------------------------------------------------------ HEROES: maps, matchups, averages and the rate lines
@@ -78,10 +91,10 @@ namespace RivalsCompanion
                 int row = narrow ? cell : cell / 2; while (g.RowDefinitions.Count <= row) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 g.Children.Add(U.At(e, narrow ? 0 : cell % 2, row)); cell++;
             };
-            add(HeroMaps206(h)); add(HeroVs206(h)); add(HeroAvg206(h)); add(HeroTrend206(h));
+            add(HeroMaps206(h)); add(HeroVs206(h)); add(Safe("against every hero", () => HeroVsAll303(h)) as FrameworkElement); add(HeroWith303(h)); add(HeroAvg206(h)); add(Safe("180 days", () => HeroHist303(h)) as FrameworkElement ?? HeroTrend206(h)); add(HeroRanks303(h)); add(Safe("earlier seasons", () => HeroSeasons303(h)) as FrameworkElement);
             if (cell == 0) return null;
             s.Children.Add(g);
-            s.Children.Add(SrcLine("maps, matchups and averages from counterwatch.gg (all modes and ranks), daily rates from rivalstracker.com (ranked), your numbers from your saved games."));
+            s.Children.Add(SrcLine("maps, matchups, partners and averages from counterwatch.gg (all modes and ranks), daily rates from rivalstracker.com (ranked), your numbers from your saved games."));
             var c = U.Card(s); c.Tag = "jump:Maps & matchups"; return c;
         }
 
@@ -132,8 +145,8 @@ namespace RivalsCompanion
         {
             var ms = J.G(D, "mapStats") as Dictionary<string, object>; if (ms == null) return null;
             var rows = ms.Values.SelectMany(m => J.A(m, "heroes")).Where(x => J.S(x, "conf") != "Low").ToList(); string k = HKey(h.Name);
-            var own = Data206.Average(rows.Where(x => HKey(J.S(x, "n")) == k)); if (own == null) return null;
-            var role = Data206.Average(rows.Where(x => J.S(x, "role") == h.Role)); var you = Data206.Per10(GamesOn206(h.Id, "").Where(m => J.S(m, "sw") != "True" && !J.S(m, "mode").Contains("18")));
+            var hr = rows.Where(x => J.S(x, "id") == h.Id || HKey(J.S(x, "n")) == k).ToList(); var own = Data206.Average(hr); if (own == null) return null;
+            var rr = rows.Where(x => J.S(x, "role") == h.Role).ToList(); var role = Data206.Average(rr); var mine = OwnFull206(h); var you = Data206.Per10(mine);
             var s = new StackPanel { Tag = "hero:avg206" }; s.Children.Add(Head206T("PER 10 MINUTES", you != null ? "you: " + you[3] + " games without a swap" : "yours shows after 3 games on this hero"));
             Action<string, string, string, string, Brush, bool> line = (a, b, c, d, col, head) =>
             {
@@ -145,6 +158,18 @@ namespace RivalsCompanion
                 double q = you == null || own[i] <= 0 ? 1 : you[i] / own[i]; bool better = i == 1 ? q <= 0.85 : q >= 1.15, worse = i == 1 ? q >= 1.15 : q <= 0.85;
                 line(names[i], you == null ? "—" : Data206.F1(you[i]), Data206.F1(own[i]), role == null ? "—" : Data206.F1(role[i]), better ? P.Green : worse ? P.Red : P.Text, false);
             }
+            // damage, and healing on heroes that heal. No line when the page has no number for the hero.
+            var op = Data206.Output(mine); Func<double, string> big = v => double.IsNaN(v) ? "—" : Num(v, "#,0");
+            // 3.0.3: no site we may use publishes final hits, so the only number to hold yours against is the players of that role in your own lobbies
+            var fb = J.G(J.G(J.G(J.G(D, "player"), "ie"), "base"), h.Role); double fr = J.N(fb, "n") >= 30 ? J.N(fb, "fh") : double.NaN; if (!double.IsNaN(op[2])) line("Final hits", Data206.F1(op[2]), "—", double.IsNaN(fr) ? "—" : Data206.F1(fr) + "*", !double.IsNaN(fr) && op[2] >= fr * 1.15 ? P.Green : !double.IsNaN(fr) && op[2] <= fr * 0.85 ? P.Red : P.Text, false);
+            for (int i = 0; i < 2; i++)
+            {
+                string key = i == 0 ? "dmg" : "heal"; double avg = Data206.Weighted(hr, key), ra = Data206.Weighted(rr, key); if (double.IsNaN(avg) || i == 1 && avg < Data206.Heals) continue;
+                double q = double.IsNaN(op[i]) || avg <= 0 ? 1 : op[i] / avg; line(i == 0 ? "Damage" : "Healing", big(op[i]), big(avg), big(ra), q >= 1.15 ? P.Green : q <= 0.85 ? P.Red : P.Text, false);
+            }
+            // block D: no green or red, more isn't better or worse (a tank should take a lot)
+            double ta = Data206.Weighted(hr, "tk"); if (!double.IsNaN(ta)) line("Damage taken", big(op[3]), big(ta), big(Data206.Weighted(rr, "tk")), P.Text, false);
+            if (!double.IsNaN(op[2]) && !double.IsNaN(fr)) s.Children.Add(U.T("* the " + h.Role.ToLowerInvariant() + "s in your own lobbies. No public average for final hits.", 11.5, P.Dim2));
             return s;
         }
 
@@ -194,26 +219,26 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ GUIDE: type a word, see every entry that has it
-        internal static readonly List<string[]> GuideIndex206 = new List<string[]>();   // card, term, text: filled while the guide is drawn
+        internal static readonly List<string[]> GuideIndex206 = new List<string[]>();   // card, term, text, part: filled while the guide is drawn
         internal static List<string[]> GuideFind206(string q)
         {
             var words = (q ?? "").ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); if (words.Length == 0) return new List<string[]>();
             Func<string[], bool> has = e => { var t = (e[0] + " " + e[1] + " " + e[2]).ToLowerInvariant(); return words.All(t.Contains); };
             return GuideIndex206.Where(has).OrderByDescending(e => words.All(e[1].ToLowerInvariant().Contains)).ToList();   // a match in the name goes first
         }
-        FrameworkElement GuideSearch206(FrameworkElement pageBody)
+        Tuple<FrameworkElement, FrameworkElement> GuideSearch206(FrameworkElement pageBody, Action<string> open, out TextBox box)   // the search with its results, then the page
         {
-            var tb = new TextBox { Width = narrow ? 300 : 420, FontSize = 13.5, Tag = "guide:search" }; var hits = new StackPanel { Visibility = Visibility.Collapsed, Tag = "guide:hits" };
+            var tb = new TextBox { Width = narrow ? 300 : 420, FontSize = 13.5, Tag = "guide:search" }; var hits = new StackPanel { Visibility = Visibility.Collapsed, Tag = "guide:hits" }; box = tb;
             var row = U.Row(U.T("Search the guide", 13, P.Dim), U.Field(tb)); ((FrameworkElement)row.Children[0]).Margin = new Thickness(8, 0, 12, 0); ((FrameworkElement)row.Children[0]).VerticalAlignment = VerticalAlignment.Center; row.Margin = new Thickness(0, 4, 0, 10);
             tb.TextChanged += (o, e) =>
             {
                 string q = tb.Text.Trim(); hits.Children.Clear(); bool on = q.Length >= 2; hits.Visibility = on ? Visibility.Visible : Visibility.Collapsed; pageBody.Visibility = on ? Visibility.Collapsed : Visibility.Visible; if (!on) return;
                 var l = GuideFind206(q); var c = new StackPanel(); c.Children.Add(U.Section(l.Count == 0 ? "Nothing about \"" + q + "\"" : l.Count + (l.Count == 1 ? " entry" : " entries")));
                 if (l.Count == 0) c.Children.Add(U.T("Try a shorter word. The search at the top of the window finds heroes and pages.", 13, P.Dim));
-                foreach (var x in l) { var h = U.Row(U.T(x[1], 14.5, P.Yellow, FontWeights.SemiBold), U.T("   " + x[0], 12, P.Dim)); h.Margin = new Thickness(0, 8, 0, 1); c.Children.Add(h); var t = U.T(x[2], 13, P.Text); t.TextWrapping = TextWrapping.Wrap; c.Children.Add(t); }
+                foreach (var x in l) { var h = U.Row(U.T(x[1], 14.5, P.Yellow, FontWeights.SemiBold), U.T("   " + GuidePartName303(x[3]) + ", " + x[0], 12, P.Dim)); h.Margin = new Thickness(0, 8, 0, 1); h.Background = Brushes.Transparent; h.Cursor = System.Windows.Input.Cursors.Hand; h.ToolTip = "Open this part of the guide"; h.Tag = "guide:hit:" + x[3]; string pt = x[3]; U.Click(h, () => open(pt)); c.Children.Add(h); var t = U.T(x[2], 13, P.Text); t.TextWrapping = TextWrapping.Wrap; c.Children.Add(t); }
                 hits.Children.Add(U.Card(c));
             };
-            return U.Col(row, hits);
+            return Tuple.Create((FrameworkElement)U.Col(row, hits), pageBody);
         }
 
         // ------------------------------------------------------------ self-test
@@ -257,6 +282,8 @@ namespace RivalsCompanion
             step("2.0.6 guide: search finds entries, by name first, and clears", () =>
             {
                 Show("guide"); content.UpdateLayout(); if (GuideIndex206.Count < 70) throw new Exception("only " + GuideIndex206.Count + " entries in the search"); int n0 = GuideIndex206.Count; Show("guide"); eq("entries after a second visit", GuideIndex206.Count, n0);
+                foreach (var t in new[] { "Tanks: main tank and off-tank", "Duelists: who does what", "Strategists: main healer and flex healer", "Team styles", "Playing dive", "Stopping a dive", "What really threatens you", "Ranked" }) if (!GuideIndex206.Any(x => x[0] == t)) throw new Exception("guide part missing: " + t);   // 3.0.3
+                foreach (var h in heroes.Where(x => x.Sub != "" && !x.Multi)) if (!GuideIndex206.Any(x => x[2].Contains("\nHeroes: ") && x[2].Contains(h.Name))) throw new Exception(h.Name + " (" + h.Sub + ") is in no job list of the guide");
                 eq("first hit", GuideFind206("peel")[0][1], "Peel"); eq("nothing", GuideFind206("zzzz").Count, 0); eq("empty", GuideFind206("  ").Count, 0);
                 var tb = (TextBox)tag("guide:search"); tb.Text = "collector"; var hits = tag("guide:hits"); if (hits.Visibility != Visibility.Visible || !all(hits).OfType<TextBlock>().Any(x => x.Text == "The collector")) throw new Exception("typing doesn't show the entry"); tb.Text = ""; if (hits.Visibility == Visibility.Visible) throw new Exception("clearing keeps the results");
             });

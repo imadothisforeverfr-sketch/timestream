@@ -23,8 +23,16 @@ namespace RivalsCompanion
         string InboxMatchesPath { get { return inboxMatchesTest ?? Path.Combine(root, "data", "inbox-matches.json"); } }
         Dictionary<string, object> InboxMatches()
         {
-            try { var d = ReadJson(InboxMatchesPath) as Dictionary<string, object>; if (d != null) return d; } catch { }
+            try { var d = ReadJson(InboxMatchesPath) as Dictionary<string, object>; if (d != null) return TakenOnly(d); } catch { }
             return new Dictionary<string, object>();
+        }
+        // Until 2026-12-24 the scoreboard's "blocked" number was kept as "blk". It is the damage you took (the same number a replay file and
+        // the old profile page give), so games saved before get the one name too: your line, how sure it is, and all twelve rows.
+        internal static Dictionary<string, object> TakenOnly(Dictionary<string, object> all)
+        {
+            Action<object> one = x => { var d = x as Dictionary<string, object>; object v; if (d == null || !d.TryGetValue("blk", out v)) return; d.Remove("blk"); if (!d.ContainsKey("tk")) d["tk"] = v; };
+            foreach (var e in all.Values) { one(J.G(e, "ln")); one(J.G(e, "cf")); foreach (var x in J.A(e, "lob")) one(x); var g = e as Dictionary<string, object>; if (g != null) WholeGameAcc(g); }
+            return all;
         }
         // 2.0.3: read-only callers (COACH'S READ per game, RANKED PLAN tiles, STATS) share one parsed copy until the file changes
         // (path + size + write time), instead of reading and parsing the whole file for every row. Writers use InboxMatches().
@@ -77,7 +85,9 @@ namespace RivalsCompanion
                 {   // 2.0.2: an equal / weaker record still fills what the kept one lacks (field by field, the contract), nothing it has changes
                     var probe = new Dictionary<string, object>(); AddCaptureParts(probe, r);
                     var kept = all[key] as Dictionary<string, object>;
-                    if (kept == null || !FillMissing(kept, probe)) return "dup";
+                    if (kept == null) return "dup"; bool fill = FillMissing(kept, probe);
+                    if (rid != "" && J.S(kept, "replayId") == "") { kept["replayId"] = rid; fill = true; } if (mid != "" && J.S(kept, "matchId") == "") { kept["matchId"] = mid; fill = true; }   // 3.0.3: the codes too
+                    if (!fill) return "dup";
                     if (SelfTest && inboxMatchesTest == null) return "filled";
                     try { WriteJsonFile(InboxMatchesPath, all, false, true); } catch (Exception ex) { return "couldn't save: " + ex.Message; }
                     return "filled";
@@ -92,7 +102,7 @@ namespace RivalsCompanion
             if (mid != "") e["matchId"] = mid; if (rid != "") e["replayId"] = rid;
             if (r.NeedsReview) e["needsReview"] = true; if (nk) e["nk"] = true;
             AddCaptureParts(e, r);   // 2.0.2: stat line, abilities, event digest (Capture202.cs)
-            if (upgrade) FillMissing(e, all[key] as Dictionary<string, object>);
+            if (upgrade) { FillMissing(e, all[key] as Dictionary<string, object>); if (mid == "" && J.S(all[key], "matchId") != "") e["matchId"] = J.S(all[key], "matchId"); if (rid == "" && J.S(all[key], "replayId") != "") e["replayId"] = J.S(all[key], "replayId"); }
             if (upgrade) { object up; e["upgrades"] = (all[key] is Dictionary<string, object> && ((Dictionary<string, object>)all[key]).TryGetValue("upgrades", out up) ? Convert.ToInt32(up) : 0) + 1; }
             all[key] = e;
             if (SelfTest && inboxMatchesTest == null) return upgrade ? "upgraded" : "saved";
@@ -146,7 +156,7 @@ namespace RivalsCompanion
             if (lastInboxAt > lastT && lastInboxFile != "") { lastT = lastInboxAt; last = lastInboxFile; }
             string auto = inboxDirTest == null ? CollectorState206() : "";
             return "Collector: " + (ingest != null || inboxDirTest != null ? "watching" : "on, not running") + " · " + InboxMatchesRead().Count + " games saved from it · "
-                + pend + " waiting · " + done + " done · " + rej + " rejected" + (last != "" ? " · last: " + last + " (" + lastT.ToString("MMM d HH:mm", CultureInfo.InvariantCulture) + ")" : "") + (auto != "" ? "\n" + auto : "");
+                + pend + " waiting · " + done + " done · " + rej + " rejected" + (last != "" ? " · last: " + last + " (" + lastT.ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture) + ")" : "") + (auto != "" ? "\n" + auto : "");
         }
         // FORCE UPDATE's handshake: read every waiting file now, count what happened
         internal string RescanInbox()
@@ -192,9 +202,9 @@ namespace RivalsCompanion
             if (info == null) return sc + " / 100";
             var lines = new List<string>();
             double t = J.N(info, "t");
-            if (!double.IsNaN(t) && t > 0) lines.Add(DateTimeOffset.FromUnixTimeSeconds((long)t).LocalDateTime.ToString("ddd MMM d · HH:mm", CultureInfo.InvariantCulture));
+            if (DateOk303(t) && t > 0) lines.Add(DateTimeOffset.FromUnixTimeSeconds((long)t).LocalDateTime.ToString("ddd MMM d · h:mm tt", CultureInfo.InvariantCulture));
             var h = Get(J.S(info, "h"));
-            string where = string.Join(" · ", new[] { J.S(info, "map"), J.S(info, "mode") }.Where(x => x != ""));
+            string where = string.Join(" · ", new[] { MapName(J.S(info, "map")), ModeName(J.S(info, "mode")) }.Where(x => x != ""));
             if (where != "") lines.Add(where);
             string o = J.S(info, "out"), res = o == "win" ? "WIN" : o == "draw" ? "DRAW" : o == "loss" ? "LOSS" : "";
             double k = J.N(info, "k"), d = J.N(info, "d"), a = J.N(info, "a");
@@ -213,10 +223,13 @@ namespace RivalsCompanion
             c.ToolTip = "Where these numbers come from and when they were worked out. Ctrl+F5 works them out again from what's saved on this PC.";
             return c;
         }
-        internal string BuiltText() { string b = J.S(D, "built"); return b == "" ? "not built yet" : "computed " + b; }
+        // one clock everywhere: 9:05 PM. Clk12 for a time, At12 for a saved "2026-12-24 21:05"
+        internal static string Clk12(DateTime t) { return t.ToString("h:mm tt", CultureInfo.InvariantCulture); }
+        internal static string At12(string s) { return System.Text.RegularExpressions.Regex.Replace(s ?? "", @"(?<=^|\D)(\d{4}-\d\d-\d\d) (\d\d):(\d\d)(?!\d)", m => { DateTime t; return DateTime.TryParseExact(m.Groups[2].Value + ":" + m.Groups[3].Value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? m.Groups[1].Value + " " + Clk12(t) : m.Value; }); }
+        internal string BuiltText() { string b = At12(J.S(D, "built")); return b == "" ? "not built yet" : "computed " + b; }
         internal static string FileTimeText(string path)
         {
-            try { if (File.Exists(path)) return "saved " + File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture); } catch { }
+            try { if (File.Exists(path)) return "saved " + File.GetLastWriteTime(path).ToString("yyyy-MM-dd h:mm tt", CultureInfo.InvariantCulture); } catch { }
             return "no file yet";
         }
 
@@ -236,7 +249,7 @@ namespace RivalsCompanion
             }
             string inbox = ""; try { inbox = RescanInbox(); } catch (Exception ex) { inbox = "inbox: " + ex.Message; }
             lastForceInbox = inbox;
-            string msg = "Force update ✔ worked out again from what's saved on this PC (" + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture) + ")" + (inbox.Contains(",") ? " · inbox: " + inbox : "") + ".";
+            string msg = "Force update ✔ worked out again from what's saved on this PC (" + DateTime.Now.ToString("h:mm tt", CultureInfo.InvariantCulture) + ")" + (inbox.Contains(",") ? " · inbox: " + inbox : "") + ".";
             if (!SelfTest) UpdateData(true, false, true, msg);
             SetStatus("Force update: working everything out again from what's saved on this PC… " + (inbox.Contains(",") ? "Inbox: " + inbox + "." : ""));
         }
@@ -306,7 +319,7 @@ namespace RivalsCompanion
                 var h0 = heroes.FirstOrDefault(x => !x.Multi); if (h0 == null) return;
                 var info = new Dictionary<string, object> { { "t", 1797570127.0 }, { "map", "Krakoa" }, { "mode", "Competitive" }, { "h", h0.Id }, { "out", "win" }, { "k", 12.0 }, { "d", 3.0 }, { "a", 4.0 } };
                 string tip = IeBarTip(info, 72);
-                if (!tip.Contains("Krakoa · Competitive") || !tip.Contains(h0.Name + " · WIN · K/D/A 12/3/4") || !tip.Contains("Impact 72 / 100 (+22 vs 50)") || !tip.Contains(":")) throw new Exception("tip: " + tip);
+                if (!tip.Contains("Krakoa · Ranked") || !tip.Contains(h0.Name + " · WIN · K/D/A 12/3/4") || !tip.Contains("Impact 72 / 100 (+22 vs 50)") || !tip.Contains(":")) throw new Exception("tip: " + tip);
                 if (!IeBarTip(info, 31).Contains("(−19 vs 50)") || IeBarTip(null, 50) != "50 / 100" || IeBarTip(new Dictionary<string, object>(), double.NaN).Contains("NaN")) throw new Exception("tip edge cases");
                 // empty series: the "no scored games" card, no bars
                 var none = ImpactScoreCard(new Dictionary<string, object> { { "n", 0.0 } }) as FrameworkElement;
@@ -350,6 +363,9 @@ namespace RivalsCompanion
                         if (SaveInboxMatch(V(w(kda))) != "upgraded" || NoNumbers302(InboxMatches()["m:g9"]) || J.N(InboxMatches()["m:g9"], "k") != 10) throw new Exception("the numbers didn't come in later");
                         var hs = J.A(InboxMatches()["m:g9"], "hs"); if (hs.Length != 2 || J.S(hs[0], "id") != h0.Id || J.N(hs[0], "w") != 0.75) throw new Exception("hero shares: " + js.Serialize(hs));
                         if (SaveInboxMatch(V(w(""))) != "dup") throw new Exception("a copy without numbers replaced a full one");
+                        Func<double, bool, bool> kept = (acc, swap) => { var x = new Dictionary<string, object> { { "ln", new Dictionary<string, object> { { "dmg", 9000.0 }, { "acc", acc } } } }; if (swap) x["hs"] = hs; WholeGameAcc(x); return J.G(x, "ln") is Dictionary<string, object> && !double.IsNaN(J.N(J.G(x, "ln"), "acc")); };
+                        Func<string, string, string> won = (s, o) => { var x = TeamScore(s, o); return x == null ? "" : x[0] + ":" + x[1]; }; if (won("2-1", "win") + won("0-2", "loss") + won("2-1", "loss") + won("12-1", "win") + won("", "win") != "2:10:2") throw new Exception("rounds won");
+                        if (!kept(35, false) || kept(35, true) || kept(0, false)) throw new Exception("accuracy after a hero swap");
                     }
                     var g = V(file("manual", "", kda).Replace("\"g1\"", "\"g3\"").Replace("\"Quick Play\"", "\"Other\",\"modeName\":\"18 vs 18\""));
                     if (SaveInboxMatch(g) != "saved" || J.S(InboxMatches()["m:g3"], "mode") != "18v18") throw new Exception("18v18 not saved as 18v18");

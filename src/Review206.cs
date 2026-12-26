@@ -1,6 +1,6 @@
 // Timestream 2.0.6: FULL REVIEW, one game taken apart (user GO 2026-12-22, docs/ANALYSIS_PARITY_SPEC.md).
-// Timestream's own record of a game: what happened, when, with which heroes. Any source can fill it; today the browser helper does,
-// from the match page the user opened themselves. The screens below read only this record, so a source can go away without breaking them.
+// Timestream's own record of a game: what happened, when, with which heroes. Nothing makes new ones any more (your collector's and replay
+// files go to You206.cs); the screens below still show the ones saved in data\match-reviews.json.
 // Kept: your own line, and heroes by id with their side. Never kept: another player's name, id or stat line, or the source's own sentences.
 using System;
 using System.Collections.Generic;
@@ -20,176 +20,12 @@ namespace RivalsCompanion
     {
         public const int Version = 1;
         static object D(double v, int p) { return double.IsNaN(v) || Math.Abs(v) > 1e9 ? null : (object)Math.Round(v, p); }
-        static string Hero4(object hero) { string s = hero is IDictionary<string, object> ? J.S(hero, "id") : Convert.ToString(hero, CultureInfo.InvariantCulture); return s != null && s.Length >= 4 && s.Substring(0, 4).All(char.IsDigit) ? s.Substring(0, 4) : ""; }
         internal static string NameKey(string n) { return new string((n ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray()); }
         static string Clean(string s, int max) { s = (s ?? "").Trim(); return s.Length > max ? s.Substring(0, max) : s; }
 
-        // a match page's data -> our record; null + why when it isn't a finished review with you in it
-        internal static Dictionary<string, object> FromMatchPage(object root, string uid, out string why)
-        {
-            why = null; var an = J.G(root, "analysis") as Dictionary<string, object>;
-            if (an == null) { why = "this match has no review yet"; return null; }
-            var pl = J.A(an, "players").Where(p => p is Dictionary<string, object>).ToList();
-            var me = string.IsNullOrEmpty(uid) ? null : pl.FirstOrDefault(p => J.S(p, "uid") == uid);
-            if (me == null) { why = "you're not in this match"; return null; }
-            double mi = J.N(me, "index"), camp = J.N(me, "camp"), dur = J.N(an, "duration"); if (double.IsNaN(mi) || (camp != 0 && camp != 1)) { why = "this match's data isn't in a form Timestream knows"; return null; }
-            int us = (int)camp, them = 1 - us;
-            var by = new Dictionary<double, object>(); foreach (var p in pl) { double i = J.N(p, "index"); if (!double.IsNaN(i)) by[i] = p; }
-            Func<double, string> heroOf = i => { object p; return !double.IsNaN(i) && by.TryGetValue(i, out p) ? Hero4(J.G(p, "hero")) : ""; };
-            // players swap heroes: the one they were on at that second
-            Func<double, double, string> heroAt = (i, t) => { object p; if (double.IsNaN(i) || !by.TryGetValue(i, out p)) return ""; string best = heroOf(i); double at0 = -1; foreach (var x in J.A(p, "heroes")) { double at = J.N(x, "t"); if (double.IsNaN(at)) at = 0; string hx = Hero4(J.G(x, "hero")); if (hx != "" && at <= t && at >= at0) { best = hx; at0 = at; } } return best; };
-            Func<double, int> sideOf = i => { object p; return !double.IsNaN(i) && by.TryGetValue(i, out p) ? (J.N(p, "camp") == camp ? 1 : 0) : -1; };
-            var abil = J.G(an, "abilities");
-            Func<string, string> abName = a => Clean(J.S(J.G(abil, a), "name"), 60); Func<string, string> abKey = a => Clean(J.S(J.G(abil, a), "keyLabel"), 12);
-            Func<object, string, object> pair = (o, k) => { var a = J.A(o, k); return a.Length == 2 ? new object[] { Val(a[us]), Val(a[them]) } : null; };
-            var game = J.G(me, "game"); string hero = Hero4(J.G(me, "hero"));
-            var r = new Dictionary<string, object> { { "v", Version }, { "src", "match page" }, { "hero", hero }, { "role", Clean(J.S(me, "role"), 20) }, { "job", Clean(J.S(me, "job"), 30) }, { "out", Clean(J.S(me, "result"), 10) }, { "sc", pair(an, "score") }, { "end", D(J.N(an, "replayEnd"), 1) } };
-
-            // your line, place and share
-            var hs = J.A(game, "heroes"); var hm = hs.OrderByDescending(x => J.N(x, "seconds")).FirstOrDefault();
-            double secs = hs.Select(x => J.N(x, "seconds")).Where(x => !double.IsNaN(x)).Sum(); if (secs <= 0) secs = J.A(me, "abilityUse").Select(x => J.N(x, "seconds")).Where(x => !double.IsNaN(x)).Sum();
-            r["secs"] = D(secs, 0);
-            r["me"] = new Dictionary<string, object> { { "k", D(J.N(game, "kills"), 0) }, { "d", D(J.N(game, "deaths"), 0) }, { "a", D(J.N(game, "assists"), 0) }, { "fh", D(J.N(game, "finalHits"), 0) }, { "dmg", D(J.N(game, "damage"), 0) },
-                { "tk", D(J.N(game, "damageTaken"), 0) }, { "heal", D(J.N(game, "healing"), 0) }, { "hr", D(J.N(J.G(me, "healingReceived"), "total"), 0) }, { "acc", D(J.N(hm, "accuracy"), 4) }, { "sw", D(J.N(hm, "mainAttackUses"), 0) }, { "hit", D(J.N(hm, "enemyHits"), 0) }, { "hk", D(J.N(game, "headKills"), 0) }, { "solo", D(J.N(game, "soloKills"), 0) }, { "packs", D(J.N(game, "healthPacks"), 0) } };
-            var team = pl.Where(p => J.N(p, "camp") == camp).ToList(); var share = new List<object>();
-            foreach (var st in new[] { "assists", "finalHits", "damage", "healing", "damageTaken", "deaths" })
-            {
-                double mine = J.N(game, st), sum = team.Select(p => J.N(J.G(p, "game"), st)).Where(x => !double.IsNaN(x)).Sum(); if (double.IsNaN(mine) || sum <= 0) continue;
-                if (st == "healing" && mine <= 0) continue;
-                share.Add(new Dictionary<string, object> { { "k", st }, { "p", D(mine / sum, 4) }, { "v", D(mine, 0) }, { "n", 1 + team.Count(p => J.N(J.G(p, "game"), st) > mine) }, { "tie", team.Count(p => J.N(J.G(p, "game"), st) == mine) > 1 }, { "lo", team.All(p => ReferenceEquals(p, me) || J.N(J.G(p, "game"), st) > mine) }, { "of", team.Count } });
-            }
-            r["share"] = share.ToArray();
-            Func<object, double> lastScore = p => { var a = J.A(p, "mvpScore"); if (a.Length == 0) return double.NaN; var l = J.Arr(a[a.Length - 1]); return Raw(l.Length > 0 ? l[l.Length - 1] : a[a.Length - 1]); };
-            double ms = lastScore(me); if (!double.IsNaN(ms)) { r["place"] = 1 + pl.Count(p => lastScore(p) > ms); r["placeOf"] = pl.Count; }
-
-            // area scores
-            var rated = J.G(J.G(me, "rated"), "areas"); var ar = new Dictionary<string, object>();
-            foreach (var k in new[] { "aim", "priority", "impact", "ultimates", "utility", "positioning", "survival" }) { double x = J.N(J.G(rated, k), "rating"); if (!double.IsNaN(x)) ar[k] = D(x, 1); }
-            r["areas"] = ar; r["score"] = D(J.N(J.G(J.G(me, "impact"), "rating"), "rating"), 2);
-
-            // rounds
-            r["rounds"] = J.A(an, "rounds").Take(10).Select(x => { double w = J.N(x, "winnerCamp"), e = J.N(x, "decidedAt"), f = J.N(x, "fightAt"); return (object)new Dictionary<string, object> { { "s", D(double.IsNaN(f) ? J.N(x, "start") : f, 1) }, { "e", D(double.IsNaN(e) ? J.N(x, "end") : e, 1) }, { "w", double.IsNaN(w) ? null : (object)(w == camp ? 1 : 0) }, { "map", Clean(J.S(J.G(J.G(root, "maps"), J.S(x, "mapId")), "name"), 60) } }; }).ToArray();
-
-            // some games carry no respawn time: it is 10 s (every one seen, 2026-12-22)
-            // your deaths (why = a short cause id) and every death's cause, for the findings
-            Func<object, double, string> causeAt = (p, t) => { foreach (var x in J.A(p, "deaths")) if (Math.Abs(J.N(x, "t") - t) < 0.6) return Clean(J.S(J.G(x, "cause"), "id"), 30); return ""; };
-            r["deaths"] = J.A(me, "deaths").Take(100).Select(x => (object)new Dictionary<string, object> { { "t", D(J.N(x, "t"), 1) }, { "b", D(double.IsNaN(J.N(x, "back")) ? J.N(x, "t") + 10 : J.N(x, "back"), 1) }, { "h", heroAt(J.N(x, "killer"), J.N(x, "t")) }, { "c", Clean(J.S(J.G(x, "cause"), "id"), 30) }, { "bad", J.S(J.G(x, "cause"), "kind") == "mistake" ? 1 : 0 } }).ToArray();
-
-            // fights
-            var fights = new List<object>(); var finds = new List<object>(); var seen = new HashSet<string>(); var kills = new List<object>();
-            var fhBy = new Dictionary<string, int>(); var vsK = new Dictionary<double, int>(); var vsD = new Dictionary<double, int>(); var ultUses = new List<object>();
-            Action<object, double> addFind = (x, fi) =>
-            {
-                string rule = Clean(J.S(x, "rule"), 40); double t = J.N(x, "t"), p = J.N(x, "player"), c = J.N(x, "camp"), f = J.N(x, "fight"); if (rule == "" || finds.Count >= 300) return;
-                if (!seen.Add(rule + "|" + J.S(x, "t") + "|" + J.S(x, "player") + "|" + J.S(x, "camp"))) return;
-                var o = new Dictionary<string, object> { { "t", D(t, 1) }, { "r", rule }, { "g", J.S(x, "tone") == "good" ? 1 : J.S(x, "tone") == "review" ? -1 : 0 }, { "f", D(double.IsNaN(f) ? fi : f, 0) }, { "s", double.IsNaN(c) ? -1 : c == camp ? 1 : 0 } };
-                if (!double.IsNaN(p)) { o["h"] = heroAt(p, t); if (p == mi) o["me"] = 1; object po; if (rule.StartsWith("death.") && by.TryGetValue(p, out po)) { string cz = causeAt(po, t); if (cz != "") o["c"] = cz; } }
-                var ot = J.A(x, "others").Take(6).Select(Raw).Where(i => !double.IsNaN(i) && heroOf(i) != "").ToList(); if (ot.Count > 0) { o["o"] = ot.Select(i => (object)heroAt(i, t)).ToArray(); if (ot.Contains(mi)) o["om"] = 1; }
-                finds.Add(o);
-            };
-            foreach (var x in J.A(an, "moments")) addFind(x, -1);
-            foreach (var x in J.A(me, "moments")) addFind(x, -1);
-            int n = 0;
-            foreach (var f in J.A(an, "fights").Where(x => x is Dictionary<string, object>).Take(60))
-            {
-                var su = J.G(f, "summary"); double w = J.N(f, "winner"); var kl = new List<object>(); int ku = 0, kt = 0;
-                foreach (var k in J.A(f, "kills").Take(80))
-                {
-                    double a = J.N(k, "killer"), v = J.N(k, "victim"), t = J.N(k, "t"); int vs = sideOf(v); if (double.IsNaN(t) || vs < 0) continue;
-                    if (vs == 1) kt++; else ku++;
-                    string ab = J.S(k, "ability");
-                    kl.Add(new Dictionary<string, object> { { "t", D(t, 1) }, { "k", heroAt(a, t) }, { "v", heroAt(v, t) }, { "s", vs == 1 ? 0 : 1 }, { "me", a == mi && v != mi ? 1 : v == mi ? -1 : 0 }, { "ab", abName(ab) } });
-                    if (a == mi && v != mi) { kills.Add(new Dictionary<string, object> { { "t", D(t, 1) }, { "h", heroAt(v, t) }, { "ab", abName(ab) } }); string ak = AbKey(ab, abName(ab)); int q; fhBy.TryGetValue(ak, out q); fhBy[ak] = q + 1; vsK.TryGetValue(v, out q); vsK[v] = q + 1; }
-                    if (v == mi && a != mi) { int q; vsD.TryGetValue(a, out q); vsD[a] = q + 1; }
-                }
-                var ul = J.G(su, "ults"); foreach (var x in J.A(ul, "uses")) if (J.N(x, "player") == mi) ultUses.Add(x);
-                string[] style = { "", "" }; foreach (var x in J.A(su, "style")) { double c = J.N(x, "camp"); if (c == camp) style[0] = Clean(J.S(x, "label"), 30); else if (c == 1 - camp) style[1] = Clean(J.S(x, "label"), 30); }
-                fights.Add(new Dictionary<string, object> { { "n", n + 1 }, { "r", D(J.N(f, "round"), 0) }, { "s", D(J.N(f, "start"), 1) }, { "e", D(J.N(f, "end"), 1) }, { "w", double.IsNaN(w) ? null : (object)(w == camp ? 1 : 0) }, { "k", new object[] { ku, kt } },
-                    { "d", pair(su, "damage") }, { "hb", pair(su, "healedBack") }, { "u", pair(ul, "used") }, { "un", pair(ul, "nothing") }, { "st", style }, { "kl", kl.ToArray() },
-                    { "al", J.A(su, "advantage").Take(60).Select(x => { var c = J.A(x, "counts"); return c.Length == 2 ? (object)new object[] { D(J.N(x, "from"), 1), D(J.N(x, "to"), 1), Val(c[us]), Val(c[them]) } : null; }).Where(x => x != null).ToArray() } });   // players alive, yours and theirs
-                foreach (var x in J.A(f, "findings")) addFind(x, n);
-                n++;
-            }
-            foreach (var x in J.A(an, "matchFindings")) addFind(x, -1);
-            r["fights"] = fights.ToArray(); r["finds"] = finds.ToArray(); r["kills"] = kills.ToArray();
-
-            // your ults: own kills counted while it ran, team kills as the source gives them
-            r["ults"] = J.A(me, "ults").Take(60).Select(x =>
-            {
-                double t = J.N(x, "t"), end = ultUses.Where(q => Math.Abs(J.N(q, "t") - t) < 0.6).Select(q => J.N(q, "end")).FirstOrDefault(q => q > t); if (end <= 0) end = t + 8; double fi = J.N(x, "fight");
-                object fo = fi >= 0 && fi < fights.Count ? fights[(int)fi] : null;
-                return (object)new Dictionary<string, object> { { "t", D(t, 1) }, { "k", kills.Count(k => J.N(k, "t") >= t && J.N(k, "t") <= end) }, { "tk", D(J.N(x, "kills"), 0) }, { "d", D(J.N(x, "damage"), 0) }, { "heal", D(J.N(x, "healing"), 0) }, { "sv", D(J.N(x, "saved"), 0) }, { "hit", D(J.N(x, "enemiesHit"), 0) }, { "ah", D(J.N(x, "alliesHealed"), 0) }, { "no", J.N(x, "nothing") == 1 ? 1 : 0 }, { "f", D(fi, 0) }, { "w", J.G(fo, "w") } };
-            }).ToArray();
-            r["charge"] = J.A(me, "ultCharge").Take(2000).Select(J.Arr).Where(x => x.Length == 2 && !double.IsNaN(Raw(x[0])) && !double.IsNaN(Raw(x[1]))).Select(x => (object)new object[] { D(Raw(x[0]), 1), D(Raw(x[1]), 0) }).ToArray();
-
-            // abilities: uses, hits, damage, final hits; two ids with one name are one ability
-            var abs = new Dictionary<string, Dictionary<string, object>>();
-            Func<string, Dictionary<string, object>> ab1 = a => { string k = AbKey(a, abName(a)); Dictionary<string, object> o; if (!abs.TryGetValue(k, out o)) abs[k] = o = new Dictionary<string, object> { { "n", abName(a) }, { "k", abKey(a) }, { "id", a } }; return o; };
-            Action<Dictionary<string, object>, string, double> plus = (o, k, v) => { if (!double.IsNaN(v)) o[k] = (double.IsNaN(J.N(o, k)) ? 0 : J.N(o, k)) + v; };
-            foreach (var h in J.A(me, "abilityUse")) foreach (var x in J.A(h, "abilities")) { var o = ab1(J.S(x, "ability")); plus(o, "u", J.N(x, "uses")); plus(o, "h", J.N(x, "hits")); if (J.S(o, "kind") != "swings") o["kind"] = Clean(J.S(x, "kind"), 12); }
-            var dealt = J.A(me, "damageTo"); foreach (var x in dealt) plus(ab1(J.S(x, "ability")), "d", J.N(x, "damage"));
-            foreach (var kv in abs) { int q; if (fhBy.TryGetValue(kv.Key, out q)) kv.Value["fh"] = q; }
-            r["ab"] = abs.Values.Cast<object>().ToArray();
-
-            // each enemy hero: damage both ways, kills both ways
-            Func<IEnumerable<object>, object[]> list = src => src.GroupBy(x => AbKey(J.S(x, "ability"), abName(J.S(x, "ability")))).Select(g => { string a = J.S(g.First(), "ability"); return new { N = abName(a), K = abKey(a), V = g.Select(x => J.N(x, "damage")).Where(x => !double.IsNaN(x)).Sum() }; }).Where(x => x.V > 0).OrderByDescending(x => x.V).Take(12).Select(x => (object)new object[] { x.N, x.K, D(x.V, 0) }).ToArray();
-            var vsl = new List<object>();
-            foreach (var p in pl.Where(p => J.N(p, "camp") == 1 - camp))
-            {
-                double i = J.N(p, "index"); var a = list(dealt.Where(x => J.N(x, "player") == i)); var b = list(J.A(p, "damageTo").Where(x => J.N(x, "player") == mi)); int k, x2; vsK.TryGetValue(i, out k); vsD.TryGetValue(i, out x2);
-                double ds = a.Sum(x => Raw(((object[])x)[2])), ts = b.Sum(x => Raw(((object[])x)[2])); if (ds + ts <= 0 && k + x2 == 0) continue;
-                vsl.Add(new Dictionary<string, object> { { "h", heroOf(i) }, { "d", D(ds, 0) }, { "t", D(ts, 0) }, { "k", k }, { "x", x2 }, { "da", a }, { "ta", b } });
-            }
-            r["vs"] = vsl.OrderByDescending(x => J.N(x, "t") + J.N(x, "d")).ToArray();
-
-            // healing between you and each teammate, by hero; your healing and blocked damage by ability
-            Func<object, object[]> named = src => J.Arr(src).Select(J.Arr).Where(x => x.Length == 2 && Raw(x[1]) > 0).GroupBy(x => AbKey(Convert.ToString(x[0], CultureInfo.InvariantCulture), abName(Convert.ToString(x[0], CultureInfo.InvariantCulture)))).Select(g => { string a = Convert.ToString(g.First()[0], CultureInfo.InvariantCulture); return new { N = abName(a), K = abKey(a), V = g.Sum(x => Raw(x[1])) }; }).OrderByDescending(x => x.V).Take(12).Select(x => (object)new object[] { x.N, x.K, D(x.V, 0) }).ToArray();
-            Func<object, double, object> fromBy = (p, i) => J.G(J.G(J.G(p, "healingReceived"), "fromAbilities"), i.ToString(CultureInfo.InvariantCulture));
-            Func<object, double, double> fromSum = (p, i) => J.A(J.G(p, "healingReceived"), "from").Select(J.Arr).Where(x => x.Length == 2 && Raw(x[0]) == i && Raw(x[1]) > 0).Sum(x => Raw(x[1]));
-            var mates = new List<object>();
-            foreach (var p in team) { double i = J.N(p, "index"); if (double.IsNaN(i) || i == mi) continue; double g = fromSum(p, mi), rc = fromSum(me, i); if (g + rc > 0) mates.Add(new Dictionary<string, object> { { "h", heroOf(i) }, { "g", D(g, 0) }, { "r", D(rc, 0) }, { "ga", named(fromBy(p, mi)) }, { "ra", named(fromBy(me, i)) } }); }
-            r["mates"] = mates.OrderByDescending(x => J.N(x, "g") + J.N(x, "r")).ToArray(); r["self"] = D(fromSum(me, mi), 0);
-            r["hab"] = named(team.SelectMany(p => J.Arr(fromBy(p, mi))).ToArray());
-            r["blk"] = named(J.A(me, "blocked").Select(x => (object)new object[] { J.S(x, "ability"), J.N(x, "amount") }).ToArray());
-            r["boost"] = J.A(me, "allyEffects").Where(x => J.N(x, "seconds") > 0 && abName(J.S(x, "ability")) != "").GroupBy(x => abName(J.S(x, "ability"))).Select(g => (object)new object[] { g.Key, D(g.Sum(x => J.N(x, "seconds")), 0), g.Select(x => J.S(x, "player")).Distinct().Count() }).Take(6).ToArray();
-
-            // everyone in the game, by side: heroes played with the seconds on each, Impact and place (user 2026-12-22). No names, no stat lines.
-            r["all"] = pl.Take(24).Select(p =>
-            {
-                double s = lastScore(p); var hl = J.A(J.G(p, "game"), "heroes").Select(x => new { H = Hero4(J.G(x, "hero")), S = J.N(x, "seconds") }).Where(x => x.H != "").GroupBy(x => x.H).Select(g => new { H = g.Key, S = g.Where(x => !double.IsNaN(x.S)).Sum(x => x.S) }).OrderByDescending(x => x.S).Take(12).Select(x => (object)new object[] { x.H, D(x.S, 0) }).ToArray();
-                return (object)new Dictionary<string, object> { { "s", J.N(p, "camp") == camp ? 1 : 0 }, { "h", Hero4(J.G(p, "hero")) }, { "hs", hl }, { "i", D(J.N(J.G(J.G(p, "impact"), "rating"), "rating"), 2) }, { "p", double.IsNaN(s) ? null : (object)(1 + pl.Count(q => lastScore(q) > s)) }, { "me", ReferenceEquals(p, me) ? 1 : 0 } };
-            }).ToArray();
-            return r;
-        }
-        // the saved line that belongs to a scoreboard row: same side, and the same heroes (players swap, so one shared hero isn't enough)
-        internal static object LineOf(object rec, int side, IList<string> heroes)
-        {
-            if (heroes == null || heroes.Count == 0) return null; object best = null; double top = 0; bool tie = false;
-            foreach (var x in J.A(rec, "all"))
-            {
-                if (J.N(x, "s") != side) continue; var hs = J.A(x, "hs").Select(J.Arr).Where(q => q.Length == 2).Select(q => Convert.ToString(q[0], CultureInfo.InvariantCulture)).ToList(); if (hs.Count == 0) hs.Add(J.S(x, "h"));
-                double both = hs.Intersect(heroes).Count(); if (both == 0) continue; double v = both / hs.Union(heroes).Count() + (hs[0] == heroes[0] ? 0.5 : 0); if (v == top) tie = true; else if (v > top) { top = v; best = x; tie = false; }
-            }
-            return tie ? null : best;
-        }
         internal static int KillsInOneLife(object rec) { var d = J.A(rec, "deaths").Select(x => J.N(x, "t")).Where(x => !double.IsNaN(x)).ToList(); return J.A(rec, "kills").Select(x => J.N(x, "t")).Where(x => !double.IsNaN(x)).GroupBy(t => d.Count(x => x < t)).Select(g => g.Count()).DefaultIfEmpty(0).Max(); }
-        static string AbKey(string id, string name) { string k = NameKey(name); return k != "" ? k : "#" + id; }
         internal static double Raw(object v) { if (v == null) return double.NaN; try { return Convert.ToDouble(v, CultureInfo.InvariantCulture); } catch { return double.NaN; } }
-        static object Val(object v) { return D(Raw(v), 4); }
 
-        // comparison numbers per hero (how often players use and hit each ability): medians only
-        internal static Dictionary<string, object> FromAverages(object root, out string why)
-        {
-            why = null; var co = J.G(root, "cohorts") as Dictionary<string, object>; if (co == null || co.Count == 0) { why = "no comparison numbers in it"; return null; }
-            var o = new Dictionary<string, object>();
-            foreach (var c in co.Take(30))
-            {
-                var ab = new Dictionary<string, object>(); var src = J.G(c.Value, "abilities") as Dictionary<string, object>;
-                foreach (var a in src ?? new Dictionary<string, object>()) ab[NameKey(a.Key)] = new object[] { D(J.N(J.G(a.Value, "casts"), "p50"), 2), D(J.N(J.G(a.Value, "hits"), "p50"), 2) };
-                o[Clean(c.Key, 40)] = new Dictionary<string, object> { { "n", D(J.N(c.Value, "n"), 0) }, { "acc", D(J.N(J.G(c.Value, "accuracy"), "p50"), 4) }, { "chg", D(J.N(J.G(c.Value, "charge"), "p50"), 1) }, { "held", D(J.N(J.G(c.Value, "held"), "p50"), 1) }, { "ab", ab } };
-            }
-            return o;
-        }
 
         // ---- worked out from the record
         // seconds you were alive while a round was on, between two times
@@ -308,40 +144,11 @@ namespace RivalsCompanion
     public partial class MainWindow
     {
         // ------------------------------------------------------------ saved reviews: data\match-reviews.json, data\ability-averages.json
-        string boardTab206 = "overview";
-        internal string reviewsTest206; Dictionary<string, object> reviews206; DateTime reviewsAt206; Dictionary<string, object> averages206; DateTime averagesAt206;
+        internal string reviewsTest206; Dictionary<string, object> reviews206; DateTime reviewsAt206;
         string ReviewsPath206 { get { return Path.Combine(reviewsTest206 ?? Path.Combine(root, "data"), "match-reviews.json"); } }
-        string AveragesPath206 { get { return Path.Combine(reviewsTest206 ?? Path.Combine(root, "data"), "ability-averages.json"); } }
         Dictionary<string, object> Fresh206(string path, ref Dictionary<string, object> cache, ref DateTime at) { DateTime w = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue; if (cache == null || w != at) { cache = ReadJson(path) ?? new Dictionary<string, object>(); at = w; } return cache; }
         Dictionary<string, object> Reviews206() { return Fresh206(ReviewsPath206, ref reviews206, ref reviewsAt206); }
-        Dictionary<string, object> Averages206() { return Fresh206(AveragesPath206, ref averages206, ref averagesAt206); }
         internal object ReviewOf206(string id) { var r = string.IsNullOrEmpty(id) ? null : J.G(Reviews206(), id); return J.N(r, "v") == Review206.Version ? r : null; }
-        // UI thread only (one writer). Newest 300 games are kept.
-        internal string SaveReview206(string id, Dictionary<string, object> rec)
-        {
-            var all = new Dictionary<string, object>(Reviews206()); rec["at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture); all[id] = rec;
-            foreach (var k in all.Keys.OrderByDescending(k => J.S(all[k], "at"), StringComparer.Ordinal).Skip(300).ToList()) all.Remove(k);
-            if (SelfTest && reviewsTest206 == null) return null;
-            try { WriteJsonFile(ReviewsPath206, all, badFiles.Contains(ReviewsPath206), true); } catch (Exception ex) { return "couldn't save it: " + ex.Message; }
-            reviews206 = null; heads206.Clear(); return null;
-        }
-        internal string SaveAverages206(string hero, Dictionary<string, object> rec)
-        {
-            var all = new Dictionary<string, object>(Averages206()); all[hero] = rec; if (SelfTest && reviewsTest206 == null) return null;
-            try { WriteJsonFile(AveragesPath206, all, badFiles.Contains(AveragesPath206)); } catch (Exception ex) { return "couldn't save it: " + ex.Message; }
-            averages206 = null; return null;
-        }
-        // the browser helper, the clipboard copy and the network log file all end here (BrowserBridge.cs BridgeTake); converted before anything touches the disk
-        internal string TakeReview206(string kind, string id, string json)
-        {
-            object v; try { v = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 256 }.DeserializeObject(json); } catch { return "not JSON"; }
-            string why, err = null; Dictionary<string, object> rec;
-            try { rec = kind == "averages" ? Review206.FromAverages(v, out why) : Review206.FromMatchPage(v, J.S(cfg, "player_id"), out why); } catch (Exception ex) { HookError("match review", ex); return "this match's data isn't in a form Timestream knows"; }
-            if (rec == null) return why;
-            Action save = () => { err = kind == "averages" ? SaveAverages206(id, rec) : SaveReview206(id, rec); if (err == null && !SelfTest) { bridgeLast = DateTime.Now; if (kind != "averages") SetStatus("Match review saved ✔"); if (OnMatches206) RenderLive(); } };
-            if (Dispatcher.CheckAccess()) save(); else Dispatcher.Invoke(save);
-            return err;
-        }
 
         // COACH'S READ, its timeline and the diagnostics: the review's events stand in while you have set no markers of your own
         internal void AddReview206(LocalTimelineRecord rec)
@@ -355,7 +162,7 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ FULL REVIEW (MATCH BREAKDOWN tab)
-        readonly HashSet<string> reviewOpen206 = new HashSet<string>(); int reviewFight206; string reviewSide206 = "both", reviewCmp206 = "top500", reviewFor206 = ""; bool reviewCtx206;
+        readonly HashSet<string> reviewOpen206 = new HashSet<string>(); int reviewFight206; string reviewSide206 = "both", reviewFor206 = ""; bool reviewCtx206;
         static string Dur206(double s) { return double.IsNaN(s) ? "—" : CoachsRead.Clock(Math.Round(s)); }   // a length; Clk206 = a moment
         static string Clk206(double s) { return double.IsNaN(s) ? "—" : CoachsRead.Clock(Math.Floor(s)); }
         static string Sg206(double v, string f) { return double.IsNaN(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString(f, CultureInfo.InvariantCulture); }
@@ -377,7 +184,7 @@ namespace RivalsCompanion
             var own = OwnGame206(id); if (own != null) return OwnTab206(id, own);   // your own collector file first (You206.cs)
             if (r == null)
             {
-                s.Children.Add(Line206("No review for this game yet. Games your collector reads get one by themselves. For this one, import its replay file.", 12.5, P.Dim)); s.Children.Add(ReplayButton206()); s.Children.Add(Line206(InboxStatus(), 12, P.Dim2, 6));
+                s.Children.Add(Line206("No review for this game yet. Games your collector reads get one by themselves. For this one, import its replay file.", 12.5, P.Dim)); { var gr = GetReplay303(id); if (gr != null) s.Children.Add(gr); } s.Children.Add(ReplayButton206()); s.Children.Add(Line206(InboxStatus(), 12, P.Dim2, 6));
                 return s;
             }
             if (reviewFor206 != id) { reviewFor206 = id; reviewFight206 = 0; reviewOpen206.Clear(); }
@@ -385,7 +192,7 @@ namespace RivalsCompanion
                 ? new Func<string, object, FrameworkElement>[] { RvScores206, RvMine206, RvShare206, RvMates206, RvHeals206, RvUlts206, RvCasts206, RvVs206, RvAbilities206, RvBlocked206, RvLane206, RvFights206, RvMatch206, RvAll206 }
                 : new Func<string, object, FrameworkElement>[] { RvScores206, RvMine206, RvShare206, RvVs206, RvAbilities206, RvBlocked206, RvUlts206, RvCasts206, RvMates206, RvHeals206, RvLane206, RvFights206, RvMatch206, RvAll206 })
             { var p = part; var el = Safe("review section", () => p(id, r)); if (el != null) s.Children.Add(el); }
-            var foot = U.T("Saved: your own line, and for everyone else only heroes, fight rating and place, no names. Read " + J.S(r, "at") + " from a match page, before Timestream stopped using that site. Kept on this PC.", 11.5, P.Dim2); foot.TextWrapping = TextWrapping.Wrap; foot.Margin = new Thickness(0, 14, 0, 0); s.Children.Add(foot);
+            var foot = U.T("Saved: your own line, and for everyone else only heroes, fight rating and place, no names. Read " + At12(J.S(r, "at")) + " from a match page, before Timestream stopped using that site. Kept on this PC.", 11.5, P.Dim2); foot.TextWrapping = TextWrapping.Wrap; foot.Margin = new Thickness(0, 14, 0, 0); s.Children.Add(foot);
             return s;
         }
         static readonly string[][] Areas206 = { new[] { "aim", "Aim" }, new[] { "priority", "TARGET PRIORITY" }, new[] { "impact", "FIGHT CONTRIBUTION" }, new[] { "ultimates", "ULTIMATES" }, new[] { "utility", "ABILITIES" }, new[] { "positioning", "POSITIONING" }, new[] { "survival", "SURVIVAL" } };
@@ -393,7 +200,7 @@ namespace RivalsCompanion
         {
             var ar = J.G(r, "areas"); double sc = J.N(r, "score"), pl = J.N(r, "place"); if (Areas206.All(a => double.IsNaN(J.N(ar, a[0]))) && double.IsNaN(sc)) return null;
             var s = new StackPanel(); s.Children.Add(Head206T("HOW YOU PLAYED", "0 = the usual " + (HeroNameOf(J.S(r, "hero"))) + " player")); var w = U.Wrap();
-            if (!double.IsNaN(sc)) w.Children.Add(Tile206("FIGHT RATING", Sg206(sc, "0.00"), Tone206(sc), double.IsNaN(pl) ? "" : "#" + pl + " of " + J.S(r, "placeOf") + " in the match"));
+            if (!double.IsNaN(sc)) w.Children.Add(Tile206("FIGHT RATING", Sg206(sc, "0.0"), Tone206(sc), double.IsNaN(pl) ? "" : "#" + pl + " of " + J.S(r, "placeOf") + " in the match"));
             foreach (var a in Areas206) { double v = J.N(ar, a[0]); if (!double.IsNaN(v)) w.Children.Add(Tile206(a[1], Sg206(v, "0.0"), Tone206(v))); }
             s.Children.Add(w); return s;
         }
@@ -509,32 +316,19 @@ namespace RivalsCompanion
                 foreach (var x in al.Where(x => J.N(x, "s") == side).OrderByDescending(x => { double v = J.N(x, "i"); return double.IsNaN(v) ? -999 : v; }))
                 {
                     bool me = J.N(x, "me") == 1; double v = J.N(x, "i"), pl = J.N(x, "p"); var g = U.Cols(1, -62, -40); var n = new StackPanel(); n.Children.Add(U.T((me ? "You · " : "") + HeroNameOf(J.S(x, "h")), 12.5, me ? P.Yellow : P.Text, me ? FontWeights.Bold : FontWeights.Normal)); n.Children.Add(Heroes206(x, new[] { J.S(x, "h") }, 20)); g.Children.Add(U.At(n, 0));
-                    g.Children.Add(Cell206(Sg206(v, "0.00"), Tone206(v), 1, true, true)); g.Children.Add(Cell206(double.IsNaN(pl) ? "" : "#" + pl, P.Dim, 2)); c.Children.Add(HoverRow(g));
+                    g.Children.Add(Cell206(Sg206(v, "0.0"), Tone206(v), 1, true, true)); g.Children.Add(Cell206(double.IsNaN(pl) ? "" : "#" + pl, P.Dim, 2)); c.Children.Add(HoverRow(g));
                 }
                 two.Children.Add(U.At(c, side == 1 ? 0 : 1));
             }
             s.Children.Add(two); return s;
         }
         static string AbText206(object x) { string k = J.S(x, "k"), n = J.S(x, "n"); return (k != "" ? k + "  " : "") + (n != "" ? n : "Other"); }
-        // who the averages come from: the top 500, or players at your rank
-        object Cohort206(object r, out string label)
-        {
-            var all = J.G(Averages206(), J.S(r, "hero")); string rank = (RankNow205() ?? "").Trim(); int sp = rank.LastIndexOf(' '); string tier = sp > 0 && rank.Substring(sp + 1).All(c => c == 'I') ? rank.Substring(0, sp) : rank;
-            object mine = tier != "" ? J.G(all, "rank:" + tier) : null, top = J.G(all, "top500"); bool useMine = mine != null && (reviewCmp206 == "rank" || top == null); label = useMine ? tier : top != null ? "Top 500" : ""; return useMine ? mine : top;
-        }
-        FrameworkElement CmpPick206(object r)
-        {
-            string lb; if (Cohort206(r, out lb) == null) return null; string cur = lb == "Top 500" ? "top500" : "rank", keep = reviewCmp206, oth; reviewCmp206 = cur == "rank" ? "top500" : "rank"; Cohort206(r, out oth); reviewCmp206 = keep; if (oth == lb) return null;   // only one of the two is there: nothing to pick
-            var w = U.Row(); w.Margin = new Thickness(0, 0, 0, 6);
-            foreach (var o in new[] { new[] { "top500", "VS TOP 500" }, new[] { "rank", "VS YOUR RANK" } }) { string k = o[0]; var b = U.SubTab(o[1], cur == k, () => { reviewCmp206 = k; RenderLive(); }, 11); b.Tag = "review:cmp:" + k; w.Children.Add(b); }
-            return w;
-        }
         FrameworkElement RvUlts206(string id, object r)
         {
-            var us = J.A(r, "ults"); var ut = Review206.UltTimes(r); if (us.Length == 0 && double.IsNaN(ut.Charge)) return null; string lb; var co = Cohort206(r, out lb); double ac = J.N(co, "chg"), ah = J.N(co, "held");
-            var s = new StackPanel(); s.Children.Add(Head206T("ULTIMATE")); var pick = CmpPick206(r); if (pick != null) s.Children.Add(pick); var w = U.Wrap(); double dc = ut.Charge - ac;
-            w.Children.Add(Tile206("TIME TO CHARGE", Dur206(ut.Charge), double.IsNaN(dc) ? (Brush)P.Text : dc > 10 ? P.Orange : dc < -10 ? P.Green : P.Text, double.IsNaN(ac) ? "" : lb + " " + Dur206(ac - 0.01)));
-            w.Children.Add(Tile206("HELD WHEN READY", double.IsNaN(ut.Held) ? "—" : Num(ut.Held, "0") + " s", P.Text, double.IsNaN(ah) ? "" : lb + " " + Num(ah, "0") + " s"));
+            var us = J.A(r, "ults"); var ut = Review206.UltTimes(r); if (us.Length == 0 && double.IsNaN(ut.Charge)) return null;
+            var s = new StackPanel(); s.Children.Add(Head206T("ULTIMATE")); var w = U.Wrap();
+            w.Children.Add(Tile206("TIME TO CHARGE", Dur206(ut.Charge), P.Text));
+            w.Children.Add(Tile206("HELD WHEN READY", double.IsNaN(ut.Held) ? "—" : Num(ut.Held, "0") + " s", P.Text));
             w.Children.Add(Tile206("PAID OFF", us.Count(x => J.N(x, "no") != 1) + " of " + us.Length, P.Text)); w.Children.Add(Tile206("DIED WITH IT READY", ut.DiedReady.ToString(), ut.DiedReady > 0 ? (Brush)P.Orange : P.Text)); s.Children.Add(w); if (us.Length == 0) return s;
             bool heals = us.Any(x => J.N(x, "heal") > 0 || J.N(x, "ah") > 0); Func<Grid> cols = () => heals ? U.Cols(-60, 1, 1, 1, 1, 1, 1) : U.Cols(-60, 1, 1, 1, 1, 1); var h = cols(); int i = 0; foreach (var t in heals ? new[] { "TIME", "TEAM KILLS", "DAMAGE", "HEALING", "ALLIES HEALED", "ALLIES SAVED", "FIGHT" } : new[] { "TIME", "YOUR KILLS", "TEAM KILLS", "DAMAGE", "ENEMIES HIT", "FIGHT" }) { h.Children.Add(CellH206(t, i, i > 0)); i++; } s.Children.Add(HoverRow(h));
             foreach (var x in us) { var g = cols(); double wn = J.N(x, "w"); g.Children.Add(Cell206(Clk206(J.N(x, "t")), P.Text, 0, false)); int ci = 1; foreach (var q in heals ? new[] { "tk", "d", "heal", "ah", "sv" } : new[] { "k", "tk", "d", "hit" }) g.Children.Add(Cell206(Num(J.N(x, q), "#,0"), P.Text, ci++)); g.Children.Add(Cell206(double.IsNaN(wn) ? "—" : wn == 1 ? "Won" : "Lost", double.IsNaN(wn) ? (Brush)P.Dim : wn == 1 ? P.Green : P.Red, ci)); s.Children.Add(HoverRow(g)); }
@@ -542,20 +336,16 @@ namespace RivalsCompanion
         }
         FrameworkElement RvCasts206(string id, object r)
         {
-            double sec = J.N(r, "secs"); var ab = J.A(r, "ab").Where(x => J.N(x, "u") > 0 && J.S(x, "n") != "").ToList(); if (ab.Count == 0 || !(sec > 0)) return null; string lb; var co = Cohort206(r, out lb); var ca = J.G(co, "ab");
-            var s = new StackPanel(); s.Children.Add(Head206T("CASTS AND HITS", "every 10 minutes" + (lb != "" ? ", yours / " + lb : "")));
+            double sec = J.N(r, "secs"); var ab = J.A(r, "ab").Where(x => J.N(x, "u") > 0 && J.S(x, "n") != "").ToList(); if (ab.Count == 0 || !(sec > 0)) return null;
+            var s = new StackPanel(); s.Children.Add(Head206T("CASTS AND HITS", "every 10 minutes"));
             Func<Grid> cols = () => U.Cols(1.5, 1, 1, 1); var h = cols(); h.Children.Add(CellH206("ABILITY", 0, false)); h.Children.Add(CellH206("USES", 1)); h.Children.Add(CellH206("HITS", 2)); h.Children.Add(CellH206("HIT RATE", 3)); s.Children.Add(HoverRow(h));
             var main = ab.Where(x => J.S(x, "k") == "LMB").OrderByDescending(x => J.N(x, "u")).FirstOrDefault();   // hits on teammates count too for a healer: the game's own accuracy has them
             foreach (var x in ab.OrderByDescending(x => J.N(x, "u")))
             {
-                double u = J.N(x, "u"), hi = J.N(x, "h"); var av = J.A(ca, Review206.NameKey(J.S(x, "n"))); double au = av.Length == 2 ? Review206.Raw(av[0]) : double.NaN, ahi = av.Length == 2 ? Review206.Raw(av[1]) : double.NaN, u10 = Per10(u, sec), h10 = Per10(hi, sec); bool sw = J.S(x, "kind") == "swings" || ReferenceEquals(x, main);
-                if (av.Length == 2 && double.IsNaN(ahi)) hi = h10 = double.NaN;   // nothing to hit with it (movement)
-                double me0 = J.N(J.G(r, "me"), "acc"), rate = sw && !double.IsNaN(me0) ? me0 : hi / u, arate = sw ? J.N(co, "acc") : ahi / au;
-                Func<double, double, string, Brush> col = (a, b, f) => double.IsNaN(a) || double.IsNaN(b) || b <= 0 ? (Brush)P.Text : a >= b * 1.1 ? P.Green : a <= b * 0.75 ? P.Orange : P.Text;
-                Func<double, double, string, string> two = (a, b, f) => double.IsNaN(a) ? "—" : Num(a, f) + (double.IsNaN(b) ? "" : " / " + Num(b, f)); var g = cols(); g.Children.Add(Cell206(AbText206(x), P.Text, 0, false));
-                g.Children.Add(Cell206(two(u10, au, "0.0"), col(u10, au, ""), 1)); g.Children.Add(Cell206(two(h10, ahi, "0.0"), col(h10, ahi, ""), 2)); g.Children.Add(Cell206(double.IsNaN(rate) ? "—" : Num(rate * 100, "0") + "%" + (double.IsNaN(arate) ? "" : " / " + Num(arate * 100, "0") + "%"), col(rate, arate, ""), 3)); s.Children.Add(HoverRow(g));
+                double u = J.N(x, "u"), hi = J.N(x, "h"), acc = J.N(J.G(r, "me"), "acc"); bool sw = J.S(x, "kind") == "swings" || ReferenceEquals(x, main); double rate = sw && !double.IsNaN(acc) ? acc : hi / u;
+                var g = cols(); g.Children.Add(Cell206(AbText206(x), P.Text, 0, false)); g.Children.Add(Cell206(Num(Per10(u, sec), "0.0"), P.Text, 1)); g.Children.Add(Cell206(Num(Per10(hi, sec), "0.0"), P.Text, 2));
+                g.Children.Add(Cell206(double.IsNaN(rate) ? "—" : Num(rate * 100, "0") + "%", P.Text, 3)); s.Children.Add(HoverRow(g));
             }
-            if (co == null) s.Children.Add(U.T("Comparison numbers come with the next game you open on the site.", 11.5, P.Dim2));
             return s;
         }
         // one lane for the whole game: rounds, your ult charge, kills above and deaths below
@@ -635,40 +425,9 @@ namespace RivalsCompanion
         // ------------------------------------------------------------ self-tests
         static Dictionary<string, object> M206(params object[] kv) { var d = new Dictionary<string, object>(); for (int i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1]; return d; }
         static object[] L206(params object[] v) { return v; }
-        // a made-up 2 v 2 with every section filled; you are player 1 (Spider-Man), the other side is players 2 and 3
-        static Dictionary<string, object> Sample206(string uid)
-        {
-            Func<int, string, int, string, Dictionary<string, object>> pl = (i, h, c, u) => M206("index", i, "uid", u, "name", "Secret" + i, "camp", c, "role", "Duelist", "job", "Dive", "result", c == 1 ? "win" : "loss", "hero", M206("id", h), "impact", M206("rating", M206("rating", i - 1.5)), "mvpScore", L206(1, 100 * i),
-                "game", M206("kills", 2 + i, "deaths", i, "assists", 1, "finalHits", 2, "damage", 1000 + 1000 * i, "damageTaken", 900, "healing", 0, "healthPacks", 1, "heroes", L206(M206("hero", h, "seconds", 300, "accuracy", 0.5, "mainAttackUses", 10, "enemyHits", 5))), "damageTo", L206(), "deaths", L206());
-            var a = pl(0, "1048", 1, "11"); var me = pl(1, "1036", 1, uid); var b = pl(2, "10571", 0, "22"); var c2 = pl(3, "1047", 0, "33");
-            b["heroes"] = L206(M206("hero", 1061, "t", null), M206("hero", 1057, "t", 70));   // swapped hero at 1:10
-            me["damageTo"] = L206(M206("ability", "103621", "damage", 600, "hero", "1036", "player", 2), M206("ability", "103651", "damage", 400, "hero", "1036", "player", 3), M206("ability", "103651", "damage", 200, "hero", "1036", "player", 2));
-            b["damageTo"] = L206(M206("ability", "105721", "damage", 250, "hero", "1057", "player", 1), M206("ability", "105721", "damage", 999, "hero", "1057", "player", 0));
-            me["deaths"] = L206(M206("t", 80, "killer", 2, "cause", M206("id", "stayed", "kind", "mistake", "title", "SOURCE WORDS")));
-            me["abilityUse"] = L206(M206("hero", 1036, "seconds", 300, "abilities", L206(M206("ability", "103621", "kind", "shots", "uses", 50, "hits", 20), M206("ability", "103641", "kind", "casts", "uses", 30, "hits", null))));
-            me["healingReceived"] = M206("total", 500); me["rated"] = M206("areas", M206("aim", M206("rating", 7.27), "survival", M206("rating", -2)));
-            me["ultCharge"] = L206(L206(0, 0), L206(12, 0), L206(60, 100), L206(64, 100), L206(64, 0), L206(70, 0), L206(200, 50), L206(230, 100), L206(300, 100));
-            me["ults"] = L206(M206("t", 64, "kills", 2, "damage", 600, "enemiesHit", 2, "fight", 0, "nothing", false, "healing", 0, "saved", 0));
-            // healing both ways, a block, an effect on a teammate, everyone's heroes
-            a["healingReceived"] = M206("total", 900, "from", L206(L206(1, 800), L206(0, 100)), "fromAbilities", M206("1", L206(L206("103641", 500), L206("103651", 300)), "0", L206((object)L206("9", 100)))); me["healingReceived"] = M206("total", 500, "from", L206(L206(0, 350), L206(1, 150)), "fromAbilities", M206("0", L206((object)L206("9", 350)), "1", L206((object)L206("103641", 150))));
-            me["blocked"] = L206(M206("ability", "103651", "amount", 1200), M206("ability", 0, "amount", 40)); me["allyEffects"] = L206(M206("ability", "103641", "count", 3, "player", 0, "seconds", 12));
-            ((Dictionary<string, object>)b["game"])["heroes"] = L206(M206("hero", 1057, "seconds", 200), M206("hero", 1061, "seconds", 60));
-            return M206("match_uid", "123_456_789", "maps", M206("1241", M206("name", "Test Map")), "analysis", M206("duration", 300, "winnerCamp", 1, "score", L206(0, 2), "replayEnd", 310, "players", L206(a, me, b, c2),
-                "abilities", M206("103621", M206("name", "Web-Cluster", "keyLabel", "RMB"), "103651", M206("name", "Spectacular Spin", "keyLabel", "Q"), "103641", M206("name", "Web-Swing", "keyLabel", "Shift"), "105721", M206("name", "Dual Desert Eagles", "keyLabel", "LMB")),
-                "rounds", L206(M206("index", 0, "mapId", 1241, "start", 0, "fightAt", 10, "decidedAt", 150, "end", 155, "winnerCamp", 1), M206("index", 1, "mapId", 1241, "start", 155, "fightAt", 170, "decidedAt", 305, "end", 310, "winnerCamp", 1)),
-                "fights", L206(M206("round", 0, "start", 55, "end", 82, "winner", 1, "kills", L206(M206("t", 65, "killer", 1, "victim", 2, "ability", "103651"), M206("t", 66, "killer", 0, "victim", 3, "ability", "1"), M206("t", 80, "killer", 2, "victim", 1, "ability", "105721")),
-                    "findings", L206(M206("rule", "ult.swung", "t", 64, "tone", "good", "player", 1, "camp", 1, "title", "SOURCE WORDS", "explain", M206("summary", "SOURCE WORDS")), M206("rule", "team.tempo", "t", 56, "tone", "info", "camp", 1), M206("rule", "brand.newKind", "t", 57, "tone", "review", "player", 3, "camp", 0, "title", "SOURCE WORDS")),
-                    "summary", M206("advantage", L206(M206("from", 55, "to", 65, "counts", L206(2, 2)), M206("from", 65, "to", 82, "counts", L206(1, 2))), "damage", L206(700, 1500), "healedBack", L206(0.2, 0.9), "ults", M206("used", L206(0, 1), "nothing", L206(0, 0), "uses", L206(M206("t", 64, "end", 70, "player", 1))), "style", L206(M206("camp", 1, "label", "Dive"), M206("camp", 0, "label", "Brawl")))),
-                    M206("round", 1, "start", 200, "end", 210, "winner", null, "kills", L206(), "findings", L206(), "summary", null)),
-                "moments", L206(M206("rule", "ult.swung", "t", 64, "tone", "good", "player", 1, "camp", 1, "fight", 0)), "matchFindings", L206(M206("rule", "player.threat", "t", 80, "tone", "info", "player", 1, "camp", 1, "others", L206(2)))));
-        }
-        // a scoreboard with made-up names and numbers for the players of a saved review (tests and pictures)
-        LiveBoard SampleBoard206(object rec)
-        {
-            var b = new LiveBoard { Code = "123456789012", MyCamp = 1, Winner = 1 }; b.Score[1] = 2; int n = 0;
-            foreach (var x in J.A(rec, "all")) { n++; bool me = J.N(x, "me") == 1; b.Players.Add(M206("uid", me ? J.S(cfg, "player_id") : "p" + n, "name", me ? "You" : "Player " + n, "camp", J.N(x, "s") == 1 ? 1 : 0, "hero", J.S(x, "h"), "heroes", J.A(x, "hs").Select(h => (object)M206("id", Convert.ToString(J.Arr(h)[0], CultureInfo.InvariantCulture))).ToArray(), "rank", M206("name", "Platinum 3"), "stats", M206("kills", 10 + n, "deaths", n % 7, "assists", 5 + n, "final_hits", 5 + n, "damage", 4000 + 900 * n, "healing", n % 3 == 0 ? 12000 : 0, "damage_taken", 9000 - 300 * n))); }
-            return b;
-        }
+        // a made-up 2 v 2 with every section filled; you are Spider-Man
+        static Dictionary<string, object> Sample206() { return (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(SampleRec206); }
+        const string SampleRec206 = @"{""v"":1,""src"":""match page"",""hero"":""1036"",""role"":""Duelist"",""job"":""Dive"",""out"":""win"",""sc"":[2,0],""end"":310,""secs"":300,""me"":{""k"":3,""d"":1,""a"":1,""fh"":2,""dmg"":2000,""tk"":900,""heal"":0,""hr"":500,""acc"":0.5,""sw"":10,""hit"":5,""hk"":null,""solo"":null,""packs"":1},""share"":[{""k"":""assists"",""p"":0.5,""v"":1,""n"":1,""tie"":true,""lo"":false,""of"":2},{""k"":""finalHits"",""p"":0.5,""v"":2,""n"":1,""tie"":true,""lo"":false,""of"":2},{""k"":""damage"",""p"":0.6667,""v"":2000,""n"":1,""tie"":false,""lo"":false,""of"":2},{""k"":""damageTaken"",""p"":0.5,""v"":900,""n"":1,""tie"":true,""lo"":false,""of"":2},{""k"":""deaths"",""p"":1,""v"":1,""n"":1,""tie"":false,""lo"":false,""of"":2}],""place"":3,""placeOf"":4,""areas"":{""aim"":7.3,""survival"":-2},""score"":-0.5,""rounds"":[{""s"":10,""e"":150,""w"":1,""map"":""Test Map""},{""s"":170,""e"":305,""w"":1,""map"":""Test Map""}],""deaths"":[{""t"":80,""b"":90,""h"":""1057"",""c"":""stayed"",""bad"":1}],""fights"":[{""n"":1,""r"":0,""s"":55,""e"":82,""w"":1,""k"":[2,1],""d"":[1500,700],""hb"":[0.9,0.2],""u"":[1,0],""un"":[0,0],""st"":[""Dive"",""Brawl""],""kl"":[{""t"":65,""k"":""1036"",""v"":""1061"",""s"":1,""me"":1,""ab"":""Spectacular Spin""},{""t"":66,""k"":""1048"",""v"":""1047"",""s"":1,""me"":0,""ab"":""""},{""t"":80,""k"":""1057"",""v"":""1036"",""s"":0,""me"":-1,""ab"":""Dual Desert Eagles""}],""al"":[[55,65,2,2],[65,82,2,1]]},{""n"":2,""r"":1,""s"":200,""e"":210,""w"":null,""k"":[0,0],""d"":null,""hb"":null,""u"":null,""un"":null,""st"":["""",""""],""kl"":[],""al"":[]}],""finds"":[{""t"":64,""r"":""ult.swung"",""g"":1,""f"":0,""s"":1,""h"":""1036"",""me"":1},{""t"":56,""r"":""team.tempo"",""g"":0,""f"":0,""s"":1},{""t"":57,""r"":""brand.newKind"",""g"":-1,""f"":0,""s"":0,""h"":""1047""},{""t"":80,""r"":""player.threat"",""g"":0,""f"":-1,""s"":1,""h"":""1036"",""me"":1,""o"":[""1057""]}],""kills"":[{""t"":65,""h"":""1061"",""ab"":""Spectacular Spin""}],""ults"":[{""t"":64,""k"":1,""tk"":2,""d"":600,""heal"":0,""sv"":0,""hit"":2,""ah"":null,""no"":0,""f"":0,""w"":1}],""charge"":[[0,0],[12,0],[60,100],[64,100],[64,0],[70,0],[200,50],[230,100],[300,100]],""ab"":[{""n"":""Web-Cluster"",""k"":""RMB"",""id"":""103621"",""u"":50,""h"":20,""kind"":""shots"",""d"":600},{""n"":""Web-Swing"",""k"":""Shift"",""id"":""103641"",""u"":30,""kind"":""casts""},{""n"":""Spectacular Spin"",""k"":""Q"",""id"":""103651"",""d"":600,""fh"":1}],""vs"":[{""h"":""1057"",""d"":800,""t"":250,""k"":1,""x"":1,""da"":[[""Web-Cluster"",""RMB"",600],[""Spectacular Spin"",""Q"",200]],""ta"":[[""Dual Desert Eagles"",""LMB"",250]]},{""h"":""1047"",""d"":400,""t"":0,""k"":0,""x"":0,""da"":[[""Spectacular Spin"",""Q"",400]],""ta"":[]}],""mates"":[{""h"":""1048"",""g"":800,""r"":350,""ga"":[[""Web-Swing"",""Shift"",500],[""Spectacular Spin"",""Q"",300]],""ra"":[["""","""",350]]}],""self"":150,""hab"":[[""Web-Swing"",""Shift"",650],[""Spectacular Spin"",""Q"",300]],""blk"":[[""Spectacular Spin"",""Q"",1200],["""","""",40]],""boost"":[[""Web-Swing"",12,1]],""all"":[{""s"":1,""h"":""1048"",""hs"":[[""1048"",300]],""i"":-1.5,""p"":4,""me"":0},{""s"":1,""h"":""1036"",""hs"":[[""1036"",300]],""i"":-0.5,""p"":3,""me"":1},{""s"":0,""h"":""1057"",""hs"":[[""1057"",200],[""1061"",60]],""i"":0.5,""p"":2,""me"":0},{""s"":0,""h"":""1047"",""hs"":[[""1047"",300]],""i"":1.5,""p"":1,""me"":0}]}";
         // damages one random spot in a copy of the data: gone, null, text, an empty or huge value
         static object Break206(object v, Random rnd, double p)
         {
@@ -678,82 +437,54 @@ namespace RivalsCompanion
         }
         void Review206SelfTests(Action<string, Action> step)
         {
-            string why; const string U1 = "1234567890"; var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            step("2.0.6 full review: a match page becomes our own record, with the right numbers", () =>
+            const string U1 = "1234567890"; var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            step("2.0.6 full review: what is worked out from a saved record", () =>
             {
-                var r = Review206.FromMatchPage(ser.DeserializeObject(ser.Serialize(Sample206(U1))), U1, out why); if (r == null) throw new Exception(why);
-                r = (Dictionary<string, object>)ser.DeserializeObject(ser.Serialize(r));
+                var r = Sample206();
                 Action<string, object, object> eq = (n, a, b) => { if (Convert.ToString(a, CultureInfo.InvariantCulture) != Convert.ToString(b, CultureInfo.InvariantCulture)) throw new Exception(n + ": " + a + ", expected " + b); };
-                eq("hero", r["hero"], "1036"); eq("damage", J.N(r["me"], "dmg"), 2000); eq("score", string.Join("-", J.A(r, "sc")), "2-0"); eq("place", r["place"], 3); eq("fights", J.A(r, "fights").Length, 2);
-                var f = J.A(r, "fights")[0]; eq("fight won", J.N(f, "w"), 1); eq("fight kills", string.Join("-", J.A(f, "k")), "2-1"); eq("fight damage", string.Join("-", J.A(f, "d")), "1500-700"); eq("no winner", J.G(J.A(r, "fights")[1], "w"), null);
-                eq("final hits by ability", J.N(J.A(r, "ab").First(x => J.S(x, "n") == "Spectacular Spin"), "fh"), 1); eq("ability damage", J.N(J.A(r, "ab").First(x => J.S(x, "n") == "Spectacular Spin"), "d"), 600);
-                var vs = J.A(r, "vs").First(x => J.S(x, "h") == "1057"); eq("dealt", J.N(vs, "d"), 800); eq("taken, only from hits on you", J.N(vs, "t"), 250); eq("kd", J.S(vs, "k") + J.S(vs, "x"), "11");
-                var sh = J.A(r, "share").First(x => J.S(x, "k") == "damage"); eq("share", J.N(sh, "p"), 0.6667); eq("share place", J.N(sh, "n"), 1);
-                eq("the hero they were on", J.S(J.A(r, "kills")[0], "h") + "," + J.S(J.A(r, "deaths")[0], "h"), "1061,1057");
                 if (Review206.Say(M206("r", "support.peeled", "s", 0, "h", "1057", "o", L206("1047", "1036")), HeroNameOf)[0] != "Enemy " + HeroNameOf("1057") + " helped " + HeroNameOf("1047") + " against " + HeroNameOf("1036")) throw new Exception("helped wording");
                 var lt = new LocalTimelineRecord { Review = r }; AddReview206(lt); AddReview206(lt); eq("timeline events", string.Join(",", lt.Events.OrderBy(e => e.At).Select(e => EvKind(e) + "@" + e.At)), "ultready@60,ult@64,death@80,round@170,ultready@230");
-                var u = J.A(r, "ults")[0]; eq("own ult kills", J.N(u, "k"), 1); eq("team ult kills", J.N(u, "tk"), 2);
                 var ut = Review206.UltTimes(r); eq("held", ut.Held, 4); eq("charge", ut.Charge, ((60 - 10) + (150 - 70 - 10) + (230 - 170)) / 2.0); eq("died ready", ut.DiedReady, 0); eq("longest life", Review206.LongestLife(r), 135);
-                eq("a finding listed twice is kept once", J.A(r, "finds").Count(x => J.S(x, "r") == "ult.swung"), 1);
-                var mt = J.A(r, "mates")[0]; eq("healing both ways", J.S(mt, "h") + " " + J.N(mt, "g") + " " + J.N(mt, "r") + " " + r["self"], "1048 800 350 150"); eq("healing by ability", string.Join("/", J.A(r, "hab").Select(x => Convert.ToString(J.Arr(x)[0]) + J.Arr(x)[2])), "Web-Swing650/Spectacular Spin300"); eq("blocked", J.Arr(J.A(r, "blk")[0])[2], 1200);
-                eq("players alive", string.Join("-", J.Arr(J.A(J.A(r, "fights")[0], "al")[1])), "65-82-2-1"); eq("kills in one life", Review206.KillsInOneLife(r), 1);
-                eq("everyone", string.Join(",", J.A(r, "all").Select(x => J.S(x, "h") + ":" + J.S(x, "i") + ":" + J.S(x, "p"))), "1048:-1.5:4,1036:-0.5:3,1057:0.5:2,1047:1.5:1");
-                eq("a scoreboard row finds its line", J.S(Review206.LineOf(r, 0, new[] { "1057", "1061" }), "i") + J.S(Review206.LineOf(r, 1, new[] { "1036" }), "i"), "0.5-0.5"); if (Review206.LineOf(r, 0, new[] { "1036" }) != null || Review206.LineOf(r, 1, new string[0]) != null) throw new Exception("a line for the wrong side");
+                eq("kills in one life", Review206.KillsInOneLife(r), 1);
                 if (Review206.Say(M206("r", "fight.ledger", "s", 1, "g", -1), HeroNameOf)[0] != "Your team spent ults and lost the fight") throw new Exception("lost fight wording");
-                string saved = ser.Serialize(r); foreach (var bad in new[] { "Secret", "SOURCE WORDS", U1, "\"22\"", "\"33\"" }) if (saved.Contains(bad)) throw new Exception("saved something that isn't yours or ours: " + bad);
-                if (Review206.FromMatchPage(ser.DeserializeObject(ser.Serialize(Sample206("555"))), U1, out why) != null || why == null) throw new Exception("kept a match you weren't in");
-                if (Review206.FromMatchPage(new Dictionary<string, object>(), U1, out why) != null || Review206.FromMatchPage(null, "", out why) != null) throw new Exception("made a review from nothing");
                 foreach (var w in Review206.Rules.Keys) { var x = Review206.Say(M206("r", w, "s", 1, "h", "1036", "o", L206("1048"), "c", "alone"), HeroNameOf); if (x[0].Contains("{") || x[1] == null) throw new Exception("words for " + w); }
                 if (Review206.Say(M206("r", "player.threat", "s", 1, "h", "1036", "me", 1, "o", L206("1048")), HeroNameOf)[0] != HeroNameOf("1048") + " kept killing you") throw new Exception("threat wording");
                 if (Review206.Say(M206("r", "brand.newKind", "s", 0), HeroNameOf)[0] != "The enemy: new kind") throw new Exception("unknown kind: " + Review206.Say(M206("r", "brand.newKind", "s", 0), HeroNameOf)[0]);
                 var ev = Review206.Events(r); var rd = FightEngine206.Build(ev, "Duelist", 300, null); if (rd.Fights.Count != 1 || rd.Fights[0].Won != true || !rd.Findings.Any(x => x.Tag == "ULT PAID OFF" && x.Text.Contains("2 kills"))) throw new Exception("fight engine doesn't use the review");
                 var lost = FightEngine206.Build(new[] { new FightEvent206 { At = 50, Type = "ult", Paid = 1, Team = 1 }, new FightEvent206 { At = 60, Type = "kill" } }, "Duelist", 300, null); if (lost.Findings.Any(x => x.Tag == "ULT, NO KILL")) throw new Exception("an ult that got a team kill was called wasted");
             });
-            step("2.0.6 full review: saving, the helper's path, every section on screen", () =>
+            step("2.0.6 full review: a saved one shows every section", () =>
             {
-                string dir = Path.Combine(Path.GetTempPath(), "ts-review-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); object keepUid = J.G(cfg, "player_id"); var keepI = inspectId; var keepT = inspectTab; var keepCmp = reviewCmp206;
+                string dir = Path.Combine(Path.GetTempPath(), "ts-review-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); object keepUid = J.G(cfg, "player_id"); var keepI = inspectId; var keepT = inspectTab; 
                 try
                 {
-                    reviewsTest206 = dir; reviews206 = averages206 = null; cfg["player_id"] = U1; string body = ser.Serialize(Sample206(U1)), id = "123_456_789";
-                    if (BridgeTake("/api/matches/" + id + "/analysis", body) != null || ReviewOf206(id) == null) throw new Exception("your match refused");
-                    if (BridgeTake("/api/matches/999_999_999/analysis", ser.Serialize(Sample206("555"))) == null || ReviewOf206("999_999_999") != null) throw new Exception("someone else's match kept");
-                    foreach (var bad in new[] { "/api/matches/../analysis", "/api/matches/" + id + "/record?format=json", "/api/session", "/api/breakdown/averages?hero=1036&x=1" }) if (BridgeTake(bad, body) == null) throw new Exception("took " + bad);
-                    if (BridgeTake("/api/matches/" + id + "/analysis", "{") == null) throw new Exception("bad JSON kept");
-                    var co = M206("n", 110, "accuracy", M206("p50", 0.34), "charge", M206("p50", 133.5), "held", M206("p50", 20.9), "abilities", M206("webcluster", M206("casts", M206("p50", 181.9), "hits", M206("p50", 76.3)), "webswing", M206("casts", M206("p50", 109), "hits", null)));
-                    if (BridgeTake("/api/breakdown/averages?hero=1036", ser.Serialize(M206("cohorts", M206("top500", co)))) != null) throw new Exception("comparison numbers refused");
+                    reviewsTest206 = dir; reviews206 = null; cfg["player_id"] = U1; string id = "123_456_789"; if (ReviewOf206(id) != null) throw new Exception("a review out of nothing");
+                    File.WriteAllText(ReviewsPath206, ser.Serialize(M206(id, Sample206()))); if (ReviewOf206(id) == null) throw new Exception("a saved review isn't read");
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                     reviewFor206 = id; reviewOpen206.Add("vs:1057"); var tab = ReviewTab206(id); var tx = all(tab).OfType<TextBlock>().Select(x => x.Text).ToList();
                     foreach (var need in new[] { "HOW YOU PLAYED", "ABOUT YOU", "YOUR SHARE OF YOUR TEAM", "WHO YOU FOUGHT", "THEY USED", "DAMAGE BY ABILITY", "ULTIMATE", "CASTS AND HITS", "KILLS AND DEATHS", "FIGHTS", "THE WHOLE MATCH", "HEALING WITH YOUR TEAM", "HEALING BY ABILITY", "DAMAGE BLOCKED", "PLAYERS ALIVE, YOU V THEM", "EVERYONE'S FIGHT RATING" }) if (!tx.Contains(need, StringComparer.OrdinalIgnoreCase)) throw new Exception("section missing: " + need);
-                    if (!tx.Contains("100.0 / 181.9") || !tx.Contains("40% / 42%")) throw new Exception("casts against the average are wrong"); if (tx.Any(t => t.Contains("NaN") || t.Contains("Secret") || t.Contains("SOURCE"))) throw new Exception("NaN or a name on screen");
+                    if (!tx.Contains("100.0") || !tx.Contains("40%")) throw new Exception("casts are wrong"); if (tx.Any(t => t.Contains("NaN") || t.Contains("Secret") || t.Contains("SOURCE"))) throw new Exception("NaN or a name on screen");
                     tab.Measure(new Size(900, 1e5)); tab.Arrange(new Rect(0, 0, 900, tab.DesiredSize.Height)); tab.UpdateLayout();
-                    var bt = all((DependencyObject)BoardView(SampleBoard206(ReviewOf206(id)), id)).OfType<FrameworkElement>().ToList(); var bx = bt.OfType<TextBlock>().Select(t => t.Text).ToList();
-                    foreach (var need in new[] { narrow ? "RATING" : "FIGHT RATING", "PLACE", "−1.50", "−0.50", "+0.50", "+1.50", "#1", "#4" }) if (!bx.Contains(need)) throw new Exception("scoreboard lacks " + need); if (!bt.Any(t => Equals(t.Tag, "review:heroes"))) throw new Exception("swapped heroes aren't on the scoreboard");
-                    if (all((DependencyObject)BoardView(SampleBoard206(ReviewOf206(id)), "no_such_game")).OfType<TextBlock>().Any(t => t.Text == "FIGHT RATING")) throw new Exception("impact column without a review");
                     if (all(ReviewTab206("no_such_game")).OfType<TextBlock>().Any(t => t.Text == "FIGHTS")) throw new Exception("a review for a game without one");
-                    for (int i = 0; i < 305; i++) { var c = new Dictionary<string, object> { { "v", 1 } }; reviews206 = reviews206 ?? Reviews206(); reviews206["old" + i] = c; c["at"] = "2020-01-01 00:00"; }
-                    File.WriteAllText(ReviewsPath206, ser.Serialize(reviews206)); reviews206 = null; if (BridgeTake("/api/matches/" + id + "/analysis", body) != null || Reviews206().Count != 300 || ReviewOf206(id) == null) throw new Exception("the 300 newest aren't kept");
-                    string us = BridgeUserScript("0123456789abcdef0123456789abcdef", U1, 47615); foreach (var need in new[] { "@version      1.1", "function mine(text)", "delete p.name", "delete p.uid", "if (want2.test(p))" }) if (!us.Contains(need)) throw new Exception("helper script lacks " + need);
                 }
-                finally { reviewsTest206 = null; reviews206 = averages206 = null; reviewFor206 = ""; reviewOpen206.Clear(); reviewCmp206 = keepCmp; inspectId = keepI; inspectTab = keepT; heads206.Clear(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; try { Directory.Delete(dir, true); } catch { } }
+                finally { reviewsTest206 = null; reviews206 = null; reviewFor206 = ""; reviewOpen206.Clear(); inspectId = keepI; inspectTab = keepT; heads206.Clear(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; try { Directory.Delete(dir, true); } catch { } }
             });
-            step("2.0.6 full review: 600 damaged matches never crash it or show NaN", () =>
+            step("2.0.6 full review: 220 damaged records never crash it or show NaN", () =>
             {
                 string dir = Path.Combine(Path.GetTempPath(), "ts-review-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); var rnd = new Random(206); int made = 0; var keepC = reviewCtx206;
                 try
                 {
                     reviewsTest206 = dir; reviewCtx206 = true; Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
-                    for (int i = 0; i < 600; i++)
+                    for (int i = 0; i < 220; i++)
                     {
-                        var x = Break206(Sample206(U1), rnd, i % 3 == 0 ? 0.002 : i % 3 == 1 ? 0.01 : 0.04); Dictionary<string, object> r;
-                        try { r = Review206.FromMatchPage(x, U1, out why); Review206.FromAverages(x, out why); } catch (Exception ex) { throw new Exception("match " + i + ": " + ex); }
                         // a saved file someone damaged by hand goes through the same screens
-                        if (r == null) continue; if (i % 2 == 1) r = Break206(r, rnd, 0.01) as Dictionary<string, object> ?? new Dictionary<string, object>(); r["v"] = Review206.Version; made++; if (made > 220) continue;
+                        var r = Break206(Sample206(), rnd, i % 3 == 0 ? 0.002 : i % 3 == 1 ? 0.01 : 0.04) as Dictionary<string, object>; if (r == null) continue; r["v"] = Review206.Version; made++;
                         reviews206 = new Dictionary<string, object> { { "g", ser.DeserializeObject(ser.Serialize(r)) } }; reviewsAt206 = DateTime.MinValue; reviewFor206 = "";
                         try { var t = ReviewTab206("g"); t.Measure(new Size(860, 1e5)); t.Arrange(new Rect(0, 0, 860, t.DesiredSize.Height)); t.UpdateLayout(); foreach (var tb in all(t).OfType<TextBlock>()) if (tb.Text.Contains("NaN") || tb.Text.Contains("∞")) throw new Exception("shows " + tb.Text); FightEngine206.Build(Review206.Events(J.G(reviews206, "g")), "Duelist", 300, HeroNameOf); } catch (Exception ex) { throw new Exception("screen " + i + ": " + ex); }
                     }
                     if (made < 100) throw new Exception("only " + made + " usable matches: the test isn't testing");
                 }
-                finally { reviewsTest206 = null; reviews206 = averages206 = null; reviewFor206 = ""; reviewCtx206 = keepC; heads206.Clear(); try { Directory.Delete(dir, true); } catch { } }
+                finally { reviewsTest206 = null; reviews206 = null; reviewFor206 = ""; reviewCtx206 = keepC; heads206.Clear(); try { Directory.Delete(dir, true); } catch { } }
             });
         }
     }

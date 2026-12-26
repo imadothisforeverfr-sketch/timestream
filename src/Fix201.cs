@@ -201,7 +201,7 @@ namespace RivalsCompanion
             foreach (FrameworkElement fe in form.Children) { if (fe is TextBlock) { ((TextBlock)fe).VerticalAlignment = VerticalAlignment.Center; fe.Margin = new Thickness(3, 0, 3, 4); } }
             s.Children.Add(form);
             var last = GrindSessions().Skip(Math.Max(0, GrindSessions().Count - 3)).Reverse().ToList();
-            foreach (var x in last) { var h = Get(J.S(x, "hero")); var ln = U.T("· " + J.S(x, "at") + "  " + (h != null ? h.Name : "?") + "  " + J.S(x, "g") + " games, " + J.S(x, "min") + " min" + (J.S(x, "note") != "" ? "  · " + J.S(x, "note") : ""), 11.5, P.Dim2); ln.Tag = "grind:session"; s.Children.Add(ln); }
+            foreach (var x in last) { var h = Get(J.S(x, "hero")); var ln = U.T("· " + At12(J.S(x, "at")) + "  " + (h != null ? h.Name : "?") + "  " + J.S(x, "g") + " games, " + J.S(x, "min") + " min" + (J.S(x, "note") != "" ? "  · " + J.S(x, "note") : ""), 11.5, P.Dim2); ln.Tag = "grind:session"; s.Children.Add(ln); }
             s.Children.Add(SrcLine("your saved 18v18 games and the sessions you log here; nothing is read from the game"));
             return U.Card(s);
         }
@@ -282,7 +282,7 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ web updates switch (2.0.1, user: option A)
-        // One switch for every outside page: update.py downloads, live match, the RivalsVision links. config.json "web_updates":
+        // One switch for every outside page: update.py downloads and links to web pages. config.json "web_updates":
         // a fresh install writes false and the setup window asks; an older install without the setting keeps working as before.
         internal static bool? webTest;   // self-test only
         bool WebOn
@@ -537,7 +537,7 @@ namespace RivalsCompanion
             {
                 if (J.G(D, "mine") == null || J.G(D, "player") == null) return;
                 Show("plan"); var tg = tags();
-                if (!tg.Contains("plan:nopc:estimated") || !tg.Contains("plan:nopc:unavailable") || tg.Count(t => t == "plan:nopc:est") != 4 || tg.Count(t => t == "plan:nopc:na") != 3) throw new Exception("not split");
+                if (!tg.Contains("plan:nopc:estimated") || !tg.Contains("plan:nopc:unavailable") || tg.Count(t => t == "plan:nopc:est") != 4 || tg.Count(t => t == "plan:nopc:na") != 4) throw new Exception("not split");
                 var bs = els().Where(x => Equals(x.Tag, "plan:resolve")).ToList(); if (bs.Count != 4) throw new Exception("resolver buttons: " + bs.Count);
                 var keepI = inspectId; var keepT = inspectTab;
                 try
@@ -577,25 +577,21 @@ namespace RivalsCompanion
                 try
                 {
                     inspectId = id; inspectTab = "coach"; Show("match"); var tg = tags();
-                    if (!tg.Contains("coach:card:diag") || tg.Count(t => t.StartsWith("coach:diag:") && t != "coach:diag:todo" && t != "coach:diag:server") != 5) throw new Exception("diagnostics zone: " + string.Join(",", tg.Where(t => t.Contains("diag"))));
+                    if (!tg.Contains("coach:card:diag") || tg.Count(t => t.StartsWith("coach:diag:") && t != "coach:diag:todo" && t != "coach:diag:server") != (tg.Contains("coach:diag:conversion") ? 5 : 4) || !tg.Contains("coach:diag:conversion") && !J.S(g0, "h").StartsWith("1057") && (Get(H4(J.S(g0, "h"))) == null || !Get(H4(J.S(g0, "h"))).Is("Strategist"))) throw new Exception("diagnostics zone: " + string.Join(",", tg.Where(t => t.Contains("diag"))));
                     if (tg.Count(x => x == "coach:server") != 1) throw new Exception("one Not captured line");
                     inspectTab = "analysis"; Show("match"); if (!tags().Contains("coach:diag") && J.G(MatchStats(), id) != null) throw new Exception("ANALYSIS has no diagnostics");
                 }
                 finally { inspectId = keepI; inspectTab = keepT; Show("home"); }
             });
-            step("2.0.1 web updates switch (off: no downloads, no live match, no RivalsVision links), inbox 18v18 to the grind log, Read my screen snapshot to the inbox", () =>
+            step("2.0.1 web updates switch off for a fresh install, inbox 18v18 to the grind log, Read my screen snapshot to the inbox", () =>
             {
                 if (!MainWindow.FreshConfigText.Contains("\"web_updates\": false")) throw new Exception("a fresh install doesn't start with web updates off");
-                var keepLive = cfg.ContainsKey("rivalsvision_live") ? cfg["rivalsvision_live"] : null;
                 string g1 = Path.Combine(Path.GetTempPath(), "timestream-selftest-grind-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".json");
                 string ib = Path.Combine(Path.GetTempPath(), "timestream-selftest-ocr-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 string hp = Path.Combine(Path.GetTempPath(), "timestream-selftest-screen-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".json");
                 var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
                 try
                 {
-                    cfg.Remove("rivalsvision_live");
-                    webTest = false; if (RvLiveOn || BridgeOn) throw new Exception("live match / browser helper on with web updates off");
-                    webTest = true; if (!RvLiveOn) throw new Exception("live match off with web updates on");
                     webTest = null;
                     string mn;
                     if (ContractMode("Quick Play", out mn) != "Quick Play" || ContractMode("18 vs 18 Lord farm", out mn) != "18v18" || ContractMode("Arcade", out mn) != "Other" || mn != "Arcade") throw new Exception("contract mode");
@@ -627,14 +623,13 @@ namespace RivalsCompanion
                 finally
                 {
                     webTest = null; grindTest = null; ocrInboxTest = null; histPathTest = null;
-                    if (keepLive == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = keepLive;
                     if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid;
                     try { File.Delete(g1); File.Delete(g1 + ".bak"); File.Delete(hp); File.Delete(hp + ".bak"); Directory.Delete(ib, true); } catch { }
                 }
             });
             step("2.0.1 inbox events become that game's replay markers (first file wins, your own markers stay); 18v18 log first file wins; wording has no collector nudge or MMR", () =>
             {
-                if (NeedsCapture != "Not recorded") throw new Exception("RANKED PLAN still says: " + NeedsCapture);
+                if (NeedsCapture != "Not captured locally") throw new Exception("RANKED PLAN still says: " + NeedsCapture);
                 var g0 = J.A(J.G(D, "player"), "recent").FirstOrDefault(x => !double.IsNaN(J.N(x, "t")) && J.S(x, "h") != "");
                 if (g0 != null)
                 {
@@ -668,7 +663,7 @@ namespace RivalsCompanion
                 }
                 finally { grindTest = null; try { File.Delete(g1); File.Delete(g1 + ".bak"); } catch { } }
                 Show("plan"); var tx = texts();
-                var bad = tx.FirstOrDefault(t => t.Contains("Needs collector") || Regex.IsMatch(t, @"\bMMR\b") && !t.Contains("matchmaking"));
+                var bad = tx.FirstOrDefault(t => t.Contains("Needs collector") || Regex.IsMatch(t, @"\bMMR\b") && !t.Contains("matchmaking") && t.IndexOf("local estimate", StringComparison.OrdinalIgnoreCase) < 0 && t != MmrWhat);   // the words Hidden MMR only with their label (user, 2026-12-24)
                 if (bad != null) throw new Exception("RANKED PLAN still says: " + bad);
                 Show("home");
             });

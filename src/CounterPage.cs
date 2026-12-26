@@ -60,30 +60,23 @@ namespace RivalsCompanion
             if (weak.Count > 0) head.Children.Add(LabeledChips("YOU'RE WEAK TO", weak, false));
             foreach (var cr in Logic.CcRows(me).Where(x => x[1] == "U" || x[1] == "I" || x[1] == "P"))
                 head.Children.Add(U.Row(U.T("YOUR SAFE WINDOW  ", 11.5, P.Green, FontWeights.Bold), U.T(cr[0] + (cr[2] != "" ? " (" + cr[2] + ")" : "") + ": " + (cr[1] == "U" ? "CC can't stop you" : cr[1] == "I" ? "nothing can hit you" : cr[3]), 14, P.Text, FontWeights.SemiBold)));
-            // every counter, scored once: known counters (RivalsVision matchup notes) first, then hard answers, then win rate
+            // every counter, scored once (Threat303): what their kit always does to yours, no ults, then how the matchup goes
             var scored = heroes.Where(t => t.Id != me.Id).Select(t =>
             {
-                var a = Logic.Answers(t, me);
-                int hard = a.Keys.Count(k => k != "shield" && k != "barrier");
-                // RivalsVision's matchup notes are tips for playing t into me, not a verdict that t counters me (checked 2026-12-12:
-                // Winter Soldier's note for The Thing is "Bionic Hook can't yank him"), so they no longer add to the score or make a row
-                bool known = false;
-                string kit = Logic.Kit(t, me);
-                double s = hard + (known ? 1.5 : 0) + (kit != null ? 1.25 : 0) + (double.IsNaN(t.Wr) || t.G < MinWrGames ? 0 : (t.Wr - 50) / 4);
-                return new { t, a, hard, known, kit, s };
-            }).Where(x => x.hard > 0 || x.known || x.kit != null).ToList();
+                var a = Threat303.NoUlts(t, Logic.Answers(t, me)); int hard = a.Keys.Count(k => k != "shield" && k != "barrier"); string kit = Logic.Kit(t, me); var why = Threat303.Of(t, me);
+                return new { t, a, hard, kit, why, s = Threat303.Score(t, me, why) + 0.25 * hard + (why.Count == 0 && kit != null ? 1 : 0) };
+            }).Where(x => (x.hard > 0 || x.kit != null || x.why.Count > 0) && !(Logic.Rating(x.t, me) < -3)).ToList();
             // BIGGEST THREATS: the four to watch for, at a glance
-            var top = scored.OrderByDescending(x => x.known).ThenByDescending(x => x.s).Take(4).ToList();
+            var top = Threat303.Top(me, heroes, 4);
             if (top.Count > 0)
             {
                 var tw = U.Wrap(); tw.Margin = new Thickness(0, 6, 0, 0);
                 var tl = U.T("BIGGEST THREATS  ", 11.5, P.Dim, FontWeights.Bold); tl.VerticalAlignment = VerticalAlignment.Center; tl.Width = 150; tw.Children.Add(tl);
                 foreach (var x in top)
                 {
-                    string why = Logic.AbilityText(x.a, 1, x.t); if (why == "" && x.kit != null) why = x.kit; if (why == "" && x.known) why = "known counter";
-                    var chip = U.Row(U.Avatar(x.t, 26), U.T("  " + x.t.Name, 13, P.Text, FontWeights.SemiBold), U.T(why == "" ? "" : "  " + why, 11.5, P.Orange));
+                    var chip = U.Row(U.Avatar(x.Key, 26), U.T("  " + x.Key.Name, 13, P.Text, FontWeights.SemiBold), U.T("  " + x.Value.Text, 11.5, P.Orange));
                     var cb = new Border { Child = chip, Background = P.B("#F2636F", 0.10), CornerRadius = new CornerRadius(14), Padding = new Thickness(4, 2, 12, 2), Margin = new Thickness(0, 0, 8, 4) };
-                    string tid0 = x.t.Id; U.Click(cb, () => SelectHero(tid0)); cb.ToolTip = "Open " + x.t.Name;
+                    string tid0 = x.Key.Id; U.Click(cb, () => SelectHero(tid0)); cb.ToolTip = "Open " + x.Key.Name + Threat303.RatingText(x.Key, me); cb.Tag = "threats:top";
                     tw.Children.Add(cb);
                 }
                 head.Children.Add(tw);
@@ -113,7 +106,7 @@ namespace RivalsCompanion
             {
                 var col = new StackPanel();
                 col.Children.Add(U.Section(role + "s that counter you", P.G(90, P.RoleHex(role), P.RoleHex(role))));
-                var list = scored.Where(x => x.t.Is(role)).OrderByDescending(x => x.known).ThenByDescending(x => x.s).Take(narrow ? 6 : 8).ToList();
+                var list = scored.Where(x => x.t.Is(role)).OrderByDescending(x => x.s).Take(narrow ? 6 : 8).ToList();
                 if (list.Count == 0) col.Children.Add(U.T("Nothing in this role hard-counters you.", 13.5, P.Dim2));
                 // a tip shared by 2+ rows is said once under the column instead of on every row
                 var shared = list.Select(x => Logic.Notes(x.t).FirstOrDefault()).Where(t => t != null).GroupBy(t => t).Where(g => g.Count() >= 2).Select(g => g.Key).ToList();
@@ -123,24 +116,22 @@ namespace RivalsCompanion
                     row.Children.Add(U.At(U.Avatar(x.t, 44), 0));
                     var info = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
                     var nameRow = U.Row(U.H(x.t.Name, 18, P.Text));
-                    if (x.known) { var badge = U.Slant(U.H("KNOWN COUNTER", 10.5, P.Black), P.B("#F2636F"), new Thickness(7, 1, 7, 1), -12); badge.Margin = new Thickness(10, 0, 0, 0); nameRow.Children.Add(badge); }
-                    if (!double.IsNaN(x.t.Wr) && x.t.G >= MinWrGames)
+                    if (RateOk303(x.t))
                     {
                         var wt = U.T("   " + Pct(x.t.Wr) + " WR", 12.5, x.t.Wr >= 50 ? P.Green : P.Dim, FontWeights.SemiBold);
-                        wt.ToolTip = x.t.Name + "'s win rate in all ranked games at " + RankLabel(statRank) + " (" + x.t.G.ToString("N0") + " games), not just against you.";
+                        wt.ToolTip = x.t.Name + "'s win rate in all ranked games at " + RateRank303() + " (" + (HotOn303 ? "NetEase, PC" : x.t.G.ToString("N0") + " games") + "), not just against you.";
                         nameRow.Children.Add(wt);
                     }
                     info.Children.Add(nameRow);
                     var hitTxt = Logic.AbilityText(x.a, 3, x.t);
-                    if (hitTxt != "") info.Children.Add(U.T("Stops you with: " + hitTxt, 13, P.Orange));
-                    if (x.kit != null) { var kt = U.T((hitTxt != "" ? "Also: " : "") + Char.ToUpperInvariant(x.kit[0]) + x.kit.Substring(1), 13, hitTxt != "" ? P.Dim : P.Orange); kt.TextWrapping = TextWrapping.Wrap; info.Children.Add(kt); }
+                    foreach (var w in x.why.Take(2)) { var wt1 = U.T(Char.ToUpperInvariant(w.Text[0]) + w.Text.Substring(1), 13, P.Orange); wt1.TextWrapping = TextWrapping.Wrap; info.Children.Add(wt1); }
+                    if (hitTxt != "" && !(x.why.Any(w => w.Ability != "") && x.a.Where(q => q.Key != "shield" && q.Key != "barrier").SelectMany(q => q.Value).Distinct().Count() < 2)) { var ht = U.T("Stops you with: " + hitTxt, 13, x.why.Count > 0 ? P.Dim : P.Orange); ht.TextWrapping = TextWrapping.Wrap; info.Children.Add(ht); }
+                    if (x.kit != null && x.why.Count == 0) { var kt = U.T((hitTxt != "" ? "Also: " : "") + Char.ToUpperInvariant(x.kit[0]) + x.kit.Substring(1), 13, hitTxt != "" ? P.Dim : P.Orange); kt.TextWrapping = TextWrapping.Wrap; info.Children.Add(kt); }
                     string tipT; if (me.Tips.TryGetValue(x.t.Id, out tipT)) { var tt2 = U.T("Their plan: " + tipT, 12, P.Dim); tt2.TextWrapping = TextWrapping.Wrap; info.Children.Add(tt2); }
-                    else if (hitTxt == "" && x.known)
-                        info.Children.Add(U.T("Known counter to " + me.Name + "", 13, P.Orange));
                     var tip = Logic.Notes(x.t).FirstOrDefault();
                     if (tip != null && !shared.Contains(tip)) info.Children.Add(U.T(tip, 12.5, P.Dim));
                     row.Children.Add(U.At(info, 1));
-                    var rb = new Border { Child = row, Background = x.known ? P.B("#F2636F", 0.07) : Brushes.Transparent, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 2, 0, 2) };
+                    var rb = new Border { Child = row, Background = Brushes.Transparent, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 2, 0, 2) };
                     string tid = x.t.Id;
                     U.Click(rb, () => SelectHero(tid));
                     col.Children.Add(rb);

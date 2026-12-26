@@ -202,7 +202,7 @@ namespace RivalsCompanion
                 if (File.Exists(pj))
                 {
                     var pr = ReadMapPack(File.ReadAllText(pj), slug);
-                    if (pr.L != null) { pr.L.Name = mapName; return WithMyPins(pr.L, slug); }
+                    if (pr.L != null) { pr.L.Name = mapName; if (pr.L.FromPicture != null && pr.L.FromPicture.SequenceEqual(new[] { 1.0, 1, 0, 0 })) { try { pr.L.Picture = Map2D(mapName); } catch { } }   /* drawn on this PC's own picture, when it has one */ return WithMyPins(pr.L, slug); }
                     why = slug + ".json was skipped: " + pr.Why;
                 }
                 string sv = Path.Combine(dir, slug + ".svg");

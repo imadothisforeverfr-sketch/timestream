@@ -36,7 +36,8 @@ namespace RivalsCompanion
                 {
                     double s = Need(x, "s", 1, "lob"), me = Need(x, "me", 1, "lob"); if (s != Math.Floor(s) || me != Math.Floor(me) || me == 1 && s != 1) throw new Bad("lob side"); if (me == 1 && ++mine > 1) throw new Bad("two rows of yours");
                     var hs = J.A(x, "h"); if (!hs.All(Hero)) throw new Bad("lob.h"); var r = new Dictionary<string, object> { { "s", (int)s }, { "me", (int)me }, { "h", hs.Take(12).ToArray() } };
-                    foreach (var k in new[] { "k", "d", "a", "fh", "dmg", "heal", "blk", "fk", "fd", "kw" }) if (J.G(x, k) != null) r[k] = Need(x, k, 1e7, "lob");   // not read = not there, never 0
+                    foreach (var k in new[] { "k", "d", "a", "fh", "dmg", "heal", "blk", "fk", "fd", "kw" }) if (J.G(x, k) != null) r[k == "blk" ? "tk" : k] = Need(x, k, 1e7, "lob");   // not read = not there, never 0
+                    if (Aw(J.S(x, "aw")) != "") r["aw"] = J.S(x, "aw");
                     lob.Add(r);
                 }
                 var kl = new List<object>();
@@ -59,14 +60,15 @@ namespace RivalsCompanion
         }
         // a match whose end scoreboard was read but not the match itself (the collector started late, or couldn't read this screen while you
         // played): its rows still make the scoreboard. Heroes and numbers only, like the rows of a timeline. null = no usable rows.
+        internal static string Aw(string s) { return s == "MVP" || s == "SVP" ? s : ""; }   // 3.0.3: the best player of the winners / of the losers
         internal static Dictionary<string, object> FromLobby(object[] rows)
         {
             if (rows == null || rows.Length < 2) return null; var own = rows.Where(x => (J.G(x, "isMe") as bool?) == true).ToList(); double mine; if (own.Count != 1 || !ExternalIngestSource.Num(J.G(own[0], "team"), out mine)) return null;
-            var names = new[] { new[] { "k", "kills" }, new[] { "d", "deaths" }, new[] { "a", "assists" }, new[] { "dmg", "damageDealt" }, new[] { "heal", "healingGiven" }, new[] { "blk", "damageBlocked" } }; var lob = new List<object>(); double of = 0;
+            var names = new[] { new[] { "k", "kills" }, new[] { "d", "deaths" }, new[] { "a", "assists" }, new[] { "dmg", "damageDealt" }, new[] { "heal", "healingGiven" }, new[] { "tk", "damageBlocked" } }; var lob = new List<object>(); double of = 0;
             foreach (var x in rows)
             {
                 double team; if (!ExternalIngestSource.Num(J.G(x, "team"), out team)) return null; var r = new Dictionary<string, object> { { "s", team == mine ? 1 : 0 }, { "me", x == own[0] ? 1 : 0 }, { "h", J.A(x, "heroIds").Where(Hero).Take(12).ToArray() } };
-                foreach (var n in names) { double v; if (ExternalIngestSource.Num(J.G(x, n[1]), out v) && v >= 0 && v <= 1e7) r[n[0]] = v; } if (r.ContainsKey("d")) of += (double)r["d"]; lob.Add(r);
+                foreach (var n in names) { double v; if (ExternalIngestSource.Num(J.G(x, n[1]), out v) && v >= 0 && v <= 1e7) r[n[0]] = v; } if (r.ContainsKey("d")) of += (double)r["d"]; if (Aw(J.S(x, "award")) != "") r["aw"] = J.S(x, "award"); lob.Add(r);
             }
             return new Dictionary<string, object> { { "lob", lob.ToArray() }, { "seen", new Dictionary<string, object> { { "from", 0.0 }, { "to", 0.0 }, { "gap", 0.0 }, { "kills", 0.0 }, { "of", of } } } };
         }
@@ -78,7 +80,7 @@ namespace RivalsCompanion
         // "" = the whole match was watched
         internal static string SeenText(object raw, double dur)
         {
-            var s = J.G(raw, "seen"); if (s == null) return ""; if (BoardOnly(raw)) return "Your collector read the end scoreboard of this game, not the match itself. Fights, deaths, ults and the coach's read need the match." ; double from = J.N(s, "from"), to = J.N(s, "to"), gap = J.N(s, "gap"), k = J.N(s, "kills"), of = J.N(s, "of");
+            var s = J.G(raw, "seen"); if (s == null) return ""; if (BoardOnly(raw)) return (J.S(raw, "name") == Own303.Source ? "Timestream" : "Your collector") + " read the end scoreboard of this game, not the match itself. Fights, deaths, ults and the coach's read need the match." ; double from = J.N(s, "from"), to = J.N(s, "to"), gap = J.N(s, "gap"), k = J.N(s, "kills"), of = J.N(s, "of");
             bool late = from > 15, early = dur - to > 15, hole = gap > 10, few = of > 0 && k < of * 0.95; if (!late && !early && !hole && !few) return ""; var o = new List<string>();
             if (late || early) o.Add("Your collector watched " + (late ? CoachsRead.Clock(from) : "the start") + " to " + (early ? CoachsRead.Clock(to) : "the end") + " of this " + (dur > 0 ? CoachsRead.Clock(dur) + " " : "") + "match.");
             if (hole) o.Add((o.Count == 0 ? "Your collector" : "It") + " couldn't see the game for " + Math.Round(gap) + " s of it."); if (few) o.Add((o.Count == 0 ? "Your collector" : "It") + " saw " + Num0(k) + " of the " + Num0(of) + " kills.");
@@ -117,6 +119,7 @@ namespace RivalsCompanion
             {
                 var r = ExternalIngestSource.Validate(file()); eq("ok", r.Why + "|" + r.TimelineWhy, "|"); eq("parts", string.Join(" ", r.Replay.Keys.OrderBy(k => k, StringComparer.Ordinal)), "ft kl lob rounds seen tm uc"); var o = saved(r); eq("no replay mark", J.G(o, "rv") == null && !FromReplay206(o), true);
                 r = with((f, t) => { t["note"] = "SecretName"; ((Dictionary<string, object>)J.A(t, "lob")[0])["name"] = "SecretName"; ((Dictionary<string, object>)J.A(t, "ft")[0])["who"] = "SecretName"; }); eq("still fits", r.TimelineWhy, ""); if (ser.Serialize(saved(r)).Contains("Secret")) throw new Exception("a name was kept");
+                r = with((f, t) => { ((Dictionary<string, object>)J.A(t, "lob")[0])["aw"] = "SVP"; ((Dictionary<string, object>)J.A(t, "lob")[1])["aw"] = "SecretName"; }); eq("the award, and nothing else in its place", string.Join("|", J.A(r.Replay, "lob").Take(2).Select(x => J.S(x, "aw"))), "SVP|");
                 r = with((f, t) => ((Dictionary<string, object>)J.A(t, "lob")[0])["uid"] = "123456789"); eq("a player ID refuses the file", r.Ok, false);
                 r = with((f, t) => f.Remove("timeline")); eq("no timeline", r.Ok && r.Replay == null && r.TimelineWhy == "", true);
             });
@@ -151,9 +154,9 @@ namespace RivalsCompanion
                 var o = saved(ExternalIngestSource.Validate(file()));
                 foreach (bool nw in new[] { false, true })
                 {
-                    var p = page(o, nw); var tags = tree(p).OfType<FrameworkElement>().Select(x => x.Tag as string ?? "").ToList(); foreach (var j in FullJumps206.Where(j => j[0] != "review:full:objective" && j[0] != "review:full:output" && j[0] != "review:full:track")) if (!tags.Contains(j[0])) throw new Exception("missing " + j[1]); if (tags.Contains("review:seen")) throw new Exception("says a part is missing");
-                    var t = texts(p); foreach (var no in new[] { "TAKEN", "ULTS", "TEAM DAMAGE", "YOUR TEAM'S ULTS", "THEIR ULTS", "ULTS, YOURS / THEIRS", "NEAREST TEAMMATE", "TEAMMATE", "0 v 0", "Kills during ults" }) if (tree(p).OfType<TextBlock>().Any(x => x.Text == no) && !(no == "TEAM DAMAGE" && t.Contains("yours, of 6 players"))) throw new Exception("shows " + no);
-                    foreach (var x in t) if (x.Contains("NaN") || x.Contains("replay file") || x.Contains("in the file") || x.Contains("damage taken") || x.Contains("Team healing")) throw new Exception("says " + x); if (!nw && !tree(p).OfType<TextBlock>().Any(x => x.Text == "BLOCKED")) throw new Exception("no blocked column");
+                    var p = page(o, nw); var tags = tree(p).OfType<FrameworkElement>().Select(x => x.Tag as string ?? "").ToList(); foreach (var j in FullJumps206.Where(j => j[0] != "review:full:viewer" && j[0] != "review:full:team" && j[0] != "review:full:objective" && j[0] != "review:full:output" && j[0] != "review:full:track" && j[0] != "review:own:share" && j[0] != "review:own:ways")) if (!tags.Contains(j[0])) throw new Exception("missing " + j[1]); if (tags.Contains("review:seen")) throw new Exception("says a part is missing");
+                    var t = texts(p); foreach (var no in new[] { "BLOCKED", "ULTS", "TEAM DAMAGE", "YOUR TEAM'S ULTS", "THEIR ULTS", "ULTS, YOURS / THEIRS", "NEAREST TEAMMATE", "TEAMMATE", "0 v 0", "Kills during ults" }) if (tree(p).OfType<TextBlock>().Any(x => x.Text == no) && !(no == "TEAM DAMAGE" && t.Contains("yours, of 6 players"))) throw new Exception("shows " + no);
+                    foreach (var x in t) if (x.Contains("NaN") || x.Contains("replay file") || x.Contains("in the file") || x.Contains("Team healing")) throw new Exception("says " + x); if (!nw && !tree(p).OfType<TextBlock>().Any(x => x.Text == "TAKEN")) throw new Exception("no damage taken column");
                 }
                 var rp = page(saved(with((f, t) => { ((Dictionary<string, object>)J.A(t, "lob")[1]).Remove("dmg"); foreach (var x in J.A(t, "lob").OfType<Dictionary<string, object>>()) if (J.N(x, "me") == 1) x.Remove("fh"); })), false); if (rp == null) throw new Exception("no page"); var b = Board206.Read(saved(with((f, t) => ((Dictionary<string, object>)J.A(t, "lob")[1]).Remove("dmg"))), 300, role); eq("unread damage: no impact, no place", double.IsNaN(b[1].Points) + " " + b[1].Place, "True 0"); eq("the rest is ranked", b.Count(x => x.Place > 0), 4);
                 var nh = saved(with((f, t) => ((Dictionary<string, object>)J.A(t, "lob").First(x => J.N(x, "me") == 0))["h"] = new object[0])); eq("a hero not recognized still counts", Board206.Read(nh, 300, role).Count, 5); foreach (bool nw in new[] { false, true }) if (!texts(page(nh, nw)).Contains("Hero not recognized")) throw new Exception("the player without a hero is gone");

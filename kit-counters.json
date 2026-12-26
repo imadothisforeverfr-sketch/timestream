@@ -1,5 +1,5 @@
 {
- "dps_about": "Primary fire damage per second, body shots, no falloff, worked out by hand from each hero's official ability numbers (RivalsVision 'off' stats, 2026-12-12). Shown next to hitscan and lock-on counters so you can see who kills fastest.",
+ "dps_about": "Primary fire damage per second, body shots, no falloff, worked out by hand from each hero's official ability numbers (checked against marvelrivals.com, 2026-12-24). Shown next to hitscan and lock-on counters so you can see who kills fastest.",
  "dps": {
   "Star-Lord": 260,
   "The Punisher": 200,
@@ -15,7 +15,7 @@
   "Cloak & Dagger": 85,
   "Scarlet Witch": 75
  },
- "_about": "Hand-written, kit-based counters (user, 2026-12-12: 'there are natural counters that should work regardless of win rate'). build.py reads this into data.json: each hero gets 'kit' (who naturally counters them, with a reason) and 'plain' (ability name -> the words players use). Edit by hand when a kit changes; names must match the hero and ability names on RivalsVision. {e} = the hero being countered, {c} = the counter.",
+ "_about": "Hand-written, kit-based counters (user, 2026-12-12: 'there are natural counters that should work regardless of win rate'). build.py reads this into data.json: each hero gets 'kit' (who naturally counters them, with a reason) and 'plain' (ability name -> the words players use). Edit by hand when a kit changes; names must match the hero and ability names in hero-kit.json. {e} = the hero being countered, {c} = the counter.",
  "plain": {
   "Gamma Grenade": "grenade",
   "Heavy Blow": "punches",
@@ -164,7 +164,7 @@
  },
  "traits": {
   "hitscan": {
-   "about": "main weapon hits instantly (RivalsVision hero pages, 2026-12-12)",
+   "about": "main weapon hits instantly (its official page gives the shot no projectile speed, 2026-12-24)",
    "heroes": [
     "Adam Warlock",
     "Black Widow",
@@ -232,7 +232,7 @@
    ]
   },
   "stuck": {
-   "about": "backliner who struggles against dive once a cooldown or two are spent (RivalsVision weaknesses, 2026-12-12)",
+   "about": "backliner with few ways out: fewer than two movement abilities and none back within 6 s (official cooldowns, 2026-12-24)",
    "heroes": [
     "Luna Snow",
     "Mantis",
@@ -243,9 +243,7 @@
     "Hawkeye",
     "Cloak & Dagger",
     "Invisible Woman",
-    "Nightcrawler",
     "Hela",
-    "Jubilee",
     "Scarlet Witch"
    ]
   },
@@ -309,14 +307,13 @@
    ]
   },
   "short-range": {
-   "about": "has to get close; RivalsVision says they get kited or struggle at range",
+   "about": "has to get close: the main attack is melee, short or loses most of its damage at range (official numbers)",
    "heroes": [
     "The Thing",
     "Thor",
     "Dracula",
     "Wolverine",
     "Iron Fist",
-    "Winter Soldier",
     "Elsa Bloodstone",
     "Star-Lord",
     "Devil Dinosaur"
@@ -332,9 +329,8 @@
    ]
   },
   "shield-starved": {
-   "about": "RivalsVision: shields shut their shots (and cooldown resets) down",
+   "about": "needs hits on heroes for its cooldown resets, and a shield takes those hits (official ability text)",
    "heroes": [
-    "Black Widow",
     "Psylocke"
    ]
   },
@@ -435,7 +431,7 @@
   {
    "by": "Squirrel Girl",
    "into": "flyer",
-   "why": "acorn trap grounds {e}"
+   "why": "acorn trap holds {e} in place"
   },
   {
    "by": "Black Cat",
@@ -450,7 +446,7 @@
   {
    "by": "Invisible Woman",
    "into": "flyer",
-   "why": "pull vortex grounds {e}"
+   "why": "pull vortex drags {e} in and slows them"
   },
   {
    "by": "The Thing",
@@ -505,7 +501,7 @@
   }
  ],
  "subroles": {
-  "_about": "Community sub-roles, picked by hand from each hero's RivalsVision overview line (2026-12-12). The game itself only has Vanguard / Duelist / Strategist.",
+  "_about": "Community sub-roles, picked by hand from what each hero's kit does. The game itself only has Vanguard / Duelist / Strategist.",
   "Captain America": "Dive off-tank",
   "Hulk": "Dive off-tank",
   "Venom": "Dive off-tank",
@@ -564,7 +560,7 @@
   "Gambit": "Flex healer"
  },
  "weak_to": {
-  "_about": "CC the text parser misses, from each hero's RivalsVision weaknesses / counterplay lines (2026-12-12). Added to 'what stops them'.",
+  "_about": "CC the text parser misses, picked by hand from each hero's kit. Added to 'what stops them'.",
   "The Thing": [
    "stun",
    "freeze",
@@ -584,7 +580,7 @@
    "stun"
   ]
  },
- "simple_tips_about": "Quick tips for playing each hero (1.6.0 coaching pass, 2026-12-15). Three per hero: when to go, what to save, how to reset. Each gives a reason from the hero's kit or RivalsVision's hero guide (data.json 'abil' and 'ov'), then one concrete habit. Ability names, keys, cooldowns and numbers checked against data.json by script. No generic advice.",
+ "simple_tips_about": "Quick tips for playing each hero (1.6.0 coaching pass, 2026-12-15). Three per hero: when to go, what to save, how to reset. Each gives a reason from the hero's kit (data.json 'abil'), then one concrete habit. Ability names, keys, cooldowns and numbers checked against data.json by script. No generic advice.",
  "simple_tips": {
   "Adam Warlock": [
    "Soul Bond (Shift, 40 s) splits damage across linked teammates, so it is wasted before the burst lands. Cast it the moment an enemy dive or ult hits your team.",
@@ -882,7 +878,7 @@
   "main": "Main tank: you can protect the whole team at once (Doctor Strange's shield, Devil Dinosaur's bubble, Magneto's bubble, Emma Frost's shield, Groot's walls). Hold the front and keep that cover up for the team's push.",
   "off": "Off-tank: you have no way to protect the whole team at once (main tanks do: Doctor Strange's shield, Devil Dinosaur's bubble, Magneto's bubble, Emma Frost's shield, Groot's walls). Take space, pressure backlines or peel, and pair with a main tank who holds the front."
  },
- "role_play_about": "Per-role pages for a multi-role hero (user, 2026-12-18: Deadpool tank = off-dive, DPS = dive, healer = flex). Written from his own kit in data.json (abilities per role and RivalsVision's combos). upgrades = what an upgrade changes, only where the kit data says so.",
+ "role_play_about": "Per-role pages for a multi-role hero (user, 2026-12-18: Deadpool tank = off-dive, DPS = dive, healer = flex). Written from his own kit in data.json (abilities per role). upgrades = what an upgrade changes, only where the kit data says so.",
  "role_play": {
   "Deadpool": {
    "Vanguard": {"sub": "Dive off-tank", "goal": "Take off-angles and disrupt with 500 HP. You can't shield the team, so pair with a main tank who holds the front.", "play": "Open with Magical Unicorn Shield! on yourself, dive in with Deadpool In Your Area and shoot heads with the Dual Desert Eagles. Mark a low enemy with The Ban Hammer to force them to fight you.", "dont": "Holding the front alone like a main tank: your 300 HP shield only covers you, not the team.", "tips": ["Magical Unicorn Shield! (300 HP, 4 s) is for your own dive. Pop it as you go in, not after you've taken the damage.", "Deadpool In Your Area turns your pistols into about 3.5 shots/s. Use it when you are already on a target, not to travel.", "Hazardous Hijinks heals you on hit. Land it to stay in, miss it and back off."], "upgrades": ["Dual Desert Eagles: 36 damage a shot, 40 once upgraded."]},

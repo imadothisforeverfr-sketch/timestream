@@ -4,9 +4,9 @@
 //   data\my-matches.json = { "<match id>": { "heroes": [ { "id": "1036", "w": 0.75 }, { "id": "1065", "w": 0.25 } ], "src": "confirmed", "at": "..." } }
 //   YOUR fixes only. The same rule as build.py hero_segments / norm_segs (self-checked on both sides):
 //     your fix ("confirmed") > the hero list on your own public match page ("inferred": no time per hero there, so an even
-//     split until you set one; build.py puts it in data.json mine.segs) > RivalsVision's one hero ("listed").
+//     split until you set one; build.py puts it in data.json mine.segs) > the old profile page's one hero ("listed").
 //   MATCH   the hero on each game row is this rule's main hero; a swap shows both ("+ Rogue?" while unconfirmed). ✎ opens an
-//           inline editor: main hero, an optional swap and the share. SAVE confirms it; RESET goes back to RivalsVision's.
+//           inline editor: main hero, an optional swap and the share. SAVE confirms it; RESET goes back to the old profile page's.
 //   STATS   build.py applies the same fixes to every per-hero number (ledger, Impact by hero, targets, recap). After a fix the
 //           app rebuilds data.json from your saved files (no downloads), so STATS follows within seconds.
 //   Nothing is read from the game; only your own line is kept. my-matches.json is on release.py's PERSONAL list and in BACK UP.
@@ -62,7 +62,7 @@ namespace RivalsCompanion
             o[0].W = Math.Round(1 - o.Skip(1).Sum(s => s.W), 2);
             return o;
         }
-        // pure: the segments of one game. fix = your my-matches.json entry; built = data.json mine.segs[id]; rvHero = RivalsVision's one hero.
+        // pure: the segments of one game. fix = your my-matches.json entry; built = data.json mine.segs[id]; rvHero = the old profile page's one hero.
         // src: "confirmed" | "inferred" | "listed" | "". A "confirmed" entry in an older data.json is ignored (your file is the live truth).
         internal static List<Seg> HeroSegs(object fix, object built, string rvHero, out string src)
         {
@@ -104,7 +104,7 @@ namespace RivalsCompanion
         void ResetHeroFix(string id)
         {
             HeroFixes().Remove(id); SaveHeroFixes(); heroEdit = "";
-            PartyToast("Hero back to RivalsVision's. Your stats follow in a few seconds.");
+            PartyToast("Back to the hero this game came with. Your stats follow in a few seconds.");
             ScheduleLocalRebuild();
         }
 
@@ -186,7 +186,7 @@ namespace RivalsCompanion
             acts.Children.Add(U.Button("Cancel", () => { heroEdit = ""; RenderLive(); }));
             box.Children.Add(acts);
             var hint = U.T(src == "confirmed" ? "Your fix. Your stats count each hero by its share of the game." : src == "inferred" ? "Your match page lists both heroes but not how long each was played: an even split until you save one." : src == "measured" ? "The collector timed your heroes in this game. Fix it if it's wrong; your stats follow."
-                : "RivalsVision's hero for this game. Fix it if it's wrong; Your stats follow.", 11.5, P.Dim2);
+                : "The hero this game came with. Fix it if it's wrong; your stats follow.", 11.5, P.Dim2);
             hint.TextWrapping = TextWrapping.Wrap; box.Children.Add(hint);
             return box;
         }

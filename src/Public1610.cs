@@ -108,14 +108,14 @@ namespace RivalsCompanion
         internal FrameworkElement GamesEmpty(string what)
         {
             return !HasUid
-                ? EmptyState("Add your Marvel Rivals UID first", what + " come from your own games: Timestream finds them with your UID (on your in-game profile). Nothing is read from the game.", ActUid(), ActReadScreen())
+                ? EmptyState("No games saved yet", what + " will be here after your first saved game: read the end-of-match scoreboard, or use + Add in Matches. Your UID (on your in-game profile) adds your name and rank. Nothing is read from the game.", ActReadScreen(), ActUid())
                 : EmptyState("No games saved yet", what + " show up after your next game: press Update at the top, or read the end-of-match scoreboard.", ActUpdate(), ActReadScreen());
         }
         // the card STATS, MY POOL, RANKED PLAN and PROFICIENCY show before there is any profile
         internal UIElement NoProfileCard(string withUid)
         {
             return U.Card(!HasUid
-                ? EmptyState("Add your Marvel Rivals UID", "Your stats, pool and plan come from your own public profile. Until then, the hero pages, Counter pick and the Tier list work for everyone.", ActUid(), ActCounter())
+                ? EmptyState("Add your Marvel Rivals UID", "Your rank comes from your own public profile, and your stats and pool from the games you save. Until then, the hero pages, Counter pick and the Tier list work for everyone.", ActUid(), ActCounter())
                 : EmptyState("Nothing yet", withUid, ActUpdate()));
         }
 
@@ -128,7 +128,7 @@ namespace RivalsCompanion
                 var keepD = new Dictionary<string, object>(dd);
                 object keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
                 var keepReplays = replays; var keepMs = matchStatsCache; var keepMsAt = matchStatsAt; var keepMo = momentsCache; var keepMoAt = momentsCacheAt;
-                var keepBoards = liveBoards.ToList(); string keepInspect = inspectId; var keepRows = liveRows; string keepHero = statsHero, keepMode = statsMode;
+                string keepInspect = inspectId; var keepRows = liveRows; string keepHero = statsHero, keepMode = statsMode;
                 double w0 = Width, h0 = Height;
                 string errLog = Path.Combine(root, "data", "error.log"); long err0 = File.Exists(errLog) ? new FileInfo(errLog).Length : 0;
                 var found = new List<string>();
@@ -139,7 +139,7 @@ namespace RivalsCompanion
                     replays = new Dictionary<string, object> { { "codes", new Dictionary<string, object>() }, { "saved", new Dictionary<string, object>() } };
                     matchStatsCache = new Dictionary<string, object>(); matchStatsAt = DateTime.Now.AddDays(1);
                     momentsCache = new Dictionary<string, object>(); momentsCacheAt = DateTime.Now.AddDays(1);
-                    liveBoards.Clear(); inspectId = ""; liveRows = null; statsHero = null;
+                    inspectId = ""; liveRows = null; statsHero = null;
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                     foreach (var size in new[] { new Size(w0, h0), new Size(1440, 1000), new Size(860, 1000) })
@@ -166,7 +166,7 @@ namespace RivalsCompanion
                     dd.Clear(); foreach (var kv in keepD) dd[kv.Key] = kv.Value;
                     if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid;
                     replays = keepReplays; matchStatsCache = keepMs; matchStatsAt = keepMsAt; momentsCache = keepMo; momentsCacheAt = keepMoAt;
-                    liveBoards.Clear(); foreach (var kv in keepBoards) liveBoards[kv.Key] = kv.Value; inspectId = keepInspect; liveRows = keepRows; statsHero = keepHero; statsMode = keepMode;
+                    inspectId = keepInspect; liveRows = keepRows; statsHero = keepHero; statsMode = keepMode;
                     Width = w0; Height = h0; UpdateLayout(); CheckNarrow(); Show("home");
                 }
                 long err1 = File.Exists(errLog) ? new FileInfo(errLog).Length : 0;

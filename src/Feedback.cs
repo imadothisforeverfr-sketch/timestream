@@ -53,13 +53,13 @@ namespace RivalsCompanion
                 box.Children.Add(head);
                 string f = System.IO.Path.Combine(TabNotesDir, key + ".md");
                 var parts = File.Exists(f) ? Regex.Split(File.ReadAllText(f), @"(?m)^## ").Skip(1).Reverse().ToList() : new List<string>();
-                var intro = U.T(parts.Count == 0 ? "Nothing yet. Write what you know (tips, spots, matchups, a creator's guide) and it's kept on this PC for Claude to turn into real content at the next update."
+                var intro = U.T(parts.Count == 0 ? "Nothing yet. Write what you know (tips, spots, matchups, a creator's guide) and it's kept on this PC and worked in at the next update."
                     : "On this PC only. Yellow = not yet folded into the app, green = done.", 12, P.Dim);
                 intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 4); box.Children.Add(intro);
                 foreach (var p0 in parts.Take(4))
                 {
                     int nl = p0.IndexOf('\n'); string when = nl > 0 ? p0.Substring(0, nl).Trim() : p0.Trim(), body = nl > 0 ? p0.Substring(nl + 1).Trim() : "";
-                    var hh = U.T(when, 11.5, when.Contains("(done") ? P.Green : P.Yellow); hh.Margin = new Thickness(0, 8, 0, 1); box.Children.Add(hh);
+                    var hh = U.T(At12(when), 11.5, when.Contains("(done") ? P.Green : P.Yellow); hh.Margin = new Thickness(0, 8, 0, 1); box.Children.Add(hh);
                     var b = U.T(body.Length > 600 ? body.Substring(0, 600) + "…" : body, 12.5, P.Text); b.TextWrapping = TextWrapping.Wrap; box.Children.Add(b);
                 }
                 if (parts.Count > 4) { var more = U.T("+ " + (parts.Count - 4) + " older (in the notes pop-up and notes\\tab-notes\\" + key + ".md)", 11.5, P.Dim2); more.Margin = new Thickness(0, 6, 0, 0); box.Children.Add(more); }
@@ -95,8 +95,8 @@ namespace RivalsCompanion
         {
             string key = TabNoteKey(), label = TabNoteLabel();
             string f = System.IO.Path.Combine(TabNotesDir, key + ".md");
-            StackPanel sp; var w = MakeDialog(this, "Notes for Claude", label + " · saved on this PC only (notes\\tab-notes\\" + key + ".md)", 640, out sp);
-            var intro = U.T("What should change on this tab? Anything you write is added to the notes file for this tab, with the date, for Claude to read next time. Nothing is sent anywhere.", 13, P.Dim);
+            StackPanel sp; var w = MakeDialog(this, "Notes about this tab", label + " · saved on this PC only (notes\\tab-notes\\" + key + ".md)", 640, out sp);
+            var intro = U.T("What should change on this tab? Anything you write is added to the notes file for this tab, with the date, for the next update. Nothing is sent anywhere.", 13, P.Dim);
             intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 2, 0, 10); sp.Children.Add(intro);
             var msg = new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(8, 6, 8, 6), FontSize = 14,
                 AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -158,7 +158,7 @@ namespace RivalsCompanion
             foreach (var p in parts)
             {
                 int nl = p.IndexOf('\n'); string when = nl > 0 ? p.Substring(0, nl).Trim() : p.Trim(), body = nl > 0 ? p.Substring(nl + 1).Trim() : "";
-                var h = U.T(when, 11.5, when.Contains("(done") ? P.Green : P.Yellow); h.Margin = new Thickness(0, 8, 0, 1); box.Children.Add(h);
+                var h = U.T(At12(when), 11.5, when.Contains("(done") ? P.Green : P.Yellow); h.Margin = new Thickness(0, 8, 0, 1); box.Children.Add(h);
                 var b = U.T(body, 12.5, P.Text); b.TextWrapping = TextWrapping.Wrap; box.Children.Add(b);
             }
             sp.Children.Add(box);
@@ -220,7 +220,7 @@ namespace RivalsCompanion
                 if (busy) return;
                 if (msg.Text.Trim().Length < 3) { status.Text = "Write a few words first."; status.Foreground = P.Yellow; return; }
                 busy = true; status.Text = "Sending…"; status.Foreground = P.Dim;
-                var ver = AppVer + " (" + File.GetLastWriteTime(System.Reflection.Assembly.GetExecutingAssembly().Location).ToString("yyyy-MM-dd") + ")";
+                var ver = VerText + " (" + File.GetLastWriteTime(System.Reflection.Assembly.GetExecutingAssembly().Location).ToString("yyyy-MM-dd") + ")";
                 string details = info.IsChecked == true ? "build " + ver + " · page " + page + " · " + (narrow ? "stacked" : "wide") + " " + (int)ActualWidth + "x" + (int)ActualHeight + " · " + Environment.OSVersion.VersionString + " · season " + J.S(D, "season") : "";
                 var fields = new Dictionary<string, string> { { "entry.1601127632", type }, { "entry.1921027462", about() }, { "entry.555279651", "[" + about() + "] " + msg.Text.Trim() }, { "entry.579131332", contact.Text.Trim() }, { "entry.298746769", details } };
                 // local copy first, always
@@ -299,7 +299,7 @@ namespace RivalsCompanion
                 File.WriteAllText(System.IO.Path.Combine(dir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Regex.Replace(tag.ToLowerInvariant(), "[^a-z]+", "-") + ".txt"), "[" + tag + "] " + subject + "\r\n\r\n" + text);
             }
             catch { }
-            string ver = AppVer, id = DateTime.UtcNow.ToString("MMddHHmmss");
+            string ver = VerText, id = DateTime.UtcNow.ToString("MMddHHmmss");
             new Thread(() =>
             {
                 string err = null;

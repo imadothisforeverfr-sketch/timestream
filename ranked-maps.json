@@ -1,0 +1,20 @@
+{"note": "Ours: the maps in the Competitive pool, checked 2026-12-23. id = the map number in a ranked match ID. A map you play ranked twice joins by itself; take one out here when it leaves the pool.",
+ "maps": [
+  {"id": "1230", "n": "Shin-Shibuya", "mode": "Convergence"},
+  {"id": "1231", "n": "Yggdrasill Path", "mode": "Convoy"},
+  {"id": "1245", "n": "Spider-Islands", "mode": "Convoy"},
+  {"id": "1267", "n": "Hall Of Djalia", "mode": "Convergence"},
+  {"id": "1272", "n": "Birnin T'Challa", "mode": "Domination"},
+  {"id": "1288", "n": "Hell's Heaven", "mode": "Domination"},
+  {"id": "1290", "n": "Symbiotic Surface", "mode": "Convergence"},
+  {"id": "1291", "n": "Midtown", "mode": "Convoy"},
+  {"id": "1292", "n": "Central Park", "mode": "Convergence"},
+  {"id": "1310", "n": "Krakoa", "mode": "Domination"},
+  {"id": "1311", "n": "Arakko", "mode": "Convoy"},
+  {"id": "1318", "n": "Celestial Husk", "mode": "Domination"},
+  {"id": "1418", "n": "Museum of Contemplation", "mode": "Convoy"},
+  {"id": "1421", "n": "Lower Manhattan", "mode": "Convergence"},
+  {"id": "1434", "n": "Thebes", "mode": "Convoy"},
+  {"id": "1440", "n": "God Quarry", "mode": "Domination"},
+  {"id": "2042", "n": "Heart Of Heaven", "mode": "Convergence"}
+ ]}

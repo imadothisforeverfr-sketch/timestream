@@ -194,7 +194,7 @@ namespace RivalsCompanion
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) CollectHeroUids(VisualTreeHelper.GetChild(d, i), ids, depth + 1);
         }
         // 1.6.0 (user: "i want every card to take me somewhere"): a card with nothing clickable in it opens the page that goes deeper
-        // on it, matched by its title. A card with nowhere sensible to go (patch notes, guide text, a hero's own kit) says so on hover.
+        // on it, matched by its title. A card with nowhere sensible to go (patch notes, guide text, a hero's own kit) is left alone (3.0.3: no hover text that only says there is nothing to open).
         static readonly string[][] CardLinks = {
             new[] { "LAST GAME RECAP", "match", "impact:last", "Open this game in Matches" },
             new[] { "RECENT RANKED MATCHES", "match", "", "Open Matches: each game in full" },
@@ -232,9 +232,6 @@ namespace RivalsCompanion
                     b.ToolTip = b.ToolTip != null ? b.ToolTip + "\n\nClick: " + m[3] : (object)m[3];
                     var edge = b.BorderBrush; b.MouseEnter += (s0, e0) => b.BorderBrush = P.B("#FFFFFF", 0.22); b.MouseLeave += (s0, e0) => b.BorderBrush = edge;
                 }
-                else if (b.ToolTip == null)
-                    b.ToolTip = pg == "notes" ? "Patch notes: read here, nothing to open" : pg == "guide" ? "Guide text: read here, nothing to open"
-                        : "Read it here: there's nothing more to open";
             }
         }
 
@@ -383,11 +380,11 @@ namespace RivalsCompanion
 
             // ---- stat tiles
             var tiles = new UniformGrid { Columns = narrow ? 3 : 5 };
-            tiles.Children.Add(LinkTile("Open the tier list: every hero's win, pick and ban rate", () => Show("meta"), Tile("WIN RATE", Pct(h.Wr), h.Wr >= 51 ? P.Green : h.Wr < 48.5 ? P.Red : P.Text, (h.DpVer != "" && J.G(J.G(D, "rankMeta"), statRank) == null ? h.DpVer + " (Duelist shown)" : h.G > 0 ? RankLabel(statRank) + " · " + h.G.ToString("N0") + " matches" : "all ranks"), (h.Wr - 40) / 20, h.Wr >= 51 ? (Brush)P.G(0, "#38A877", "#4CCB92") : P.Hot)));
-            tiles.Children.Add(LinkTile("Open the tier list: every hero's win, pick and ban rate", () => Show("meta"), Tile("PICK RATE", Pct(h.Pr), P.Text, "of ranked games", h.Pr / 40, P.B("#C9CDD5"))));
-            tiles.Children.Add(LinkTile("Open the tier list: every hero's win, pick and ban rate", () => Show("meta"), Tile("BAN RATE", Pct(h.Br), h.Br > 25 ? P.Red : P.Text, h.Br > 25 ? "often banned, have a backup" : "", h.Br / 60, P.G(0, "#F0934E", "#E0A046"))));
+            tiles.Children.Add(LinkTile("Open the tier list: every hero's win, pick and ban rate", () => Show("meta"), Tile("WIN RATE", Pct(h.Wr), h.Wr >= 51 ? P.Green : h.Wr < 48.5 ? P.Red : P.Text, (HotOn303 ? "NetEase, " + (h.DpVer != "" ? "Duelist" : RateRank303()) : h.DpVer != "" && J.G(J.G(D, "rankMeta"), statRank) == null ? h.DpVer + " (Duelist shown)" : h.G > 0 ? RankLabel(statRank) + " · " + h.G.ToString("N0") + " matches" : "all ranks"), (h.Wr - 40) / 20, h.Wr >= 51 ? (Brush)P.G(0, "#38A877", "#4CCB92") : P.Hot)));
+            tiles.Children.Add(LinkTile("Open the tier list: every hero's win, pick and ban rate", () => Show("meta"), Tile("PICK RATE", Pct(h.Pr), P.Text, HotOn303 ? "of " + (h.DpVer != "" ? "Duelist" : h.Role) + " picks" : "of ranked games", h.Pr / 40, P.B("#C9CDD5"))));
+            tiles.Children.Add(LinkTile("Open the tier list: every hero's win, pick and ban rate", () => Show("meta"), Tile("BAN RATE", Pct(h.Br), h.Br > 15 ? P.Red : P.Text, h.Br > 15 ? "often banned, have a backup" : "", h.Br / 60, P.G(0, "#F0934E", "#E0A046"))));
             var tt = h.Tier == "" ? "—" : h.Tier;
-            tiles.Children.Add(LinkTile("Open the tier list: the full tier list", () => Show("meta"), Tile("TIER", tt, P.TierFg(tt.Split('/')[0]) == (Brush)P.Text ? (Brush)P.Text : P.TierB(tt.Split('/')[0]), ownLetters206 ? h.Tier == "" ? "no ranked games to go by" : "Timestream's list, " + (statRank == "all" ? "all ranks" : RankLabel(statRank)) : "RivalsVision tier list", double.NaN, null)));
+            tiles.Children.Add(LinkTile("Open the tier list: the full tier list", () => Show("meta"), Tile("TIER", tt, P.TierFg(tt.Split('/')[0]) == (Brush)P.Text ? (Brush)P.Text : P.TierB(tt.Split('/')[0]), h.Tier == "" ? "no ranked games to go by" : HotOn303 ? "from NetEase, high ranks" : "Timestream's list, high ranks", double.NaN, null)));
             tiles.Children.Add(LinkTile("Your sens for this hero, next to the pros' (below)", () => ShowAt("heroes", "sens:card"), Tile("YOUR SENS", double.IsNaN(h.Sens) ? "—" : h.Sens.ToString("0.00", CultureInfo.InvariantCulture), P.HotV, SensNote(h), double.NaN, null, true)));
             { var yg = Safe("your games", () => HeroGamesCard(h)); if (yg != null) sp.Children.Add(yg); }   // 2.1 (Matches.cs)
             // ---- two columns
@@ -420,39 +417,23 @@ namespace RivalsCompanion
                 combos = combos.Where(mine).ToArray(); ccs = ccs.Where(mine).ToArray();
             }
             {
-                // 1.5.0: ONE combo list (user). Creators' combos first (named, hand-checked against the kit, credited), then
-                // our own (hero-text.json); one with exactly the same moves in the same order as a creator's is
-                // dropped. 4 shown, the rest behind "N more". SUBMIT A COMBO sends a player's combo for review.
+                // 1.5.0: ONE combo list (user). Our own first (hero-text.json), then creators' (creator-combos.json, credited); one of ours
+                // with exactly the same moves in the same order as a creator's is dropped. 4 shown, the rest behind "N more".
+                // "Submit a combo" sends a player's combo for review. 3.0.3: the look is ComboBlock (user: "sleeker and premium").
                 var cs = new StackPanel();
                 var chead = new DockPanel();
-                var sub = U.Button("+ Submit a combo", () => ShowSubmitCombo(h)); sub.Tag = "combos:submit"; sub.ToolTip = "Send us a combo for " + h.Name + ": we check it against the kit and add the good ones, credited, in an update";
+                var sub = U.Button("Submit a combo", () => ShowSubmitCombo(h)); sub.Tag = "combos:submit"; sub.ToolTip = "Send us a combo for " + h.Name + ": we check it against the kit and add the good ones, credited, in an update";
                 DockPanel.SetDock(sub, Dock.Right); chead.Children.Add(sub); chead.Children.Add(U.Section("Combos"));
+                chead.Margin = new Thickness(0, 0, 0, 9);   // the first combo's top line stays clear of the button
                 cs.Children.Add(chead);
-                Func<object, int, bool, Border> comboRow = (c, i, creator) =>
-                {
-                    var row = U.Cols(-38, 1);
-                    var num = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), BorderBrush = creator ? P.Orange : P.Yellow, BorderThickness = new Thickness(1.5), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), Child = new TextBlock { Text = i.ToString(), Foreground = creator ? P.Orange : P.Yellow, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 } };
-                    row.Children.Add(U.At(num, 0));
-                    var title = U.Row(U.T(J.S(c, "t"), 14, P.Text, FontWeights.SemiBold));
-                    if (creator && J.S(c, "dmg") != "") { var dc = U.Chip(J.S(c, "dmg") + (J.S(c, "dmg").Any(char.IsDigit) && !J.S(c, "dmg").Contains("HP") ? " dmg" : ""), P.Orange, P.B("#F0934E", 0.12), null, 11); dc.Margin = new Thickness(8, 0, 0, 0); dc.ToolTip = "The creator's own damage figure, not measured by Timestream."; title.Children.Add(dc); }
-                    var txt = U.Col(title);
-                    if (creator) { var by = U.T("by " + J.S(c, "by"), 11.5, P.Orange); by.Margin = new Thickness(0, 1, 0, 0); txt.Children.Add(by); }
-                    if (J.S(c, "c") != "") txt.Children.Add(creator ? CreatorChain(J.S(c, "c")) : ChainView(J.S(c, "c"), r));
-                    if (J.S(c, "d") != "") { var dl = U.T(J.S(c, "d"), 12, P.Dim); dl.TextWrapping = TextWrapping.Wrap; dl.Margin = new Thickness(0, 5, 0, 0); txt.Children.Add(dl); }
-                    row.Children.Add(U.At(txt, 1));
-                    return new Border { Child = row, Background = P.B("#181B20", 0.7), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 3, 0, 3) };
-                };
                 var ccMoves = new HashSet<string>(ccs.Select(c => ComboMoves(J.S(c, "c"))));
-                var rvList = combos.Where(c => !ccMoves.Contains(ComboMoves(J.S(c, "c")))).ToArray();
-                var list = ccs.Select(c => Tuple.Create(c, true)).Concat(rvList.Select(c => Tuple.Create(c, false))).ToList();
-                if (list.Count == 0) { var none = U.T("No combos for " + h.Name + " yet. Know a good one? Submit it.", 12.5, P.Dim); none.Margin = new Thickness(0, 2, 0, 4); cs.Children.Add(none); }
+                var list = combos.Where(c => !ccMoves.Contains(ComboMoves(J.S(c, "c")))).Select(c => Tuple.Create(c, false)).Concat(ccs.Select(c => Tuple.Create(c, true))).ToList();
+                if (list.Count == 0) { var none = U.T("No combo worth learning yet. Know one that works? Send it in.", 12.5, P.Dim); none.Margin = new Thickness(0, 2, 0, 4); cs.Children.Add(none); }
                 else
                 {
-                    var cn = U.T(list.Count + " combo" + (list.Count == 1 ? "" : "s") + (ccs.Length > 0 ? ". Orange = from content creators, checked against " + h.Name + "'s current abilities and keys (damage numbers are theirs); yellow = Timestream's own guide." : "."), 11.5, P.Dim);
-                    cn.TextWrapping = TextWrapping.Wrap; cn.Margin = new Thickness(0, 0, 0, 4); cs.Children.Add(cn);
                     var more = new StackPanel { Visibility = Visibility.Collapsed };
                     int i = 0;
-                    foreach (var c in list) { i++; (i <= 4 ? cs : more).Children.Add(comboRow(c.Item1, i, c.Item2)); }
+                    foreach (var c in list) (i++ < 4 ? cs : more).Children.Add(ComboBlock(h, c.Item1, c.Item2));
                     if (more.Children.Count > 0)
                     {
                         int n = more.Children.Count;
@@ -477,7 +458,7 @@ namespace RivalsCompanion
                     var by = new TextBlock { FontSize = 11.5, Foreground = P.Orange, Margin = new Thickness(0, 1, 0, 0) }; by.Inlines.Add(new System.Windows.Documents.Run("by " + J.S(m, "by")));
                     if (J.S(m, "link").StartsWith("https://")) { by.Inlines.Add(new System.Windows.Documents.Run("  ·  ")); var url = J.S(m, "link"); var hl = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("watch ↗")) { Foreground = P.Blue }; hl.Click += (o, e) => Open(url); by.Inlines.Add(hl); }
                     box.Children.Add(by);
-                    if (J.S(m, "c") != "") box.Children.Add(CreatorChain(J.S(m, "c")));
+                    if (J.S(m, "c") != "") box.Children.Add(ComboRail(J.S(m, "c"), r));
                     if (J.S(m, "d") != "") { var d1 = U.T(J.S(m, "d"), 12, P.Dim); d1.TextWrapping = TextWrapping.Wrap; d1.Margin = new Thickness(0, 4, 0, 0); box.Children.Add(d1); }
                     ms.Children.Add(box);
                 }
@@ -486,13 +467,15 @@ namespace RivalsCompanion
 
             var ab = new StackPanel();
             ab.Children.Add(U.Section("Abilities"));
-            foreach (var a in J.A(r, "abil").Where(a0 => rview == "" || J.S(a0, "sec") == "" || J.S(a0, "sec").StartsWith("As " + rview)))
+            string sec303 = "";   // 3.0.3: a heading for each form or stance: the same move has other numbers there (Hero Hulk, Monster Hulk)
+            foreach (var a in J.A(r, "abil").Where(a0 => rview == "" || J.S(a0, "sec") == "" || J.S(a0, "sec").StartsWith("As " + rview)).GroupBy(a0 => J.S(a0, "sec")).OrderBy(g => g.Key != "").SelectMany(g => g))
             {
+                if (J.S(a, "sec") != sec303) { sec303 = J.S(a, "sec"); var sh = U.T(sec303.ToUpperInvariant(), 11, P.Yellow, FontWeights.Bold); sh.Margin = new Thickness(0, 10, 0, 2); sh.Tag = "hero:form"; ab.Children.Add(sh); }
                 var row = U.Cols(-46, 1);
                 var icon = U.Bmp(J.S(a, "ic"), 80);
                 if (icon != null)
                     row.Children.Add(U.At(U.Glyph(icon, 38), 0));
-                var line1 = U.Row(U.Key(J.S(a, "k")), U.T(J.S(a, "n"), 14.5, P.Text, FontWeights.SemiBold));
+                var line1 = U.Wrap(); foreach (var w1 in new FrameworkElement[] { U.Key(J.S(a, "k")), U.T(J.S(a, "n"), 14.5, P.Text, FontWeights.SemiBold) }) { w1.VerticalAlignment = VerticalAlignment.Center; line1.Children.Add(w1); }   // wraps: a long key, name and cooldown don't fit half a page
                 if (J.S(a, "cd") != "") { var cdc = U.Chip("⏱ " + J.S(a, "cd"), P.Orange, P.B("#F0934E", 0.12), null, 11.5); cdc.Margin = new Thickness(10, 0, 0, 0); line1.Children.Add(cdc); }
                 var colA = U.Col(line1);
                 var nums = J.SL(a, "x"); var tags = J.SL(a, "g");
@@ -524,6 +507,7 @@ namespace RivalsCompanion
             var howCard = HowTheyPlay(h) as FrameworkElement; if (howCard != null) { howCard.Tag = "jump:How they play"; sp.Children.Add(howCard); }
             { var hy206 = Safe("you on this hero", () => HeroYou206(h)); if (hy206 != null) sp.Children.Add(hy206); }   // 2.1 (Bests206.cs)
             { var dc206 = Safe("maps and matchups", () => HeroData206(h)); if (dc206 != null) sp.Children.Add(dc206); }   // 2.0.6 (Data206.cs)
+            { var bn = Safe("buffs and nerfs", () => Balance303(h)); if (bn != null) sp.Children.Add(bn); }   // 3.0.3 (Site303.cs)
             var notesBox = YourNotes("heroes-" + NoteSlug(h.Name)); if (notesBox != null) { var nc = U.Card(notesBox); nc.Tag = "jump:Your notes"; sp.Children.Add(nc); }
             sp.Children.Add(R(two));
             if (toolsCard.Parent == null) sp.Children.Add(toolsCard);
@@ -544,7 +528,7 @@ namespace RivalsCompanion
             var uline = U.T("THEIR ULT:  " + Logic.UltCc(h), 12.5, P.Yellow); uline.TextWrapping = TextWrapping.Wrap; uline.Margin = new Thickness(0, 4, 0, 6);
             e1.Children.Add(uline);
             foreach (var n in Logic.Notes(h)) e1.Children.Add(Bullet(n));
-            var keys = J.A(r, "keys");
+            var keys = J.A(r, "keys").Where(k => !NoCd303(J.S(k, "cd"))).ToArray();   // 3.0.3: only what has a cooldown to watch
             if (keys.Length > 0)
             {
                 e2.Children.Add(U.T("WATCH THESE COOLDOWNS", 11.5, P.Dim, FontWeights.Bold));
@@ -566,6 +550,7 @@ namespace RivalsCompanion
                 e2.Children.Add(cw);
             }
             es.Children.Add(R(eg));
+            { var af = Safe("once they've used it", () => After303(h)); if (af != null) es.Children.Add(af); }   // 3.0.3 (Site303.cs)
             var ec = U.Card(es); ec.Background = P.G(90, "#1E1220", "#121320"); ec.Tag = "jump:On the enemy team";
             sp.Children.Add(ec);
 
@@ -585,9 +570,10 @@ namespace RivalsCompanion
                             ic != null ? (UIElement)new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new ImageBrush(ic) { Stretch = Stretch.UniformToFill }, Margin = new Thickness(0, 0, 10, 0) } : null,
                             U.Col(U.T((J.S(t, "rec") == "True" ? "★ " : "") + J.S(t, "n"), 14, J.S(t, "rec") == "True" ? P.Yellow : P.Text, FontWeights.SemiBold), U.T("with " + J.S(t, "p") + (TuWrText(J.S(t, "n")) != "" ? "  ·  " + TuWrText(J.S(t, "n")) + " (" + J.S(TuStat(J.S(t, "n")), "tier") + " tier)" : ""), 12, P.Dim)));
                         row.Margin = new Thickness(0, 4, 0, 4);
-                        t1.Children.Add(row);
+                        t1.Children.Add(row); { var tx303 = TeamText303(t); if (tx303 != null) t1.Children.Add(tx303); }   // 3.0.3 (Site303.cs)
                     }
                     if (TuSource() != "" && team.Any(t => TuWrText(J.S(t, "n")) != "")) t1.Children.Add(SrcLine(TuSource().TrimEnd('.')));
+                    { var p303 = Safe("team-up partner", () => Partners303(h)); if (p303 != null) t1.Children.Add(p303); }   // 3.0.3 (More303.cs)
                 }
                 var techs = J.A(r, "techs");
                 if (techs.Length > 0)
@@ -604,7 +590,8 @@ namespace RivalsCompanion
                         box.Children.Add(head);
                         if (J.S(t, "how") != "") { var h1 = U.T(J.S(t, "how"), 12.5, P.Dim); h1.TextWrapping = TextWrapping.Wrap; h1.Margin = new Thickness(14, 1, 0, 0); box.Children.Add(h1); }
                         if (J.S(t, "why") != "") { var w1 = U.T("Why: " + J.S(t, "why"), 12.5, P.Green); w1.TextWrapping = TextWrapping.Wrap; w1.Margin = new Thickness(14, 1, 0, 0); box.Children.Add(w1); }
-                        else if (J.S(t, "u") == "True") { var w2 = U.T("Payoff not confirmed yet", 11.5, P.Dim2); w2.Margin = new Thickness(14, 1, 0, 0); box.Children.Add(w2); }
+                        if (J.S(t, "src").EndsWith(" guide")) { var s1 = U.T("From the " + J.S(t, "src"), 11.5, P.Dim2); s1.Margin = new Thickness(14, 1, 0, 0); box.Children.Add(s1); }
+                        if (J.S(t, "why") == "" && J.S(t, "u") == "True") { var w2 = U.T("Payoff not confirmed yet", 11.5, P.Dim2); w2.Margin = new Thickness(14, 1, 0, 0); box.Children.Add(w2); }
                         (ti++ < 5 ? t2 : more).Children.Add(box);
                     }
                     if (more.Children.Count > 0)
@@ -641,7 +628,7 @@ namespace RivalsCompanion
                     var mc = new StackPanel { Width = 330 };
                     var ic = U.Bmp(J.S(s, "ic"), 64);
                     mc.Children.Add(U.Row(ic != null ? (UIElement)U.Glyph(ic, 28) : null,
-                        U.Key(J.S(s, "k")), U.T(J.S(s, "n"), 14, P.Text, FontWeights.SemiBold), J.S(s, "team") == "True" ? U.T("  team-up", 11.5, P.Dim) : null));
+                        U.Key(J.S(s, "k")), U.T(J.S(s, "n"), 14, P.Text, FontWeights.SemiBold), J.S(s, "team") == "True" ? U.T("  team-up", 11.5, P.Dim) : J.S(s, "f") != "" ? U.T("  " + J.S(s, "f"), 11.5, P.Dim) : null));
                     foreach (var row in J.A(s, "st"))
                     {
                         var pr = J.Arr(row);
@@ -667,7 +654,7 @@ namespace RivalsCompanion
             Action<DependencyObject> scan = null;
             scan = d => { var fe = d as FrameworkElement; if (fe != null && fe.Tag is string && ((string)fe.Tag).StartsWith("jump:")) targets.Add(fe); foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) scan(c); };
             scan(sp);
-            var order = new[] { "How they play", "Maps & matchups", "Your notes", "Combos", "Movement", "Abilities", "On the enemy team", "Team-ups", "Skins", "Stat sheet" };
+            var order = new[] { "How they play", "Maps & matchups", "Buffs and nerfs", "Your notes", "Combos", "Movement", "Abilities", "On the enemy team", "Team-ups", "Skins", "Stat sheet" };
             targets = targets.OrderBy(t => Array.IndexOf(order, ((string)t.Tag).Substring(5))).ToList();
             if (targets.Count >= 3)
             {
@@ -700,7 +687,7 @@ namespace RivalsCompanion
         static string HoursText(double sec) { return (int)(sec / 3600) + "h " + (int)(sec % 3600 / 60) + "m"; }
 
         // STATS, ALL SEASONS: ranked + quick play time on one hero. Ranked comes from the seasons whose hero time Timestream kept
-        // (RivalsVision's public page shows only the current season's), quick play only from saved games, so both say what they cover.
+        // (the old profile page showed only the current season's), quick play only from saved games, so both say what they cover.
         // The game's own career screen is the only place with true lifetime totals: no public source has them.
         Border TotalTimeTile(Dictionary<string, object> pt, string heroId)
         {
@@ -714,7 +701,7 @@ namespace RivalsCompanion
                 Math.Min(1, (r + q) / 3600 / 50), P.G(0, "#F1D08A", "#F0934E"));
             t.Tag = "stats:totaltime"; U.Click(t, () => Show("prof"));
             t.ToolTip = "Ranked: hero time from " + (seas.Count > 0 ? string.Join(", ", seas.AsEnumerable().Reverse()) : "no season yet") + " (the seasons Timestream kept)."
-                + (miss.Count > 0 ? "\nNo hero time for " + string.Join(", ", miss) + ": RivalsVision's public page only shows the current season's, so a season counts here from the time Timestream was running in it." : "")
+                + (miss.Count > 0 ? "\nNo hero time for " + string.Join(", ", miss) + ": a season counts here from the time Timestream was running in it." : "")
                 + "\nQuick play: the games Timestream saved" + (sinceTxt != "" ? ", since " + sinceTxt : "") + "."
                 + "\nTrue all-time totals (every mode, every season) are only on the game's own career screen.";
             return t;
@@ -734,7 +721,6 @@ namespace RivalsCompanion
             return c;
         }
 
-        // A combo as chips. With the hero record, each step that is one of the hero's abilities shows its key (RMB, Shift, Q...).
         // ---- creator combos (creator-combos.json next to the exe, hand-checked, 1.4.2) ----
         static Dictionary<string, object> creatorCombos;
         // a combo's moves without keys, counts or notes, to spot the same combo written two ways ("RMB Web-Cluster" = "Web-Cluster")
@@ -780,50 +766,82 @@ namespace RivalsCompanion
             }
             object v; return creatorCombos.TryGetValue(hero ?? "", out v) ? J.Arr(v) : new object[0];
         }
-        // "RMB Web-Cluster → tap SHIFT Web-Swing → ..." as key + move chips (the key is written in each step)
+        // a step starts with its key
         static readonly Regex StepKey = new Regex(@"^(tap |hold )?(LMB|RMB|SHIFT|Space|Passive|Swap|1 / 2|[EFQVC])\b\s*(.*)$");
-        UIElement CreatorChain(string chain)
+        UIElement ComboBlock(Hero h, object c, bool creator)
         {
-            var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0);
+            // kind: kill, ult (only during the ult), burst or tech. Only a kill, or an ult combo that kills, shows a total.
+            string kind = creator ? "" : J.S(c, "kind"); var dmg = creator ? new int[0] : ComboDmg(c); int total = dmg.Sum();
+            bool counts = kind == "kill" || (kind == "ult" && total >= 240);
+            var box = new StackPanel(); var head = new DockPanel();
+            Func<string, string, double, FrameworkElement> right = (big, small, size) =>
+            {
+                var tb = new TextBlock { FontFamily = P.Head, FontSize = 11.5, Foreground = P.Dim2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, size > 20 ? -4 : 1, 0, 0) };
+                tb.Inlines.Add(new System.Windows.Documents.Run(big) { FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = size > 20 ? P.Yellow : P.Dim });
+                tb.Inlines.Add(new System.Windows.Documents.Run("  " + small)); return tb;
+            };
+            FrameworkElement tail = null;
+            if (creator && J.S(c, "dmg") != "") { tail = right(J.S(c, "dmg"), "by their count", 12.5); tail.ToolTip = "The creator's own damage figure, not measured by Timestream."; }
+            else if (counts && total > 0)
+            {
+                int hp = new[] { 250, 275, 300, 350 }.Where(x => x <= total).DefaultIfEmpty(0).Max();
+                tail = right(total.ToString(), "damage" + (J.S(c, "per") != "" ? " " + J.S(c, "per") : "") + (hp > 0 ? ", kills " + hp + " HP" : ""), 23);
+                tail.ToolTip = "The official ability numbers added up, if every hit lands. Not measured in a match.";
+            }
+            if (tail != null) { DockPanel.SetDock(tail, Dock.Right); head.Children.Add(tail); }
+            var by = new TextBlock { FontFamily = P.Body, FontSize = 11.5, Foreground = P.Dim2, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            string word = kind == "tech" ? "Tech" : kind == "ult" ? "In the ult" : kind == "burst" ? "Burst" : "";
+            if (word != "") by.Inlines.Add(new System.Windows.Documents.Run(word + "   ") { FontWeight = FontWeights.SemiBold, Foreground = P.Dim });
+            by.Inlines.Add(new System.Windows.Documents.Run(creator ? "by " + J.S(c, "by") : "From the " + J.S(c, "src")));
+            head.Children.Add(U.Col(U.T(J.S(c, "t"), 14.5, P.Text, FontWeights.SemiBold), by)); box.Children.Add(head);
+            box.Children.Add(ComboRail(J.S(c, "c"), h.Raw, kind == "tech" ? null : dmg));
+            if (J.S(c, "d") != "") { var note = U.T(J.S(c, "d"), 12, P.Dim); note.LineHeight = 17.5; note.MaxWidth = 560; note.HorizontalAlignment = HorizontalAlignment.Left; note.Margin = new Thickness(0, -3, 0, 0); box.Children.Add(note); }
+            return new Border { Child = box, BorderBrush = P.B("#1A1D21"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 14, 0, 13), Tag = "combo:block" };
+        }
+        static int[] ComboDmg(object c) { return J.A(c, "dmg").Select(x => (int)Math.Round(Convert.ToDouble(x, System.Globalization.CultureInfo.InvariantCulture))).ToArray(); }
+
+        // one combo step taken apart: "tap SHIFT Web-Swing x2 (left)" = Shift, Web-Swing, "tap, x2, left"
+        static string[] ComboStep(string step)
+        {
+            var m = StepKey.Match(step.Trim()); if (!m.Success) return new[] { "", step.Trim(), "" };
+            string key = m.Groups[2].Value, name = m.Groups[3].Value.Trim(); var extra = new List<string>();
+            if (m.Groups[1].Value != "") extra.Add(m.Groups[1].Value.Trim());
+            var p = Regex.Match(name, @"^(.*?)\s*\((.*)\)$"); string inside = ""; if (p.Success) { name = p.Groups[1].Value; inside = p.Groups[2].Value; }
+            var n = Regex.Match(name, @"^(.*?)\s+(x\d+)$"); if (n.Success) { name = n.Groups[1].Value; extra.Add(n.Groups[2].Value); }
+            if (inside != "") extra.Add(inside);
+            return new[] { key == "SHIFT" ? "Shift" : key, name, string.Join(", ", extra) };
+        }
+        // the picture of the move: by name, else the ability on the same key (a follow-up such as Devil's Chain has none of its own)
+        static BitmapImage ComboIcon(object hero, string key, string name)
+        {
+            var skills = J.A(J.G(hero, "off"), "skills").Where(s => J.S(s, "ic") != "").ToList();
+            Func<object, string> own = s => Regex.Replace(J.S(s, "n"), @" - (Vanguard|Duelist|Strategist|Upgraded)( Upgraded)?$", "");   // Deadpool's are listed per role: "Kick@$$ Katana - Duelist"
+            var hit = name == "" ? null : skills.Where(s => own(s) != "" && name.StartsWith(own(s), StringComparison.OrdinalIgnoreCase)).OrderByDescending(s => own(s).Length).FirstOrDefault();
+            if (hit == null && new[] { "LMB", "RMB", "Shift", "E", "F", "Q" }.Contains(key)) hit = skills.FirstOrDefault(s => J.S(s, "k") == key);
+            return hit == null ? null : U.Bmp(J.S(hit, "ic"), 72);
+        }
+        // "RMB Web-Cluster → tap SHIFT Web-Swing → ..." as a row of ability icons with the key on each, the last one edged in gold
+        UIElement ComboRail(string chain, object hero, int[] dmg = null)
+        {
+            var rail = U.Wrap(); rail.Margin = new Thickness(0, 13, 0, 0); rail.ClipToBounds = true;   // the clip hides the line in front of a step that starts a new row
             var parts = chain.Split('→').Select(x => x.Trim()).Where(x => x != "").ToArray();
             for (int i = 0; i < parts.Length; i++)
             {
-                var step = U.Row(); step.Margin = new Thickness(0, 2, 0, 2);
-                if (i > 0) { var ar = U.T(" ➜ ", 12, P.Orange, FontWeights.Bold); ar.VerticalAlignment = VerticalAlignment.Center; step.Children.Add(ar); }
-                var m = StepKey.Match(parts[i]); string text = parts[i];
-                if (m.Success)
-                {
-                    var kb = U.Key(m.Groups[2].Value == "SHIFT" ? "Shift" : m.Groups[2].Value); kb.VerticalAlignment = VerticalAlignment.Center; kb.Margin = new Thickness(0, 0, 4, 0); step.Children.Add(kb);
-                    text = (m.Groups[1].Value + m.Groups[3].Value).Trim();
-                    if (text == "") text = m.Groups[2].Value;
-                }
-                step.Children.Add(U.Chip(text, P.Yellow, P.B("#E9BE62", 0.1), null, 12));
-                w.Children.Add(step);
+                var st = ComboStep(parts[i]); var cell = new Grid { Width = 92, Margin = new Thickness(0, 0, 0, 12) };
+                if (i > 0) cell.Children.Add(new Border { Width = 32, Height = 1, Background = P.G(0, "#33373E", "#5A4D2F"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-38, 23, 0, 0) });
+                var tile = new Grid { Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Left };
+                tile.Children.Add(new Border { CornerRadius = new CornerRadius(9), Background = P.G(90, "#1A1D22", "#131519"), BorderBrush = P.B(i == parts.Length - 1 ? "#C99E45" : "#2A2E34"), BorderThickness = new Thickness(1) });
+                var ic = ComboIcon(hero, st[0], st[1]);
+                if (ic != null) tile.Children.Add(new Rectangle { Width = 34, Height = 34, Margin = new Thickness(0, 0, 0, 5), Fill = P.B("#DBDBDB"), OpacityMask = new ImageBrush(ic) { Stretch = Stretch.Uniform } });
+                else tile.Children.Add(new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 0, 6), Fill = P.B("#33373E") });
+                if (st[0] != "") tile.Children.Add(new Border { Child = new TextBlock { Text = st[0], FontFamily = P.Mono, FontWeight = FontWeights.Bold, FontSize = 11, Foreground = P.Text, TextAlignment = TextAlignment.Center }, MinWidth = 24, Padding = new Thickness(5, 0, 5, 1), Background = P.G(90, "#25282E", "#1A1D22"), BorderBrush = P.B("#33373E"), BorderThickness = new Thickness(1, 1, 1, 2), CornerRadius = new CornerRadius(5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(-14, 0, -14, -9) });
+                var words = new StackPanel { Margin = new Thickness(0, 14, 8, 0) };
+                if (st[1] != "") words.Children.Add(U.T(st[1], 11.5, P.B("#D5D8DE")));
+                if (st[2] != "") words.Children.Add(U.T(st[2], 11, P.Dim2));
+                if (dmg != null && i < dmg.Length && dmg[i] > 0) { var v = U.T(dmg[i].ToString(), 11.5, P.B("#C9A65A")); v.Margin = new Thickness(0, 2, 0, 0); words.Children.Add(v); }
+                cell.Children.Add(U.Col(tile, words)); rail.Children.Add(cell);
             }
-            return w;
-        }
-
-        UIElement ChainView(string chain, object hero = null)
-        {
-            var w = U.Wrap(); w.Margin = new Thickness(0, 4, 0, 0);
-            var keys = new List<KeyValuePair<string, string>>();
-            foreach (var a in J.A(hero, "abil")) if (J.S(a, "n") != "" && J.S(a, "k") != "") keys.Add(new KeyValuePair<string, string>(J.S(a, "n"), J.S(a, "k")));
-            keys = keys.OrderByDescending(k => k.Key.Length).ToList();
-            var parts = chain.Split('→').Select(x => x.Trim().TrimEnd('.')).Where(x => x != "").ToArray();
-            for (int i = 0; i < parts.Length; i++)
-            {
-                // the arrow rides with the step after it, so a line never ends on a lone arrow
-                var step = U.Row(); step.Margin = new Thickness(0, 2, 0, 2);
-                if (i > 0) { var ar = U.T(" ➜ ", 12, P.Orange, FontWeights.Bold); ar.VerticalAlignment = VerticalAlignment.Center; step.Children.Add(ar); }
-                var hit = keys.FirstOrDefault(k => parts[i].StartsWith(k.Key, StringComparison.OrdinalIgnoreCase));
-                if (hit.Key != null && !parts[i].Contains("(" + hit.Value + ")") && hit.Value.Length <= 7)
-                {
-                    var kb = U.Key(hit.Value); kb.VerticalAlignment = VerticalAlignment.Center; kb.Margin = new Thickness(0, 0, 4, 0); step.Children.Add(kb);
-                }
-                step.Children.Add(U.Chip(parts[i], P.Yellow, P.B("#E9BE62", 0.1), null, 12));
-                w.Children.Add(step);
-            }
-            return w;
+            return rail;
         }
 
         static Brush CcBrush(string c)
@@ -997,7 +1015,7 @@ s.Children.Add(InfoLine("Your sens and DPI: typed in by you (Timestream never re
             {"D", new[] {"DAMAGE-IMMUNE", "#B37BFF", "shots do nothing during it"}},
             {"P", new[] {"PARTLY", "#F1D08A", ""}},
             {"O", new[] {"CC WORKS", "#4CCB92", "you can stun, hook or knock them here"}},
-            {"?", new[] {"SOURCES DISAGREE", "#9AA0B4", "RivalsVision and the wiki say different things; test it in game"}} };
+            {"?", new[] {"SOURCES DISAGREE", "#9AA0B4", "two sources say different things; test it in game"}} };
         FrameworkElement CcBlock(Hero h, bool compact)
         {
             var sp = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
@@ -1023,7 +1041,7 @@ s.Children.Add(InfoLine("Your sens and DPI: typed in by you (Timestream never re
             if (J.S(cc, "n") != "") sp.Children.Add(Bullet(J.S(cc, "n")));
             if (J.G(cc, "stale") is bool && (bool)J.G(cc, "stale"))
             {
-                var w = U.T("⚠ This hero changed since this was checked. RivalsVision now says:", 12, P.Yellow, FontWeights.SemiBold); w.Margin = new Thickness(0, 6, 0, 2); w.TextWrapping = TextWrapping.Wrap;
+                var w = U.T("⚠ This hero changed since this was checked. Look at these abilities before you trust it:", 12, P.Yellow, FontWeights.SemiBold); w.Margin = new Thickness(0, 6, 0, 2); w.TextWrapping = TextWrapping.Wrap;
                 sp.Children.Add(w);
                 foreach (var line in J.SL(cc, "src")) { var l = U.T("•  " + line, 12, P.Dim); l.TextWrapping = TextWrapping.Wrap; sp.Children.Add(l); }
             }

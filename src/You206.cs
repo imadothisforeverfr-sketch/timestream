@@ -34,10 +34,10 @@ namespace RivalsCompanion
         internal class UltSum { public int Used, Hit, Kills, DiedReady; public double Held = double.NaN; }
 
         // {key, label, 1 = more is better, -1 = less is better, 0 = neither}
-        internal static readonly string[][] Stats = { new[] { "k", "KILLS", "1" }, new[] { "d", "DEATHS", "-1" }, new[] { "a", "ASSISTS", "1" }, new[] { "fh", "FINAL HITS", "1" }, new[] { "dmg", "DAMAGE", "1" }, new[] { "heal", "HEALING", "1" }, new[] { "blk", "BLOCKED", "1" }, new[] { "tk", "DAMAGE TAKEN", "0" }, new[] { "acc", "ACCURACY", "1" } };
+        internal static readonly string[][] Stats = { new[] { "k", "KILLS", "1" }, new[] { "d", "DEATHS", "-1" }, new[] { "a", "ASSISTS", "1" }, new[] { "fh", "FINAL HITS", "1" }, new[] { "dmg", "DAMAGE", "1" }, new[] { "heal", "HEALING", "1" }, new[] { "tk", "DAMAGE TAKEN", "0" }, new[] { "acc", "ACCURACY", "1" } };
         // the fight engine's tags, said for more than one game: {text, what to do ("" = the engine's own advice)}
         static readonly Dictionary<string, string[]> Tags = new Dictionary<string, string[]> {
-            { "FIRST TO DIE", new[] { "You died early, and the fight was lost", "Let your tank or a teammate take the first contact, then go in." } },
+            { "FIRST TO DIE", new[] { "You died early, and the fight was lost", "Go in together: with your team on the way, not ahead of it." } },
             { "ULT, NO KILL", new[] { "Your ult got no kill", "" } }, { "ULT HELD", new[] { "You held your ult too long", "Plan it for the next fight as soon as it's ready." } },
             { "DIED WITH ULT", new[] { "You died with your ult ready", "With ult up, use it before you're low, or back off." } },
             { "BACK-TO-BACK DEATHS", new[] { "You died again right after coming back", "After a respawn, wait for a teammate before going back in." } },
@@ -45,12 +45,16 @@ namespace RivalsCompanion
             { "DIED ALONE", new[] { "You died far from your team", "Fight where a teammate can reach you, or leave as soon as you're seen." } },
             { "STAYED TOO LONG", new[] { "You died in fights that were already lost", "When you're two down, leave and come back with everyone." } }, { "ULT TOO LATE", new[] { "You used your ult when the fight was already lost", "Use it while the numbers are even, or keep it for the next fight." } },
             { "SAME KILLER", new[] { "One enemy hero got most of your deaths", "Check Counter pick for that hero, and know where they are before you go in." } },
-            { "OPENING KILL", new[] { "You got the first kill, and the fight was won", "" } }, { "ULT PAID OFF", new[] { "Your ult got kills", "" } }, { "KILL RUN", new[] { "You got 4 or more kills in one life", "" } } };
+            { "DIED WHILE AHEAD", new[] { "You died while your team was two or more players up", "Two up, stay next to a teammate and let them come to you." } },
+            { "OUT OF HEALER REACH", new[] { "You died out of your healers' reach", "Look where your healers are before you go in." } }, { "SAME PLACE", new[] { "You kept dying in the same place", "Come in from another side after the second one." } },
+            { "ONE ABILITY", new[] { "One enemy ability was behind most of your deaths", "Wait until it's used, then go in." } },
+            { "OPENING KILL", new[] { "You got the first kill, and the fight was won", "" } }, { "ULT PAID OFF", new[] { "Your team got kills in your ult", "" } }, { "KILL RUN", new[] { "You got 4 or more kills in one life", "" } } };
 
+        internal static bool HasTag(string t) { return Tags.ContainsKey(t); }
         internal static Game From(string id, object e, Func<string, string> roleOf, Func<string, string> heroName)
         {
-            string hero = J.S(e, "hero"), o = J.S(e, "out"); if (hero.Length < 4 || !hero.Take(4).All(char.IsDigit) || double.IsNaN(J.N(e, "t")) || J.S(e, "mode") == "18v18") return null;
-            var g = new Game { Id = id, Raw = e, Hero = hero.Substring(0, 4), T = J.N(e, "t"), Dur = J.N(e, "dur"), Map = J.S(e, "map"), Mode = J.S(e, "mode"), Won = o == "win" ? true : o == "loss" ? (bool?)false : null, Check = J.G(e, "needsReview") as bool? == true };
+            string hero = J.S(e, "hero"), o = J.S(e, "out"); if (hero.Length < 4 || !hero.Take(4).All(char.IsDigit) || !MainWindow.DateOk303(J.N(e, "t")) || J.S(e, "mode") == "18v18") return null;
+            var g = new Game { Id = id, Raw = e, Hero = hero.Substring(0, 4), T = J.N(e, "t"), Dur = J.N(e, "dur"), Map = MainWindow.MapName(J.S(e, "map")), Mode = J.S(e, "mode"), Won = o == "win" ? true : o == "loss" ? (bool?)false : null, Check = J.G(e, "needsReview") as bool? == true };
             if (!(g.Dur > 0 && g.Dur < 7200)) g.Dur = double.NaN; g.Role = roleOf == null ? "" : roleOf(g.Hero) ?? "";
             foreach (var s in Stats) { double v = J.N(e, s[0]); if (double.IsNaN(v)) v = J.N(J.G(e, "ln"), s[0]); if (v >= 0 && v < 1e7) g.Line[s[0]] = v; }
             foreach (var x in J.A(e, "evs")) { double a = J.N(x, "a"); string t = J.S(x, "t"); if (!(a >= 0 && a < 7200) || t != "kill" && t != "death" && t != "ult" && t != "ready" && t != "fight") continue; g.Ev.Add(MainWindow.SavedEvent206(x, g.Role)); }
@@ -105,7 +109,7 @@ namespace RivalsCompanion
             {
                 if (e.Type == "ready") { if (double.IsNaN(ready)) ready = e.At; }
                 else if (e.Type == "ult") { int k = g.Ev.Count(x => x.Type == "kill" && x.At > e.At && x.At <= e.At + FightEngine206.UltWin); u.Used++; u.Kills += k; if (k > 0) u.Hit++; if (!double.IsNaN(ready)) held.Add(e.At - ready); ready = double.NaN; }
-                else if (e.Type == "death" && !double.IsNaN(ready) && e.At - ready > 3) u.DiedReady++;
+                else if (e.Type == "death" && !double.IsNaN(ready) && e.At - ready >= FightEngine206.Idle && !FightEngine206.Pressed(g.Ev, e.At)) u.DiedReady++;
             }
             if (held.Count > 0) u.Held = held.Average(); return u;
         }
@@ -152,8 +156,6 @@ namespace RivalsCompanion
 
     public partial class MainWindow
     {
-        // false = nothing from RivalsVision's live pages, match pages or browser helper (user, 2026-12-22). The code stays, asleep; the self-test wakes it.
-        internal static bool rvPages206;
 
         string youHero206 = "";   // the hero filter; "" = every hero
         object ownFrom206, ownData206; List<You206.Game> own206;
@@ -167,7 +169,7 @@ namespace RivalsCompanion
                 string h = J.S(kv.Value, "hero"), mid = J.S(kv.Value, "matchId"); double t = J.N(kv.Value, "t");
                 var row = recent.FirstOrDefault(m => J.S(m, "id") == "inbox:" + kv.Key || mid != "" && J.S(m, "id") == mid) ?? recent.FirstOrDefault(m => h != "" && J.S(m, "h") == h && Math.Abs(J.N(m, "t") - t) <= 120);
                 You206.Game g; try { g = You206.From(row != null ? J.S(row, "id") : "inbox:" + kv.Key, kv.Value, x => { var he = Get(x); return he != null ? he.Role : ""; }, HeroNameOf); } catch (Exception ex) { HookError("own review", ex); continue; }
-                if (g == null || !ids.Add(g.Id)) continue; if (row != null) g.Score = J.N(row, "ie"); if (g.Map == "") g.Map = J.S(row, "map"); o.Add(g);
+                if (g == null || !ids.Add(g.Id)) continue; if (row != null) g.Score = J.N(row, "ie"); if (g.Map == "") g.Map = J.S(row, "map"); Deepen303(g); o.Add(g);
             }
             ownFrom206 = src; ownData206 = D; return own206 = o.OrderBy(g => g.T).ThenBy(g => g.Id, StringComparer.Ordinal).ToList();
         }
@@ -177,18 +179,20 @@ namespace RivalsCompanion
         static string Day206(double t) { if (double.IsNaN(t)) return ""; try { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t).ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture); } catch { return ""; } }
         static string Times206(int n) { return n == 1 ? "once" : n == 2 ? "twice" : n + " times"; }
         static string GamesN206(int n) { return n + (n == 1 ? " game" : " games"); }
-        static string Fmt206(double v) { return Num(v, Math.Abs(v) < 100 ? "0.0" : "#,0"); }
+        static string Fmt206(double v) { return Num(v, Math.Abs(v) < 100 ? "0.#" : "#,0"); }
         static TextBlock Line206(string t, double size, Brush fg, double top = 0) { var x = U.T(t, size, fg); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(0, top, 0, 0); return x; }
         void OpenReview206(string id) { InspectGame(id, "review"); }
 
         // ------------------------------------------------------------ FULL REVIEW from a collector file (MATCH > BREAKDOWN > FULL REVIEW)
+        internal const string NotHere303 = "Damage per enemy, damage per ability, healing per teammate: ";
         FrameworkElement OwnTab206(string id, You206.Game g)
         {
             var s = new StackPanel { Tag = "review:own" };
             bool full = HasFull206(g);   // a replay file fills the whole page (Match206.cs)
-            foreach (var part in full ? FullParts206() : new Func<string, You206.Game, FrameworkElement>[] { OwnScore206, OwnFlow206, OwnBoard206, FullStand206, OwnLine206, OwnFights206, OwnUlts206, OwnVs206, OwnAbilities206 }) { var p = part; var el = Safe("review section", () => p(id, g)); if (el != null) s.Children.Add(el); }
-            if (full) { var jb = JumpBar206(s); if (jb != null) s.Children.Insert(0, jb); } var sn = Safe("review section", () => SeenLine206(g)); if (sn != null) s.Children.Insert(0, sn); bool rep = FromReplay206(g.Raw); if (!g.Live) s.Children.Add(ReplayButton206()); string rc = rep ? ReplayClock206(g.Raw) : ""; if (rc != "") s.Children.Add(Line206(rc, 12.5, P.Dim, 14));
-            s.Children.Add(Line206((rep ? "From the replay file you exported, worked out on this PC. Other players are kept only as heroes and numbers, no names. Ult charge and positions are read every 5 s." : "From your collector's file for this game (" + J.S(g.Raw, "name") + "), worked out on this PC. No website was asked." + (J.A(g.Raw, "lob").Length > 1 ? " Other players are kept only as heroes and numbers, no names." : "")) + (g.Check && !NoNumbers302(g.Raw) ? " The collector wasn't sure about some numbers: check them against the scoreboard." : ""), 11.5, g.Check ? (Brush)P.Yellow : P.Dim2, 14)); return s;
+            foreach (var part in full ? FullParts206() : new Func<string, You206.Game, FrameworkElement>[] { OwnScore206, OwnFlow206, OwnBoard206, FullStand206, OwnShare303, OwnWays303, OwnLine206, OwnFights206, OwnUlts206, OwnVs206, OwnAbilities206, Clips303 }) { var p = part; var el = Safe("review section", () => p(id, g)); if (el != null) s.Children.Add(el); }
+            if (full) { var jb = JumpBar206(s); if (jb != null) s.Children.Insert(0, jb); } var sn = Safe("review section", () => SeenLine206(g)); if (sn != null) s.Children.Insert(0, sn); bool rep = FromReplay206(g.Raw); if (!rep) { var gr = GetReplay303(id); if (gr != null) s.Children.Add(gr); } if (!g.Live) s.Children.Add(ReplayButton206()); string rc = rep ? ReplayClock206(g.Raw) : ""; if (rc != "") s.Children.Add(Line206(rc, 12.5, P.Dim, 14));
+            { var nc = Line206(J.A(g.Raw, "ab").Length > 0 ? "Damage per enemy, healing per teammate: " + LocalTimelineRecord.NotCaptured : NotHere303 + LocalTimelineRecord.NotCaptured, 11.5, P.Dim2, 14); nc.Tag = "review:own:missing"; nc.ToolTip = "The screen, the scoreboard and today's exports don't have these numbers. They fill in if a later export brings them."; s.Children.Add(nc); }
+            s.Children.Add(Line206((rep ? "From the replay file you exported, worked out on this PC. Other players are kept only as heroes and numbers, no names. Ult charge and positions are read every 5 s." : "From your collector's file for this game (" + J.S(g.Raw, "name") + "), worked out on this PC. No website was asked." + (J.A(g.Raw, "lob").Length > 1 ? " Other players are kept only as heroes and numbers, no names." : "")) + (g.Check && !NoNumbers302(g.Raw) ? " The collector wasn't sure about " + (Own303.Doubt(g.Raw) != "" ? "your " + Own303.Doubt(g.Raw) : "some numbers") + ": check against the scoreboard." : ""), 11.5, g.Check ? (Brush)P.Yellow : P.Dim2, 14)); return s;
         }
         // ------------ MATCH SCORE
         bool WrongAt206(string id, string tag, double at) { return IsWrong206(id, new CoachFinding { Tag = tag, At = at }); }
@@ -250,9 +254,9 @@ namespace RivalsCompanion
             var all = OwnGames206(); var s = new StackPanel { Tag = "review:own:line" }; bool any = false; var w = U.Wrap();
             foreach (var st in You206.Stats)
             {
-                double v = g.Num(st[0]), p = g.Per(st[0]), us = You206.Usual(all, g, st[0]); if (double.IsNaN(v) || v == 0 && (st[0] == "heal" || st[0] == "blk") && !(us > 0)) continue; int dir = int.Parse(st[2], CultureInfo.InvariantCulture); any |= !double.IsNaN(us);
+                double v = g.Num(st[0]), p = g.Per(st[0]), us = You206.Usual(all, g, st[0]); if (double.IsNaN(v) || v == 0 && st[0] == "heal" && !(us > 0)) continue; int dir = int.Parse(st[2], CultureInfo.InvariantCulture); any |= !double.IsNaN(us);
                 double df = us > 0 && !double.IsNaN(p) ? p / us - 1 : double.NaN; string unit = st[0] == "acc" ? "%" : "";
-                w.Children.Add(Tile206(st[1], Num(v, st[0] == "acc" ? "0.0" : "#,0") + unit, double.IsNaN(df) || dir == 0 || Math.Abs(df) < 0.1 ? (Brush)P.Text : df * dir > 0 ? P.Green : P.Orange, (st[0] == "acc" ? "" : double.IsNaN(p) ? "" : Fmt206(p) + " / 10 min") + (double.IsNaN(us) ? "" : (st[0] == "acc" ? "" : "\n") + "your usual " + Fmt206(us) + unit)));
+                w.Children.Add(Tile206(st[1], Num(v, st[0] == "acc" ? "0.#" : "#,0") + unit, double.IsNaN(df) || dir == 0 || Math.Abs(df) < 0.1 ? (Brush)P.Text : df * dir > 0 ? P.Green : P.Orange, (st[0] == "acc" ? "" : double.IsNaN(p) ? "" : Fmt206(p) + " / 10 min") + (double.IsNaN(us) ? "" : (st[0] == "acc" ? "" : "\n") + "your usual " + Fmt206(us) + unit)));
             }
             var tm = J.G(g.Raw, "tm"); Action<string, string, string> team = (k, n, sub) => { double v = J.N(tm, k); if (v >= 0 && v <= 100) w.Children.Add(Tile206(n, Num(v, "0") + "%", P.Text, sub)); };
             team("kp", "KILLS YOU HAD A PART IN", J.S(tm, "us") == "" ? "" : "of your team's " + J.S(tm, "us")); team("dmg", "TEAM DAMAGE", "yours, of 6 players"); if (g.Role == "Strategist") team("heal", "TEAM HEALING", "yours, of 6 players");
@@ -272,7 +276,7 @@ namespace RivalsCompanion
         }
         FrameworkElement OwnVs206(string id, You206.Game g)
         {
-            var l = You206.Foes(new List<You206.Game> { g }); if (l.Count == 0) return null; var s = new StackPanel { Tag = "review:own:vs" }; s.Children.Add(Head206T("WHO YOU FOUGHT", "click a hero for how to beat them")); s.Children.Add(FoeTable206(l, false)); return s;
+            var l = You206.Foes(new List<You206.Game> { g }); if (l.Count == 0) return null; var s = new StackPanel { Tag = "review:own:vs" }; s.Children.Add(Head206T("WHO YOU FOUGHT", "click a hero for how to beat them")); s.Children.Add(FoeTable206(l, false)); var an = Answers303(l, 2); if (an != null) s.Children.Add(an); return s;
         }
         FrameworkElement OwnAbilities206(string id, You206.Game g)
         {
@@ -317,7 +321,7 @@ namespace RivalsCompanion
             {   // 2.1: one Impact Score for the page: your last 30 games, first
                 var ie = J.G(J.G(D, "player"), "ie"); var ic = ie == null ? null : Safe("impact", () => ImpactScoreCard(ie)); if (ic != null) sp.Children.Add(ic);
             }
-            foreach (var part in new Func<FrameworkElement>[] { () => YouFocus206(live, gs.Count), () => YouRepeats206(live), () => YouHead206(gs, all), () => YouScore206(live), () => YouNumbers206(gs), () => YouFights206(live), () => YouBestWorst206(gs), () => YouFoes206(live), () => YouHeroes206(all), () => YouCalendar206(), () => YouBests206(), () => YouRecord206() })
+            foreach (var part in new Func<FrameworkElement>[] { () => YouFocus206(live, gs.Count), () => YouRepeats206(live), () => YouHead206(gs, all), () => YouScore206(live), () => YouNumbers206(gs), () => YouFights206(live), () => YouFirst303(live), () => YouDeaths303(all), () => YouWays303(all), () => YouCharge303(all), () => YouBestWorst206(gs), () => YouFoes206(live), () => YouHeroes206(all), () => YouPicks303(), () => YouTrios303(), () => YouClock303(), () => YouCalendar206(), () => YouBests206(), () => YouRecord206() })
             { var p = part; var el = Safe("you page", () => p()); if (el != null) sp.Children.Add(U.Card(el)); }
             return U.Scroll(sp);
         }
@@ -342,7 +346,7 @@ namespace RivalsCompanion
             if (games == 0) return null; bool firm; var f = You206.Focus(You206.Repeats(live, WrongYou206), live.Count, out firm); var s = new StackPanel { Tag = "you:focus" }; s.Children.Add(U.Section(firm ? "One thing to work on" : "First sign"));
             if (live.Count == 0) { s.Children.Add(Line206("This needs your kills, deaths and ults during the match. There are only scoreboards so far: turn on your collector's in-match reading, or import a replay file, and this fills in.", 13, P.Text, 2)); return s; }
             if (f == null) { s.Children.Add(Line206("No mistake stands out in " + (live.Count == 1 ? "this game" : "these " + live.Count + " games") + ".", 13, P.Text, 2)); return s; }
-            var tx = Line206(f.Text + ".", 17, P.Text, 2); tx.FontWeight = FontWeights.Bold; s.Children.Add(tx); s.Children.Add(Line206("→ " + f.Next, 14, P.Yellow, 3));
+            var tx = Line206(f.Text + ".", 17, P.Text, 2); tx.FontWeight = FontWeights.Bold; s.Children.Add(tx); string pr = Coach303.Proof(f.Key, live); if (pr != "") { var pl = Line206(pr, 13, P.Text, 3); pl.Tag = "you:focus:why"; s.Children.Add(pl); } s.Children.Add(Line206("→ " + f.Next, 14, P.Yellow, 3)); if (firm) { var am = Line206(Coach303.Aim((double)f.Spots.Count / live.Count), 13, P.Text, 3); am.Tag = "you:focus:aim"; s.Children.Add(am); }
             s.Children.Add(Line206(char.ToUpperInvariant(Times206(f.Spots.Count)[0]) + Times206(f.Spots.Count).Substring(1) + (live.Count == 1 ? " in 1 game." : ", in " + f.Games + " of " + live.Count + " games."), 12.5, P.Dim, 6));
             var rt = You206.Rate(f, live); if (rt != null) s.Children.Add(Line206("Your last 3 games: " + Num(rt[0], "0.0") + " a game. Before that: " + Num(rt[1], "0.0") + "." + (rt[0] < rt[1] * 0.7 ? " It's getting better." : rt[0] > rt[1] * 1.3 ? " It's happening more." : ""), 12.5, rt[0] < rt[1] * 0.7 ? (Brush)P.Green : rt[0] > rt[1] * 1.3 ? P.Orange : P.Dim, 2));
             s.Children.Add(Spots206(f, 5)); return s;
@@ -357,7 +361,21 @@ namespace RivalsCompanion
         FrameworkElement YouRepeats206(List<You206.Game> live)
         {
             if (live.Count == 0) return null; var rep = You206.Repeats(live, WrongYou206).Where(r => r.Games >= 2).ToList(); var s = new StackPanel { Tag = "you:repeats" }; s.Children.Add(U.Section("What keeps repeating"));
-            if (rep.Count == 0) { s.Children.Add(Line206(live.Count == 1 ? "A repeat needs at least 2 games." : "Nothing came back in more than one of these " + live.Count + " games.", 12.5, P.Dim, 2)); return s; }
+            // block C: the team too, from the same games ("Your team" on a match page)
+            Action team = () =>
+            {
+                int read; var tr = Team303.Repeats(live, h => { var x = Get(h); return x == null ? "" : x.Role; }, HeroNameOf, WrongYou206, out read); if (read < 2) return; var c = new StackPanel { Margin = new Thickness(0, 12, 0, 0), Tag = "you:teamrepeats" }; c.Children.Add(U.Section("What keeps repeating in your team"));
+                if (tr.Count == 0) { c.Children.Add(Line206("Nothing came back in more than one of these " + read + " games.", 12.5, P.Dim, 2)); s.Children.Add(c); return; }
+                var g2 = narrow ? null : U.Cols(1, 1); int cj = 0;
+                foreach (bool good in new[] { false, true })
+                {
+                    var k = new StackPanel { Margin = new Thickness(cj == 0 || narrow ? 0 : 18, 4, 0, 0) }; k.Children.Add(U.T(good ? "KEEP DOING" : "TO FIX", 11, good ? P.Green : P.Orange, FontWeights.Bold)); var l = tr.Where(r => r.Good == good).Take(4).ToList(); if (l.Count == 0) k.Children.Add(Line206(good ? "Nothing good in 2 or more games yet." : "No mistake in 2 or more games.", 12.5, P.Dim, 3));
+                    foreach (var r in l) { var b = new StackPanel { Margin = new Thickness(0, 5, 0, 5), Tag = "you:teamrepeat" }; b.Children.Add(Line206(r.Text, 13, P.Text)); b.Children.Add(Line206("In " + r.Games + " of " + read + " games" + (r.Next != "" ? "  → " + r.Next : ""), 12, P.Dim, 1)); b.Children.Add(Spots206(r, 3)); k.Children.Add(b); }
+                    if (g2 == null) c.Children.Add(k); else g2.Children.Add(U.At(k, cj)); cj++;
+                }
+                if (g2 != null) c.Children.Add(g2); s.Children.Add(c);
+            };
+            if (rep.Count == 0) { s.Children.Add(Line206(live.Count == 1 ? "A repeat needs at least 2 games." : "Nothing came back in more than one of these " + live.Count + " games.", 12.5, P.Dim, 2)); team(); return s; }
             var two = narrow ? null : U.Cols(1, 1); int ci = 0;
             foreach (bool good in new[] { false, true })
             {
@@ -365,7 +383,7 @@ namespace RivalsCompanion
                 foreach (var r in l) { var b = new StackPanel { Margin = new Thickness(0, 5, 0, 5), Tag = "you:repeat" }; b.Children.Add(Line206(r.Text, 13, P.Text)); b.Children.Add(Line206(Times206(r.Spots.Count) + ", in " + r.Games + " of " + live.Count + " games" + (!good && r.Next != "" ? "  → " + r.Next : ""), 12, P.Dim, 1)); b.Children.Add(Spots206(r, 3)); c.Children.Add(b); }
                 if (two == null) s.Children.Add(c); else two.Children.Add(U.At(c, ci)); ci++;
             }
-            if (two != null) s.Children.Add(two); return s;
+            if (two != null) s.Children.Add(two); team(); return s;
         }
         FrameworkElement YouFights206(List<You206.Game> live)
         {
@@ -387,15 +405,16 @@ namespace RivalsCompanion
         }
         FrameworkElement YouFoes206(List<You206.Game> live)
         {
-            var l = You206.Foes(live).Where(f => f.KilledYou > f.Killed).Take(6).ToList(); if (l.Count == 0) return null; var s = new StackPanel { Tag = "you:foes" }; s.Children.Add(U.Section("Who gets the better of you")); s.Children.Add(FoeTable206(l)); return s;
+            var l = You206.Foes(live).Where(f => f.KilledYou > f.Killed).Take(6).ToList(); if (l.Count == 0) return null; var s = new StackPanel { Tag = "you:foes" }; s.Children.Add(U.Section("Who gets the better of you")); s.Children.Add(FoeTable206(l)); var an = Answers303(l, 3); if (an != null) s.Children.Add(an); return s;
         }
         FrameworkElement YouHeroes206(List<You206.Game> all)
         {
-            var hs = all.GroupBy(g => g.Hero).OrderByDescending(q => q.Count()).ToList(); if (hs.Count < 2 || youHero206 != "") return null; var s = new StackPanel { Tag = "you:heroes" }; s.Children.Add(U.Section("Hero by hero")); Func<Grid> cols = () => U.Cols(1.4, 0.7, 0.8, 1, 1); var h = cols(); int i = 0; foreach (var t in new[] { "HERO", "GAMES", "RECORD", "IMPACT SCORE", "DEATHS / 10 MIN" }) { h.Children.Add(CellH206(t, i, i > 0)); i++; } s.Children.Add(HoverRow(h));
+            var hs = all.GroupBy(g => g.Hero).OrderByDescending(q => q.Count()).ToList(); if (hs.Count < 2 || youHero206 != "") return null; var s = new StackPanel { Tag = "you:heroes" }; s.Children.Add(U.Section("Hero by hero")); Func<Grid> cols = () => U.Cols(1.4, 0.6, 0.7, 0.9, 0.9, 0.8); var h = cols(); int i = 0; foreach (var t in new[] { "HERO", "GAMES", "RECORD", narrow ? "IMPACT" : "IMPACT SCORE", narrow ? "DEATHS / 10" : "DEATHS / 10 MIN", "AVG PLACE" }) { h.Children.Add(CellH206(t, i, i > 0)); i++; } s.Children.Add(HoverRow(h));
             foreach (var q in hs.Take(10))
             {
-                string hid = q.Key; double m = You206.Mean(q.Select(g => g.Score)); var g1 = cols(); g1.Children.Add(HeroCell206(hid)); g1.Children.Add(Cell206(q.Count().ToString(), P.Text, 1)); g1.Children.Add(Cell206(q.Count(g => g.Won == true) + "W " + q.Count(g => g.Won == false) + "L", P.Text, 2)); g1.Children.Add(Cell206(Num(m, "0"), IeBrush(m), 3, true, true)); g1.Children.Add(Cell206(Fmt206(You206.Mean(q.Select(g => g.Per("d")))), P.Text, 4)); var row = HoverRow(g1); row.Tag = "you:herorow"; row.ToolTip = "Show this page for " + HeroNameOf(hid) + " only"; U.Click(row, () => { youHero206 = hid; Show("you"); }); s.Children.Add(row);
+                string hid = q.Key; double m = You206.Mean(q.Select(g => g.Score)); var g1 = cols(); g1.Children.Add(HeroCell206(hid)); g1.Children.Add(Cell206(q.Count().ToString(), P.Text, 1)); g1.Children.Add(Cell206(q.Count(g => g.Won == true) + "W " + q.Count(g => g.Won == false) + "L", P.Text, 2)); g1.Children.Add(Cell206(Num(m, "0"), IeBrush(m), 3, true, true)); g1.Children.Add(Cell206(Fmt206(You206.Mean(q.Select(g => g.Per("d")))), P.Text, 4)); int pn; double pa = AvgPlace303(q, out pn); g1.Children.Add(Cell206(pn == 0 ? "–" : Num(pa, "0.0"), P.Text, 5)); var row = HoverRow(g1); row.Tag = "you:herorow"; row.ToolTip = "Show this page for " + HeroNameOf(hid) + " only"; U.Click(row, () => { youHero206 = hid; Show("you"); }); s.Children.Add(row);
             }
+            s.Children.Add(Line206("Average place = your place among the 12 by game impact, as on each match's scoreboard. Only games with everyone's numbers.", 11.5, P.Dim2, 6));
             return s;
         }
         FrameworkElement YouSource206(List<You206.Game> gs, List<You206.Game> live)
@@ -468,20 +487,25 @@ namespace RivalsCompanion
             step("2.0.6 you: 200 damaged sets of collector files never crash it or show NaN", () => temp(() =>
             {
                 var rnd = new Random(2061); var src = made(7, true);
+                foreach (double bad in new[] { 1e300, -1e300, -5, 1e12 })   // 3.0.3: an impossible date crashed the You page and Ranked
+                {
+                    int n = 0; put(src.ToDictionary(x => x.Key, x => { var d = new Dictionary<string, object>((IDictionary<string, object>)x.Value); if (n++ % 2 == 0) d["t"] = bad; return (object)d; }));
+                    foreach (var y in new[] { "you", "match", "stats", "plan", "home" }) { Show(y); content.UpdateLayout(); } if (OwnGames206().Any(g => !DateOk303(g.T))) throw new Exception("kept a game dated " + bad); UnixToLocal(bad); WhenOf(bad);
+                }
                 for (int i = 0; i < 200; i++)
                 {
                     put(src.ToDictionary(x => x.Key, x => Break206(x.Value, rnd, i % 2 == 0 ? 0.01 : 0.05)));
                     try { youHero206 = ""; var pg = YouPage(); pg.Measure(new Size(900, 900)); pg.Arrange(new Rect(0, 0, 900, 900)); pg.UpdateLayout(); clean(7, pg); foreach (var g in OwnGames206().Take(2)) clean(7, ReviewTab206(g.Id)); } catch (Exception ex) { throw new Exception("set " + i + ": " + ex); }
                 }
             }));
-            step("2.0.6 no RivalsVision: live pages, helper, clipboard and .har import stay off, and no page links there", () =>
+            step("no page names or links RivalsVision", () =>
             {
-                bool k = rvPages206; try
+                var k = howOpen; try
                 {
-                    rvPages206 = false; if (RvLiveOn || BridgeOn || LiveTrackerOn || SnapOn) throw new Exception("something is still on"); howOpen = true;
-                    foreach (var pg in new[] { "home", "match", "you", "stats", "prof", "plan", "pool" }) { Show(pg); content.UpdateLayout(); foreach (var t in tree(content).OfType<TextBlock>()) if ((t.Text ?? "").IndexOf("ON RIVALSVISION", StringComparison.OrdinalIgnoreCase) >= 0 || (t.Text ?? "").Contains("BROWSER HELPER") || (t.Text ?? "").Contains("MY RIVALSVISION")) throw new Exception(pg + " still says: " + t.Text); }
+                    howOpen = true;
+                    foreach (var pg in new[] { "home", "heroes", "threats", "counter", "meta", "maps", "match", "matchlog", "you", "stats", "prof", "plan", "pool" }) { Show(pg); content.UpdateLayout(); foreach (var t in tree(content).OfType<TextBlock>()) if (System.Text.RegularExpressions.Regex.IsMatch(t.Text ?? "", "rivals ?vision", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) throw new Exception(pg + " still says: " + t.Text); }
                 }
-                finally { rvPages206 = k; howOpen = false; }
+                finally { howOpen = k; Show("home"); }
             });
         }
     }

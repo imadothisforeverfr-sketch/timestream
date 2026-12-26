@@ -1,5 +1,5 @@
 // Timestream 2.0.6: import YOUR OWN replay file (user GO 2026-12-22, RivalsData said yes the same day: docs/RIVALSDATA_REFERENCE.md).
-// You export a game by hand in RivalsData's replay viewer; this reads that file on your PC. The app never contacts their site.
+// You export a game by hand in RivalsData's replay viewer; this reads that file on your PC. The app itself never contacts their site (View303.cs opens it in your browser).
 // Kept: your own line, your kills / deaths / ults, your own track, and team totals. Everyone else is only a side, hero IDs and their
 // numbers in this one game (the scoreboard, Board206.cs): names and player IDs are dropped while reading and never saved.
 // The file has no date and no clear result, so it has to belong to a game that's already in your list (replay code, else your numbers).
@@ -20,7 +20,7 @@ namespace RivalsCompanion
     internal class Replay206
     {
         internal const string Source = "Replay file", Kind = "replay-export"; internal const long MaxBytes = 60L * 1024 * 1024;
-        internal const int Format = 4;   // what a saved replay record holds; a file in imports\done is read again when this goes up
+        internal Dictionary<string, object> Moves; internal const int Format = 6;   // what a saved replay record holds; a file in imports\done is read again when this goes up
         internal const double FightGap = 15, FarM = 20;   // a fight = kills less than 15 s apart; won = 2+ more kills than the other side
         internal string Why = "", Code = ""; internal double Dur = double.NaN; internal int Skipped, Kills; internal string MapId = ""; internal bool NotListed;   // 2.1: NotListed = its game isn't saved yet, so Timestream asks when it was and who won
         internal double K, D, A; internal Dictionary<string, object> Me; internal List<string> Heroes = new List<string>();
@@ -124,6 +124,29 @@ namespace RivalsCompanion
                     "u", ultsAll.Count(x => x.P == p), "uk", kills.Count(k => side[k.Of] != side[p] && ultsAll.Any(x => x.P == p && k.T >= x.T && k.T <= x.End)));
             }
             var order = rowOf.OrderByDescending(x => J.N(x.Value, "s")).ThenByDescending(x => J.N(x.Value, "dmg") + J.N(x.Value, "heal")).Select(x => x.Key).ToList(); r.Lobby = order.Select(p => (object)rowOf[p]).ToList();
+            // ---- 3.0.3, for the replay viewer: everyone on that scoreboard over time, by their row. Only played time; null = dead
+            {
+                var all = new SortedDictionary<double, Dictionary<string, double[]>>(); foreach (var x in J.A(f, "positions")) { double t = J.N(x, "time"), px = J.N(x, "x"), py = J.N(x, "y"); string p = J.S(x, "player_uid"); if (!T(t) || !order.Contains(p) || !rounds.Any(q => t >= q[0] && t <= q[1])) continue; Dictionary<string, double[]> d; if (!all.TryGetValue(t, out d)) all[t] = d = new Dictionary<string, double[]>(); if (!double.IsNaN(px) && !double.IsNaN(py) && Math.Abs(px) < 1e7 && Math.Abs(py) < 1e7) d[p] = new[] { px, py, J.N(x, "facing_degrees") }; }
+                var ult = new Dictionary<string, double>(); foreach (var x in J.A(f, "ultimates")) { double t = J.N(x, "time"), u = J.N(x, "percent"); if (T(t) && !double.IsNaN(u)) ult[J.S(x, "player_uid") + "|" + t.ToString("0.#", CultureInfo.InvariantCulture)] = Math.Max(0, Math.Min(100, u)); }
+                var ts = all.Keys.ToList(); var men = new List<object>(); Func<string, int, int, object> xy = (p, i, n) => { double[] a; return all[ts[i]].TryGetValue(p, out a) ? (object)Math.Round(a[n] / 100, 1) : null; };
+                if (ts.Count >= 5) foreach (var p in order)
+                {
+                    var hs = new List<object>(); string cur = ""; Snap was = null; foreach (var s in snaps) { Dictionary<string, object> d; if (s.P.TryGetValue(p, out d)) { var up = d.Keys.Where(HeroId).Select(h => new { h, V = at(s, p, h, "damage") + at(s, p, h, "healing") + at(s, p, h, "damage_taken") - at(was, p, h, "damage") - at(was, p, h, "healing") - at(was, p, h, "damage_taken") }).Where(q => q.V > 0).OrderByDescending(q => q.V).FirstOrDefault(); if (up != null && up.h != cur) { cur = up.h; hs.Add(new object[] { hs.Count == 0 ? 0 : Math.Max(0, play(s.T) - 5), cur }); } } was = s; }
+                    men.Add(M("r", order.IndexOf(p), "h", hs.ToArray(), "x", ts.Select((t, i) => xy(p, i, 0)).ToArray(), "y", ts.Select((t, i) => xy(p, i, 1)).ToArray(), "f", ts.Select(t => { double[] a; return all[t].TryGetValue(p, out a) && Math.Abs(a[2]) <= 720 ? (object)Math.Round((a[2] % 360 + 360) % 360) : null; }).ToArray(), "u", ts.Select(t => { double u; return ult.TryGetValue(p + "|" + t.ToString("0.#", CultureInfo.InvariantCulture), out u) ? (object)Math.Round(u) : null; }).ToArray()));
+                }
+                if (men.Count > 1) r.Moves = M("v", 1, "t", ts.Select(t => (object)play(t)).ToArray(), "p", men.ToArray());
+                // block C: the vehicle's place when the file has it, else the point worked out per round (Line303.cs)
+                if (r.Moves != null)
+                {
+                    var cart = new Dictionary<double, double[]>(); var fought = new SortedDictionary<int, List<List<double[]>>>(); foreach (var o in J.A(f, "objectives"))
+                    {
+                        double t = J.N(o, "time"), cx = J.N(J.G(o, "payload"), "x"), cy = J.N(J.G(o, "payload"), "y"); Dictionary<string, double[]> d; if (!T(t) || !all.TryGetValue(t, out d)) continue; if (Math.Abs(cx) < 1e7 && Math.Abs(cy) < 1e7) cart[t] = new[] { cx, cy };
+                        if (J.G(o, "contested") is bool && (bool)J.G(o, "contested") && J.G(o, "payload") == null) { int rd = rounds.FindIndex(q => t >= q[0] && t <= q[1]); if (rd < 0) continue; List<List<double[]>> l; if (!fought.TryGetValue(rd, out l)) fought[rd] = l = new List<List<double[]>>(); l.Add(d.Select(q => new[] { side[q.Key] == my ? 1.0 : 0, q.Value[0] / 100, q.Value[1] / 100 }).ToList()); }
+                    }
+                    if (cart.Count > 0) { double[] c; r.Moves["cx"] = ts.Select(t => cart.TryGetValue(t, out c) ? (object)Math.Round(c[0] / 100, 1) : null).ToArray(); r.Moves["cy"] = ts.Select(t => cart.TryGetValue(t, out c) ? (object)Math.Round(c[1] / 100, 1) : null).ToArray(); }
+                    r.Moves["pt"] = fought.Select(q => new { q.Key, P = Lay303.Point(q.Value) }).Where(q => q.P != null).Select(q => (object)new object[] { q.Key, q.P[0], q.P[1] }).ToArray();
+                }
+            }
             foreach (var k in kills) r.Lead.Add(new object[] { play(k.T), side[k.Of] != my ? 1 : -1, order.IndexOf(k.By), order.IndexOf(k.Of), k.By == "" ? "" : heroAt(k.By, k.T, "final_blows"), heroAt(k.Of, k.T, "deaths") });
             // ---- each fight: ults used in it, and damage and healing between the scoreboards around it (one every 5 s)
             Func<Snap, string, string, double> tot = (s, p, key) => { Dictionary<string, object> h; return s != null && s.P.TryGetValue(p, out h) ? h.Where(q => HeroId(q.Key)).Sum(q => Z(J.N(q.Value, key))) : 0; };
@@ -180,7 +203,7 @@ namespace RivalsCompanion
             if (l.Count == 1) return l[0];
             r.NotListed = l.Count == 0; why = l.Count == 0 ? "This game (" + r.K + " / " + r.D + " / " + r.A + ") isn't in your match list yet. The file has no date or result, so update Timestream first, then import it again." : l.Count + " of your games have these exact numbers, so Timestream can't tell which one this is. Nothing was changed."; return null;
         }
-        static string H4(string h) { return h.Length >= 4 ? h.Substring(0, 4) : h; }
+        internal static string H4(string h) { return h.Length >= 4 ? h.Substring(0, 4) : h; }
         // saves one read file. id = the game it belongs to; code = saved / upgraded / filled / dup / "" (nothing saved)
         internal string SaveReplay206(Replay206 r, out string id, out string code)
         {
@@ -192,6 +215,7 @@ namespace RivalsCompanion
             var match = new Dictionary<string, object> { { "endedAt", new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds(t).ToString("o", CultureInfo.InvariantCulture) }, { "mode", J.S(g, "mode") }, { "map", J.S(g, "map") }, { "result", o }, { "durationSec", dur } };
             if (!id.StartsWith("inbox:")) match["matchId"] = id; if (r.Code != "") match["replayId"] = r.Code;
             code = SaveInboxMatch(new IngestResult { Ok = true, Source = Replay206.Source, Kind = Replay206.Kind, Confidence = 1, Match = match, Me = me, EventList = r.Events.ToArray(), Replay = r.Parts() });
+            if (code == "saved" || code == "upgraded" || code == "filled" || code == "dup") SaveMoves303(r);   // 3.0.3
             string where = (J.S(g, "map") != "" ? J.S(g, "map") + ", " : "") + Day206(t);
             if (code == "saved" || code == "upgraded" || code == "filled") return "Replay added to your " + where + " game ✔" + (r.Skipped > 0 ? " (" + r.Skipped + " broken lines skipped)" : "");
             if (code == "dup") return "Your " + where + " game already has this replay."; string bad = code; code = ""; return "The replay couldn't be saved: " + bad;
@@ -255,7 +279,7 @@ namespace RivalsCompanion
         FrameworkElement ReplayButton206()
         {
             var s = new StackPanel { Tag = "replay206", Margin = new Thickness(0, 10, 0, 0) }; var b = U.Button("Import replay file", PickReplay206); b.Tag = "replay206:import"; b.HorizontalAlignment = HorizontalAlignment.Left; b.ToolTip = "Open your game in RivalsData's replay viewer, press Export with every box ticked, then pick that file here. Several at once is fine, and you can also drop files or a whole folder on this window"; s.Children.Add(b);
-            s.Children.Add(Line206("From RivalsData's replay viewer: open your own game, Export with every box ticked, then pick the file here. Other players are kept only as heroes and numbers, never names.", 11.5, P.Dim2, 5)); if (replayMsg206 != "") s.Children.Add(Line206(replayMsg206, 12.5, P.Yellow, 4)); return s;
+            s.Children.Add(Line206("From RivalsData's replay viewer: open your own game, Export with every box ticked, then pick the file here. Other players are kept only as heroes, numbers and where they walked, never names.", 11.5, P.Dim2, 5)); if (replayMsg206 != "") s.Children.Add(Line206(replayMsg206, 12.5, P.Yellow, 4)); return s;
         }
         internal static bool FromReplay206(object raw) { return J.S(raw, "name") == Replay206.Source; }
         // times here count played time only; the replay's own clock also runs through hero select and breaks
@@ -277,9 +301,9 @@ namespace RivalsCompanion
             {
                 Func<string, string, int> n = (p, k) => kills.Count(e => J.N(e, "time") <= t && J.S(e, k) == p); var row = new Dictionary<string, object>();
                 foreach (var w in who) row[w.Key] = t < 90 ? new Dictionary<string, object>() : M206(w.Value, M206("kills", n(w.Key, "killer_uid"), "deaths", n(w.Key, "victim_uid"), "assists", w.Key == "me" && t >= 335 ? 1 : 0, "final_blows", n(w.Key, "killer_uid"), "damage", w.Key == "me" ? t * 10 : t * 5, "damage_taken", t, "healing", w.Key == "m2" ? t * 10 : 0));
-                sb.Add(M206("time", t, "players", row)); foreach (var w in who) { bool off = t < 100 || kills.Any(e => J.S(e, "victim_uid") == w.Key && J.N(e, "time") <= t && J.N(e, "time") > t - 10); ps.Add(M206("time", t, "player_uid", w.Key, "x", off ? null : (object)(w.Key == "me" ? 3000.0 : 0.0), "y", off ? null : (object)0.0)); } ul.Add(M206("time", t, "player_uid", "me", "percent", t < 100 ? null : (object)(t < 270 ? t / 3.0 : t < 330 ? 100.0 : 5.0)));
+                sb.Add(M206("time", t, "players", row)); foreach (var w in who) { bool off = t < 100 || kills.Any(e => J.S(e, "victim_uid") == w.Key && J.N(e, "time") <= t && J.N(e, "time") > t - 10); ps.Add(M206("time", t, "player_uid", w.Key, "x", off ? null : (object)(w.Key == "me" ? 3000.0 : 0.0), "y", off ? null : (object)0.0, "facing_degrees", off ? null : (object)(w.Key == "me" ? 90.0 : 450.0))); } ul.Add(M206("time", t, "player_uid", "me", "percent", t < 100 ? null : (object)(t < 270 ? t / 3.0 : t < 330 ? 100.0 : 5.0)));
             }
-            return M206("version", 2, "replay", M206("code", "900000000001", "duration_seconds", 510.5), "players", who.ToDictionary(w => w.Key, w => (object)M206("name", "Secret " + w.Key, "team", w.Key[0] == 'm' ? 1 : 2)), "events", ev, "scoreboard", sb.ToArray(), "positions", ps.ToArray(), "ultimates", ul.ToArray(), "objectives", L206());
+            return M206("version", 2, "replay", M206("code", "900000000001", "duration_seconds", 510.5), "players", who.ToDictionary(w => w.Key, w => (object)M206("name", "Secret " + w.Key, "team", w.Key[0] == 'm' ? 1 : 2)), "events", ev, "scoreboard", sb.ToArray(), "positions", ps.ToArray(), "ultimates", ul.ToArray(), "objectives", Enumerable.Range(0, 101).Select(i => (object)M206("time", i * 5, "contested", false, "payload", M206("x", 2000.0, "y", 0.0))).ToArray());
         }
         void Replay206SelfTests(Action<string, Action> step)
         {

@@ -70,7 +70,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\Timestr
 [Run]
 Filename: "{app}\Timestream.exe"; Description: "Open Timestream now"; Flags: nowait postinstall skipifsilent
 ; one-click update from inside the app (/UPDATE=1): open it again when done
-Filename: "{app}\Timestream.exe"; Flags: nowait; Check: IsAppUpdate
+Filename: "{app}\Timestream.exe"; Parameters: "{param:OPENARGS|}"; Flags: nowait; Check: IsAppUpdate
 
 [UninstallDelete]
 ; settings, downloaded hero data and art live in the app folder
@@ -117,6 +117,25 @@ end;
 function IsAppUpdate(): Boolean;
 begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+var
+  Finished: Boolean;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssDone then Finished := True;
+end;
+
+{ An update started inside the app closed it first. If Setup can't finish, open the version that is still there. }
+procedure DeinitializeSetup();
+var
+  exe: String;
+  code: Integer;
+begin
+  if Finished or not IsAppUpdate() then exit;
+  exe := AddBackslash(ExpandConstant('{param:DIR|{localappdata}\Programs\Timestream}')) + 'Timestream.exe';
+  if FileExists(exe) then Exec(exe, ExpandConstant('{param:OPENARGS|}'), '', SW_SHOWNORMAL, ewNoWait, code);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

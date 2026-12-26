@@ -105,7 +105,7 @@ namespace RivalsCompanion
             return "Fight " + f.N + (f.Round > 0 ? " (round " + f.Round + ")" : "") + " " + Clock(f.Start) + (f.End > f.Start ? "–" + Clock(f.End) : "") + ": " + string.Join(", ", parts);
         }
         static Brush KindBrush(string k) { return k == "death" ? (Brush)P.Red : k == "ult" ? P.Yellow : k == "ultready" ? P.Orange : k == "round" ? P.Blue : k == "clip" ? P.Purple : P.Dim; }
-        internal const string NotCapturedLine = "Who killed whom · Damage by ability · Healing received · Damage boost received: " + LocalTimelineRecord.NotCaptured;
+        internal const string NotCapturedLine = "Who killed whom · Damage per enemy · Damage per ability · Healing per teammate · Healing received · Damage boost received: " + LocalTimelineRecord.NotCaptured;
 
         FrameworkElement ReplayTimelineBar(string id, LocalTimelineRecord rec)
         {
@@ -228,7 +228,7 @@ namespace RivalsCompanion
         {
             var s = new StackPanel { Tag = "coach:dims", Margin = new Thickness(0, 10, 0, 0) };
             s.Children.Add(U.T("LOCAL ANALYTICS", 11, P.Dim2, FontWeights.Bold));
-            foreach (var d in CoachDimensions(rec).Where(x => x.Name != "Replay matrices"))   // 2.0: one quiet "Not recorded" line under the board instead
+            foreach (var d in CoachDimensions(rec).Where(x => x.Name != "Replay matrices"))   // 2.0: one quiet "Not captured locally" line under the board instead
             {
                 var g = U.Cols(-130, 1, -48); g.Margin = new Thickness(0, 2, 0, 0); g.Tag = "coach:dim";
                 g.Children.Add(U.At(U.T(d.Name, 12, P.Dim), 0));
@@ -241,11 +241,10 @@ namespace RivalsCompanion
         }
 
         // ------------------------------------------------------------ COPY AI VOD PROMPT (no other player's name, no ids)
-        // every name this PC knows for other players (loaded scoreboards, saved screen reads) plus your own name and id
+        // every name this PC knows for other players (saved screen reads) plus your own name and id
         internal List<string> ScrubNames()
         {
             var n = new List<string>();
-            foreach (var b in liveBoards.Values) foreach (var p in b.Players) n.Add(J.S(p, "name"));
             try { foreach (var e in LoadHistory()) foreach (var p in J.A(e, "players")) n.Add(J.S(p, "name")); } catch { }
             if (curRows != null) foreach (var r in curRows) n.Add(r.Name);
             n.Add(J.S(J.G(D, "player"), "name")); n.Add(J.S(cfg, "player_name"));
@@ -321,7 +320,7 @@ namespace RivalsCompanion
             string t = "YOU · " + g + (g == 1 ? " game" : " games") + (few ? "" : " · " + Math.Round(100 * w / g) + "%");
             var chip = U.Chip(t, few ? P.Dim : (w / g >= 0.5 ? (Brush)P.Green : P.Red), P.B("#181B20", 0.6), P.B("#FFFFFF", 0.12), 10.5);
             chip.Tag = "local:hist"; chip.VerticalAlignment = VerticalAlignment.Center; chip.Margin = new Thickness(8, 0, 0, 0);
-            chip.ToolTip = "Your games on " + h.Name + " this season (ranked + quick play)" + (few ? ": win rate " + RateNeed(g) : "") + ". From your own profile.";
+            chip.ToolTip = "Your games on " + h.Name + " this season (ranked + quick play)" + (few ? ": win rate " + RateNeed(g) : "") + ". From your saved games.";
             return chip;
         }
 
@@ -404,8 +403,7 @@ namespace RivalsCompanion
                 {
                     replaysPathTest = tmp; replays = null;
                     if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = "1234567890";
-                    string mid = LiveUseSample(); var b = liveBoards[mid];
-                    var other = b.Players.Select(x => J.S(x, "name")).First(x => x.Length >= 3 && x != J.S(J.G(D, "player"), "name"));
+                    string mid = LiveUseSample(); const string other = "Rival Player"; curRows = new List<PlayerRow> { new PlayerRow { Name = other, HeroId = "1036" } };
                     AddMarker(mid, "1:10", "death", "killed by " + other + " from behind", "");
                     string pr = CoachVodPrompt(mid, null, null, null);
                     if (!pr.StartsWith("You are reviewing one Marvel Rivals match") || !pr.Contains("\"schema\":\"timestream-vod.v1\"") || !pr.Contains("\"markers\":[{\"at\":\"1:10\",\"kind\":\"death\"")) throw new Exception("prompt shape: " + pr.Substring(0, Math.Min(160, pr.Length)));
@@ -416,7 +414,7 @@ namespace RivalsCompanion
                     var keepI = inspectId; var keepT = inspectTab;
                     try
                     {
-                        liveOpen = ""; inspectId = mid; inspectTab = "coach"; Show("match"); lastVodCopy = "";
+                        inspectId = mid; inspectTab = "coach"; Show("match"); lastVodCopy = "";
                         var vb = els().FirstOrDefault(x => Equals(x.Tag, "inspect:coach:vod")); if (vb == null) throw new Exception("no COPY AI VOD PROMPT button");
                         vb.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = vb });
                         if (lastVodCopy != CoachVodPrompt(mid, null, null, null) && !lastVodCopy.StartsWith("You are reviewing")) throw new Exception("button didn't copy the prompt");
@@ -424,7 +422,7 @@ namespace RivalsCompanion
                     }
                     finally { inspectId = keepI; inspectTab = keepT; }
                 }
-                finally { replaysPathTest = keepP; replays = keep; try { File.Delete(tmp); } catch { } if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; LiveClearSample(); Show("home"); }
+                finally { curRows = null; replaysPathTest = keepP; replays = keep; try { File.Delete(tmp); } catch { } if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; LiveClearSample(); Show("home"); }
             });
             step("1.7 cross-tab: one trend everywhere, one breakdown, header = timeline, scopes, 3-game guards, history chips", () =>
             {

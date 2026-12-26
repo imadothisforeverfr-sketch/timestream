@@ -1,0 +1,9133 @@
+{
+  "note": "Ours: hero ids, what each ability does, what stops a hero, and the few moves the official pages leave out. Numbers come from the official pages; fp and ccfp are fingerprints of those pages on the day we checked (python build.py --kit-checked [hero] after a patch).",
+  "heroes": {
+    "Hulk": {
+      "id": "1011",
+      "slug": "hulk",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Gamma Ray Gun",
+          "k": "LMB",
+          "sec": "Bruce Banner",
+          "cd": "25 rounds",
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "sec": "Bruce Banner",
+          "x": [
+            "30 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Gamma Grenade",
+          "k": "Shift",
+          "sec": "Bruce Banner",
+          "cd": "8 s",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Puny Banner",
+          "k": "Q",
+          "sec": "Bruce Banner",
+          "cd": "600 energy",
+          "g": []
+        },
+        {
+          "n": "Heavy Blow",
+          "k": "LMB",
+          "sec": "Hero Hulk",
+          "g": [
+            "knockback"
+          ]
+        },
+        {
+          "n": "Gamma Burst",
+          "k": "RMB",
+          "sec": "Hero Hulk",
+          "cd": "2 charges, 6 s each",
+          "g": []
+        },
+        {
+          "n": "Indestructible Guard",
+          "k": "Shift",
+          "sec": "Hero Hulk",
+          "cd": "10 s",
+          "g": []
+        },
+        {
+          "n": "Radioactive Lockdown",
+          "k": "E",
+          "sec": "Hero Hulk",
+          "cd": "15 s",
+          "g": [
+            "heal",
+            "stun"
+          ]
+        },
+        {
+          "n": "Incredible Leap",
+          "k": "Space",
+          "sec": "Hero Hulk",
+          "cd": "No cooldown",
+          "g": [
+            "dash",
+            "grab"
+          ]
+        },
+        {
+          "n": "Hulk Smash!",
+          "k": "Q",
+          "sec": "Hero Hulk",
+          "cd": "3,700 energy",
+          "g": []
+        },
+        {
+          "n": "Gamma Boost",
+          "k": "Passive",
+          "sec": "Hero Hulk",
+          "g": []
+        },
+        {
+          "n": "Heavy Blow",
+          "k": "LMB",
+          "sec": "Monster Hulk",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Gamma Burst",
+          "k": "RMB",
+          "sec": "Monster Hulk",
+          "cd": "1 s",
+          "g": []
+        },
+        {
+          "n": "Radioactive Lockdown",
+          "k": "E",
+          "sec": "Monster Hulk",
+          "cd": "5 s",
+          "g": [
+            "stun"
+          ]
+        },
+        {
+          "n": "Incredible Leap",
+          "k": "Space",
+          "sec": "Monster Hulk",
+          "cd": "No cooldown",
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "World Breaker",
+          "k": "Q",
+          "sec": "Monster Hulk",
+          "cd": "Once per ultimate",
+          "g": [
+            "grab",
+            "stun",
+            "unstoppable"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Hulk Smash! / World Breaker",
+        "s": [
+          "HULK SMASH!",
+          "WORLD BREAKER"
+        ],
+        "g": [
+          "stun",
+          "grab"
+        ],
+        "stop": [
+          "hook"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Indestructible Guard",
+          "k": "Shift",
+          "cd": "10 s"
+        },
+        {
+          "n": "Radioactive Lockdown",
+          "k": "E",
+          "cd": "15 s (5 s as Monster Hulk)"
+        },
+        {
+          "n": "Gamma Burst",
+          "k": "RMB",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Savage Slam",
+          "k": "C",
+          "cd": "20 s"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "stun",
+        "grab",
+        "hook"
+      ],
+      "unreliable": [
+        "launch",
+        "knockback"
+      ],
+      "team": [
+        {
+          "n": "Savage Slam",
+          "p": "Captain America"
+        },
+        {
+          "n": "Gamma Fastball",
+          "p": "Wolverine"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Indestructible Guard",
+            "U",
+            "2.5 s while the bubble holds",
+            ""
+          ],
+          [
+            "Monster Hulk (Hulk Smash!)",
+            "P",
+            "12 s",
+            "knock-ups and knockbacks fail; stuns still land"
+          ],
+          [
+            "World Breaker",
+            "U",
+            "4.9 s",
+            ""
+          ],
+          [
+            "Form swaps",
+            "I",
+            "about 1.6-2 s",
+            "Unstoppable and invulnerable during the animation"
+          ]
+        ]
+      },
+      "fp": {
+        "GAMMARAYGUN": "9c5672",
+        "PUNYBANNER": "73e1e4",
+        "GAMMAGRENADE": "375ccd",
+        "HEAVYBLOW": "b37565",
+        "HULKSMASH": "5ed066",
+        "INDESTRUCTIBLEGUARD": "20650d",
+        "RADIOACTIVELOCKDOWN": "004243",
+        "INCREDIBLELEAP": "10b750",
+        "GAMMABURST": "fd41c5",
+        "WORLDBREAKER": "1177ba"
+      },
+      "ccfp": "2b88ac1d8e"
+    },
+    "The Punisher": {
+      "id": "1014",
+      "slug": "the-punisher",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Adjudication (rifle)",
+          "k": "LMB",
+          "s": [
+            "ADJUDICATION"
+          ],
+          "cd": "40 rounds",
+          "g": []
+        },
+        {
+          "n": "Deliverance (shotgun)",
+          "k": "LMB after swap",
+          "s": [
+            "DELIVERANCE"
+          ],
+          "cd": "8 shells",
+          "g": []
+        },
+        {
+          "n": "Weapon swap",
+          "k": "Swap",
+          "cd": "about 1 s",
+          "x": [
+            "1 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Scourge Grenade",
+          "k": "RMB",
+          "cd": "8 s",
+          "g": []
+        },
+        {
+          "n": "Vantage Connection",
+          "k": "Shift",
+          "cd": "20 s",
+          "g": []
+        },
+        {
+          "n": "Connection Glide",
+          "k": "F",
+          "cd": "3 s",
+          "g": []
+        },
+        {
+          "n": "Culling Turret",
+          "k": "E",
+          "cd": "20 s",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Culling Turret Fire",
+          "k": "LMB on the turret",
+          "cd": "200 rounds",
+          "x": [
+            "3 m",
+            "20 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Warrior's Gaze",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Final Judgement",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "30 damage",
+            "2 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Ammo Overload (team-up)",
+          "k": "C",
+          "cd": "25 s",
+          "x": [
+            "50%",
+            "8 s",
+            "5 m",
+            "8 m"
+          ],
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Final Judgement",
+        "g": [],
+        "stop": [
+          "hook"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Scourge Grenade",
+          "k": "RMB",
+          "cd": "8 s"
+        },
+        {
+          "n": "Vantage Connection",
+          "k": "Shift",
+          "cd": "20 s"
+        },
+        {
+          "n": "Culling Turret",
+          "k": "E",
+          "cd": "20 s"
+        },
+        {
+          "n": "Ammo Overload (if equipped)",
+          "k": "C",
+          "cd": "25 s"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Ammo Overload",
+          "p": "Rocket Raccoon"
+        },
+        {
+          "n": "Bestial Hunt",
+          "p": "Daredevil"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Culling Turret",
+            "U",
+            "deploy until exit",
+            "still takes full damage"
+          ],
+          [
+            "Final Judgement (ult)",
+            "U",
+            "0.09 s after cast to the end",
+            "still takes full damage"
+          ]
+        ],
+        "n": "CC works on him on a zipline, during the grenade hop and weapon swaps."
+      },
+      "fp": {
+        "ADJUDICATION": "e41717",
+        "DELIVERANCE": "5b6405",
+        "FINALJUDGEMENT": "a835e7",
+        "VANTAGECONNECTION": "14c8d9",
+        "CULLINGTURRET": "33957f",
+        "SCOURGEGRENADE": "5d96df",
+        "WARRIORSGAZE": "8a572c"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Storm": {
+      "id": "1015",
+      "slug": "storm",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Windrider",
+          "k": "Passive",
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "Wind Blade",
+          "k": "LMB",
+          "cd": "12 blades",
+          "g": []
+        },
+        {
+          "n": "Lightning Claw",
+          "k": "V",
+          "x": [
+            "30 damage",
+            "2 m",
+            "0.8 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Bolt Rush",
+          "k": "RMB",
+          "cd": "8 s",
+          "g": []
+        },
+        {
+          "n": "Weather Control",
+          "k": "Shift",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Goddess Boost",
+          "k": "E",
+          "cd": "15 s",
+          "g": [
+            "slow"
+          ]
+        },
+        {
+          "n": "Omega Hurricane",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "pull"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Omega Hurricane",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Goddess Boost",
+          "k": "E",
+          "cd": "15 s, lasts 8 s"
+        },
+        {
+          "n": "Bolt Rush",
+          "k": "RMB",
+          "cd": "8 s (4 s if blades hit)"
+        },
+        {
+          "n": "Wind bonus health",
+          "k": "Shift",
+          "cd": "up to 75, fades 20/s"
+        },
+        {
+          "n": "Omega Hurricane",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Jaws of Fate",
+          "p": "Jeff the Land Shark"
+        },
+        {
+          "n": "Gods of Thunder",
+          "p": "Thor"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Omega Hurricane (ult)",
+            "O",
+            "1.4 s wind-up",
+            "stun her here"
+          ],
+          [
+            "Omega Hurricane (ult)",
+            "I",
+            "vanished, up to 5 s",
+            ""
+          ],
+          [
+            "Omega Hurricane (ult) tornado",
+            "U",
+            "4.5 s",
+            "shoot it, 700 HP"
+          ]
+        ]
+      },
+      "fp": {
+        "WINDBLADE": "90aedc",
+        "OMEGAHURRICANE": "606cc4",
+        "WEATHERCONTROL": "7b7236",
+        "GODDESSBOOST": "1ddfba",
+        "BOLTRUSH": "a494db"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Loki": {
+      "id": "1016",
+      "slug": "loki",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Mystical Missile",
+          "k": "LMB",
+          "cd": "10 bolts",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Doppelganger",
+          "k": "E",
+          "cd": "2 charges, 12 s each",
+          "g": []
+        },
+        {
+          "n": "Devious Exchange",
+          "k": "F",
+          "cd": "15 s",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Deception",
+          "k": "RMB",
+          "cd": "18 s",
+          "g": [
+            "invisible",
+            "heal"
+          ]
+        },
+        {
+          "n": "Regeneration Domain",
+          "k": "Shift",
+          "cd": "30 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "God of Mischief",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Backstab",
+          "k": "V",
+          "g": [
+            "invisible"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "God of Mischief",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Regeneration Domain",
+          "k": "Shift",
+          "cd": "30 s"
+        },
+        {
+          "n": "Devious Exchange",
+          "k": "F",
+          "cd": "15 s"
+        },
+        {
+          "n": "Deception",
+          "k": "RMB",
+          "cd": "18 s"
+        },
+        {
+          "n": "Doppelganger",
+          "k": "E",
+          "cd": "2 charges, 12 s each"
+        }
+      ],
+      "stopped": [
+        "hook",
+        "grab",
+        "knockback"
+      ],
+      "unreliable": [
+        "freeze"
+      ],
+      "team": [
+        {
+          "n": "Vibrant Vitality",
+          "p": "Mantis"
+        },
+        {
+          "n": "Villain's Illusion",
+          "p": "Hela"
+        }
+      ],
+      "cc": {
+        "x": [],
+        "n": "His clones can't be CC'd. Allies in Regeneration Domain can't die for up to 5 s, but can be stunned."
+      },
+      "fp": {
+        "MYSTICALMISSILE": "9b5f0e",
+        "GODOFMISCHIEF": "41ef22",
+        "REGENERATIONDOMAIN": "6add0e",
+        "DOPPELGANGER": "e55695",
+        "DEVIOUSEXCHANGE": "125b65",
+        "BACKSTAB": "f15a28",
+        "DECEPTION": "be7238"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Human Torch": {
+      "id": "1017",
+      "slug": "human-torch",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Basic Flight",
+          "k": "Passive",
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "Fire Cluster",
+          "k": "LMB",
+          "cd": "6 volleys",
+          "g": []
+        },
+        {
+          "n": "Plasma Body",
+          "k": "Shift",
+          "cd": "2 charges, 4 s lock",
+          "g": [
+            "dash",
+            "flight"
+          ]
+        },
+        {
+          "n": "Blazing Blast",
+          "k": "RMB",
+          "cd": "3 charges, 2.5 s each",
+          "g": []
+        },
+        {
+          "n": "Flaming Meteor",
+          "k": "F",
+          "cd": "15 s",
+          "g": [
+            "stun",
+            "launch",
+            "heal"
+          ]
+        },
+        {
+          "n": "Pyro-Prison",
+          "k": "E",
+          "cd": "15 s",
+          "g": []
+        },
+        {
+          "n": "Supernova",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "damage reduction"
+          ]
+        },
+        {
+          "n": "Flame Fist",
+          "k": "V",
+          "x": [
+            "30 damage"
+          ],
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Supernova",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Flaming Meteor",
+          "k": "F",
+          "cd": "15 s"
+        },
+        {
+          "n": "Plasma Body",
+          "k": "Shift",
+          "cd": "2 charges, 4 s lock"
+        },
+        {
+          "n": "Blazing Blast",
+          "k": "RMB",
+          "cd": "3 charges, 2.5 s each"
+        },
+        {
+          "n": "Pyro-Prison",
+          "k": "E",
+          "cd": "15 s"
+        }
+      ],
+      "stopped": [],
+      "unreliable": [
+        "barrier",
+        "shield"
+      ],
+      "team": [
+        {
+          "n": "Fiery Sparks",
+          "p": "Jubilee"
+        },
+        {
+          "n": "Storming Ignition",
+          "p": "Storm"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Supernova (ult)",
+            "O",
+            "",
+            "only 30% damage reduction"
+          ]
+        ]
+      },
+      "fp": {
+        "FIRECLUSTER": "cee6a5",
+        "BLAZINGBLAST": "7d59ff",
+        "FLAMINGMETEOR": "ee6f7c",
+        "PLASMABODY": "75ba9d",
+        "PYROPRISON": "2ddb5b",
+        "SUPERNOVA": "4298dd"
+      },
+      "ccfp": "1ae824a272"
+    },
+    "Doctor Strange": {
+      "id": "1018",
+      "slug": "doctor-strange",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Daggers Of Denak",
+          "k": "LMB",
+          "cd": "12 volleys",
+          "g": []
+        },
+        {
+          "n": "Whip (melee)",
+          "k": "V",
+          "x": [
+            "3 m",
+            "30 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Shield Of The Seraphim",
+          "k": "RMB",
+          "cd": "no cooldown",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Maelstrom Of Madness",
+          "k": "E",
+          "cd": "6 s",
+          "g": []
+        },
+        {
+          "n": "Price Of Magic",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Cloak Of Levitation",
+          "k": "Shift",
+          "cd": "12 s",
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "Pentagram Of Farallah",
+          "k": "F",
+          "cd": "180 s",
+          "g": []
+        },
+        {
+          "n": "Eye Of Agamotto",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "stun"
+          ]
+        },
+        {
+          "n": "Enchanted Enhancement",
+          "k": "Passive",
+          "g": [
+            "burst"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Eye of Agamotto",
+        "g": [
+          "stun"
+        ],
+        "stop": [
+          "barrier"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Maelstrom Of Madness",
+          "k": "E",
+          "cd": "6 s"
+        },
+        {
+          "n": "Cloak Of Levitation",
+          "k": "Shift",
+          "cd": "12 s"
+        },
+        {
+          "n": "Shield Of The Seraphim",
+          "k": "RMB",
+          "cd": "no cooldown"
+        },
+        {
+          "n": "Pentagram Of Farallah",
+          "k": "F",
+          "cd": "180 s, shared by team"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "freeze",
+        "hook",
+        "launch",
+        "barrier",
+        "grab",
+        "shield"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Psionic Vortex",
+          "p": "Invisible Woman"
+        },
+        {
+          "n": "Gamma Maelstrom",
+          "p": "Hulk"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Eye of Agamotto (ult)",
+            "O",
+            "1.26 s wind-up",
+            "stun or kill him before it fires"
+          ]
+        ]
+      },
+      "fp": {
+        "DAGGERSOFDENAK": "8f6968",
+        "EYEOFAGAMOTTO": "49904d",
+        "CLOAKOFLEVITATION": "9922c3",
+        "MAELSTROMOFMADNESS": "0cbc0c",
+        "PENTAGRAMOFFARALLAH": "6ce655",
+        "SHIELDOFTHESERAPHIM": "b126db",
+        "PRICEOFMAGIC": "39da7e"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Mantis": {
+      "id": "1020",
+      "slug": "mantis",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Life Energy Blast",
+          "k": "LMB",
+          "cd": "15 rounds",
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "30 damage per hit"
+          ],
+          "g": []
+        },
+        {
+          "n": "Nature's Favor",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Healing Flower",
+          "k": "RMB",
+          "cd": "1 orb",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Allied Inspiration",
+          "k": "E",
+          "cd": "2 orbs",
+          "g": []
+        },
+        {
+          "n": "Natural Anger",
+          "k": "F",
+          "cd": "1 orb",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Spore Slumber",
+          "k": "Shift",
+          "cd": "15 s",
+          "g": [
+            "sleep"
+          ]
+        },
+        {
+          "n": "Soul Resurgence",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "bonus HP"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Soul Resurgence",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Spore Slumber",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Life orbs",
+          "k": "RMB / E / F",
+          "cd": "4, one per 4 s"
+        },
+        {
+          "n": "Soul Resurgence",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "sleep",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Vitality Pact",
+          "p": "Adam Warlock"
+        },
+        {
+          "n": "Star Blossom",
+          "p": "Star-Lord"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": []
+      },
+      "fp": {
+        "LIFEENERGYBLAST": "2d248d",
+        "SOULRESURGENCE": "ad3ce6",
+        "SPORESLUMBER": "3bcc58",
+        "ALLIEDINSPIRATION": "a644f3",
+        "NATURALANGER": "e0ece7",
+        "HEALINGFLOWER": "9a47dd",
+        "NATURESFAVOR": "c36ff1"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Hawkeye": {
+      "id": "1021",
+      "slug": "hawkeye",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Piercing Arrow",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Archer's Focus",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Blast Arrow",
+          "k": "2 / LMB",
+          "cd": "3 volleys",
+          "g": []
+        },
+        {
+          "n": "Hypersonic Arrow",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "slow"
+          ]
+        },
+        {
+          "n": "Crescent Slash",
+          "k": "Shift",
+          "cd": "12 s",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Skyward Leap",
+          "k": "Space",
+          "cd": "6 s",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Ronin Slash",
+          "k": "V",
+          "g": []
+        },
+        {
+          "n": "Hunter's Sight",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Hunter’s Sight",
+        "g": [],
+        "stop": [
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Crescent Slash",
+          "k": "Shift",
+          "cd": "12 s"
+        },
+        {
+          "n": "Skyward Leap",
+          "k": "Space",
+          "cd": "6 s"
+        },
+        {
+          "n": "Hypersonic Arrow",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Hunter's Sight",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook",
+        "grab",
+        "launch",
+        "shield",
+        "barrier"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Moonlit Slash",
+          "p": "Cloak & Dagger"
+        },
+        {
+          "n": "Senbonzakura Strike",
+          "p": "Psylocke"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Hunter's Sight (ult)",
+            "O",
+            "wind-up",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "PIERCINGARROW": "b0ae73",
+        "BLASTARROW": "d2ba0f",
+        "HUNTERSSIGHT": "d49be1",
+        "CRESCENTSLASH": "544642",
+        "HYPERSONICARROW": "00dec6",
+        "RONINSLASH": "af4f88",
+        "SKYWARDLEAP": "65de40",
+        "ARCHERSFOCUS": "bbaaf1"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Captain America": {
+      "id": "1022",
+      "slug": "captain-america",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Sentinel Strike",
+          "k": "LMB",
+          "cd": "0.4 s between attacks",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Living Legend",
+          "k": "RMB",
+          "cd": "1 s",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Leading Dash",
+          "k": "Shift",
+          "g": []
+        },
+        {
+          "n": "Fearless Leap",
+          "k": "Space",
+          "g": []
+        },
+        {
+          "n": "Liberty Rush",
+          "k": "F",
+          "cd": "10 s",
+          "g": [
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Super-Soldier Slam",
+          "k": "Slam",
+          "cd": "12 s",
+          "g": []
+        },
+        {
+          "n": "Vibranium Energy Saw",
+          "k": "E",
+          "cd": "6 s",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Freedom Charge",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "launch",
+            "invulnerable"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Freedom Charge",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Liberty Rush",
+          "k": "F",
+          "cd": "10 s"
+        },
+        {
+          "n": "Super-Soldier Slam",
+          "k": "Slam",
+          "cd": "12 s"
+        },
+        {
+          "n": "Living Legend",
+          "k": "RMB",
+          "cd": "a bar: 300 HP"
+        },
+        {
+          "n": "Vibranium Energy Saw",
+          "k": "E",
+          "cd": "6 s"
+        },
+        {
+          "n": "Voltaic Union (if Thor)",
+          "k": "C",
+          "cd": "25 s"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "barrier",
+        "stun",
+        "sleep",
+        "freeze",
+        "hook",
+        "launch"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Voltaic Union",
+          "p": "Thor"
+        },
+        {
+          "n": "Stars Aligned",
+          "p": "Winter Soldier"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Liberty Rush",
+            "U",
+            "about 1 s",
+            ""
+          ],
+          [
+            "Living Legend (shield up)",
+            "P",
+            "while raised",
+            "knock-ups from the front fail"
+          ],
+          [
+            "Freedom Charge (ult)",
+            "O",
+            "whole ult",
+            "only bonus health; hook him out of the air"
+          ],
+          [
+            "Super-Soldier Slam / Leading Dash / Fearless Leap",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "SENTINELSTRIKE": "750b0e",
+        "FREEDOMCHARGE": "df0400",
+        "LEADINGDASH": "09aaa5",
+        "VIBRANIUMENERGYSAW": "5811bb",
+        "LIBERTYRUSH": "d9d315",
+        "SUPERSOLDIERSLAM": "738f17",
+        "LIVINGLEGEND": "db43b0"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Rocket Raccoon": {
+      "id": "1023",
+      "slug": "rocket-raccoon",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Bombard Mode",
+          "k": "LMB",
+          "cd": "45 rounds",
+          "g": []
+        },
+        {
+          "n": "Repair Mode",
+          "k": "RMB",
+          "cd": "10 orbs",
+          "g": [
+            "heal",
+            "burst"
+          ]
+        },
+        {
+          "n": "Jetpack Dash",
+          "k": "Shift",
+          "cd": "2 charges, 10 s each",
+          "g": [
+            "bonus HP",
+            "dash"
+          ]
+        },
+        {
+          "n": "Wild Crawl",
+          "k": "Passive",
+          "cd": "1 s between wall runs",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Flying Ace",
+          "k": "Space",
+          "g": []
+        },
+        {
+          "n": "B.R.B.",
+          "k": "E",
+          "cd": "40 s",
+          "g": []
+        },
+        {
+          "n": "C.Y.A.",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "bonus HP"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "C.Y.A.",
+        "g": [
+          "heal"
+        ],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Jetpack Dash",
+          "k": "Shift",
+          "cd": "2 charges, 10 s each"
+        },
+        {
+          "n": "B.R.B.",
+          "k": "E",
+          "cd": "40 s"
+        },
+        {
+          "n": "C.Y.A.",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "hook",
+        "launch",
+        "stun",
+        "sleep",
+        "freeze",
+        "shield"
+      ],
+      "unreliable": [
+        "slow"
+      ],
+      "team": [
+        {
+          "n": "Mammalian Bond",
+          "p": "Squirrel Girl"
+        },
+        {
+          "n": "Planet X Pals",
+          "p": "Groot"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "C.Y.A. (ult)",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "BOMBARDMODE": "2505bc",
+        "REPAIRMODE": "78cfc9",
+        "CYA": "c7eed2",
+        "JETPACKDASH": "8a7706",
+        "BRB": "02335d",
+        "WILDCRAWL": "911282",
+        "FLYINGACE": "765cac"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Hela": {
+      "id": "1024",
+      "slug": "hela",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Nastrond Crowstorm",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Nightsword Thorn",
+          "k": "LMB",
+          "cd": "10 rounds",
+          "g": []
+        },
+        {
+          "n": "Piercing Night",
+          "k": "RMB",
+          "cd": "8 s",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Soul Drainer",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "stun"
+          ]
+        },
+        {
+          "n": "Astral Flock",
+          "k": "Shift",
+          "cd": "15 s",
+          "g": [
+            "invulnerable",
+            "flight",
+            "heal"
+          ]
+        },
+        {
+          "n": "Goddess of Death",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Hel's Descent",
+          "k": "Space",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Goddess of Death",
+        "g": [],
+        "stop": [
+          "stun",
+          "hook",
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Astral Flock",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Soul Drainer",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Piercing Night",
+          "k": "RMB",
+          "cd": "8 s"
+        },
+        {
+          "n": "Goddess of Death",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "barrier"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Hel Tendrils",
+          "p": "Venom"
+        },
+        {
+          "n": "Deep Wrath",
+          "p": "Namor"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Astral Flock",
+            "I",
+            "up to 1.2 s",
+            ""
+          ],
+          [
+            "Goddess of Death (ult)",
+            "I",
+            "whole ult",
+            "shoot the 1,200 HP crow instead"
+          ]
+        ]
+      },
+      "fp": {
+        "NIGHTSWORDTHORN": "1c608d",
+        "GODDESSOFDEATH": "1cb2f8",
+        "ASTRALFLOCK": "129070",
+        "SOULDRAINER": "3debb1",
+        "PIERCINGNIGHT": "31ffaf",
+        "NASTRONDCROWSTORM": "f5c049",
+        "HELSDESCENT": "10f277"
+      },
+      "ccfp": "d90d4de250"
+    },
+    "Cloak & Dagger": {
+      "id": "1025",
+      "slug": "cloak-dagger",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Lightforce Dagger",
+          "k": "LMB",
+          "sec": "Dagger form",
+          "cd": "12 rounds",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Dagger Storm",
+          "k": "RMB",
+          "sec": "Dagger form",
+          "cd": "15 s",
+          "g": [
+            "heal",
+            "burst"
+          ]
+        },
+        {
+          "n": "Light Explosion",
+          "k": "E",
+          "sec": "Dagger form",
+          "cd": "2 charges, 10 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Darkforce Cloak",
+          "k": "LMB",
+          "sec": "Cloak form",
+          "cd": "No ammo",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Dark Teleportation (the fade)",
+          "k": "RMB",
+          "s": [
+            "DARK TELEPORTATION"
+          ],
+          "sec": "Cloak form",
+          "cd": "12 s",
+          "g": []
+        },
+        {
+          "n": "Terror Cape",
+          "k": "E",
+          "sec": "Cloak form",
+          "cd": "2 charges, 10 s each",
+          "g": []
+        },
+        {
+          "n": "Shadow's Embrace / Light's Embrace",
+          "k": "Shift",
+          "s": [
+            "SHADOW'S EMBRACE",
+            "LIGHT'S EMBRACE"
+          ],
+          "sec": "Both forms",
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "sec": "Both forms",
+          "x": [
+            "35 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Eternal Bond",
+          "k": "Q",
+          "sec": "Both forms",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "From Shadow To Light",
+          "k": "Passive",
+          "sec": "Both forms",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Eternal Bond",
+        "g": [],
+        "stop": [
+          "stun"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Dark Teleportation (the fade)",
+          "k": "RMB",
+          "cd": "12 s"
+        },
+        {
+          "n": "Dagger Storm",
+          "k": "RMB",
+          "cd": "15 s"
+        },
+        {
+          "n": "Terror Cape / Light Explosion",
+          "k": "E",
+          "cd": "2 charges, 10 s each"
+        },
+        {
+          "n": "Eternal Bond",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [
+        "freeze"
+      ],
+      "team": [
+        {
+          "n": "Oblivion Shroud",
+          "p": "The Hood"
+        },
+        {
+          "n": "Frozen Haven",
+          "p": "Luna Snow"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Eternal Bond (ult)",
+            "P",
+            "first 0.3 s",
+            "only knock-ups and knockbacks fail"
+          ],
+          [
+            "Eternal Bond (ult)",
+            "U",
+            "after 0.3 s",
+            "stuns, hooks, grabs, launches and sleep fail; still shootable"
+          ],
+          [
+            "Dark Teleportation",
+            "I",
+            "up to 1.5 s while phased",
+            "ends when they act"
+          ]
+        ]
+      },
+      "fp": {
+        "DARKFORCECLOAK": "282d49",
+        "ETERNALBOND": "0ef0ab",
+        "LIGHTSEMBRACE": "1c9e37",
+        "TERRORCAPE": "0bd65e",
+        "DARKTELEPORTATION": "f6aa9d",
+        "LIGHTFORCEDAGGER": "55f860",
+        "SHADOWSEMBRACE": "1c9e37",
+        "LIGHTEXPLOSION": "09da9d",
+        "DAGGERSTORM": "18c34d"
+      },
+      "ccfp": "3135a90280"
+    },
+    "Black Panther": {
+      "id": "1026",
+      "slug": "black-panther",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Vibranium Claws",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Spear Toss",
+          "k": "RMB",
+          "cd": "2 charges, 5 s each",
+          "g": [
+            "shield",
+            "burst"
+          ]
+        },
+        {
+          "n": "Spirit Rend",
+          "k": "Shift",
+          "cd": "10 s, reset by a mark",
+          "g": [
+            "dash",
+            "heal"
+          ]
+        },
+        {
+          "n": "Spinning Kick",
+          "k": "E",
+          "cd": "8 s",
+          "g": [
+            "launch",
+            "dash"
+          ]
+        },
+        {
+          "n": "Bast's Descent",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Panther's Cunning",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Tracker's Mark",
+          "k": "Passive",
+          "x": [
+            "6 s"
+          ],
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Subtle Step",
+          "k": "Passive",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Bast’s Descent",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Spirit Rend",
+          "k": "Shift",
+          "cd": "10 s, reset by a mark"
+        },
+        {
+          "n": "Spear Toss",
+          "k": "RMB",
+          "cd": "2 charges, 5 s each"
+        },
+        {
+          "n": "Spinning Kick",
+          "k": "E",
+          "cd": "8 s"
+        },
+        {
+          "n": "Bast's Descent",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "freeze",
+        "hook",
+        "knockback",
+        "barrier",
+        "shield",
+        "grab"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Damisa-Yao",
+          "p": "Storm"
+        },
+        {
+          "n": "Dimensional Shortcut",
+          "p": "Magik"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Bast's Descent (ult)",
+            "O",
+            "wind-up",
+            "only takes 50% less damage"
+          ],
+          [
+            "Dimensional Shortcut",
+            "I",
+            "while rewinding",
+            "also invisible"
+          ]
+        ]
+      },
+      "fp": {
+        "VIBRANIUMCLAWS": "806d92",
+        "BASTSDESCENT": "a32508",
+        "SPIRITREND": "3062af",
+        "SPINNINGKICK": "31ef9e",
+        "SUBTLESTEP": "04c5db",
+        "SPEARTOSS": "0afdb5",
+        "PANTHERSCUNNING": "f643bc"
+      },
+      "ccfp": "eca5eb085e"
+    },
+    "Groot": {
+      "id": "1027",
+      "slug": "groot",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Vine Strike",
+          "k": "LMB",
+          "cd": "8 rounds",
+          "g": []
+        },
+        {
+          "n": "Furious Flora",
+          "k": "V",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Spore Bomb",
+          "k": "RMB",
+          "cd": "6 s",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Thornlash Wall",
+          "k": "Shift",
+          "cd": "2 charges, 6 s each",
+          "g": [
+            "barrier"
+          ]
+        },
+        {
+          "n": "Ironwood Wall",
+          "k": "E",
+          "cd": "about 12 s",
+          "g": [
+            "unstoppable",
+            "heal",
+            "barrier"
+          ]
+        },
+        {
+          "n": "Return To Nature",
+          "k": "F",
+          "x": [
+            "100 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Flora Colossus",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Strangling Prison",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "pull",
+            "root",
+            "burst"
+          ]
+        },
+        {
+          "n": "Friendly Shoulder",
+          "k": "Passive",
+          "g": [
+            "damage reduction"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Strangling Prison",
+        "g": [],
+        "stop": [
+          "stun",
+          "root",
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Ironwood Wall",
+          "k": "E",
+          "cd": "about 12 s"
+        },
+        {
+          "n": "Thornlash Wall",
+          "k": "Shift",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Spore Bomb",
+          "k": "RMB",
+          "cd": "6 s"
+        },
+        {
+          "n": "Strangling Prison",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "hook",
+        "grab"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Wild Wall",
+          "p": "Mantis"
+        },
+        {
+          "n": "Bubble Buddies",
+          "p": "Jeff the Land Shark"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Ironwood Wall field",
+            "U",
+            "while inside",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "VINESTRIKE": "d40b4c",
+        "STRANGLINGPRISON": "b7d3db",
+        "THORNLASHWALL": "553632",
+        "IRONWOODWALL": "30f34f",
+        "SPOREBOMB": "90953e",
+        "FLORACOLOSSUS": "e13462",
+        "FURIOUSFLORA": "e6d51f"
+      },
+      "ccfp": "d45b9eab1c"
+    },
+    "Ultron": {
+      "id": "1028",
+      "slug": "ultron",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Encephalo-Ray",
+          "k": "LMB",
+          "cd": "6 rounds, 1.58 s apart",
+          "g": []
+        },
+        {
+          "n": "Reload",
+          "k": "R",
+          "cd": "1.3 s",
+          "x": [
+            "6 shots",
+            "0.6 s",
+            "1.3 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "35 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Imperative: Patch",
+          "k": "E",
+          "cd": "No cooldown, 2 drones",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Imperative: Firewall",
+          "k": "RMB",
+          "cd": "12 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Dynamic Flight",
+          "k": "Shift",
+          "cd": "8 s, after a 6 s buff",
+          "g": [
+            "dash",
+            "heal"
+          ]
+        },
+        {
+          "n": "Rage of Ultron",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "burst",
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Algorithm Correction",
+          "k": "Passive",
+          "g": [
+            "flight"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Rage of Ultron",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Dynamic Flight",
+          "k": "Shift",
+          "cd": "8 s, after a 6 s buff"
+        },
+        {
+          "n": "Imperative: Firewall",
+          "k": "RMB",
+          "cd": "12 s"
+        },
+        {
+          "n": "Rage of Ultron",
+          "k": "Q",
+          "cd": "Ultimate"
+        },
+        {
+          "n": "Imperative: Patch",
+          "k": "E",
+          "cd": "No cooldown"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "SP//DR Sync",
+          "p": "Peni Parker"
+        },
+        {
+          "n": "Stark Protocol",
+          "p": "Iron Man"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Rage of Ultron (ult)",
+            "U",
+            "after 1.3 s",
+            "can still be shot"
+          ],
+          [
+            "Dynamic Flight",
+            "O",
+            "mid-dash",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "ENCEPHALORAY": "6858c2",
+        "IMPERATIVEFIREWALL": "b78e35",
+        "IMPERATIVEPATCH": "700ca9",
+        "DYNAMICFLIGHT": "31ee7a",
+        "RAGEOFULTRON": "88b5b5"
+      },
+      "ccfp": "4e67f9319e"
+    },
+    "Magik": {
+      "id": "1029",
+      "slug": "magik",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Soulsword",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Demonic Cleave",
+          "k": "V",
+          "x": [
+            "40 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Magik Slash",
+          "k": "RMB",
+          "cd": "6 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Limbo's Might",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Stepping Discs",
+          "k": "Shift",
+          "cd": "2 charges, 6 s each",
+          "g": [
+            "invulnerable"
+          ]
+        },
+        {
+          "n": "Umbral Incursion",
+          "k": "E",
+          "cd": "8 s",
+          "g": [
+            "launch",
+            "dash"
+          ]
+        },
+        {
+          "n": "Darkchild",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "damage reduction"
+          ]
+        },
+        {
+          "n": "Eldritch Whirl",
+          "k": "LMB",
+          "sec": "After a Stepping Disc",
+          "g": []
+        },
+        {
+          "n": "Demon's Rage",
+          "k": "RMB",
+          "sec": "After a Stepping Disc",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Darkchild",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Stepping Discs",
+          "k": "Shift",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Umbral Incursion",
+          "k": "E",
+          "cd": "8 s"
+        },
+        {
+          "n": "Void Pentagram / Chain",
+          "k": "C",
+          "cd": "20 s"
+        },
+        {
+          "n": "Darkchild",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "sleep",
+        "freeze",
+        "stun",
+        "root"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Void Pentagram",
+          "p": "The Hood"
+        },
+        {
+          "n": "Chain of Cyttorak",
+          "p": "Doctor Strange"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Stepping Discs",
+            "I",
+            "0.1 s to 0.65 s",
+            "the first 0.1 s can still be CC'd"
+          ],
+          [
+            "Darkchild (ult)",
+            "O",
+            "",
+            "no Unstoppable at all"
+          ]
+        ]
+      },
+      "fp": {
+        "SOULSWORD": "906517",
+        "DARKCHILD": "38fa41",
+        "STEPPINGDISCS": "2abe2a",
+        "UMBRALINCURSION": "d6a122",
+        "ELDRITCHWHIRL": "a6b236",
+        "MAGIKSLASH": "99a6a0",
+        "DEMONSRAGE": "584236",
+        "LIMBOSMIGHT": "188b5e"
+      },
+      "ccfp": "674606739f"
+    },
+    "Moon Knight": {
+      "id": "1030",
+      "slug": "moon-knight",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Crescent Dart",
+          "k": "LMB",
+          "cd": "30 rounds",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Moon Blade",
+          "k": "RMB",
+          "cd": "2 charges, 6 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Ancient Ankh",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "pull",
+            "launch"
+          ]
+        },
+        {
+          "n": "Moonlight Hook",
+          "k": "F",
+          "cd": "12 s",
+          "g": []
+        },
+        {
+          "n": "Night Glider",
+          "k": "Shift",
+          "g": []
+        },
+        {
+          "n": "Rising Leap",
+          "k": "Space",
+          "cd": "6 s",
+          "g": []
+        },
+        {
+          "n": "Hand of Khonshu",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Triple Eclipse",
+          "k": "V",
+          "g": [
+            "launch"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Hand of Khonshu",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Moonlight Hook",
+          "k": "F",
+          "cd": "12 s"
+        },
+        {
+          "n": "Ancient Ankh",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Moon Blade",
+          "k": "RMB",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Rising Leap",
+          "k": "Space",
+          "cd": "6 s"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield"
+      ],
+      "unreliable": [
+        "pull"
+      ],
+      "team": [
+        {
+          "n": "Luminous Moon",
+          "p": "Cloak & Dagger"
+        },
+        {
+          "n": "Blood Moon",
+          "p": "Elsa Bloodstone"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Hand of Khonshu (ult)",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "CRESCENTDART": "1ca108",
+        "HANDOFKHONSHU": "980c98",
+        "NIGHTGLIDER": "23dee2",
+        "ANCIENTANKH": "5f23c3",
+        "MOONLIGHTHOOK": "9b577e",
+        "RISINGLEAP": "65de40",
+        "MOONBLADE": "e23941",
+        "TRIPLEECLIPSE": "51a881"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Luna Snow": {
+      "id": "1031",
+      "slug": "luna-snow",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Light & Dark Ice",
+          "k": "LMB",
+          "cd": "30 rounds",
+          "g": [
+            "heal",
+            "burst"
+          ]
+        },
+        {
+          "n": "Smooth Skate",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Ice Arts",
+          "k": "Shift",
+          "sec": "Ice Arts",
+          "cd": "15 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Ice Shards",
+          "k": "LMB",
+          "sec": "Ice Arts",
+          "cd": "6 s of Ice Arts",
+          "x": [
+            "40 m",
+            "50 damage",
+            "85 HP"
+          ],
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Absolute Zero",
+          "k": "RMB",
+          "cd": "12 s",
+          "g": [
+            "freeze",
+            "heal"
+          ]
+        },
+        {
+          "n": "Share The Stage",
+          "k": "E",
+          "cd": "No cooldown",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Number One Idol",
+          "k": "F",
+          "cd": "No cooldown",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Fate of Both Worlds",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Ice Blade",
+          "k": "V",
+          "x": [
+            "30 damage"
+          ],
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Fate of Both Worlds",
+        "g": [],
+        "stop": [
+          "pull"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Absolute Zero",
+          "k": "RMB",
+          "cd": "12 s"
+        },
+        {
+          "n": "Ice Arts",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Team-up button",
+          "k": "C",
+          "cd": "12 s (10 s with White Fox) / 15 s (Duality Dance)"
+        },
+        {
+          "n": "Fate of Both Worlds",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "sleep",
+        "hook",
+        "shield",
+        "freeze"
+      ],
+      "unreliable": [
+        "launch"
+      ],
+      "team": [
+        {
+          "n": "Atlas Bond",
+          "p": "White Fox"
+        },
+        {
+          "n": "Duality Dance",
+          "p": "Adam Warlock"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Fate of Both Worlds (ult)",
+            "U",
+            "all 10 s",
+            "also +250 HP; still takes damage"
+          ]
+        ]
+      },
+      "fp": {
+        "LIGHTDARKICE": "7f837c",
+        "FATEOFBOTHWORLDS": "8fd9b9",
+        "ICEARTS": "90d95e",
+        "SHARETHESTAGE": "e32450",
+        "ABSOLUTEZERO": "5c62ab",
+        "CRYOHEART": "50282f",
+        "SMOOTHSKATE": "fd423c",
+        "NUMBERONEIDOL": "edace2"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Squirrel Girl": {
+      "id": "1032",
+      "slug": "squirrel-girl",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Burst Acorn",
+          "k": "LMB",
+          "cd": "12 rounds",
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "2 m",
+            "25 damage per swing"
+          ],
+          "g": []
+        },
+        {
+          "n": "Squirrel Blockade",
+          "k": "RMB",
+          "cd": "8 s",
+          "g": [
+            "root",
+            "slow"
+          ]
+        },
+        {
+          "n": "Tail Bounce",
+          "k": "Shift",
+          "cd": "8 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Mammal Bond",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Unbeatable Squirrel Tsunami",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Unbeatable Squirrel Tsunami",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Tail Bounce",
+          "k": "Shift",
+          "cd": "8 s"
+        },
+        {
+          "n": "Squirrel Blockade",
+          "k": "RMB",
+          "cd": "8 s"
+        },
+        {
+          "n": "Mammal Bond",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Tsunami",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook",
+        "launch",
+        "shield",
+        "root"
+      ],
+      "unreliable": [
+        "slow"
+      ],
+      "team": [
+        {
+          "n": "Squirrel Missile",
+          "p": "Iron Man"
+        },
+        {
+          "n": "ESU Alumnus",
+          "p": "Spider-Man"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Unbeatable Squirrel Tsunami (ult)",
+            "O",
+            "cast",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "BURSTACORN": "db333a",
+        "UNBEATABLESQUIRRELTSUNAMI": "3cdcab",
+        "TAILBOUNCE": "e0e1d9",
+        "MAMMALBOND": "af364a",
+        "SQUIRRELBLOCKADE": "4abfb5"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Black Widow": {
+      "id": "1033",
+      "slug": "black-widow",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Red Room Rifle",
+          "k": "LMB",
+          "cd": "20 rounds",
+          "g": []
+        },
+        {
+          "n": "Reload",
+          "k": "R",
+          "cd": "1.63 s",
+          "x": [
+            "1 s",
+            "1.63 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Electro-Plasma Blast",
+          "k": "RMB",
+          "cd": "10 s",
+          "g": [
+            "slow"
+          ]
+        },
+        {
+          "n": "Edge Dancer",
+          "k": "E",
+          "cd": "15 s",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Edge Dancer, second press",
+          "k": "E again",
+          "x": [
+            "12 m",
+            "35 damage",
+            "1 s"
+          ],
+          "g": [
+            "launch",
+            "stun"
+          ]
+        },
+        {
+          "n": "Fleet Foot",
+          "k": "Shift",
+          "x": [
+            "20%"
+          ],
+          "g": []
+        },
+        {
+          "n": "Power Jump",
+          "k": "Space",
+          "g": []
+        },
+        {
+          "n": "Widow's Bite Slam",
+          "k": "F",
+          "cd": "15 s",
+          "g": []
+        },
+        {
+          "n": "Electric Batons",
+          "k": "LMB (batons)",
+          "g": []
+        },
+        {
+          "n": "Rifle butt",
+          "k": "V",
+          "x": [
+            "45 damage",
+            "0.75 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Assassin's Focus",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Assassin’s Focus",
+        "g": [],
+        "stop": [
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Edge Dancer",
+          "k": "E",
+          "cd": "15 s"
+        },
+        {
+          "n": "Widow's Bite Slam",
+          "k": "F",
+          "cd": "15 s"
+        },
+        {
+          "n": "Electro-Plasma Blast",
+          "k": "RMB",
+          "cd": "10 s"
+        },
+        {
+          "n": "Reload",
+          "k": "R",
+          "cd": "20 rounds, 1.63 s"
+        },
+        {
+          "n": "Assassin's Focus",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "hook",
+        "launch"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Burning Bullets",
+          "p": "Phoenix"
+        },
+        {
+          "n": "Allied Agents",
+          "p": "Hawkeye"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": []
+      },
+      "fp": {
+        "ELECTRICBATONS": "7f57b1",
+        "REDROOMRIFLE": "93c4f7",
+        "ASSASSINSFOCUS": "71ef47",
+        "ELECTROPLASMABLAST": "8eb440",
+        "EDGEDANCER": "fde584",
+        "WIDOWSBITESLAM": "d9f38a"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Iron Man": {
+      "id": "1034",
+      "slug": "iron-man",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Fusion Boost",
+          "k": "Passive",
+          "sec": "Normal state",
+          "g": [
+            "flight",
+            "burst"
+          ]
+        },
+        {
+          "n": "Repulsor Blast",
+          "k": "LMB",
+          "sec": "Normal state",
+          "cd": "10 or 14 energy per shot",
+          "g": []
+        },
+        {
+          "n": "Unibeam",
+          "k": "RMB",
+          "sec": "Normal state",
+          "cd": "Weapon energy",
+          "g": []
+        },
+        {
+          "n": "Hyper-Velocity",
+          "k": "Shift",
+          "sec": "Normal state",
+          "cd": "Fuel: 8 s",
+          "g": []
+        },
+        {
+          "n": "Micro-Missile Barrage",
+          "k": "F",
+          "sec": "Normal state",
+          "cd": "8 s",
+          "g": []
+        },
+        {
+          "n": "Reload",
+          "k": "R",
+          "sec": "Normal state",
+          "cd": "1.4 s",
+          "x": [
+            "0.74 s",
+            "1.4 s",
+            "1 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "sec": "Normal state",
+          "x": [
+            "25 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Armor Overdrive",
+          "k": "E",
+          "sec": "Armor Overdrive",
+          "cd": "20 s (15 s with Thor)",
+          "g": [
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Repulsor Blast (Overdrive)",
+          "k": "LMB",
+          "s": [
+            "REPULSOR BLAST (ARMOR OVERDRIVE)"
+          ],
+          "sec": "Armor Overdrive",
+          "cd": "No energy cost",
+          "g": [
+            "knockback"
+          ]
+        },
+        {
+          "n": "Unibeam (Overdrive)",
+          "k": "RMB",
+          "s": [
+            "UNIBEAM (ARMOR OVERDRIVE)"
+          ],
+          "sec": "Armor Overdrive",
+          "cd": "No energy cost",
+          "g": []
+        },
+        {
+          "n": "Hyper-Velocity (Overdrive)",
+          "k": "Shift",
+          "s": [
+            "HYPER-VELOCITY (ARMOR OVERDRIVE)"
+          ],
+          "sec": "Armor Overdrive",
+          "g": []
+        },
+        {
+          "n": "Micro-Missile Barrage (Overdrive)",
+          "k": "F",
+          "s": [
+            "MICRO-MISSILE BARRAGE (ARMOR OVERDRIVE)"
+          ],
+          "sec": "Armor Overdrive",
+          "cd": "6 s",
+          "g": []
+        },
+        {
+          "n": "Invincible Pulse Cannon",
+          "k": "Q",
+          "sec": "Ultimate",
+          "cd": "Ultimate",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Invincible Pulse Cannon",
+        "g": [],
+        "stop": [
+          "stun",
+          "hook",
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Armor Overdrive",
+          "k": "E",
+          "cd": "20 s (15 s with Thor)"
+        },
+        {
+          "n": "Hyper-Velocity",
+          "k": "Shift",
+          "cd": "Fuel: 8 s of boost"
+        },
+        {
+          "n": "Invincible Pulse Cannon",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [
+        "slow"
+      ],
+      "team": [
+        {
+          "n": "Gamma Charge",
+          "p": "Hulk"
+        },
+        {
+          "n": "Thunder Overdrive",
+          "p": "Thor"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Invincible Pulse Cannon (ult)",
+            "O",
+            "1.6 s wind-up",
+            "interrupt it"
+          ]
+        ]
+      },
+      "fp": {
+        "REPULSORBLAST": "684b24",
+        "REPULSORBLASTARMOROVERDRIVE": "33428a",
+        "UNIBEAM": "bfb4b0",
+        "UNIBEAMARMOROVERDRIVE": "3464cc",
+        "INVINCIBLEPULSECANNON": "b03942",
+        "HYPERVELOCITY": "1cdbed",
+        "HYPERVELOCITYARMOROVERDRIVE": "30fbec",
+        "ARMOROVERDRIVE": "d2c2af",
+        "MICROMISSILEBARRAGE": "54c112",
+        "MICROMISSILEBARRAGEARMOROVERDRIVE": "1eb559"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Venom": {
+      "id": "1035",
+      "slug": "venom",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Alien Biology",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "30 damage",
+            "2 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Dark Predation",
+          "k": "LMB",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Frenzied Arrival",
+          "k": "F",
+          "cd": "8 s",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Cellular Corrosion",
+          "k": "RMB",
+          "cd": "8 s",
+          "g": [
+            "slow"
+          ]
+        },
+        {
+          "n": "Venom Swing",
+          "k": "Shift",
+          "cd": "10 s",
+          "g": []
+        },
+        {
+          "n": "Symbiotic Resilience",
+          "k": "E",
+          "cd": "15 s",
+          "g": [
+            "shield",
+            "heal",
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Feast of the Abyss",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "bonus HP",
+            "invulnerable",
+            "launch",
+            "anti-heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Feast of the Abyss",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Frenzied Arrival",
+          "k": "F",
+          "cd": "8 s"
+        },
+        {
+          "n": "Venom Swing",
+          "k": "Shift",
+          "cd": "10 s"
+        },
+        {
+          "n": "Symbiotic Resilience",
+          "k": "E",
+          "cd": "15 s"
+        },
+        {
+          "n": "Cellular Corrosion",
+          "k": "RMB",
+          "cd": "8 s"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "sleep",
+        "freeze"
+      ],
+      "unreliable": [
+        "hook"
+      ],
+      "team": [
+        {
+          "n": "Blood Leech",
+          "p": "Blade"
+        },
+        {
+          "n": "Abyssal Flames",
+          "p": "Phoenix"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Frenzied Arrival",
+            "U",
+            "0.4 to 0.75 s of the dive",
+            "still takes damage"
+          ],
+          [
+            "Feast of the Abyss (ult) burrow",
+            "U",
+            "up to 4 s",
+            "still shootable"
+          ],
+          [
+            "Feast of the Abyss (ult) devour",
+            "I",
+            "about 1.1 s",
+            ""
+          ],
+          [
+            "Wall crawl / Venom Swing / Cellular Corrosion",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "DARKPREDATION": "2617ea",
+        "FEASTOFTHEABYSS": "9c5c08",
+        "VENOMSWING": "451678",
+        "SYMBIOTICRESILIENCE": "889d9f",
+        "FRENZIEDARRIVAL": "c36d36",
+        "CELLULARCORROSION": "19c8d2",
+        "ALIENBIOLOGY": "d16dfb"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Spider-Man": {
+      "id": "1036",
+      "slug": "spider-man",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Spider-Power",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Spider Power (in the air)",
+          "k": "LMB",
+          "x": [
+            "55 damage",
+            "2 m",
+            "45 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Amazing Combo",
+          "k": "F",
+          "cd": "2 charges, 6 s each",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Web-Cluster",
+          "k": "RMB",
+          "cd": "5 charges, 2 s each",
+          "g": []
+        },
+        {
+          "n": "Get Over Here!",
+          "k": "E",
+          "cd": "8 s",
+          "g": [
+            "stun",
+            "hook",
+            "pull"
+          ]
+        },
+        {
+          "n": "Get Over Here (zip)",
+          "k": "Own key",
+          "cd": "8 s",
+          "x": [
+            "24 m",
+            "55 damage",
+            "0.6 s"
+          ],
+          "g": [
+            "stun",
+            "launch"
+          ]
+        },
+        {
+          "n": "Web-Swing",
+          "k": "Shift",
+          "cd": "3 charges, 6 s each",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Spectacular Spin",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "slow",
+            "stun"
+          ]
+        },
+        {
+          "n": "Thwip And Flip",
+          "k": "Space",
+          "g": []
+        },
+        {
+          "n": "Wall Crawl",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Spider-Sense",
+          "k": "Passive",
+          "cd": "10 s",
+          "g": []
+        },
+        {
+          "n": "Team-up ability",
+          "k": "C",
+          "cd": "10 s or 15 s",
+          "x": [
+            "2 s",
+            "90%",
+            "1.2 s"
+          ],
+          "g": [
+            "damage reduction",
+            "bonus HP"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Spectacular Spin",
+        "g": [
+          "bonus HP"
+        ],
+        "stop": [
+          "stun",
+          "sleep",
+          "freeze",
+          "hook"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Web-Swing",
+          "k": "Shift",
+          "cd": "3 charges, 6 s each"
+        },
+        {
+          "n": "Get Over Here",
+          "k": "E",
+          "cd": "8 s"
+        },
+        {
+          "n": "Amazing Combo",
+          "k": "F",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Team-up",
+          "k": "C",
+          "cd": "10 s Peni / 15 s Venom"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "sleep",
+        "freeze",
+        "barrier",
+        "shield",
+        "hook",
+        "pull"
+      ],
+      "unreliable": [
+        "knockback",
+        "launch"
+      ],
+      "team": [
+        {
+          "n": "Parker Power-Up",
+          "p": "Peni Parker"
+        },
+        {
+          "n": "Symbiote Bond",
+          "p": "Venom"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Spectacular Spin (ult)",
+            "O",
+            "",
+            "only +250 HP"
+          ]
+        ]
+      },
+      "fp": {
+        "SPIDERPOWER": "eeec12",
+        "WEBCLUSTER": "e54f3c",
+        "SPECTACULARSPIN": "583dde",
+        "WEBSWING": "624bf1",
+        "GETOVERHERE": "ea5ce2",
+        "AMAZINGCOMBO": "c7da01",
+        "THWIPANDFLIP": "33b408",
+        "SPIDERSENSE": "306eb2",
+        "WALLCRAWL": "d16dfb"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Magneto": {
+      "id": "1037",
+      "slug": "magneto",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Iron rings",
+          "k": "Passive",
+          "cd": "3 rings, 1 per 3 s",
+          "x": [
+            "3 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Iron Volley",
+          "k": "LMB",
+          "cd": "10 orbs",
+          "g": []
+        },
+        {
+          "n": "Mag-Cannon",
+          "k": "RMB",
+          "cd": "Needs rings",
+          "g": [
+            "knockback"
+          ]
+        },
+        {
+          "n": "Metallic Curtain",
+          "k": "Shift",
+          "cd": "Limited hold, 3 s lockout",
+          "g": [
+            "barrier",
+            "heal"
+          ]
+        },
+        {
+          "n": "Metal Bulwark",
+          "k": "E",
+          "cd": "15 s",
+          "g": [
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Iron Bulwark",
+          "k": "F",
+          "cd": "10 s",
+          "g": [
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Meteor M",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Sword of the King",
+          "k": "V",
+          "x": [
+            "40 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Magnetic Descent",
+          "k": "Space",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Meteor M",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Metallic Curtain",
+          "k": "Shift",
+          "cd": "3 s lockout"
+        },
+        {
+          "n": "Iron Bulwark",
+          "k": "F",
+          "cd": "10 s"
+        },
+        {
+          "n": "Metal Bulwark",
+          "k": "E",
+          "cd": "15 s"
+        },
+        {
+          "n": "Mag-Cannon",
+          "k": "RMB",
+          "cd": "3 rings, 3 s each"
+        }
+      ],
+      "stopped": [
+        "hook",
+        "grab"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Metallic Chaos",
+          "p": "Scarlet Witch"
+        },
+        {
+          "n": "Magnetic Resonance",
+          "p": "Emma Frost"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Meteor M (ult)",
+            "U",
+            "0.13 s in until 0.8 s after the throw",
+            ""
+          ],
+          [
+            "Metallic Curtain",
+            "O",
+            "",
+            ""
+          ]
+        ],
+        "n": "Allies in his Bulwark can't be CC'd for up to 2.5 s."
+      },
+      "fp": {
+        "IRONVOLLEY": "738a2c",
+        "METEORM": "62b6d5",
+        "METALLICCURTAIN": "40f60e",
+        "METALBULWARK": "ba5d27",
+        "IRONBULWARK": "db6645",
+        "MAGCANNON": "be6f8c",
+        "MAGNETICDESCENT": "10f277"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Scarlet Witch": {
+      "id": "1038",
+      "slug": "scarlet-witch",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Chaos Control",
+          "k": "LMB",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Chaos Magic mark",
+          "k": "Passive",
+          "s": [
+            "CHAOS MARK"
+          ],
+          "g": [
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Chthonian Burst",
+          "k": "RMB",
+          "cd": "4 stored, 5 s each",
+          "g": []
+        },
+        {
+          "n": "Scarlet Hex",
+          "k": "F",
+          "cd": "10 s",
+          "g": []
+        },
+        {
+          "n": "Dark Seal",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "slow",
+            "stun"
+          ]
+        },
+        {
+          "n": "Mystic Projection",
+          "k": "Shift",
+          "cd": "2 charges, 12 s each",
+          "g": [
+            "invulnerable"
+          ]
+        },
+        {
+          "n": "Telekinesis",
+          "k": "Space",
+          "g": []
+        },
+        {
+          "n": "Reality Erasure",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "bonus HP",
+            "pull"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Reality Erasure",
+        "g": [],
+        "stop": [
+          "stun",
+          "freeze",
+          "grab",
+          "knockback"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Mystic Projection",
+          "k": "Shift",
+          "cd": "2 charges, 12 s each"
+        },
+        {
+          "n": "Dark Seal",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Scarlet Hex",
+          "k": "F",
+          "cd": "10 s"
+        },
+        {
+          "n": "Chthonian Burst",
+          "k": "RMB",
+          "cd": "4 stored, 5 s each"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "freeze",
+        "grab",
+        "knockback",
+        "shield"
+      ],
+      "unreliable": [
+        "launch"
+      ],
+      "team": [
+        {
+          "n": "Hex Fireworks",
+          "p": "Jubilee"
+        },
+        {
+          "n": "Sorcerers Supreme",
+          "p": "Doctor Strange"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Mystic Projection",
+            "I",
+            "1.5 s",
+            ""
+          ],
+          [
+            "Reality Erasure (ult)",
+            "O",
+            "first 4.2 s",
+            "interrupt it before the last 0.3 s"
+          ],
+          [
+            "Reality Erasure (ult)",
+            "U",
+            "final 0.3 s",
+            ""
+          ],
+          [
+            "Reality Erasure (ult)",
+            "?",
+            "",
+            "wiki: Invulnerable; the official page doesn't say"
+          ]
+        ]
+      },
+      "fp": {
+        "CHAOSCONTROL": "04fe65",
+        "REALITYERASURE": "d6eb14",
+        "MYSTICPROJECTION": "bc8f72",
+        "DARKSEAL": "0098e1",
+        "TELEKINESIS": "10f277",
+        "CHTHONIANBURST": "152da0",
+        "SCARLETHEX": "ae2a7b",
+        "CHAOSMARK": "5a0a63"
+      },
+      "ccfp": "f5643cbd54"
+    },
+    "Thor": {
+      "id": "1039",
+      "slug": "thor",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Thorforce",
+          "k": "Passive",
+          "cd": "3 points, 5 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Mjölnir Bash",
+          "k": "LMB",
+          "cd": "0.6 s a swing",
+          "g": []
+        },
+        {
+          "n": "Lightning arcs (Bash while awakened)",
+          "k": "LMB",
+          "cd": "about 10 in 5 s",
+          "x": [
+            "70 damage",
+            "3 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Hammer Throw",
+          "k": "RMB",
+          "cd": "6 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Storm Surge",
+          "k": "Shift",
+          "cd": "1.5 s, 1 Thorforce",
+          "g": [
+            "dash",
+            "heal",
+            "pull",
+            "knockback"
+          ]
+        },
+        {
+          "n": "Lightning Realm",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "slow"
+          ]
+        },
+        {
+          "n": "Awakening Rune",
+          "k": "F",
+          "cd": "1.5 s, 3 Thorforce",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "God of Thunder",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "stun"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "God of Thunder",
+        "g": [
+          "flight"
+        ],
+        "stop": [
+          "hook"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Awakening Rune",
+          "k": "F",
+          "cd": "3 Thorforce"
+        },
+        {
+          "n": "Storm Surge",
+          "k": "Shift",
+          "cd": "1 Thorforce, 1.5 s"
+        },
+        {
+          "n": "Lightning Realm",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Ragnarok Rebirth",
+          "k": "Passive",
+          "cd": "50 s"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook",
+        "barrier",
+        "shield",
+        "grab"
+      ],
+      "unreliable": [
+        "knockback",
+        "slow"
+      ],
+      "team": [
+        {
+          "n": "Ragnarok Rebirth",
+          "p": "Hela"
+        },
+        {
+          "n": "Divine Armory",
+          "p": "Angela"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "God of Thunder (ult)",
+            "U",
+            "0.25 s after cast until 0.4 s after the slam",
+            "still takes full damage"
+          ]
+        ]
+      },
+      "fp": {
+        "MJOLNIRBASH": "c64e22",
+        "GODOFTHUNDER": "69cf26",
+        "STORMSURGE": "b736b4",
+        "LIGHTNINGREALM": "7dc1b5",
+        "AWAKENINGRUNE": "a52765",
+        "HAMMERTHROW": "0e85d4",
+        "THORFORCE": "2e0751"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Mister Fantastic": {
+      "id": "1040",
+      "slug": "mister-fantastic",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Elastic Strength",
+          "k": "Passive",
+          "sec": "Always",
+          "g": []
+        },
+        {
+          "n": "Stretch Punch",
+          "k": "LMB",
+          "sec": "Normal form",
+          "g": []
+        },
+        {
+          "n": "Distended Grip",
+          "k": "RMB",
+          "sec": "Normal form",
+          "cd": "6 s",
+          "g": [
+            "grab",
+            "pull",
+            "root",
+            "launch"
+          ]
+        },
+        {
+          "n": "Pull",
+          "k": "LMB (after RMB)",
+          "sec": "Normal form",
+          "x": [
+            "50 damage",
+            "30 damage",
+            "1 s"
+          ],
+          "g": [
+            "grab",
+            "launch"
+          ]
+        },
+        {
+          "n": "Flexible Elongation",
+          "k": "E",
+          "sec": "Normal form",
+          "cd": "2 charges, 6 s each",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Elastic Strike",
+          "k": "LMB",
+          "sec": "Inflated",
+          "x": [
+            "80 damage",
+            "6.5 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Reflexive Rubber",
+          "k": "Shift",
+          "sec": "Either form",
+          "cd": "12 s",
+          "g": [
+            "barrier",
+            "invulnerable"
+          ]
+        },
+        {
+          "n": "Brainiac Bounce",
+          "k": "Q",
+          "sec": "Either form",
+          "cd": "Ultimate",
+          "g": [
+            "dash",
+            "slow"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Brainiac Bounce",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Reflexive Rubber",
+          "k": "Shift",
+          "cd": "12 s"
+        },
+        {
+          "n": "Distended Grip",
+          "k": "RMB",
+          "cd": "6 s"
+        },
+        {
+          "n": "Flexible Elongation",
+          "k": "E",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Elastic Strength",
+          "k": "Passive",
+          "cd": "fills to 100"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Fantastic Amplifier",
+          "p": "Rocket Raccoon"
+        },
+        {
+          "n": "Clobberin' Research Dept.",
+          "p": "The Thing"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Reflexive Rubber",
+            "I",
+            "up to 4.3 s",
+            ""
+          ],
+          [
+            "Brainiac Bounce (ult)",
+            "U",
+            "until the final slam",
+            "still shootable"
+          ],
+          [
+            "Inflated form",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "STRETCHPUNCH": "1e3ed0",
+        "DISTENDEDGRIP": "6c9c6d",
+        "FLEXIBLEELONGATION": "8b1788",
+        "REFLEXIVERUBBER": "7feed8",
+        "BRAINIACBOUNCE": "bffbb1",
+        "ELASTICSTRENGTH": "96d1c0"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Winter Soldier": {
+      "id": "1041",
+      "slug": "winter-soldier",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Roterstern",
+          "k": "LMB",
+          "cd": "3 rounds",
+          "g": []
+        },
+        {
+          "n": "Ceaseless Charge",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Bionic Hook",
+          "k": "RMB",
+          "cd": "15 s",
+          "g": [
+            "stun",
+            "hook",
+            "pull"
+          ]
+        },
+        {
+          "n": "Trooper's Fist",
+          "k": "Shift",
+          "cd": "10 s",
+          "g": [
+            "launch",
+            "dash",
+            "grab"
+          ]
+        },
+        {
+          "n": "Tainted Voltage",
+          "k": "E",
+          "cd": "2 charges, 6 s each",
+          "g": [
+            "slow"
+          ]
+        },
+        {
+          "n": "Kraken Impact",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "dash",
+            "execute"
+          ]
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "30 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Burst Spike",
+          "k": "C",
+          "sec": "With Timeless Veterans equipped",
+          "cd": "12 s",
+          "x": [
+            "12 m",
+            "85 damage",
+            "1.5 s"
+          ],
+          "g": [
+            "knockback",
+            "heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Kraken Impact",
+        "g": [],
+        "stop": [
+          "stun"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Bionic Hook",
+          "k": "RMB",
+          "cd": "15 s"
+        },
+        {
+          "n": "Trooper's Fist",
+          "k": "Shift",
+          "cd": "10 s"
+        },
+        {
+          "n": "Tainted Voltage",
+          "k": "E",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Kraken Impact",
+          "k": "Q",
+          "cd": "Ultimate"
+        },
+        {
+          "n": "Burst Spike (if Timeless Veterans)",
+          "k": "C",
+          "cd": "12 s"
+        }
+      ],
+      "stopped": [
+        "hook",
+        "barrier",
+        "shield",
+        "stun",
+        "sleep",
+        "freeze"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Expert Instinct",
+          "p": "Elsa Bloodstone"
+        },
+        {
+          "n": "Timeless Veterans",
+          "p": "The Punisher"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Kraken Impact (ult)",
+            "U",
+            "cast until 0.25 s after landing",
+            "still takes damage"
+          ],
+          [
+            "Trooper's Fist / Bionic Hook charge / Tainted Voltage",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "ROTERSTERN": "68d0b8",
+        "KRAKENIMPACT": "3b0d58",
+        "TROOPERSFIST": "799f8d",
+        "TAINTEDVOLTAGE": "d9f295",
+        "BIONICHOOK": "42ca30",
+        "CEASELESSCHARGE": "e85c65"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Peni Parker": {
+      "id": "1042",
+      "slug": "peni-parker",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Cyber-Web Cluster",
+          "k": "LMB",
+          "cd": "No reload, 4 shots/s",
+          "g": []
+        },
+        {
+          "n": "Cyber-Web Snare",
+          "k": "RMB",
+          "cd": "2 charges, 3 s each",
+          "g": [
+            "slow",
+            "root"
+          ]
+        },
+        {
+          "n": "Bionic Spider-Nest",
+          "k": "Shift",
+          "cd": "15 s, longer the more damage it took",
+          "g": [
+            "heal",
+            "slow"
+          ]
+        },
+        {
+          "n": "Arachno-Mine",
+          "k": "E",
+          "cd": "4 charges, 4 s each",
+          "g": []
+        },
+        {
+          "n": "Cyber-Bond",
+          "k": "F",
+          "cd": "3 s, starts when she lets go",
+          "g": []
+        },
+        {
+          "n": "Spider-Sweeper",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "launch"
+          ]
+        },
+        {
+          "n": "Wall Crawl",
+          "k": "Passive",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Spider-Sweeper",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Cyber-Web Snare",
+          "k": "RMB",
+          "cd": "2 charges, 3 s each"
+        },
+        {
+          "n": "Cyber-Bond",
+          "k": "F",
+          "cd": "3 s"
+        },
+        {
+          "n": "Bionic Spider-Nest",
+          "k": "Shift",
+          "cd": "up to 15 s"
+        },
+        {
+          "n": "Arachno-Mine",
+          "k": "E",
+          "cd": "4 charges, 4 s each"
+        },
+        {
+          "n": "Vibranium Mech (if equipped)",
+          "k": "C",
+          "cd": "15 s"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook",
+        "knockback",
+        "slow"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Rocket Network",
+          "p": "Rocket Raccoon"
+        },
+        {
+          "n": "Vibranium Mech",
+          "p": "Black Panther"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Spider-Sweeper (ult)",
+            "O",
+            "",
+            "also mid-zip"
+          ]
+        ]
+      },
+      "fp": {
+        "CYBERWEBCLUSTER": "e90ac6",
+        "SPIDERSWEEPER": "d17a68",
+        "BIONICSPIDERNEST": "9aa627",
+        "ARACHNOMINE": "274fc1",
+        "CYBERBOND": "a89b36",
+        "WALLCRAWL": "d97a5d",
+        "CYBERWEBSNARE": "ceaaa7"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Star-Lord": {
+      "id": "1043",
+      "slug": "star-lord",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Element Guns",
+          "k": "LMB",
+          "cd": "50 rounds",
+          "g": []
+        },
+        {
+          "n": "Reload",
+          "k": "R",
+          "cd": "1.6 s",
+          "x": [
+            "1.6 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Stellar Shift",
+          "k": "RMB",
+          "cd": "2 charges, 5 s each",
+          "g": [
+            "invulnerable"
+          ]
+        },
+        {
+          "n": "Rocket Propulsion",
+          "k": "Shift",
+          "cd": "Fuel bar",
+          "g": []
+        },
+        {
+          "n": "Blaster Barrage",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "damage reduction"
+          ]
+        },
+        {
+          "n": "Galactic Legend",
+          "k": "Q",
+          "sec": "Ultimate",
+          "cd": "Ultimate",
+          "g": [
+            "flight",
+            "barrier"
+          ]
+        },
+        {
+          "n": "Galactic Legend Attack",
+          "k": "LMB",
+          "sec": "Ultimate",
+          "cd": "50 rounds",
+          "x": [
+            "6.5 damage per bullet",
+            "25 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "30 damage"
+          ],
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Galactic Legend",
+        "g": [],
+        "stop": [
+          "barrier"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Stellar Shift",
+          "k": "RMB",
+          "cd": "2 charges, 5 s each"
+        },
+        {
+          "n": "Rocket Propulsion",
+          "k": "Shift",
+          "cd": "6 s of fuel"
+        },
+        {
+          "n": "Blaster Barrage",
+          "k": "E",
+          "cd": "12 s"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Flora Munitions",
+          "p": "Groot"
+        },
+        {
+          "n": "Star-Soul",
+          "p": "Adam Warlock"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Stellar Shift",
+            "I",
+            "0.37 s",
+            ""
+          ],
+          [
+            "Galactic Legend (ult)",
+            "?",
+            "",
+            "wiki: Unstoppable; the official page doesn't say"
+          ],
+          [
+            "Rocket Propulsion / Blaster Barrage",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "ELEMENTGUNS": "9fc648",
+        "GALACTICLEGEND": "e5556c",
+        "ROCKETPROPULSION": "26299c",
+        "BLASTERBARRAGE": "35cd38",
+        "STELLARSHIFT": "754bfa"
+      },
+      "ccfp": "1d2896acd0"
+    },
+    "Blade": {
+      "id": "1044",
+      "slug": "blade",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Hunter's Shotgun",
+          "k": "LMB",
+          "sec": "Gun stance",
+          "cd": "8 shells",
+          "g": []
+        },
+        {
+          "n": "Reload",
+          "k": "R",
+          "sec": "Gun stance",
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "sec": "Gun stance",
+          "x": [
+            "30 damage",
+            "2.5 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Daywalker Dash, gun form",
+          "k": "Shift",
+          "s": [
+            "DAYWALKER DASH"
+          ],
+          "sec": "Gun stance",
+          "cd": "2 charges, 8 s each",
+          "g": [
+            "launch",
+            "dash",
+            "slow"
+          ]
+        },
+        {
+          "n": "Bloodline Awakening",
+          "k": "E",
+          "sec": "Sword stance (E)",
+          "cd": "Toggle, 1 s cooldown",
+          "g": [
+            "heal",
+            "bonus HP",
+            "anti-heal"
+          ]
+        },
+        {
+          "n": "Ancestral Sword",
+          "k": "LMB",
+          "sec": "Sword stance (E)",
+          "g": []
+        },
+        {
+          "n": "Spinning Slash (Whirlwind)",
+          "k": "Passive",
+          "sec": "Sword stance (E)",
+          "x": [
+            "16 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Daywalker Dash, sword form",
+          "k": "Shift",
+          "s": [
+            "DAYWALKER DASH"
+          ],
+          "sec": "Sword stance (E)",
+          "cd": "2 charges, 8 s each",
+          "g": [
+            "launch",
+            "dash",
+            "heal",
+            "anti-heal"
+          ]
+        },
+        {
+          "n": "Scarlet Shroud",
+          "k": "RMB",
+          "sec": "Either stance",
+          "cd": "3 s after he drops it",
+          "g": [
+            "unstoppable",
+            "dash"
+          ]
+        },
+        {
+          "n": "Thousand-Fold Slash",
+          "k": "Q",
+          "sec": "Either stance",
+          "cd": "Ultimate",
+          "g": [
+            "dash",
+            "anti-heal",
+            "heal",
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Switch Weapon",
+          "k": "1 / 2",
+          "sec": "Either stance",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Thousand-Fold Slash",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Scarlet Shroud",
+          "k": "RMB",
+          "cd": "3 s after he drops it"
+        },
+        {
+          "n": "Daywalker Dash",
+          "k": "Shift",
+          "cd": "2 charges, 8 s each"
+        },
+        {
+          "n": "Bloodline Awakening",
+          "k": "E",
+          "cd": "Stance, 1 s toggle"
+        },
+        {
+          "n": "Thousand-Fold Slash",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "anti-heal",
+        "shield",
+        "freeze",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Bleed for Battle",
+          "p": "Captain America"
+        },
+        {
+          "n": "Blade of Khonshu",
+          "p": "Moon Knight"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Scarlet Shroud",
+            "U",
+            "first 1 s",
+            ""
+          ],
+          [
+            "Thousand-Fold Slash (ult)",
+            "U",
+            "0.6 s once the dash starts",
+            ""
+          ]
+        ],
+        "n": "Outside those two windows you can CC him in either stance."
+      },
+      "fp": {
+        "ANCESTRALSWORD": "d4c0d5",
+        "HUNTERSSHOTGUN": "7133dc",
+        "SCARLETSHROUD": "95439f",
+        "BLOODLINEAWAKENING": "74195a",
+        "DAYWALKERDASH": "e2ea8b",
+        "THOUSANDFOLDSLASH": "5b6443"
+      },
+      "ccfp": "e4d4baabe1"
+    },
+    "Namor": {
+      "id": "1045",
+      "slug": "namor",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Trident Of Neptune",
+          "k": "LMB",
+          "cd": "no reload",
+          "g": []
+        },
+        {
+          "n": "Wrath Of The Seven Seas",
+          "k": "RMB",
+          "cd": "6 s",
+          "g": []
+        },
+        {
+          "n": "Blessing Of The Deep",
+          "k": "Shift",
+          "cd": "20 s",
+          "g": [
+            "cleanse"
+          ]
+        },
+        {
+          "n": "Tide Fall",
+          "k": "Space",
+          "g": []
+        },
+        {
+          "n": "Aquatic Dominion",
+          "k": "E",
+          "cd": "2 charges, 10 s each",
+          "g": []
+        },
+        {
+          "n": "Horn Of Proteus",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "root"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Horn of Proteus",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Blessing Of The Deep",
+          "k": "Shift",
+          "cd": "20 s"
+        },
+        {
+          "n": "Wrath Of The Seven Seas",
+          "k": "RMB",
+          "cd": "6 s"
+        },
+        {
+          "n": "Aquatic Dominion",
+          "k": "E",
+          "cd": "2 charges, 10 s each"
+        },
+        {
+          "n": "Horn Of Proteus",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Chilling Charisma",
+          "p": "Luna Snow"
+        },
+        {
+          "n": "Gamma Monstro",
+          "p": "Hulk"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Blessing of the Deep",
+            "I",
+            "up to 3 s",
+            "also cleanses"
+          ],
+          [
+            "Horn of Proteus (ult)",
+            "O",
+            "cast",
+            ""
+          ]
+        ],
+        "n": "His squids can't be CC'd."
+      },
+      "fp": {
+        "TRIDENTOFNEPTUNE": "0ce8d5",
+        "HORNOFPROTEUS": "676572",
+        "BLESSINGOFTHEDEEP": "a33c5a",
+        "AQUATICDOMINION": "8a87f3",
+        "WRATHOFTHESEVENSEAS": "ac6832"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Adam Warlock": {
+      "id": "1046",
+      "slug": "adam-warlock",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Quantum Magic",
+          "k": "LMB",
+          "cd": "15 rounds",
+          "g": []
+        },
+        {
+          "n": "Cosmic Cluster",
+          "k": "RMB",
+          "cd": "1 round each",
+          "g": []
+        },
+        {
+          "n": "Avatar Life Stream",
+          "k": "E",
+          "cd": "2 charges, 6 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Soul Bond",
+          "k": "Shift",
+          "cd": "40 s",
+          "g": [
+            "heal",
+            "flight"
+          ]
+        },
+        {
+          "n": "Soaring Surge",
+          "k": "F",
+          "cd": "2 s",
+          "x": [
+            "4 s",
+            "1 s"
+          ],
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "Karmic Revival",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "invulnerable",
+            "heal",
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Regenerative Cocoon",
+          "k": "Passive",
+          "cd": "105 s",
+          "g": [
+            "invulnerable",
+            "flight"
+          ]
+        },
+        {
+          "n": "Free Flight",
+          "k": "Passive",
+          "g": [
+            "flight"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Karmic Revival",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Soul Bond",
+          "k": "Shift",
+          "cd": "40 s (6 s up)"
+        },
+        {
+          "n": "Avatar Life Stream",
+          "k": "E",
+          "cd": "2 charges, 6 s each"
+        },
+        {
+          "n": "Regenerative Cocoon",
+          "k": "Passive",
+          "cd": "105 s"
+        },
+        {
+          "n": "Karmic Revival",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Flawless Design",
+          "p": "Ultron"
+        },
+        {
+          "n": "Cosmic Cyclone",
+          "p": "Storm"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Karmic Revival (ult)",
+            "U",
+            "2 s wind-up",
+            "also takes 20% less damage"
+          ],
+          [
+            "Regenerative Cocoon / soul form",
+            "I",
+            "while in it + 1 s after hatching",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "QUANTUMMAGIC": "09875f",
+        "KARMICREVIVAL": "775847",
+        "SOULBOND": "6dc98a",
+        "AVATARLIFESTREAM": "db66ba",
+        "COSMICCLUSTER": "fb614e",
+        "REGENERATIVECOCOON": "a78925"
+      },
+      "ccfp": "98201d6992"
+    },
+    "Jeff the Land Shark": {
+      "id": "1047",
+      "slug": "jeff-the-land-shark",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Joyful Splash",
+          "k": "LMB",
+          "cd": "100 rounds",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Aqua Burst",
+          "k": "RMB",
+          "cd": "3 charges, 3.3 s each",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Healing Bubble",
+          "k": "E",
+          "cd": "3 charges, 6 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Hide And Seek",
+          "k": "Shift",
+          "cd": "Dive meter: 6 s, refills in 8 s",
+          "g": [
+            "unstoppable",
+            "heal"
+          ]
+        },
+        {
+          "n": "It's Jeff!",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "grab"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "It's Jeff!",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Hide And Seek",
+          "k": "Shift",
+          "cd": "6 s dive, 8 s refill"
+        },
+        {
+          "n": "Aqua Burst",
+          "k": "RMB",
+          "cd": "3 charges, 3.3 s each"
+        },
+        {
+          "n": "Healing Bubble",
+          "k": "E",
+          "cd": "3 charges, 6 s each"
+        },
+        {
+          "n": "It's Jeff!",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Guardian of the Deep",
+          "p": "Venom"
+        },
+        {
+          "n": "Mr. Pool's Interdimensional Toy Box",
+          "p": "Deadpool"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Hide and Seek (underground)",
+            "U",
+            "while underground",
+            "still takes damage"
+          ],
+          [
+            "It's Jeff! (ult)",
+            "I",
+            "0.77 s after cast to 1.2 s after landing",
+            ""
+          ],
+          [
+            "It's Jeff! (ult) carry",
+            "U",
+            "up to 6 s until he spits",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "JOYFULSPLASH": "d8cde9",
+        "AQUABURST": "8ca343",
+        "ITSJEFF": "bd80cb",
+        "HIDEANDSEEK": "ed7892",
+        "HEALINGBUBBLE": "cfaab5",
+        "OBLIVIOUSCUTENESS": "0d13f3"
+      },
+      "ccfp": "80c9cb0cc2"
+    },
+    "Psylocke": {
+      "id": "1048",
+      "slug": "psylocke",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Psionic Blades",
+          "k": "V",
+          "x": [
+            "30 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Psionic Crossbow",
+          "k": "LMB",
+          "cd": "16 rounds",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Wing Shurikens",
+          "k": "RMB",
+          "cd": "8 s from the recall",
+          "g": [
+            "bonus HP",
+            "dash"
+          ]
+        },
+        {
+          "n": "Psi-Blade Dash",
+          "k": "Shift",
+          "cd": "2 charges, 12 s each",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Psychic Stealth",
+          "k": "E",
+          "cd": "15 s",
+          "g": [
+            "invisible"
+          ]
+        },
+        {
+          "n": "Dance Of The Butterfly",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Dance of the Butterfly",
+        "g": [],
+        "stop": [
+          "stun"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Psi-Blade Dash",
+          "k": "Shift",
+          "cd": "2 charges, 12 s each"
+        },
+        {
+          "n": "Psychic Stealth",
+          "k": "E",
+          "cd": "15 s"
+        },
+        {
+          "n": "Wing Shurikens",
+          "k": "RMB",
+          "cd": "8 s from the recall"
+        },
+        {
+          "n": "Dance Of The Butterfly",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Mental Projection",
+          "p": "Emma Frost"
+        },
+        {
+          "n": "Light & Dark Darts",
+          "p": "Cloak & Dagger"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Dance of the Butterfly (ult)",
+            "O",
+            "0.8 s wind-up",
+            "stun her here"
+          ],
+          [
+            "Dance of the Butterfly (ult)",
+            "I",
+            "4 s of slashing",
+            ""
+          ],
+          [
+            "Psi-Blade Dash / Psychic Stealth / Wing Shurikens",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "PSIONICCROSSBOW": "ac381b",
+        "DANCEOFTHEBUTTERFLY": "e4208e",
+        "PSIBLADEDASH": "e79da0",
+        "PSYCHICSTEALTH": "572afb",
+        "WINGSHURIKENS": "bdcfe7"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Wolverine": {
+      "id": "1049",
+      "slug": "wolverine",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Savage Claw",
+          "k": "LMB",
+          "sec": "Buttons",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Berserk Claw",
+          "k": "LMB",
+          "sec": "Buttons",
+          "cd": "5 s after a leap",
+          "x": [
+            "5 s",
+            "8 damage",
+            "1%",
+            "3.5%"
+          ],
+          "g": [
+            "dash",
+            "heal"
+          ]
+        },
+        {
+          "n": "Vicious Rampage",
+          "k": "RMB",
+          "sec": "Buttons",
+          "cd": "3 s",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Undying Animal",
+          "k": "E",
+          "sec": "Buttons",
+          "cd": "16 s",
+          "g": []
+        },
+        {
+          "n": "Feral Leap",
+          "k": "Shift",
+          "sec": "Buttons",
+          "cd": "15 s",
+          "g": [
+            "dash",
+            "grab"
+          ]
+        },
+        {
+          "n": "Last Stand",
+          "k": "Q",
+          "sec": "Buttons",
+          "cd": "Ultimate",
+          "g": [
+            "launch",
+            "grab",
+            "heal"
+          ]
+        },
+        {
+          "n": "Berserker Rage",
+          "k": "Passive",
+          "sec": "Passives",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Adamantium Claws",
+          "k": "Passive",
+          "sec": "Passives",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Regenerative Healing Factor",
+          "k": "Passive",
+          "sec": "Passives",
+          "cd": "90 s",
+          "g": [
+            "cleanse",
+            "heal"
+          ]
+        },
+        {
+          "n": "Kinetic Claws",
+          "k": "LMB",
+          "sec": "While Blast Slash is on",
+          "g": []
+        },
+        {
+          "n": "Spinning Claw",
+          "k": "RMB",
+          "sec": "While Blast Slash is on",
+          "cd": "3 s",
+          "x": [
+            "1.5 s",
+            "4.5 m",
+            "5 damage"
+          ],
+          "g": [
+            "heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Last Stand",
+        "g": [],
+        "stop": [
+          "stun"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Feral Leap",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Undying Animal",
+          "k": "E",
+          "cd": "16 s"
+        },
+        {
+          "n": "Regenerative Healing Factor",
+          "k": "Passive",
+          "cd": "90 s"
+        },
+        {
+          "n": "Vicious Rampage",
+          "k": "RMB",
+          "cd": "3 s"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "grab",
+        "knockback",
+        "stun",
+        "slow"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Pair of Threes",
+          "p": "Gambit"
+        },
+        {
+          "n": "Blast Slash",
+          "p": "Cyclops"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Last Stand (ult)",
+            "U",
+            "whole ult",
+            "still takes full damage; focus him"
+          ],
+          [
+            "Feral Leap",
+            "?",
+            "",
+            "wiki: Unstoppable; the official page doesn't say"
+          ],
+          [
+            "Vicious Rampage / Undying Animal",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "SAVAGECLAW": "af5beb",
+        "LASTSTAND": "5dc6f6",
+        "FERALLEAP": "ff9f92",
+        "UNDYINGANIMAL": "2ec3df",
+        "VICIOUSRAMPAGE": "296660",
+        "REGENERATIVEHEALINGFACTOR": "f8c965",
+        "BERSERKERRAGE": "c51d74"
+      },
+      "ccfp": "360558ed3c"
+    },
+    "Invisible Woman": {
+      "id": "1050",
+      "slug": "invisible-woman",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Covert Advance",
+          "k": "Passive",
+          "g": [
+            "invisible",
+            "heal"
+          ]
+        },
+        {
+          "n": "Agile Strike",
+          "k": "V",
+          "x": [
+            "50 damage"
+          ],
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Veiled Step",
+          "k": "Space",
+          "cd": "8 s",
+          "g": [
+            "invisible"
+          ]
+        },
+        {
+          "n": "Orb Projection",
+          "k": "LMB",
+          "cd": "10 rounds",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Psychic Surge",
+          "k": "R",
+          "x": [
+            "0.84 s"
+          ],
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Guardian Shield",
+          "k": "RMB",
+          "cd": "5 s",
+          "g": [
+            "shield",
+            "slow",
+            "heal"
+          ]
+        },
+        {
+          "n": "Recall / Defensive Shell",
+          "k": "F",
+          "cd": "3 s recall, 5 s shell",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Psionic Vortex",
+          "k": "Shift",
+          "cd": "12 s",
+          "g": [
+            "pull",
+            "slow"
+          ]
+        },
+        {
+          "n": "Force Physics",
+          "k": "E",
+          "cd": "10 s",
+          "g": [
+            "knockback",
+            "pull"
+          ]
+        },
+        {
+          "n": "Invisible Boundary",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "slow"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Invisible Boundary",
+        "g": [],
+        "stop": [
+          "slow"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Veiled Step",
+          "k": "Space",
+          "cd": "8 s"
+        },
+        {
+          "n": "Force Physics",
+          "k": "E",
+          "cd": "10 s"
+        },
+        {
+          "n": "Guardian Shield",
+          "k": "RMB",
+          "cd": "5 s"
+        },
+        {
+          "n": "Invisible Boundary",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield"
+      ],
+      "unreliable": [
+        "stun",
+        "knockback",
+        "slow"
+      ],
+      "team": [
+        {
+          "n": "United Siblings",
+          "p": "Human Torch"
+        },
+        {
+          "n": "First Family",
+          "p": "Mister Fantastic"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Invisible Boundary (ult)",
+            "O",
+            "cast",
+            "stun, hook or launch her any time"
+          ]
+        ]
+      },
+      "fp": {
+        "ORBPROJECTION": "e2e0ed",
+        "GUARDIANSHIELD": "a0cf4c",
+        "PSIONICVORTEX": "883234",
+        "FORCEPHYSICS": "1ebe8a",
+        "INVISIBLEBOUNDARY": "2c30fd",
+        "COVERTADVANCE": "31a749",
+        "VEILEDSTEP": "f81100"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "The Thing": {
+      "id": "1051",
+      "slug": "the-thing",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Unyielding Will",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Rocky Jab",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Stone Haymaker",
+          "k": "RMB",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Yancy Street Charge",
+          "k": "Shift",
+          "cd": "12 s",
+          "g": [
+            "launch",
+            "unstoppable",
+            "heal"
+          ]
+        },
+        {
+          "n": "Embattled Leap",
+          "k": "E",
+          "cd": "2 charges, 10 s each",
+          "g": [
+            "damage reduction",
+            "dash"
+          ]
+        },
+        {
+          "n": "Battle Blitz",
+          "k": "F",
+          "cd": "shares Embattled Leap's charges",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Clobberin' Time",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "stun",
+            "launch"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Clobberin’ Time",
+        "g": [
+          "launch",
+          "stun"
+        ],
+        "stop": [
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Yancy Street Charge",
+          "k": "Shift",
+          "cd": "12 s"
+        },
+        {
+          "n": "Leap / Blitz",
+          "k": "E / F",
+          "cd": "2 charges, 10 s each"
+        },
+        {
+          "n": "Unbreakable Forces",
+          "k": "C",
+          "cd": "15 s"
+        },
+        {
+          "n": "Clobberin' Time",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "freeze",
+        "root"
+      ],
+      "unreliable": [
+        "grab",
+        "knockback"
+      ],
+      "team": [
+        {
+          "n": "Unbreakable Forces",
+          "p": "Invisible Woman"
+        },
+        {
+          "n": "Two-in-One",
+          "p": "Human Torch"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Passive",
+            "P",
+            "always",
+            "knock-ups, knockbacks, grabs and pulls never work; stuns, freezes, roots and slows do"
+          ],
+          [
+            "Yancy Street Charge",
+            "U",
+            "up to 5 s",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "ROCKYJAB": "1bb756",
+        "STONEHAYMAKER": "642b3e",
+        "YANCYSTREETCHARGE": "4031f8",
+        "EMBATTLEDLEAP": "c58449",
+        "BATTLEBLITZ": "7e87c0",
+        "CLOBBERINTIME": "b5e06b",
+        "UNYIELDINGWILL": "f17e61"
+      },
+      "ccfp": "b704554a16"
+    },
+    "Iron Fist": {
+      "id": "1052",
+      "slug": "iron-fist",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Jeet Kune Do",
+          "k": "LMB",
+          "sec": "Buttons",
+          "g": [
+            "launch",
+            "dash"
+          ]
+        },
+        {
+          "n": "Dragon's Defense",
+          "k": "RMB",
+          "sec": "Buttons",
+          "cd": "15 s",
+          "g": [
+            "heal",
+            "damage reduction"
+          ]
+        },
+        {
+          "n": "Yat Jee Chung Kuen",
+          "k": "LMB",
+          "sec": "Buttons",
+          "cd": "5 s window",
+          "g": [
+            "dash",
+            "heal"
+          ]
+        },
+        {
+          "n": "Harmony Recovery",
+          "k": "E",
+          "sec": "Buttons",
+          "cd": "12 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "K'un-Lun Kick",
+          "k": "Shift",
+          "sec": "Buttons",
+          "cd": "10 s",
+          "g": [
+            "launch",
+            "dash",
+            "heal"
+          ]
+        },
+        {
+          "n": "Crane Leap",
+          "k": "Space",
+          "sec": "Buttons",
+          "cd": "3 charges",
+          "g": []
+        },
+        {
+          "n": "Living Chi",
+          "k": "Q",
+          "sec": "Buttons",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Wall Runner",
+          "k": "Passive",
+          "sec": "Passives",
+          "g": []
+        },
+        {
+          "n": "Chi Absorption",
+          "k": "Passive",
+          "sec": "Passives",
+          "g": [
+            "heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Living Chi",
+        "g": [],
+        "stop": [
+          "stun",
+          "hook"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Dragon's Defense",
+          "k": "RMB",
+          "cd": "15 s"
+        },
+        {
+          "n": "K'un-Lun Kick",
+          "k": "Shift",
+          "cd": "10 s"
+        },
+        {
+          "n": "Harmony Recovery",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Uppercut (Iron & Stone)",
+          "k": "C",
+          "cd": "12 s"
+        }
+      ],
+      "stopped": [
+        "grab",
+        "root",
+        "stun",
+        "sleep",
+        "hook",
+        "knockback"
+      ],
+      "unreliable": [
+        "shield"
+      ],
+      "team": [
+        {
+          "n": "Kumiho Palm",
+          "p": "White Fox"
+        },
+        {
+          "n": "Iron & Stone",
+          "p": "The Thing"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Dragon's Defense",
+            "I",
+            "up to 1.2 s",
+            ""
+          ],
+          [
+            "K'un-Lun Kick / Yat Jee Chung Kuen lunge",
+            "P",
+            "mid-dash",
+            "can't be launched"
+          ],
+          [
+            "Living Chi (ult)",
+            "O",
+            "",
+            "no immunity of its own"
+          ]
+        ]
+      },
+      "fp": {
+        "JEETKUNEDO": "672574",
+        "YATJEECHUNGKUEN": "bdb80c",
+        "LIVINGCHI": "5c697a",
+        "KUNLUNKICK": "f21c1b",
+        "HARMONYRECOVERY": "3a301e",
+        "CRANELEAP": "14dc1b",
+        "DRAGONSDEFENSE": "5a3d99",
+        "WALLRUNNER": "df76d3",
+        "CHIABSORPTION": "62c113"
+      },
+      "ccfp": "f5cbcf1f7a"
+    },
+    "Emma Frost": {
+      "id": "1053",
+      "slug": "emma-frost",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Telepathic Pulse",
+          "k": "LMB",
+          "sec": "Normal form",
+          "cd": "70 rounds",
+          "g": []
+        },
+        {
+          "n": "Psionic Surge",
+          "k": "V",
+          "sec": "Normal form",
+          "x": [
+            "30 damage",
+            "0.74 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Mind's Aegis",
+          "k": "RMB",
+          "sec": "Normal form",
+          "cd": "1 s, 4 s if broken",
+          "g": [
+            "barrier"
+          ]
+        },
+        {
+          "n": "Retract Psionic Barrier",
+          "k": "F",
+          "sec": "Normal form",
+          "g": [
+            "barrier"
+          ]
+        },
+        {
+          "n": "Psychic Spear",
+          "k": "E",
+          "sec": "Normal form",
+          "cd": "6 s",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Diamond Form",
+          "k": "Shift",
+          "sec": "Normal form",
+          "cd": "15 s",
+          "g": [
+            "grab",
+            "unstoppable",
+            "damage reduction"
+          ]
+        },
+        {
+          "n": "Faceted Fury",
+          "k": "LMB",
+          "sec": "Diamond Form",
+          "g": []
+        },
+        {
+          "n": "Crystal Kick",
+          "k": "RMB",
+          "sec": "Diamond Form",
+          "cd": "2 s",
+          "g": [
+            "knockback"
+          ]
+        },
+        {
+          "n": "Carbon Crush",
+          "k": "E",
+          "sec": "Diamond Form",
+          "cd": "6 s",
+          "g": [
+            "dash",
+            "stun",
+            "grab"
+          ]
+        },
+        {
+          "n": "Psionic Seduction",
+          "k": "Q",
+          "sec": "Ultimate",
+          "cd": "Ultimate",
+          "g": [
+            "barrier",
+            "pull",
+            "stun"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Psionic Seduction",
+        "g": [],
+        "stop": [
+          "barrier"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Diamond Form",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Carbon Crush",
+          "k": "E (in the form)",
+          "cd": "6 s"
+        },
+        {
+          "n": "Mind's Aegis",
+          "k": "RMB",
+          "cd": "1 s, 4 s if broken"
+        },
+        {
+          "n": "Psychic Spear",
+          "k": "E",
+          "cd": "6 s"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "stun",
+        "grab"
+      ],
+      "unreliable": [
+        "hook"
+      ],
+      "team": [
+        {
+          "n": "Iced Out Diamond",
+          "p": "Luna Snow"
+        },
+        {
+          "n": "Spirit Breaker",
+          "p": "Mantis"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Diamond Form",
+            "U",
+            "up to 8 s + 0.2 s",
+            "also 25% damage reduction"
+          ],
+          [
+            "Psionic Seduction (ult)",
+            "U",
+            "6 s after the cast",
+            "also 25% damage reduction"
+          ]
+        ]
+      },
+      "fp": {
+        "TELEPATHICPULSE": "99eb1d",
+        "MINDSAEGIS": "339357",
+        "PSYCHICSPEAR": "9a871e",
+        "DIAMONDFORM": "43785d",
+        "FACETEDFURY": "06ac4e",
+        "CRYSTALKICK": "8ccf72",
+        "CARBONCRUSH": "1bbf8e",
+        "PSIONICSEDUCTION": "6cb79a"
+      },
+      "ccfp": "3a3dfd8da7"
+    },
+    "Phoenix": {
+      "id": "1054",
+      "slug": "phoenix",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Cosmic Flames",
+          "k": "LMB",
+          "cd": "12 rounds",
+          "g": []
+        },
+        {
+          "n": "Sparks",
+          "k": "Passive",
+          "x": [
+            "40 damage",
+            "4 s",
+            "25 HP",
+            "5 s"
+          ],
+          "g": [
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Psionic Detonation",
+          "k": "RMB",
+          "cd": "10 s",
+          "g": [
+            "stun",
+            "slow"
+          ]
+        },
+        {
+          "n": "Telepathic Illusion",
+          "k": "Shift",
+          "cd": "12 s",
+          "g": [
+            "invulnerable",
+            "dash"
+          ]
+        },
+        {
+          "n": "Dark Ascent",
+          "k": "E",
+          "cd": "1 s cooldown, 3 s of flight",
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "Phoenix's Punishment",
+          "k": "V",
+          "x": [
+            "4 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Endsong Inferno",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "shield",
+            "heal",
+            "invulnerable"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Endsong Inferno",
+        "g": [],
+        "stop": [
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Telepathic Illusion",
+          "k": "Shift",
+          "cd": "12 s"
+        },
+        {
+          "n": "Dark Ascent",
+          "k": "E",
+          "cd": "3 s of flight, 10 s refill"
+        },
+        {
+          "n": "Psionic Detonation",
+          "k": "RMB",
+          "cd": "10 s"
+        },
+        {
+          "n": "Endsong Inferno",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [],
+      "unreliable": [
+        "barrier",
+        "shield",
+        "stun",
+        "slow"
+      ],
+      "team": [
+        {
+          "n": "Circle of Life",
+          "p": "Hela"
+        },
+        {
+          "n": "Telekinetic Beatdown",
+          "p": "Rogue"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Telepathic Illusion",
+            "I",
+            "about 0.2 s",
+            ""
+          ],
+          [
+            "Endsong Inferno (ult)",
+            "I",
+            "until she returns",
+            "only the 500 HP Firebird takes damage: shoot it down to cancel the landing, or get outside its 10 m circle. If it lands right below you, being more than 10 m up avoids the 150-damage blast, though the wider 50-damage shockwave can still clip you"
+          ]
+        ]
+      },
+      "fp": {
+        "COSMICFLAMES": "abc9f1",
+        "PSIONICDETONATION": "7e5f78",
+        "DARKASCENT": "8c2352",
+        "TELEPATHICILLUSION": "9016a1",
+        "ENDSONGINFERNO": "56afed"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Daredevil": {
+      "id": "1055",
+      "slug": "daredevil",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Demon's Rage",
+          "k": "Passive",
+          "sec": "Fury and passives",
+          "g": []
+        },
+        {
+          "n": "Radar Sense",
+          "k": "Passive",
+          "sec": "Fury and passives",
+          "cd": "3 s pulse",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Blind Ascent",
+          "k": "Passive",
+          "sec": "Fury and passives",
+          "g": []
+        },
+        {
+          "n": "Justice Jab",
+          "k": "LMB",
+          "sec": "Base kit",
+          "g": []
+        },
+        {
+          "n": "Devil Strike",
+          "k": "V",
+          "sec": "Base kit",
+          "x": [
+            "25 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Righteous Cross",
+          "k": "LMB",
+          "sec": "Base kit",
+          "cd": "After certain abilities",
+          "g": []
+        },
+        {
+          "n": "Objection!",
+          "k": "RMB",
+          "sec": "Base kit",
+          "cd": "12 s",
+          "g": []
+        },
+        {
+          "n": "Devil's Latch",
+          "k": "Shift",
+          "sec": "Base kit",
+          "cd": "12 s",
+          "g": [
+            "pull"
+          ]
+        },
+        {
+          "n": "Sonic Pursuit",
+          "k": "F",
+          "sec": "Base kit",
+          "cd": "1.5 s",
+          "g": []
+        },
+        {
+          "n": "Demon Assault",
+          "k": "F",
+          "sec": "Base kit",
+          "cd": "15 s",
+          "x": [
+            "12 m",
+            "20 damage",
+            "1 s"
+          ],
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Infernal Fury",
+          "k": "E",
+          "sec": "E: the Fury moves",
+          "cd": "60 Fury",
+          "g": []
+        },
+        {
+          "n": "Devil's Chain",
+          "k": "E, LMB",
+          "sec": "E: the Fury moves",
+          "cd": "60 Fury",
+          "x": [
+            "7 m",
+            "40 damage",
+            "25 damage",
+            "70%"
+          ],
+          "g": [
+            "dash",
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Devil's Throw",
+          "k": "E, RMB",
+          "sec": "E: the Fury moves",
+          "cd": "60 Fury",
+          "x": [
+            "25 damage",
+            "8 m"
+          ],
+          "g": [
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Let The Devil Out",
+          "k": "Q",
+          "sec": "Ultimate",
+          "cd": "Ultimate",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Let the Devil Out",
+        "g": [],
+        "stop": [
+          "stun"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Objection!",
+          "k": "RMB",
+          "cd": "12 s"
+        },
+        {
+          "n": "Devil's Latch",
+          "k": "Shift",
+          "cd": "12 s"
+        },
+        {
+          "n": "Demon Assault",
+          "k": "F",
+          "cd": "15 s"
+        },
+        {
+          "n": "Fury meter",
+          "k": "E",
+          "cd": "60 of 90"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "root"
+      ],
+      "unreliable": [
+        "hook"
+      ],
+      "team": [
+        {
+          "n": "Devilish Affair",
+          "p": "Black Widow"
+        },
+        {
+          "n": "Comprehensive Defense",
+          "p": "Iron Fist"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Objection!",
+            "P",
+            "1.2 s",
+            "frontal barrier only; hit his back or sides"
+          ],
+          [
+            "Let the Devil Out (ult)",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "JUSTICEJAB": "0a246a",
+        "RIGHTEOUSCROSS": "8ee609",
+        "OBJECTION": "ac8dd4",
+        "DEVILSLATCH": "7bea5e",
+        "INFERNALFURY": "43c331",
+        "SONICPURSUIT": "61a6f4",
+        "RADARSENSE": "63fd69",
+        "BLINDASCENT": "04c5db",
+        "LETTHEDEVILOUT": "20e9f2"
+      },
+      "ccfp": "28905473cb"
+    },
+    "Angela": {
+      "id": "1056",
+      "slug": "angela",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Seraphic Soar and Glide",
+          "k": "Passive",
+          "s": [
+            "SERAPHIC SOAR"
+          ],
+          "sec": "In the air (spear)",
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "Spear of Ichors",
+          "k": "LMB",
+          "sec": "In the air (spear)",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Angel's Smite",
+          "k": "V",
+          "sec": "In the air (spear)",
+          "x": [
+            "30 damage",
+            "4 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Assassin's Charge",
+          "k": "Shift",
+          "sec": "In the air (spear)",
+          "cd": "4 s cooldown, runs on a 100-point bar",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Divine Judgement",
+          "k": "E",
+          "sec": "In the air (spear)",
+          "cd": "12 s, counted from when she takes off again",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Axes of Ichors",
+          "k": "LMB",
+          "sec": "On the ground (axes)",
+          "g": []
+        },
+        {
+          "n": "Wingblade Ascent",
+          "k": "E",
+          "sec": "On the ground (axes)",
+          "g": []
+        },
+        {
+          "n": "Shielded Stance",
+          "k": "RMB",
+          "sec": "Either form",
+          "cd": "1 s after lowering, 4 s if broken",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Heven's Retribution",
+          "k": "Q",
+          "sec": "Either form",
+          "cd": "Ultimate",
+          "g": [
+            "slow",
+            "dash",
+            "root"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Heven’s Retribution",
+        "g": [
+          "dash"
+        ],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Assassin's Charge",
+          "k": "Shift",
+          "cd": "100-point bar, refills 12.5/s"
+        },
+        {
+          "n": "Shielded Stance",
+          "k": "RMB",
+          "cd": "350 HP, 1 s lockout"
+        },
+        {
+          "n": "Divine Judgement",
+          "k": "E",
+          "cd": "12 s, starting when she takes off"
+        },
+        {
+          "n": "Heven's Retribution",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "sleep",
+        "freeze",
+        "hook",
+        "shield"
+      ],
+      "unreliable": [
+        "launch",
+        "knockback"
+      ],
+      "team": [
+        {
+          "n": "Odin's Unacknowledged",
+          "p": "Loki"
+        },
+        {
+          "n": "Asgardians of the Galaxy",
+          "p": "Star-Lord"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Seraphic Soar and Glide",
+            "P",
+            "while gliding",
+            "launches and knockbacks fail; stuns, pulls, slows and grounding still land"
+          ],
+          [
+            "Assassin's Charge",
+            "P",
+            "during the charge",
+            "launches and knockbacks fail; stuns still land"
+          ]
+        ]
+      },
+      "fp": {
+        "SPEAROFICHORS": "c5490a",
+        "AXESOFICHORS": "a71243",
+        "SHIELDEDSTANCE": "dfcd85",
+        "SERAPHICSOAR": "7b4e45",
+        "DIVINEJUDGEMENT": "f56e98",
+        "WINGBLADEASCENT": "f6573b",
+        "ASSASSINSCHARGE": "17920f",
+        "HEVENSRETRIBUTION": "3f2eee"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Deadpool": {
+      "id": "1057",
+      "slug": "deadpool-duelist",
+      "roles": [
+        "Duelist",
+        "Vanguard",
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Upgrade!",
+          "k": "F",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Photo-Taking (selfie)",
+          "k": "F",
+          "x": [
+            "2.3 s"
+          ],
+          "g": [
+            "invulnerable"
+          ]
+        },
+        {
+          "n": "Healing Factor",
+          "k": "Passive",
+          "cd": "45 s (30 s Strategist)",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Maximum Flair",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Slice And Dice! / Lock And Load!",
+          "k": "Shift",
+          "g": []
+        },
+        {
+          "n": "Deadpool On Air",
+          "k": "Passive",
+          "x": [
+            "3 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Dual Desert Eagles",
+          "k": "LMB",
+          "s": [
+            "DUAL DESERT EAGLES - DUELIST"
+          ],
+          "sec": "As Duelist (275 HP)",
+          "cd": "30 rounds",
+          "g": []
+        },
+        {
+          "n": "Kick@$$ Katana",
+          "k": "LMB",
+          "s": [
+            "KICK@$$ KATANA - DUELIST"
+          ],
+          "sec": "As Duelist (275 HP)",
+          "g": []
+        },
+        {
+          "n": "Headshot!",
+          "k": "RMB (pistols)",
+          "s": [
+            "HEADSHOT! - DUELIST"
+          ],
+          "sec": "As Duelist (275 HP)",
+          "cd": "10 s",
+          "g": []
+        },
+        {
+          "n": "Hazardous Hijinks",
+          "k": "RMB (katanas)",
+          "s": [
+            "HAZARDOUS HIJINKS - DUELIST"
+          ],
+          "sec": "As Duelist (275 HP)",
+          "cd": "2 charges, 10 s each",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Bunny Hop",
+          "k": "Space",
+          "sec": "As Duelist (275 HP)",
+          "cd": "about 6 s",
+          "g": [
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "Deadpool In Your Area",
+          "k": "E",
+          "s": [
+            "DEADPOOL IN YOUR AREA - DUELIST"
+          ],
+          "sec": "As Duelist (275 HP)",
+          "cd": "12 s",
+          "g": []
+        },
+        {
+          "n": "Skill Issue",
+          "k": "Q (pistols)",
+          "sec": "As Duelist (275 HP)",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Pop Quiz!",
+          "k": "Q (katanas)",
+          "sec": "As Duelist (275 HP)",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Dual Desert Eagles",
+          "k": "LMB",
+          "s": [
+            "DUAL DESERT EAGLES - VANGUARD"
+          ],
+          "sec": "As Vanguard (500 HP)",
+          "cd": "30 rounds",
+          "g": []
+        },
+        {
+          "n": "Kick@$$ Katana",
+          "k": "LMB",
+          "s": [
+            "KICK@$$ KATANA - VANGUARD"
+          ],
+          "sec": "As Vanguard (500 HP)",
+          "g": []
+        },
+        {
+          "n": "Magical Unicorn Shield!",
+          "k": "RMB (pistols)",
+          "sec": "As Vanguard (500 HP)",
+          "cd": "12 s",
+          "g": [
+            "shield"
+          ]
+        },
+        {
+          "n": "Hazardous Hijinks",
+          "k": "RMB (katanas)",
+          "s": [
+            "HAZARDOUS HIJINKS - VANGUARD"
+          ],
+          "sec": "As Vanguard (500 HP)",
+          "cd": "1 charge, 10 s",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Bunny Bounce",
+          "k": "Space",
+          "sec": "As Vanguard (500 HP)",
+          "cd": "about 6 s",
+          "g": []
+        },
+        {
+          "n": "Deadpool In Your Area",
+          "k": "E",
+          "s": [
+            "DEADPOOL IN YOUR AREA - VANGUARD"
+          ],
+          "sec": "As Vanguard (500 HP)",
+          "cd": "12 s",
+          "g": []
+        },
+        {
+          "n": "The Ban Hammer",
+          "k": "Q (pistols)",
+          "sec": "As Vanguard (500 HP)",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "bonus HP"
+          ]
+        },
+        {
+          "n": "The Big Test",
+          "k": "Q (katanas)",
+          "sec": "As Vanguard (500 HP)",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "bonus HP",
+            "dash"
+          ]
+        },
+        {
+          "n": "Dual Desert Eagles",
+          "k": "LMB",
+          "s": [
+            "DUAL DESERT EAGLES - STRATEGIST"
+          ],
+          "sec": "As Strategist (275 HP)",
+          "cd": "30 rounds",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Kick@$$ Katana",
+          "k": "LMB",
+          "s": [
+            "KICK@$$ KATANA - STRATEGIST"
+          ],
+          "sec": "As Strategist (275 HP)",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Bouncing Bobblehead",
+          "k": "RMB (pistols)",
+          "s": [
+            "BOUNCING BOBBLEHEAD - STRATEGIST"
+          ],
+          "sec": "As Strategist (275 HP)",
+          "cd": "8 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Healing Hijinks",
+          "k": "RMB (katanas)",
+          "s": [
+            "HEALING HIJINKS - STRATEGIST"
+          ],
+          "sec": "As Strategist (275 HP)",
+          "cd": "2 charges, 10 s each",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Healing Hop",
+          "k": "Space",
+          "sec": "As Strategist (275 HP)",
+          "cd": "about 6 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Deadpool In Your Area",
+          "k": "E",
+          "s": [
+            "DEADPOOL IN YOUR AREA - STRATEGIST"
+          ],
+          "sec": "As Strategist (275 HP)",
+          "cd": "10 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Pwnage Pound",
+          "k": "Q (pistols)",
+          "sec": "As Strategist (275 HP)",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "burst"
+          ]
+        },
+        {
+          "n": "Final Exam",
+          "k": "Q (katanas)",
+          "sec": "As Strategist (275 HP)",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Skill Issue / Pop Quiz!",
+        "s": [
+          "SKILL ISSUE",
+          "POP QUIZ!"
+        ],
+        "g": [
+          "heal"
+        ],
+        "stop": [
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Healing Factor",
+          "k": "Passive",
+          "cd": "45 s (30 s Strategist)"
+        },
+        {
+          "n": "Hazardous Hijinks",
+          "k": "RMB, katanas",
+          "cd": "2 charges, 10 s each"
+        },
+        {
+          "n": "Deadpool In Your Area",
+          "k": "E",
+          "cd": "12 s (10 s Strategist)"
+        },
+        {
+          "n": "Magical Unicorn Shield!",
+          "k": "RMB, pistols (Vanguard)",
+          "cd": "12 s"
+        },
+        {
+          "n": "Either ult",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "freeze",
+        "shield",
+        "barrier",
+        "hook"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Gumbo Chimichangas",
+          "p": "Gambit"
+        },
+        {
+          "n": "Hel-Yeah, Honey",
+          "p": "Hela"
+        }
+      ],
+      "skip": [
+        "DUAL DESERT EAGLES - VANGUARD UPGRADED",
+        "KICK@$$ KATANA - VANGUARD UPGRADED",
+        "DEADPOOL IN YOUR AREA - VANGUARD UPGRADED",
+        "HAZARDOUS HIJINKS - VANGUARD UPGRADED",
+        "MAGICAL UNICORN SHIELD! - UPGRADED",
+        "THE BIG TEST - UPGRADED",
+        "THE BAN HAMMER - UPGRADED",
+        "DUAL DESERT EAGLES - DUELIST UPGRADED",
+        "KICK@$$ KATANA - DUELIST UPGRADED",
+        "DEADPOOL IN YOUR AREA - DUELIST UPGRADED",
+        "HAZARDOUS HIJINKS - DUELIST UPGRADED",
+        "HEADSHOT! - DUELIST UPGRADED",
+        "POP QUIZ! - UPGRADED",
+        "SKILL ISSUE - UPGRADED",
+        "DUAL DESERT EAGLES - STRATEGIST UPGRADED",
+        "KICK@$$ KATANA - STRATEGIST UPGRADED",
+        "DEADPOOL IN YOUR AREA - STRATEGIST UPGRADED",
+        "HEALING HIJINKS - STRATEGIST UPGRADED",
+        "BOUNCING BOBBLEHEAD - STRATEGIST UPGRADED",
+        "FINAL EXAM - UPGRADED",
+        "PWNAGE POUND - UPGRADED"
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Photo-Taking (selfie)",
+            "I",
+            "about 2.3 s after his own kill",
+            "don't waste shots or ults on it"
+          ]
+        ],
+        "n": "Healing Factor survives one lethal hit every 45 s (30 s as Strategist)."
+      },
+      "fp": {
+        "DUALDESERTEAGLESVANGUARD": "0135ff",
+        "THEBANHAMMER": "ddcbfe",
+        "MAGICALUNICORNSHIELD": "94d155",
+        "BUNNYBOUNCE": "adb89c",
+        "HEALINGFACTOR": "410a71",
+        "MAXIMUMFLAIR": "f0fff4",
+        "UPGRADE": "12dc8c",
+        "DEADPOOLINYOURAREAVANGUARD": "b17e1b",
+        "KICKKATANAVANGUARD": "7cd997",
+        "THEBIGTEST": "2656e3",
+        "HAZARDOUSHIJINKSVANGUARD": "bcfb00",
+        "DUALDESERTEAGLESVANGUARDUPGRADED": "01fb77",
+        "KICKKATANAVANGUARDUPGRADED": "c2f52e",
+        "DEADPOOLINYOURAREAVANGUARDUPGRADED": "d4ead2",
+        "HAZARDOUSHIJINKSVANGUARDUPGRADED": "885ddc",
+        "MAGICALUNICORNSHIELDUPGRADED": "9a8451",
+        "THEBIGTESTUPGRADED": "980eba",
+        "THEBANHAMMERUPGRADED": "2dca8e",
+        "DUALDESERTEAGLESDUELIST": "5ebcc1",
+        "SKILLISSUE": "bca2d4",
+        "HEADSHOTDUELIST": "718354",
+        "BUNNYHOP": "5e6141",
+        "DEADPOOLINYOURAREADUELIST": "1bb9d0",
+        "KICKKATANADUELIST": "079429",
+        "POPQUIZ": "430569",
+        "HAZARDOUSHIJINKSDUELIST": "885ddc",
+        "DUALDESERTEAGLESDUELISTUPGRADED": "096c06",
+        "KICKKATANADUELISTUPGRADED": "9e034b",
+        "DEADPOOLINYOURAREADUELISTUPGRADED": "7beeba",
+        "HAZARDOUSHIJINKSDUELISTUPGRADED": "f52731",
+        "HEADSHOTDUELISTUPGRADED": "c2dfea",
+        "POPQUIZUPGRADED": "94d491",
+        "SKILLISSUEUPGRADED": "b6a8f0",
+        "DUALDESERTEAGLESSTRATEGIST": "3d4454",
+        "PWNAGEPOUND": "e185c5",
+        "BOUNCINGBOBBLEHEADSTRATEGIST": "2d0dca",
+        "HEALINGHOP": "8a46d1",
+        "DEADPOOLINYOURAREASTRATEGIST": "9518ca",
+        "KICKKATANASTRATEGIST": "79cee7",
+        "FINALEXAM": "ef5472",
+        "HEALINGHIJINKSSTRATEGIST": "1845a6",
+        "DUALDESERTEAGLESSTRATEGISTUPGRADED": "35b2b2",
+        "KICKKATANASTRATEGISTUPGRADED": "066ca0",
+        "DEADPOOLINYOURAREASTRATEGISTUPGRADED": "835b61",
+        "HEALINGHIJINKSSTRATEGISTUPGRADED": "c3c0a9",
+        "BOUNCINGBOBBLEHEADSTRATEGISTUPGRADED": "4324d4",
+        "FINALEXAMUPGRADED": "499435",
+        "PWNAGEPOUNDUPGRADED": "013baf"
+      },
+      "ccfp": "0aa78328bf"
+    },
+    "Gambit": {
+      "id": "1058",
+      "slug": "gambit",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Kinetic Cards",
+          "k": "LMB",
+          "sec": "Weapons",
+          "cd": "7 volleys (21 ammo)",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Street Staff Arts",
+          "k": "V",
+          "sec": "Weapons",
+          "x": [
+            "30 damage"
+          ],
+          "g": []
+        },
+        {
+          "n": "Hand Reorder",
+          "k": "R",
+          "sec": "Weapons",
+          "x": [
+            "0.86 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Cajun Charge",
+          "k": "Shift",
+          "sec": "Movement",
+          "cd": "2 charges, 12.5 s each",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Big Easy Impact",
+          "k": "RMB",
+          "sec": "Movement",
+          "cd": "Costs 1 Bash charge",
+          "x": [
+            "25 damage",
+            "15 HP",
+            "20 m"
+          ],
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Bayou Bash",
+          "k": "RMB",
+          "sec": "Movement",
+          "cd": "2 charges, 8 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Healing Hearts",
+          "k": "E",
+          "sec": "Sleight of Hand: Hearts deck",
+          "cd": "1 stack",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Bridge Boost",
+          "k": "E",
+          "sec": "Sleight of Hand: Hearts deck",
+          "cd": "1 more stack",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Purifying Pick-Up",
+          "k": "F",
+          "sec": "Sleight of Hand: Hearts deck",
+          "cd": "1 more stack",
+          "g": [
+            "cleanse",
+            "heal",
+            "burst"
+          ]
+        },
+        {
+          "n": "Breaking Spades",
+          "k": "F",
+          "sec": "Sleight of Hand: Spades deck",
+          "cd": "1 stack",
+          "g": []
+        },
+        {
+          "n": "Explosive Trick",
+          "k": "F",
+          "sec": "Sleight of Hand: Spades deck",
+          "cd": "1 more stack",
+          "g": [
+            "heal",
+            "anti-heal"
+          ]
+        },
+        {
+          "n": "Bidding Barrage",
+          "k": "E",
+          "sec": "Sleight of Hand: Spades deck",
+          "cd": "1 more stack",
+          "g": [
+            "launch"
+          ]
+        },
+        {
+          "n": "Ragin' Royal Flush",
+          "k": "Q",
+          "sec": "Ultimate and passive",
+          "cd": "Ultimate",
+          "g": [
+            "cleanse",
+            "heal"
+          ]
+        },
+        {
+          "n": "Ace Of Aces",
+          "k": "Passive",
+          "sec": "Ultimate and passive",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Ragin' Royal Flush",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Cajun Charge",
+          "k": "Shift",
+          "cd": "2 charges, 12.5 s each"
+        },
+        {
+          "n": "Bayou Bash",
+          "k": "RMB",
+          "cd": "2 charges, 8 s each"
+        },
+        {
+          "n": "Sleight of Hand",
+          "k": "E / F",
+          "cd": "4 stacks, 7 s each"
+        },
+        {
+          "n": "Ragin' Royal Flush",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Favorable Odds",
+          "p": "Magneto"
+        },
+        {
+          "n": "Sparkling Staff",
+          "p": "Jubilee"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": []
+      },
+      "fp": {
+        "KINETICCARDS": "9c6991",
+        "RAGINROYALFLUSH": "9abcfc",
+        "CAJUNCHARGE": "4788be",
+        "HEALINGHEARTS": "9c1ca6",
+        "BREAKINGSPADES": "17f386",
+        "BAYOUBASH": "252f1b",
+        "BRIDGEBOOST": "948f26",
+        "PURIFYINGPICKUP": "7d5628",
+        "EXPLOSIVETRICK": "4295e8",
+        "BIDDINGBARRAGE": "fc5bba"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Elsa Bloodstone": {
+      "id": "1059",
+      "slug": "elsa-bloodstone",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Double-Barrel Blaster",
+          "k": "LMB",
+          "sec": "Guns",
+          "cd": "12 shells, 6 clicks",
+          "g": []
+        },
+        {
+          "n": "Monster-Piercer",
+          "k": "LMB",
+          "sec": "Guns",
+          "cd": "1 shot per dash",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Inherited Instinct",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Ruthless Pursuit",
+          "k": "E",
+          "sec": "Dashes",
+          "cd": "8 s",
+          "g": [
+            "heal",
+            "dash",
+            "launch"
+          ]
+        },
+        {
+          "n": "Follow Up",
+          "k": "E",
+          "sec": "Dashes",
+          "cd": "within 5 s of Ruthless Pursuit",
+          "x": [
+            "5 s",
+            "30 damage"
+          ],
+          "g": [
+            "slow",
+            "heal"
+          ]
+        },
+        {
+          "n": "Helix Advance",
+          "k": "Shift",
+          "sec": "Dashes",
+          "cd": "11 s, 2 s less per Instinct bar",
+          "g": [
+            "dash",
+            "heal"
+          ]
+        },
+        {
+          "n": "Living Bullet",
+          "k": "RMB",
+          "sec": "Guns",
+          "cd": "8 s",
+          "g": [
+            "shield",
+            "heal"
+          ]
+        },
+        {
+          "n": "Smoky Snare",
+          "k": "F",
+          "sec": "Trap",
+          "cd": "12 s, or 15 s with Prehistoric Trap and no Devil Dinosaur",
+          "g": [
+            "root"
+          ]
+        },
+        {
+          "n": "Snare dash",
+          "k": "F",
+          "sec": "Trap",
+          "cd": "2 s window",
+          "x": [
+            "2 s",
+            "30 m"
+          ],
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Apex Predator",
+          "k": "Q",
+          "sec": "Ultimate",
+          "cd": "Ultimate",
+          "g": [
+            "grab"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Apex Predator",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Helix Advance",
+          "k": "Shift",
+          "cd": "11 s, 5 s at 3 bars"
+        },
+        {
+          "n": "Ruthless Pursuit",
+          "k": "E",
+          "cd": "8 s"
+        },
+        {
+          "n": "Smoky Snare",
+          "k": "F",
+          "cd": "12 s or 15 s"
+        },
+        {
+          "n": "Apex Predator",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "hook",
+        "grab"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Prehistoric Trap",
+          "p": "Devil Dinosaur"
+        },
+        {
+          "n": "Loudmouth Mercs",
+          "p": "Deadpool"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Apex Predator (ult)",
+            "O",
+            "",
+            "Elsa can be CC'd; only the beast can't"
+          ]
+        ]
+      },
+      "fp": {
+        "DOUBLEBARRELBLASTER": "8b87b2",
+        "MONSTERPIERCER": "ff85d4",
+        "INHERITEDINSTINCT": "a7185e",
+        "RUTHLESSPURSUIT": "84d05f",
+        "HELIXADVANCE": "447c4b",
+        "LIVINGBULLET": "38a74d",
+        "SMOKYSNARE": "aff73b",
+        "APEXPREDATOR": "976cce"
+      },
+      "ccfp": "3df53789b6"
+    },
+    "White Fox": {
+      "id": "1060",
+      "slug": "white-fox",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Yeowoo Guseul",
+          "k": "LMB",
+          "sec": "Normal form",
+          "cd": "15 marbles",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Ancestral Force",
+          "k": "Passive",
+          "sec": "Normal form",
+          "g": []
+        },
+        {
+          "n": "Spectral Surge",
+          "k": "RMB",
+          "sec": "Normal form",
+          "cd": "6 s and a tail",
+          "g": [
+            "heal",
+            "pull"
+          ]
+        },
+        {
+          "n": "Spirit Sanctuary",
+          "k": "Shift",
+          "sec": "Normal form",
+          "cd": "15 s",
+          "g": [
+            "dash",
+            "heal",
+            "burst",
+            "invulnerable"
+          ]
+        },
+        {
+          "n": "Fox Form Awakening",
+          "k": "E",
+          "sec": "Normal form",
+          "cd": "12 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Claw Strike",
+          "k": "LMB",
+          "sec": "Fox Form (after E)",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Tail Sweep",
+          "k": "RMB",
+          "sec": "Fox Form (after E)",
+          "cd": "3 s",
+          "g": [
+            "launch",
+            "heal"
+          ]
+        },
+        {
+          "n": "Predatory Pounce",
+          "k": "Shift",
+          "sec": "Fox Form (after E)",
+          "cd": "4 s",
+          "g": [
+            "dash",
+            "slow",
+            "knockback"
+          ]
+        },
+        {
+          "n": "Kumiho Unleashed",
+          "k": "Q",
+          "sec": "Ultimate (after Q)",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "invulnerable"
+          ]
+        },
+        {
+          "n": "Ninefold Slam",
+          "k": "LMB",
+          "sec": "Ultimate (after Q)",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Blessed By The Nine",
+          "k": "RMB",
+          "sec": "Ultimate (after Q)",
+          "cd": "2 s",
+          "g": [
+            "unstoppable",
+            "heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Kumiho Unleashed",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Spirit Sanctuary",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Spectral Surge",
+          "k": "RMB",
+          "cd": "6 s and a tail"
+        },
+        {
+          "n": "Fox Form Awakening",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Spirit tails",
+          "k": "Passive",
+          "cd": "A tail per 10 s"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "stun",
+        "hook"
+      ],
+      "unreliable": [
+        "grab",
+        "launch",
+        "knockback"
+      ],
+      "team": [
+        {
+          "n": "Lucky Loan",
+          "p": "Black Cat"
+        },
+        {
+          "n": "Psionic Fox",
+          "p": "Psylocke"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Spirit Sanctuary",
+            "I",
+            "0.3 s",
+            ""
+          ],
+          [
+            "Kumiho Unleashed (ult)",
+            "I",
+            "first 0.4 s",
+            "cleanses her when it ends"
+          ]
+        ],
+        "n": "Allies hit by Blessed By The Nine are Unstoppable for 3 s."
+      },
+      "fp": {
+        "YEOWOOGUSEUL": "e01e08",
+        "CLAWSTRIKE": "a7987b",
+        "SPECTRALSURGE": "02ba72",
+        "FOXFORMAWAKENING": "fcad15",
+        "SPIRITSANCTUARY": "40d882",
+        "TAILSWEEP": "8e6cb0",
+        "PREDATORYPOUNCE": "43d180",
+        "KUMIHOUNLEASHED": "98f9ca",
+        "NINEFOLDSLAM": "7e3834",
+        "BLESSEDBYTHENINE": "0f3973"
+      },
+      "ccfp": "40e47a7ea6"
+    },
+    "Black Cat": {
+      "id": "1061",
+      "slug": "black-cat",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Feline Fury",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Fortune's Favor",
+          "k": "RMB",
+          "sec": "Stance (hold RMB)",
+          "g": []
+        },
+        {
+          "n": "Claw Whip",
+          "k": "LMB",
+          "sec": "Stance (hold RMB)",
+          "cd": "150 Fortune",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Phantom Pursuit",
+          "k": "E",
+          "sec": "Stance (hold RMB)",
+          "cd": "250 Fortune, 2 s cooldown",
+          "g": [
+            "dash",
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Turn of Fortune",
+          "k": "E",
+          "cd": "5 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Cat's Cradle",
+          "k": "Shift",
+          "cd": "8 s",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Gilded Deal",
+          "k": "F",
+          "sec": "Shop (hold F)",
+          "g": []
+        },
+        {
+          "n": "Helm of Hades",
+          "k": "F",
+          "sec": "Shop (hold F)",
+          "cd": "200 Fortune",
+          "g": [
+            "invisible"
+          ]
+        },
+        {
+          "n": "Faltine Flame Orb",
+          "k": "F",
+          "sec": "Shop (hold F)",
+          "cd": "200 Fortune",
+          "g": []
+        },
+        {
+          "n": "Chernobog's Crystal",
+          "k": "F",
+          "sec": "Shop (hold F)",
+          "cd": "200 Fortune",
+          "g": [
+            "cleanse",
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Ring of Zona",
+          "k": "F",
+          "sec": "Shop (hold F)",
+          "cd": "300 Fortune",
+          "g": []
+        },
+        {
+          "n": "Hypno-Fish",
+          "k": "F",
+          "sec": "Shop (hold F)",
+          "cd": "200 Fortune",
+          "g": []
+        },
+        {
+          "n": "Tablet of Destinies",
+          "k": "F",
+          "sec": "Shop (hold F)",
+          "cd": "100 Fortune",
+          "g": []
+        },
+        {
+          "n": "Calling Card",
+          "k": "Q",
+          "sec": "Ultimate (three presses)",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Prowl",
+          "k": "Q",
+          "sec": "Ultimate (three presses)",
+          "x": [
+            "40 m"
+          ],
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Slash",
+          "k": "Q",
+          "sec": "Ultimate (three presses)",
+          "x": [
+            "70 damage"
+          ],
+          "g": [
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Thieving Grace",
+          "k": "Space",
+          "sec": "Movement",
+          "g": []
+        },
+        {
+          "n": "Stealthy Catwalk",
+          "k": "Passive",
+          "sec": "Movement",
+          "g": []
+        },
+        {
+          "n": "Sticky Paws",
+          "k": "Passive",
+          "sec": "Passives",
+          "g": []
+        },
+        {
+          "n": "Gift of Gold",
+          "k": "Passive",
+          "sec": "Passives",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Calling Card",
+        "g": [],
+        "stop": [
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Phantom Pursuit",
+          "k": "RMB + E",
+          "cd": "250 Fortune, 2 s cooldown"
+        },
+        {
+          "n": "Cat's Cradle",
+          "k": "Shift",
+          "cd": "8 s"
+        },
+        {
+          "n": "Turn of Fortune",
+          "k": "E",
+          "cd": "5 s"
+        },
+        {
+          "n": "Helm of Hades",
+          "k": "F",
+          "cd": "200 Fortune"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook"
+      ],
+      "unreliable": [
+        "barrier",
+        "shield",
+        "knockback"
+      ],
+      "team": [
+        {
+          "n": "Binding Ties",
+          "p": "Spider-Man"
+        },
+        {
+          "n": "Feline Alliance",
+          "p": "Black Panther"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Phantom Pursuit",
+            "U",
+            "about 0.9 s",
+            "also takes half damage"
+          ],
+          [
+            "Slash",
+            "U",
+            "during the slash",
+            ""
+          ],
+          [
+            "Chernobog's Crystal",
+            "U",
+            "0.2 s",
+            "also cleanses CC on her"
+          ]
+        ]
+      },
+      "fp": {
+        "FELINEFURY": "1feb87",
+        "CALLINGCARD": "2a8913",
+        "CATSCRADLE": "9a7130",
+        "TURNOFFORTUNE": "4df216",
+        "THIEVINGGRACE": "bd53c3",
+        "FORTUNESFAVOR": "d5f0d5",
+        "STEALTHYCATWALK": "bd53c3",
+        "MALKINMISFORTUNE": "dd4aa8",
+        "CLAWWHIP": "971cf3",
+        "PHANTOMPURSUIT": "5fb225",
+        "GILDEDDEAL": "b9939d",
+        "TABLETOFDESTINIES": "59e62a",
+        "HELMOFHADES": "c9d07c",
+        "FALTINEFLAMEORB": "b8abbe",
+        "CHERNOBOGSCRYSTAL": "45bcd5",
+        "RINGOFZONA": "9ed2b0",
+        "HYPNOFISH": "874907",
+        "STICKYPAWS": "0b3ef8"
+      },
+      "ccfp": "6581c0348e"
+    },
+    "Devil Dinosaur": {
+      "id": "1062",
+      "slug": "devil-dinosaur",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Prehistoric Plating",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Apex Advantage",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Primal Bite",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Tail Swipe",
+          "k": "V",
+          "x": [
+            "30 damage",
+            "3 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Impact Beam",
+          "k": "RMB",
+          "cd": "100 energy",
+          "g": []
+        },
+        {
+          "n": "Frenzied Feast",
+          "k": "F",
+          "cd": "8 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Savage Predation",
+          "k": "Shift",
+          "cd": "10 s (4 s in his ultimate)",
+          "g": [
+            "dash",
+            "grab",
+            "launch"
+          ]
+        },
+        {
+          "n": "Buddy Barrier",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "barrier"
+          ]
+        },
+        {
+          "n": "Devil-Beast Rampage",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "launch",
+            "heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Devil-Beast Rampage",
+        "g": [],
+        "stop": [
+          "grab"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Savage Predation",
+          "k": "Shift",
+          "cd": "10 s (4 s in ult)"
+        },
+        {
+          "n": "Buddy Barrier",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Frenzied Feast",
+          "k": "F",
+          "cd": "8 s (1 s in ult)"
+        },
+        {
+          "n": "Impact Beam",
+          "k": "RMB",
+          "cd": "3.4 s fire, 8 s refill"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "barrier",
+        "shield"
+      ],
+      "unreliable": [
+        "launch",
+        "knockback"
+      ],
+      "team": [
+        {
+          "n": "Primal Punishment",
+          "p": "The Punisher"
+        },
+        {
+          "n": "Surf & Turf",
+          "p": "Jeff the Land Shark"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Passive",
+            "P",
+            "always",
+            "knock-ups, knockbacks and displacement never work; stuns still do"
+          ]
+        ]
+      },
+      "fp": {
+        "PRIMALBITE": "d21573",
+        "IMPACTBEAM": "ae02b9",
+        "BUDDYBARRIER": "b7a6f9",
+        "SAVAGEPREDATION": "6846d8",
+        "FRENZIEDFEAST": "a1ed6f",
+        "PREHISTORICPLATING": "fd19b0",
+        "APEXADVANTAGE": "18e212",
+        "DEVILBEASTRAMPAGE": "19fe40"
+      },
+      "ccfp": "72312800ba"
+    },
+    "Cyclops": {
+      "id": "1063",
+      "slug": "cyclops",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Optic Blast",
+          "k": "LMB",
+          "cd": "8 rounds",
+          "g": [
+            "burst"
+          ]
+        },
+        {
+          "n": "Concussive Beam",
+          "k": "RMB",
+          "cd": "Resource bar, about 6 s when full",
+          "g": []
+        },
+        {
+          "n": "Kinetic Hover",
+          "k": "RMB",
+          "g": [
+            "flight"
+          ]
+        },
+        {
+          "n": "Ricochet Force",
+          "k": "E",
+          "cd": "2 charges, 15 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Propulsion Burst",
+          "k": "Shift",
+          "cd": "15 s",
+          "g": [
+            "slow",
+            "knockback"
+          ]
+        },
+        {
+          "n": "Optic Ascent",
+          "k": "F",
+          "cd": "15 s",
+          "g": [
+            "knockback",
+            "slow"
+          ]
+        },
+        {
+          "n": "Reload",
+          "k": "R",
+          "x": [
+            "0.96 s",
+            "1.1 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "30 damage per swing"
+          ],
+          "g": []
+        },
+        {
+          "n": "Ruby Rage",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Ruby Rage",
+        "g": [],
+        "stop": [
+          "barrier"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Propulsion Burst",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Optic Ascent",
+          "k": "F",
+          "cd": "15 s"
+        },
+        {
+          "n": "Ricochet Force",
+          "k": "E",
+          "cd": "2 charges, 15 s each"
+        },
+        {
+          "n": "Concussive Beam",
+          "k": "RMB",
+          "cd": "Resource bar, about 6 s when full"
+        }
+      ],
+      "stopped": [
+        "barrier",
+        "shield",
+        "knockback"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Slim and Red",
+          "p": "Phoenix"
+        },
+        {
+          "n": "Kinetic Kin",
+          "p": "Gambit"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Ruby Rage (ult)",
+            "O",
+            "",
+            "no immunity or damage reduction"
+          ]
+        ]
+      },
+      "fp": {
+        "OPTICBLAST": "3a5144",
+        "CONCUSSIVEBEAM": "8eb48b",
+        "RICOCHETFORCE": "739903",
+        "PROPULSIONBURST": "fd7eca",
+        "OPTICASCENT": "3829da",
+        "KINETICHOVER": "758eeb",
+        "RUBYRAGE": "eaa835"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Jubilee": {
+      "id": "1064",
+      "slug": "jubilee",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Sparkle Mark",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Energy Plasmoids",
+          "k": "LMB",
+          "cd": "48 rounds",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Blooming Ball",
+          "k": "RMB",
+          "cd": "2 charges, 12 s each",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Blooming Ball: Recall",
+          "k": "F",
+          "x": [
+            "50 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Sparking Sprint",
+          "k": "Shift",
+          "cd": "4 s",
+          "g": [
+            "heal",
+            "knockback",
+            "burst"
+          ]
+        },
+        {
+          "n": "Dazzling Detonation",
+          "k": "E",
+          "cd": "12 s",
+          "g": [
+            "heal",
+            "burst"
+          ]
+        },
+        {
+          "n": "Firework Finale",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "launch",
+            "knockback"
+          ]
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "30 damage",
+            "20 damage"
+          ],
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Firework Finale",
+        "g": [],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Sparking Sprint",
+          "k": "Shift",
+          "cd": "4 s"
+        },
+        {
+          "n": "Dazzling Detonation",
+          "k": "E",
+          "cd": "12 s"
+        },
+        {
+          "n": "Blooming Ball",
+          "k": "RMB",
+          "cd": "2 charges, 12 s each"
+        },
+        {
+          "n": "Firework Finale",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "shield",
+        "stun",
+        "sleep",
+        "hook"
+      ],
+      "unreliable": [
+        "slow"
+      ],
+      "team": [
+        {
+          "n": "Hellfire Sparks",
+          "p": "The Hood"
+        },
+        {
+          "n": "Vampiric Kin",
+          "p": "Blade"
+        }
+      ],
+      "cc": {
+        "none": true,
+        "x": [
+          [
+            "Firework Finale (ult)",
+            "O",
+            "cast and ring",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "ENERGYPLASMOIDS": "83664f",
+        "BLOOMINGBALL": "728e9f",
+        "SPARKINGSPRINT": "293693",
+        "DAZZLINGDETONATION": "a5e1f4",
+        "SPARKLEMARK": "6be686",
+        "FIREWORKFINALE": "a51a7b"
+      },
+      "ccfp": "da39a3ee5e"
+    },
+    "Rogue": {
+      "id": "1065",
+      "slug": "rogue",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Power Surge Punch",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Defensive Stance",
+          "k": "RMB",
+          "cd": "1.67 s hold, refills in 4 s",
+          "g": []
+        },
+        {
+          "n": "Southern Brawl",
+          "k": "LMB (while blocking)",
+          "cd": "6 s",
+          "g": [
+            "dash",
+            "launch"
+          ]
+        },
+        {
+          "n": "Countercharge",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Fatal Attraction",
+          "k": "Shift",
+          "cd": "10 s",
+          "g": [
+            "dash",
+            "pull"
+          ]
+        },
+        {
+          "n": "Chrono Kick Combo",
+          "k": "E",
+          "cd": "10 s",
+          "g": [
+            "launch",
+            "dash",
+            "flight"
+          ]
+        },
+        {
+          "n": "Chrono Kick Combo: Follow-Up",
+          "k": "E (in the air)",
+          "x": [
+            "12 m",
+            "30 damage",
+            "6 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Chrono Kick Combo: Ranged Attack",
+          "k": "LMB (after E)",
+          "cd": "2 kicks, 5 s to use them",
+          "x": [
+            "20 m",
+            "60 damage"
+          ],
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Ability Absorption",
+          "k": "F",
+          "cd": "25 s (20 to 40 s after a steal)",
+          "g": [
+            "grab",
+            "heal",
+            "dash",
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Heartbreaker",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "damage reduction"
+          ]
+        },
+        {
+          "n": "Hearts as One",
+          "k": "C",
+          "cd": "15 s",
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Heartbreaker",
+        "g": [],
+        "stop": [
+          "stun",
+          "hook"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Defensive Stance",
+          "k": "RMB",
+          "cd": "1.67 s hold"
+        },
+        {
+          "n": "Chrono Kick Combo",
+          "k": "E",
+          "cd": "10 s"
+        },
+        {
+          "n": "Fatal Attraction",
+          "k": "Shift",
+          "cd": "10 s"
+        },
+        {
+          "n": "Ability Absorption",
+          "k": "F",
+          "cd": "25 s (steal: 20 to 40 s)"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "sleep",
+        "grab",
+        "barrier",
+        "freeze"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Mr. & Mrs. X",
+          "p": "Gambit"
+        },
+        {
+          "n": "Explosive Entanglement",
+          "p": "Magneto"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Ability Absorption",
+            "U",
+            "about 1.1 s",
+            "still takes full damage"
+          ],
+          [
+            "Defensive Stance",
+            "O",
+            "",
+            "only 60% damage reduction"
+          ],
+          [
+            "Heartbreaker (ult) / Chrono Kick Combo",
+            "O",
+            "",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "POWERSURGEPUNCH": "ed4325",
+        "DEFENSIVESTANCE": "14b008",
+        "SOUTHERNBRAWL": "cfcc79",
+        "CHRONOKICKCOMBO": "de77c1",
+        "FATALATTRACTION": "dd4d35",
+        "ABILITYABSORPTION": "0bb131",
+        "HEARTBREAKER": "d03be6"
+      },
+      "ccfp": "cd86b0470c"
+    },
+    "The Hood": {
+      "id": "1066",
+      "slug": "the-hood",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Ruinous Pact",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Accursed Pistols",
+          "k": "LMB",
+          "cd": "40 rounds",
+          "g": []
+        },
+        {
+          "n": "Leaded Transformation",
+          "k": "LMB + RMB",
+          "cd": "Full demonic energy",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Mantle of Oblivion",
+          "k": "RMB",
+          "cd": "12 s",
+          "g": []
+        },
+        {
+          "n": "Abyssal Veil",
+          "k": "E",
+          "cd": "10 s",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Void Walk",
+          "k": "Shift",
+          "cd": "15 s",
+          "g": [
+            "invisible",
+            "invulnerable",
+            "flight"
+          ]
+        },
+        {
+          "n": "Demon Of The End",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "barrier",
+            "heal",
+            "unstoppable"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Demon of the End",
+        "g": [
+          "heal",
+          "barrier",
+          "unstoppable"
+        ],
+        "stop": [
+          "shield"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Mantle of Oblivion",
+          "k": "RMB",
+          "cd": "12 s"
+        },
+        {
+          "n": "Void Walk",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Abyssal Veil",
+          "k": "E",
+          "cd": "10 s"
+        },
+        {
+          "n": "Chaos Collision",
+          "k": "C",
+          "cd": "16 s"
+        }
+      ],
+      "stopped": [
+        "shield"
+      ],
+      "unreliable": [
+        "barrier",
+        "stun",
+        "hook"
+      ],
+      "team": [
+        {
+          "n": "Chaos Collision",
+          "p": "Scarlet Witch"
+        },
+        {
+          "n": "New Moon's Shadow",
+          "p": "Moon Knight"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Void Walk",
+            "D",
+            "1.2 s",
+            "damage-immune"
+          ],
+          [
+            "Chaos Collision",
+            "I",
+            "0.5 s wind-up (0.2 s in rifle form)",
+            "teleport wind-up"
+          ],
+          [
+            "Demon of the End (ult)",
+            "U",
+            "whole ult",
+            "can still be shot and killed"
+          ]
+        ]
+      },
+      "fp": {
+        "ACCURSEDPISTOLS": "e0df4e",
+        "LEADEDTRANSFORMATION": "bb090a",
+        "MANTLEOFOBLIVION": "43c5af",
+        "ABYSSALVEIL": "f4f51b",
+        "VOIDWALK": "7a582f",
+        "RUINOUSPACT": "79a3a4",
+        "DEMONOFTHEEND": "a07e6c"
+      },
+      "ccfp": "436887d9a4"
+    },
+    "Gorr the God Butcher": {
+      "id": "1067",
+      "slug": "gorr-the-god-butcher",
+      "roles": [
+        "Duelist"
+      ],
+      "abil": [
+        {
+          "n": "Berserker Swarm",
+          "k": "Passive",
+          "sec": "Berserkers",
+          "x": [
+            "50 HP"
+          ],
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Black Berserker",
+          "k": "E",
+          "sec": "Berserkers",
+          "cd": "2 charges, 10 s each",
+          "g": []
+        },
+        {
+          "n": "Necro-Power",
+          "k": "RMB",
+          "sec": "Berserkers",
+          "cd": "6 s",
+          "g": [
+            "slow",
+            "launch"
+          ]
+        },
+        {
+          "n": "All-Black",
+          "k": "LMB",
+          "sec": "Sword",
+          "g": []
+        },
+        {
+          "n": "Berserker Bash",
+          "k": "V",
+          "sec": "Sword",
+          "x": [
+            "25 damage",
+            "4 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Shadow Harvest",
+          "k": "F",
+          "sec": "Moves",
+          "cd": "3 s",
+          "g": [
+            "dash",
+            "heal"
+          ]
+        },
+        {
+          "n": "Living Abyss",
+          "k": "Shift",
+          "sec": "Moves",
+          "cd": "15 s",
+          "g": [
+            "invulnerable",
+            "flight",
+            "heal"
+          ]
+        },
+        {
+          "n": "Shadow Scythe (shockwave)",
+          "k": "LMB",
+          "sec": "Scythe form",
+          "cd": "One per Shadow Harvest",
+          "x": [
+            "55 damage",
+            "4 s"
+          ],
+          "g": []
+        },
+        {
+          "n": "Shadow Scythe",
+          "k": "LMB",
+          "sec": "Scythe form",
+          "cd": "4 slashes",
+          "x": [
+            "50 damage",
+            "2%",
+            "8 m",
+            "10 m"
+          ],
+          "g": []
+        },
+        {
+          "n": "Twilight Of The Gods",
+          "k": "Q",
+          "sec": "Ultimate",
+          "cd": "Ultimate",
+          "g": []
+        },
+        {
+          "n": "Annihilablade",
+          "k": "LMB",
+          "sec": "Ultimate",
+          "x": [
+            "65 damage",
+            "10%",
+            "10 m",
+            "0.6 s"
+          ],
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Twilight of the Gods",
+        "g": [],
+        "stop": [
+          "stun",
+          "knockback"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Living Abyss",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Shadow Harvest",
+          "k": "F",
+          "cd": "3 s"
+        },
+        {
+          "n": "Black Berserker",
+          "k": "E",
+          "cd": "2 charges, 10 s each"
+        },
+        {
+          "n": "Necro-Power",
+          "k": "RMB",
+          "cd": "6 s"
+        },
+        {
+          "n": "Team-up",
+          "k": "C",
+          "cd": "20 s (Ragnarök) or 15 s (Hive Mind)"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "sleep",
+        "hook",
+        "knockback"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Ragnarök",
+          "p": "Hela"
+        },
+        {
+          "n": "Hive Mind",
+          "p": "Venom"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Living Abyss",
+            "I",
+            "in flight",
+            ""
+          ],
+          [
+            "Twilight of the Gods (ult)",
+            "O",
+            "",
+            "only 50% damage reduction for 1 s"
+          ]
+        ],
+        "n": "His berserkers are Unstoppable."
+      },
+      "fp": {
+        "ALLBLACK": "d9869a",
+        "NECROPOWER": "eca982",
+        "SHADOWHARVEST": "107f96",
+        "BLACKBERSERKER": "ed10c8",
+        "LIVINGABYSS": "4efff1",
+        "SYMBIOTESWARM": "8f34dd",
+        "TWILIGHTOFTHEGODS": "e98a67"
+      },
+      "ccfp": "f2f92dae1a"
+    },
+    "Nightcrawler": {
+      "id": "1068",
+      "slug": "nightcrawler",
+      "roles": [
+        "Strategist"
+      ],
+      "abil": [
+        {
+          "n": "Crawler Cling",
+          "k": "Passive",
+          "g": []
+        },
+        {
+          "n": "Forged Brimstone",
+          "k": "LMB",
+          "cd": "21 grenades",
+          "g": [
+            "burst",
+            "heal"
+          ]
+        },
+        {
+          "n": "Three-Sword Style",
+          "k": "RMB",
+          "g": []
+        },
+        {
+          "n": "Swift Intervention",
+          "k": "Shift",
+          "cd": "2 charges, 12 s each",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Smoke Shift",
+          "k": "E",
+          "cd": "15 s",
+          "g": [
+            "launch",
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "BAMF Back",
+          "k": "E",
+          "g": [
+            "dash"
+          ]
+        },
+        {
+          "n": "Tandem Teleport",
+          "k": "F",
+          "cd": "15 s",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Phasing Finale",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal",
+            "dash"
+          ]
+        },
+        {
+          "n": "Gather Enemies",
+          "k": "Q",
+          "x": [
+            "6 s",
+            "15 m",
+            "0.3 s",
+            "10%",
+            "3 s"
+          ],
+          "g": [
+            "stun",
+            "pull",
+            "dash"
+          ]
+        },
+        {
+          "n": "Melee",
+          "k": "V",
+          "x": [
+            "15 damage",
+            "30 damage",
+            "60 damage"
+          ],
+          "g": []
+        }
+      ],
+      "ult": {
+        "n": "Phasing Finale",
+        "g": [
+          "pull"
+        ],
+        "stop": [
+          "stun"
+        ]
+      },
+      "keys": [
+        {
+          "n": "Swift Intervention",
+          "k": "Shift",
+          "cd": "2 charges, 12 s each"
+        },
+        {
+          "n": "Smoke Shift",
+          "k": "E",
+          "cd": "15 s"
+        },
+        {
+          "n": "Tandem Teleport",
+          "k": "F",
+          "cd": "15 s"
+        },
+        {
+          "n": "Phasing Finale",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "pull"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Protective Siblings",
+          "p": "Rogue"
+        },
+        {
+          "n": "Hope & Soul",
+          "p": "Magik"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Phasing Finale (ult)",
+            "I",
+            "Unstoppable 1.5 s, invincible 2 s",
+            "invincible again during Gather Enemies"
+          ],
+          [
+            "Protective Siblings",
+            "I",
+            "while vanished",
+            ""
+          ],
+          [
+            "Smoke Shift (teleport)",
+            "I",
+            "the teleport",
+            "from the wiki"
+          ],
+          [
+            "Tandem Teleport",
+            "I",
+            "the teleport",
+            "from the wiki"
+          ]
+        ]
+      },
+      "fp": {
+        "FORGEDBRIMSTONE": "42565b",
+        "THREESWORDSTYLE": "6c4c4a",
+        "SWIFTINTERVENTION": "363509",
+        "SMOKESHIFT": "c9e8c3",
+        "TANDEMTELEPORT": "971982",
+        "CRAWLERCLING": "ca90b3",
+        "PHASINGFINALE": "7cb101"
+      },
+      "ccfp": "882c949575"
+    },
+    "Dracula": {
+      "id": "1071",
+      "slug": "dracula",
+      "roles": [
+        "Vanguard"
+      ],
+      "abil": [
+        {
+          "n": "Vampiric Thirst",
+          "k": "Passive",
+          "g": [
+            "heal"
+          ]
+        },
+        {
+          "n": "Alchemical Cleave",
+          "k": "LMB",
+          "g": []
+        },
+        {
+          "n": "Crimson Surge",
+          "k": "RMB",
+          "cd": "2 charges, 8 s each",
+          "g": [
+            "pull"
+          ]
+        },
+        {
+          "n": "Phantom Cloud",
+          "k": "Shift",
+          "cd": "15 s",
+          "g": [
+            "unstoppable",
+            "flight"
+          ]
+        },
+        {
+          "n": "Scarlet Sacrament",
+          "k": "E",
+          "cd": "15 s",
+          "g": [
+            "slow"
+          ]
+        },
+        {
+          "n": "Blood Shield",
+          "k": "F",
+          "cd": "2 s",
+          "g": [
+            "shield",
+            "unstoppable"
+          ]
+        },
+        {
+          "n": "Eternal Night",
+          "k": "Q",
+          "cd": "Ultimate",
+          "g": [
+            "heal"
+          ]
+        }
+      ],
+      "ult": {
+        "n": "Eternal Night",
+        "g": [
+          "unstoppable"
+        ],
+        "stop": []
+      },
+      "keys": [
+        {
+          "n": "Crimson Surge",
+          "k": "RMB",
+          "cd": "2 charges, 8 s each"
+        },
+        {
+          "n": "Phantom Cloud",
+          "k": "Shift",
+          "cd": "15 s"
+        },
+        {
+          "n": "Scarlet Sacrament",
+          "k": "E",
+          "cd": "15 s"
+        },
+        {
+          "n": "Blood Shield",
+          "k": "F",
+          "cd": "2 s"
+        },
+        {
+          "n": "Eternal Night",
+          "k": "Q",
+          "cd": "Ultimate"
+        }
+      ],
+      "stopped": [
+        "stun",
+        "hook",
+        "shield"
+      ],
+      "unreliable": [],
+      "team": [
+        {
+          "n": "Feast of Fangs",
+          "p": "Wolverine"
+        },
+        {
+          "n": "Vampiric Verses",
+          "p": "Doctor Strange"
+        }
+      ],
+      "cc": {
+        "x": [
+          [
+            "Phantom Cloud",
+            "U",
+            "while in it",
+            "40% less damage, can't be targeted by lock-on"
+          ],
+          [
+            "Blood Shield",
+            "U",
+            "while the shield stands",
+            ""
+          ],
+          [
+            "Eternal Night (ult)",
+            "U",
+            "0.67 s on cast",
+            ""
+          ]
+        ]
+      },
+      "fp": {
+        "ALCHEMICALCLEAVE": "fd6256",
+        "CRIMSONSURGE": "b83c93",
+        "PHANTOMCLOUD": "89a741",
+        "SCARLETSACRAMENT": "17e9f5",
+        "BLOODSHIELD": "82b402",
+        "VAMPIRICTHIRST": "104add",
+        "ETERNALNIGHT": "d0c195"
+      },
+      "ccfp": "cfe4ed2dbd"
+    }
+  }
+}

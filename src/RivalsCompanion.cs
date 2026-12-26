@@ -40,7 +40,7 @@ namespace RivalsCompanion
     // ------------------------------------------------------------------ main window
     public partial class MainWindow : Window
     {
-        public const string AppVer = "3.0.2";                 // release.py bumps this
+        public const string AppVer = "3.5.0";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
@@ -147,12 +147,10 @@ namespace RivalsCompanion
             BuildShell();
             if (!string.IsNullOrEmpty(startPage)) page = startPage;
             Show(page);
-            if (RvLiveOn) Loaded += (s0, e0) => StartLiveTimer();
             TakeDrops206();   // 2.1: drop replay files or a folder on the window
             Loaded += (s0, e0) => ScanReplays206();   // 2.0.6: replay files left in the imports folder
             Loaded += (s0, e0) => StartAuto206();   // 2.0.6: the collector starts with the game, replay files are picked up (Auto206.cs)
             Loaded += (s0, e0) => StartIngestIfOn();   // v1.7 stub (src\Ingest17.cs): only with "external_ingest": true in config.json
-            Loaded += (s0, e0) => StartBridge();   // 1.5.2: browser helper (src\BrowserBridge.cs), only with live match on   // your build: watch for a match start from any tab (see SnapToMatch)
             SourceInitialized += (s, e) =>
             {
                 var hwnd = new WindowInteropHelper(this).Handle;
@@ -167,7 +165,7 @@ namespace RivalsCompanion
             {
                 if (shownByHotkey && !topmost && J.S(cfg, "hide_when_game_focused") != "False") HideToGame();
             };
-            Closing += (s, e) => { SaveState(); StopMatchAuto(); if (ingest != null) { ingest.Dispose(); ingest = null; } try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HOTKEY_ID); } catch { } };
+            Closing += (s, e) => { SaveState(); try { QuitRec303(); } catch { } StopMatchAuto(); if (ingest != null) { ingest.Dispose(); ingest = null; } try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HOTKEY_ID); } catch { } };
             PreviewKeyDown += OnKey;
             PreviewMouseUp += (s, e) => { if (e.ChangedButton == MouseButton.XButton1) { GoBack(); e.Handled = true; } };
             SetupAutoScroll(); SetupTray(); if (!SelfTest) CleanOldTrayIcons();
@@ -178,13 +176,13 @@ namespace RivalsCompanion
                 if (loadNotice != "") MessageBox.Show(loadNotice, AppName(), MessageBoxButton.OK, MessageBoxImage.Warning);
                 if (Environment.GetCommandLineArgs().Contains("--update-now")) CheckForUpdate(true, m => { if (pendingUpdate != null) UpdateNow(); });
                 var ut = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
-                ut.Tick += (s1, e1) => { ut.Interval = TimeSpan.FromHours(6); MaybeCheckForUpdate(); };
+                ut.Tick += (s1, e1) => { ut.Interval = TimeSpan.FromHours(3.1); MaybeCheckForUpdate(); };
                 ut.Start();
                 if (!(J.G(cfg, "setup_done") is bool && (bool)J.G(cfg, "setup_done"))) Dispatcher.BeginInvoke(new Action(() => ShowSetup(true)), DispatcherPriority.ApplicationIdle);
                 else if (SetupSeen() < SetupVersion) Dispatcher.BeginInvoke(new Action(ShowUpgradeSetup), DispatcherPriority.ApplicationIdle);
                 else if (TrayStart206) StartRefreshTimer();   // started with Windows: nothing pops up, What's new waits for a normal start
                 else { StartRefreshTimer(); Dispatcher.BeginInvoke(new Action(MaybeWhatsNew), DispatcherPriority.ApplicationIdle); }
-                StartMatchAuto();
+                StartMatchAuto(); StartImport303();   // one asked for before a restart (installing moves the app)
             };
             narrow = U.NarrowFor(Width, Height, scale);   // CBI 5
             var relayout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
@@ -388,6 +386,30 @@ namespace RivalsCompanion
   <Style TargetType='ToolTip'><Setter Property='Background' Value='#15181C'/><Setter Property='Foreground' Value='#F3F4F6'/><Setter Property='BorderBrush' Value='#33373E'/></Style>
 </ResourceDictionary>";
             Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(x));
+            // dropdowns in the app's own colors, in pop-ups too
+            const string drop = @"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+  <Style TargetType='ComboBox'>
+    <Setter Property='Foreground' Value='#F3F4F6'/><Setter Property='Background' Value='#15181C'/><Setter Property='BorderBrush' Value='#33373E'/><Setter Property='Padding' Value='9,4,8,4'/><Setter Property='Cursor' Value='Hand'/>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'><Grid>
+      <ToggleButton x:Name='tb' Focusable='False' ClickMode='Press' IsChecked='{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'>
+        <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border x:Name='bd' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='7'><TextBlock Text='▾' FontSize='11' Foreground='#A0A4AE' HorizontalAlignment='Right' VerticalAlignment='Center' Margin='0,0,9,0'/></Border>
+          <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='bd' Property='Background' Value='#202328'/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+      </ToggleButton>
+      <ContentPresenter IsHitTestVisible='False' Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}' Margin='{TemplateBinding Padding}' VerticalAlignment='Center' HorizontalAlignment='Left'/>
+      <FrameworkElement Width='22' HorizontalAlignment='Right'/>
+      <Popup x:Name='PART_Popup' AllowsTransparency='True' Placement='Bottom' VerticalOffset='2' Focusable='False' IsOpen='{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}'>
+        <Border Background='#15181C' BorderBrush='#33373E' BorderThickness='1' CornerRadius='8' Padding='4' MinWidth='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}'>
+          <ScrollViewer VerticalScrollBarVisibility='Auto' HorizontalScrollBarVisibility='Disabled'><ScrollViewer.Resources><Style TargetType='ScrollBar'><Setter Property='Width' Value='8'/><Setter Property='MinWidth' Value='8'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'><Track x:Name='PART_Track' IsDirectionReversed='True'><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border CornerRadius='2' Background='#33FFFFFF' Margin='3,2,1,2'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Style></ScrollViewer.Resources><ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
+        </Border></Popup></Grid>
+      <ControlTemplate.Triggers><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='tb' Property='BorderBrush' Value='#7C818B'/></Trigger><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType='ComboBoxItem'>
+    <Setter Property='Foreground' Value='#F3F4F6'/><Setter Property='Padding' Value='10,5,10,5'/>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'><Border x:Name='b' Background='Transparent' CornerRadius='5' Padding='{TemplateBinding Padding}'><ContentPresenter/></Border>
+      <ControlTemplate.Triggers><Trigger Property='IsSelected' Value='True'><Setter Property='Foreground' Value='#E9BE62'/></Trigger><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='b' Property='Background' Value='#202328'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+</ResourceDictionary>";
+            (Application.Current != null ? Application.Current.Resources : Resources).MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(drop));
         }
 
         void LoadData()
@@ -405,6 +427,7 @@ namespace RivalsCompanion
             ApplyManualProf();
             ApplyOcrProf();         // 2.0.1: a READ MY SCREEN level above the saved one (badge OCR)
             if (!SelfTest) try { AdoptTypedGames(J.A(J.G(D, "player"), "recent")); } catch (Exception ex) { HookError("typed games", ex); }   // 2.1 (Matches.cs)
+            if (!SelfTest) try { KeepWithGame303(); } catch (Exception ex) { HookError("tags with their game", ex); }   // 3.0.3 (Own303.cs)
             ScheduleSkinReminders();   // HomePage.cs: tray notice for your heroes' skins
         }
 
@@ -450,7 +473,7 @@ namespace RivalsCompanion
             };
             var name = AppName().ToUpperInvariant(); string sub = J.S(cfg, "app_tagline"); if (sub == "") sub = "RIVALS INTEL";
             var mark = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), Background = P.Hot, VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = name.Length > 0 && char.IsLetter(name[0]) ? name.Substring(0, 1) : "T", FontFamily = P.Head, FontWeight = FontWeights.Bold, FontSize = 14, Foreground = P.Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-            var logo = U.Row(mark, narrow ? null : U.T(AppName(), 15, P.Text, FontWeights.SemiBold, true));
+            var logo = U.Row(mark, narrow ? null : U.T(AppName(), 15, P.Text, FontWeights.SemiBold, true), narrow || !Beta ? null : BetaChip303());
             if (logo.Children.Count > 1) U.Kid<FrameworkElement>(logo, 1, k => k.Margin = new Thickness(10, 0, 0, 0));
             logo.Margin = new Thickness(16, 11, 16, 8); logo.VerticalAlignment = VerticalAlignment.Top;
             logo.Cursor = Cursors.Hand; logo.ToolTip = "HOME"; logo.MouseLeftButtonUp += (s, e) => { Show("home"); e.Handled = true; };
@@ -508,7 +531,7 @@ namespace RivalsCompanion
                 if (J.S(cfg, "tracker_url") != "") { items.Add("My profile on Tracker.gg ↗"); items.Add((Action)(() => Open(J.S(cfg, "tracker_url")))); }
                 ShowMenu(who, items.ToArray());
             });
-            if (TabNotesOn) tool("\uE70F", "NOTE", "Notes for Claude about this tab (only on this PC): what to fix or improve here", ShowTabNotes);
+            if (TabNotesOn) tool("\uE70F", "NOTE", "Notes about this tab (only on this PC): what to fix or improve here", ShowTabNotes);
             tool("\uE715", "", "Feedback: report a bug, wrong hero info, or send an idea", ShowFeedback);
             tool("\uE713", "", "Settings: hotkey, text size (also Ctrl + / Ctrl −), refresh, pool rules, updates, Start menu", ShowSettings);
             tool("\uE897", "", "Guide, maps and patch notes", () => Show(LastInGroup("help")));
@@ -545,14 +568,14 @@ namespace RivalsCompanion
             statusRight = U.T("", 12, P.Dim); DockPanel.SetDock(statusRight, Dock.Right);
             statusLeft = U.T("", 12, P.Dim);
             statusLeft.TextWrapping = TextWrapping.NoWrap; statusLeft.TextTrimming = TextTrimming.CharacterEllipsis;   // one line on narrow windows (1440 wide wrapped to 3)
-            var ver = U.T("What's new in " + AppVer, 12, P.Yellow, FontWeights.SemiBold); ver.Cursor = Cursors.Hand; ver.Margin = new Thickness(14, 0, 0, 0); ver.ToolTip = "Patch notes";
+            var ver = U.T("What's new in " + VerText, 12, P.Yellow, FontWeights.SemiBold); ver.Cursor = Cursors.Hand; ver.Margin = new Thickness(14, 0, 0, 0); ver.ToolTip = "Patch notes";
             ver.MouseLeftButtonUp += (s0, e0) => Show("notes"); ver.MouseEnter += (s0, e0) => ver.Foreground = P.Text; ver.MouseLeave += (s0, e0) => ver.Foreground = P.Yellow;
             DockPanel.SetDock(ver, Dock.Right);
             status.Children.Add(ver); status.Children.Add(statusRight); status.Children.Add(statusLeft);
             Grid.SetRow(status, 2);
             outer.Children.Add(status);
             Content = outer; shell = outer; updateToast = null; firstCard = null;
-            if (pendingUpdate != null) ShowUpdateToast();
+            if (pendingUpdate != null) ShowUpdateToast(); if (!SelfTest) HotNotice303();   // Hot303.cs
             if (firstRun && updater != null && !updater.HasExited) ShowFirstRunCard();
             SetStatus("");
         }
@@ -668,8 +691,9 @@ namespace RivalsCompanion
             statusLeft.Inlines.Clear();
             statusLeft.Inlines.Add(new System.Windows.Documents.Run("● ") { Foreground = mins < 2880 ? P.Green : P.Orange });
             statusLeft.Inlines.Add(new System.Windows.Documents.Run(J.S(D, "season") + "  ·  " + when) { Foreground = P.Text });
-            if (!U.Calm && !narrow) statusLeft.Inlines.Add(new System.Windows.Documents.Run("   ·   Hero facts: rivalsvision.com and marvelrivals.com · win rates: " + J.S(D, "metaMatches") + " ranked PC matches · art © Marvel / NetEase, cached for personal use") { Foreground = P.Dim2 });
-            statusLeft.ToolTip = J.S(D, "season") + "  ·  " + when + " (" + J.S(D, "built") + ")\nHero facts: rivalsvision.com and marvelrivals.com · win rates: " + J.S(D, "metaMatches") + " ranked PC matches\nart © Marvel / NetEase, cached for personal use";
+            if (MatchStateText206 != "") statusLeft.Inlines.Add(new System.Windows.Documents.Run("  ·  " + MatchStateText206) { Foreground = liveStatus == "in_game" ? P.Green : P.Dim });
+            if (!U.Calm && !narrow) statusLeft.Inlines.Add(new System.Windows.Documents.Run("   ·   Hero facts: marvelrivals.com · win rates: " + (HotOn303 ? "NetEase until " + Hot303.Until(J.N(J.G(D, "official"), "until")) + ", then " : "") + "rivalstracker.com, " + J.N(D, "metaMatches").ToString("N0", CultureInfo.InvariantCulture) + " ranked matches · art © Marvel / NetEase, cached for personal use") { Foreground = P.Dim2 });
+            statusLeft.ToolTip = J.S(D, "season") + "  ·  " + when + " (" + At12(J.S(D, "built")) + ")\nHero facts: marvelrivals.com · win rates: " + (HotOn303 ? "NetEase until " + Hot303.Until(J.N(J.G(D, "official"), "until")) + ", then " : "") + "rivalstracker.com, " + J.N(D, "metaMatches").ToString("N0", CultureInfo.InvariantCulture) + " ranked matches\nart © Marvel / NetEase, cached for personal use";
             statusRight.Text = right != "" ? right : U.Calm ? (narrow ? NextRefreshText() : hotkeyText + " show / hide  ·  " + NextRefreshText())
                 : (hotkeyText + " show / hide  ·  Esc back to game  ·  " + NextRefreshText());
             if (U.Calm) statusRight.ToolTip = hotkeyText + " shows or hides Timestream · Esc goes back to the game";
@@ -954,6 +978,7 @@ namespace RivalsCompanion
             // 1.4.2: Alt+Left = BACK (also the mouse's back button, and Backspace when no text box has the keyboard)
             if ((e.Key == Key.System && e.SystemKey == Key.Left && (Keyboard.Modifiers & ModifierKeys.Alt) != 0) || (e.Key == Key.BrowserBack)
                 || (e.Key == Key.Back && !(Keyboard.FocusedElement is TextBox))) { GoBack(); e.Handled = true; return; }
+            if (PlayerKey303(e)) { e.Handled = true; return; }   // 3.0.3: Space, arrows and F11 for the player you clicked (Fight303.cs)
             // typing in a page's own box (a proficiency level, the paste box, points): digits, letters and Esc belong to that box
             if (Keyboard.FocusedElement is TextBox && !search.IsKeyboardFocused && !(ctrl && e.Key == Key.F) && e.Key != Key.F5 && !(ctrl && (e.Key == Key.OemPlus || e.Key == Key.Add || e.Key == Key.OemMinus || e.Key == Key.Subtract))) return;
             if (ctrl && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
@@ -1184,40 +1209,31 @@ namespace RivalsCompanion
         double QuickMins() { var v = J.N(cfg, "quick_refresh_minutes"); return double.IsNaN(v) ? 60 : v; }
         double FullHours() { var v = J.N(cfg, "full_refresh_hours"); return double.IsNaN(v) ? 12 : v; }
         // "⟳ REFRESH" for pages built from your stats: pulls fresh stats now (same as the hourly refresh); the page redraws when done
-        // When RivalsVision itself last read your profile / proficiency (from the page's own timestamps, saved by build.py as player.srcAt).
-        // Tells stale source data apart from an app bug. Orange when its own cache has expired or is older than 3 hours.
         static string AgoText(double secs)
         {
             double m = secs / 60;
             return m < 1.5 ? "just now" : m < 90 ? Math.Round(m) + " min ago" : m < 36 * 60 ? Math.Round(m / 60, 1) + " h ago" : Math.Round(m / 1440, 1) + " days ago";
         }
         // showManual: the "manual levels in use" warning belongs only on the PROFICIENCY page (user request 2026-12-12).
-        // 1.6.0 polish (TODO "sync / staleness indicators"): one line, the same words on every page, for the three things only
-        // RivalsVision's own site can re-read: your account, your replay analysis and your proficiency levels. Each is
-        // "fresh", "old" or "frozen" (the copy can't update: analysis left RivalsVision's public pages, the browser helper
-        // brings it in). Times come from RivalsVision's own data, not from Timestream.
+        // one line, the same words on every page, for the parts that are read from somewhere else: your rank (your public rivalstracker page)
+        // and your proficiency levels (the newest reading). "fresh" or "old"; build.py saves the times as player.srcAt.
         List<Tuple<string, string, double, Brush>> SyncStates(bool withProf)
         {
             var sa = J.G(J.G(D, "player"), "srcAt");
             double nowS = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             var l = new List<Tuple<string, string, double, Brush>>();
-            Action<string, double, double, bool> add = (name, at, limitH, frozen) =>
+            Action<string, double, double> add = (name, at, limitH) =>
             {
                 if (double.IsNaN(at) || at <= 0) return;
-                double ago = nowS - at;
-                string state = frozen ? "frozen" : ago > limitH * 3600 ? "old" : "fresh";
-                l.Add(Tuple.Create(name, state, ago, state == "fresh" ? (Brush)P.Green : state == "old" ? P.Orange : P.Red));
+                double ago = nowS - at; bool old = ago > limitH * 3600;
+                l.Add(Tuple.Create(name, old ? "old" : "fresh", ago, old ? (Brush)P.Orange : P.Green));
             };
-            add("Account", J.N(sa, "profile"), 3, false);
-            var anSrc = J.G(J.G(D, "sources"), "analysis");
-            add("Replay analysis", J.N(sa, "analysis"), 24, anSrc != null && J.S(anSrc, "stale") == "True");
-            if (withProf) add("Proficiency", J.N(sa, "prof"), 72, false);
+            add("Rank", J.N(sa, "profile"), 24);
+            if (withProf) add("Proficiency", J.N(sa, "prof"), 168);
             return l;
         }
-        const string SyncHelp = "When RivalsVision itself last read each part of your profile. Timestream shows what RivalsVision has saved.\n" +
-            "Each part has its own limit, because RivalsVision re-reads them at different speeds: account 3 hours, replay analysis 24 hours, proficiency 72 hours.\n" +
-            "fresh: read within its limit.  old: open your profile on RivalsVision to make it read again, then press the round arrow at the top.\n" +
-            "frozen: Timestream can't update this copy right now; the browser helper brings a new one in when you open your profile.";
+        const string SyncHelp = "Rank: when Timestream last read your public rivalstracker.com page. It counts as old after a day; the round arrow at the top reads it again.\n" +
+            "Proficiency: when your levels were last read from the game's proficiency screen. It counts as old after a week.";
         FrameworkElement SourceAge(bool withProf, bool showManual = false)
         {
             int manN = showManual ? ManualCount() : 0;
@@ -1256,15 +1272,7 @@ namespace RivalsCompanion
             if (double.IsNaN(pf) || pf <= 0) return double.NaN;
             return (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - pf;
         }
-        string ProfileAgeText() { double a = ProfileReadSecsAgo(); return double.IsNaN(a) ? "at an unknown time" : AgoText(a); }
-        bool ProfileStale()
-        {
-            if (J.S(cfg, "player_id") == "") return false;
-            // read time only: RivalsVision's expiry can be older than its own read time (seen 2026-12-12), and it expires a minute after each read anyway
-            double a = ProfileReadSecsAgo();
-            return !double.IsNaN(a) && a > 3 * 3600;
-        }
-        // What a refresh brought in: your saved games (data\history.json) before and after, and how old RivalsVision's copy is.
+        // What a refresh brought in: your saved games (data\history.json) before and after.
         int HistCount(out double newest)
         {
             newest = 0;
@@ -1283,9 +1291,9 @@ namespace RivalsCompanion
             string games;
             if (before < 0 || after < 0) games = "";
             else if (after > before) games = (after - before) + " new game" + (after - before == 1 ? "" : "s") + " added";
-            else games = "No new games on RivalsVision yet" + (newest > 0 ? " (newest " + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(newest).ToLocalTime().ToString("ddd HH:mm", CultureInfo.InvariantCulture) + ")" : "");
+            else games = "No new games" + (newest > 0 ? " (newest " + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(newest).ToLocalTime().ToString("ddd h:mm tt", CultureInfo.InvariantCulture) + ")" : "");
             double a = ProfileReadSecsAgo();
-            string src = double.IsNaN(a) ? "" : "RivalsVision read your profile " + AgoText(a) + (ProfileStale() ? " (old)" : "");
+            string src = double.IsNaN(a) ? "" : "rank read " + AgoText(a);
             return string.Join("  ·  ", new[] { games, src }.Where(x => x != ""));
         }
 
@@ -1310,7 +1318,7 @@ namespace RivalsCompanion
         }
 
         // while Marvel Rivals runs, your profile is pulled every 20 minutes and once more after the game closes,
-        // so every match is saved before it drops out of the 25 recent matches RivalsVision lists
+        // so every match is saved before it drops out of the 25 recent matches the old profile page lists
         bool rivalsWasRunning;
         static bool RivalsRunning()
         {
@@ -1321,6 +1329,7 @@ namespace RivalsCompanion
 
         void RefreshIfDue()
         {
+            HotTick303(); HotNotice303();   // Hot303.cs
             if (updater != null && !updater.HasExited) return;
             double full = MinsSince(System.IO.Path.Combine(root, "data", "last_full.txt"));
             double quick = MinsSince(dataPath);
@@ -1371,24 +1380,21 @@ namespace RivalsCompanion
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root
                 };
                 psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-                updater = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 updStart = DateTime.Now; progShown = 0; progMsg = ""; progLabel = buildOnly ? "Adding what your browser passed on" : playerOnly ? "Saving your latest matches" : quick ? "Refreshing stats" : firstRun ? "Getting hero data and pictures" : "Full update";
-                updater.OutputDataReceived += (s, e) => { if (e.Data != null) { string line = e.Data; Dispatcher.BeginInvoke(new Action(() => OnUpdateLine(line))); } };
-                updater.ErrorDataReceived += (s, e) => { };
-                updater.Exited += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+                updater = StartUpdater303(psi, OnUpdateLine, (code, newest) =>
                 {
-                    bool ok = updater.ExitCode == 0;
+                    bool ok = code == 0;
+                    if (!newest) { LoadData(); WriteOverlay206(); if (!(search.IsKeyboardFocused && search.Text.Length > 0)) Show(page); return; }   // a newer update is running: its bar and status line stay
                     if (progTrack != null) progTrack.Visibility = Visibility.Collapsed;
                     if (firstCard != null && shell != null) shell.Children.Remove(firstCard); firstCard = null; firstRun = false;
                     bool typing = search.IsKeyboardFocused && search.Text.Length > 0;
                     LoadData(); WriteOverlay206();
                     if (!typing) Show(page);
-                    try { LivePostGameLoaded(); } catch { }   // 1.6.0 live tracker: post-game summary once the new game is in
+                    try { if (!SelfTest) AttachPendingNotes(); } catch (Exception ex) { HookError("pending notes", ex); }   // 1.6.9: notes typed during a match join the game
                     string got = ok && J.S(cfg, "player_id") != "" ? RefreshResult(hist0) : "";
                     if (ok && doneMsg != null) { SetStatus(doneMsg + (got != "" ? "  ·  " + got : "")); return; }
                     SetStatus(ok ? (quick ? "Stats refreshed ✔  " : "Fully updated ✔  ") + (got != "" ? got + "  ·  " : "") + NextRefreshText() : "Update failed, still using saved data");
-                }));
-                updater.Start(); updater.BeginOutputReadLine(); updater.BeginErrorReadLine();
+                });
                 if (progTrack != null) { progTrack.Visibility = Visibility.Visible; ((ScaleTransform)progFill.RenderTransform).ScaleX = 0; }
                 if (firstRun) ShowFirstRunCard();
                 SetStatus(progLabel + "… starting");
@@ -1589,7 +1595,7 @@ namespace RivalsCompanion
             t.Start();
             // The installer / uninstaller sets this to close Timestream before replacing its files.
             var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "Timestream.Quit");
-            new Thread(() => { quit.WaitOne(); win.Dispatcher.BeginInvoke(new Action(() => app.Shutdown())); }) { IsBackground = true }.Start();
+            new Thread(() => { quit.WaitOne(); win.Dispatcher.BeginInvoke(new Action(() => { win.StopData303(); app.Shutdown(); })); }) { IsBackground = true }.Start();
             app.Run(win);
         }
     }

@@ -61,6 +61,7 @@ namespace RivalsCompanion
                 }
                 catch (Exception ex) { File.AppendAllText(System.IO.Path.Combine(dir, "errors.txt"), name + ": " + ex + "\r\n"); }
             };
+            if (onlyRun == "pages303") { Pages303(dir); return; }
             shot("home", () => Show("home"));
             shot("impact-stats", () => { statsMode = "qp"; statsSeason = ""; Show("stats"); });   // 1.6.0 Impact Score card + last game drivers
             shot("impact-match", () => { statsMode = "ranked"; Show("match"); });
@@ -91,7 +92,7 @@ namespace RivalsCompanion
             shot("hero-mine", () => { var r0 = J.A(J.G(D, "player"), "recent").FirstOrDefault(); if (r0 != null && Get(J.S(r0, "h")) != null) { SelectHero(Get(J.S(r0, "h")).Id); Show("heroes"); } });   // 2.1: a hero you played
             var dd = heroes.FirstOrDefault(x => x.Name == "Devil Dinosaur"); if (dd != null) shot("hero-dino", () => { SelectHero(dd.Id); Show("heroes"); });
             var pp = heroes.FirstOrDefault(x => x.Name == "Peni Parker"); if (pp != null) shot("hero-creators", () => { SelectHero(pp.Id); Show("heroes"); });
-            foreach (var cn in new[] { "Spider-Man", "Wolverine", "Gambit", "Gorr the God Butcher" }) { var ch = heroes.FirstOrDefault(x => x.Name == cn); if (ch != null) shot("hero-creators-" + cn.ToLower(), () => { SelectHero(ch.Id); Show("heroes"); }); }
+            foreach (var cn in new[] { "Spider-Man", "Wolverine", "Gambit", "Gorr the God Butcher", "Hulk", "Black Panther", "Luna Snow", "Deadpool" }) { var ch = heroes.FirstOrDefault(x => x.Name == cn); if (ch != null) shot("hero-creators-" + cn.ToLower(), () => { SelectHero(ch.Id); Show("heroes"); }); }
             var favBefore = state.ContainsKey("favorites") ? state["favorites"] : null;
             shot("heroes-favorites", () => { state["favorites"] = new[] { "1036", "1029", "1050" }; roleFilter = "All"; Show("heroes"); });
             shot("heroes-fav-filter", () => { roleFilter = "Fav"; Show("heroes"); });
@@ -120,6 +121,7 @@ namespace RivalsCompanion
             shot("counter-teamup-badges", () => { var tb0 = heroes.FirstOrDefault(x => x.Name == "Hela"); var tb1 = heroes.FirstOrDefault(x => x.Name == "Thor"); allies = new[] { tb0, tb1 }.Where(x => x != null).Select(x => x.Id).ToList(); enemies = heroes.Skip(20).Take(3).Select(x => x.Id).ToList(); pickAllies = false; pickerOpen = false; Show("counter"); });
             shot("matchup-reset", () => { allies = new List<string>(); pickAllies = false; enemies = new List<string>(); pickerOpen = true; Show("counter"); });
             shot("meta", () => Show("meta"));
+            { string kr0 = statRank; shot("meta-bronze", () => { statRank = "bronze"; ApplyRank(); Show("meta"); }); shot("meta-rank-restore", () => { statRank = kr0; ApplyRank(); Show("meta"); }); }
             shot("pool", () => Show("pool"));
             shot("prof", () => Show("prof"));
             shot("prof-paste-watching", () => { profPasteOpen = true; rdWatchUntil = DateTime.Now.AddMinutes(10); Show("prof"); }); profPasteOpen = false; rdWatchUntil = DateTime.MinValue;
@@ -152,8 +154,8 @@ namespace RivalsCompanion
             AsNew206(() => shot("home-first-start", () => Show("home")), false);   // 2.1
             shot("maps-deaths", () => { var rk = OwnGames206().FirstOrDefault(x => J.A(x.Raw, "ob").Length > 0); if (rk == null) return; mapSel = MapName(rk.Map); Show("maps"); });
             shot("you", () => { youHero206 = ""; Show("you"); });
-            shot("match-review-board", () => { var rk = Reviews206().Keys.FirstOrDefault(); if (rk == null) return; liveBoards[rk] = SampleBoard206(ReviewOf206(rk)); inspectId = rk; inspectTab = "scoreboard"; Show("match"); if (liveInspectHost != null) { UpdateLayout(); liveInspectHost.BringIntoView(); UpdateLayout(); } });   // made-up names and numbers
             foreach (var tb in new[] { "review", "scoreboard", "analysis", "coach" }) { string tab = tb; shot("match-newest-" + tab, () => { var g0 = OwnGames206().Where(x => J.S(x.Raw, "kind") == "ocr").OrderBy(x => x.T).LastOrDefault(); if (g0 == null) return; inspectId = g0.Id; inspectTab = tab; Show("match"); if (liveInspectHost != null) { UpdateLayout(); liveInspectHost.BringIntoView(); } }); }   // the newest game read off the screen
+            foreach (var hr in MapRounds("Celestial Husk").Select(x => x.Item1)) { string rn = hr; shot("map-round-" + MapSlug(rn), () => { var g0 = OwnGames206().FirstOrDefault(x => MapSlug(x.Map).StartsWith("celestial-husk")); if (g0 == null) return; inspectId = g0.Id; inspectTab = "coach"; mapRound303 = g0.Id + "|" + rn; Show("match"); UpdateLayout(); var el = FindTag206(content, "coach:map2d"); if (el != null) { el.BringIntoView(); UpdateLayout(); } }); } mapRound303 = "";
             shot("match-coach-done", () => { inspectId = ""; inspectTab = "analysis"; });
             shot("stats-qp-ranked", () => { statsHero = null; statsMode = "all"; statsSeason = ""; Show("stats"); Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c))); var mr = all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => Equals(x.Tag, "stats:modes")); if (mr != null) { UpdateLayout(); mr.BringIntoView(); UpdateLayout(); } });   // 1.6.10 third scope
             shot("stats-season-all", () => { statsHero = "1036"; statsMode = "ranked"; statsSeason = "all"; Show("stats"); });
@@ -161,13 +163,26 @@ namespace RivalsCompanion
             shot("stats-season-qp-all", () => { statsHero = null; statsMode = "qp"; statsSeason = "all"; Show("stats"); });
             shot("stats-dracula", () => { statsSeason = ""; }); shot("stats-dracula", () => { statsHero = "1071"; statsMode = "ranked"; Show("stats"); });
             shot("plan", () => Show("plan"));
-            {   // RivalsVision's copy of the profile a day old: REFRESH ON RIVALSVISION shows beside ⟳ REFRESH (then the real age comes back)
-                var sa = J.G(J.G(D, "player"), "srcAt") as IDictionary<string, object>; object pf0 = null, ex0 = null;
-                shot("plan-stale-source", () => { if (sa != null) { sa.TryGetValue("profile", out pf0); sa.TryGetValue("profileExpires", out ex0); double old = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - 86400; sa["profile"] = old; sa["profileExpires"] = old + 60; } Show("plan"); });
-                shot("plan-stale-source-restore", () => { if (sa != null) { if (pf0 != null) sa["profile"] = pf0; if (ex0 != null) sa["profileExpires"] = ex0; } Show("plan"); });
+            foreach (var g3 in new[] { "counter|ledger:enemies", "you|you:first", "you|you:deaths", "you|you:charge", "you|you:clock", "plan|plan:tiles:local", "plan|plan:grades", "heroes|hero:avg206", "heroes|hero:ranks303", "heroes|hero:partners", "you|you:record", "you|you:trios", "you|you:picks", "meta|meta:official", "plan|mine:mmr", "meta|meta:comps", "meta|meta:pairs", "heroes|hero:with303", "heroes|jump:Buffs and nerfs", "heroes|hero:vsall303", "heroes|hero:hist303", "heroes|hero:seasons303", "heroes|hero:after303", "heroes|teamup:text", "meta|meta:balance" }) { var q = g3.Split('|'); shot("card-" + q[1].Replace(":", "-"), () => { youHero206 = ""; if (q[1] == "you:record") recBy206 = "party"; if (q[0] == "heroes") SelectHero("1036"); Show(q[0]); UpdateLayout(); Tagged303(q[1]); }); }   // 3.0.3: the cards further down a page
+            shot("card-bans303", () => { youHero206 = ""; recBy206 = "ban"; Show("you"); UpdateLayout(); Tagged303("you:record"); }); recBy206 = "map";
+            shot("card-ways303-sample", () => { Show("you"); UpdateLayout(); PageScroll(content).Content = WaysSample303(); });   // a made-up game: no real one has these numbers yet
+            shot("card-meta-season303", () => { metaSeason303 = "Season 9"; Show("meta"); UpdateLayout(); Tagged303("meta:season"); }); metaSeason303 = "";
+            shot("card-match-picks303", () => { gamesHero303 = Recent302().Select(m => H4(J.S(m, "h"))).FirstOrDefault() ?? ""; Show("match"); }); gamesHero303 = "";
+            shot("card-trainer303", () => { quizRole303 = "Vanguard"; guidePart303 = "practice"; Show("guide"); UpdateLayout(); Tagged303("guide:trainer206"); }); quizRole303 = "";
+            shot("card-guide-challenge303", () => { duelCode303 = Sorted303().Count >= 60 ? NewCode303(4242) : ""; duelAt303 = 0; guidePart303 = "practice"; Show("guide"); UpdateLayout(); Tagged303("guide:challenge303"); }); shot("card-guide-challenge303-end", () => { duelAt303 = Ask303; duelRight303 = 7; duelMarks303 = "✔✔✕✔✔✕✔✔✕✔"; guidePart303 = "practice"; Show("guide"); UpdateLayout(); Tagged303("guide:challenge303"); }); duelCode303 = "";
+            shot("card-replay303-open", () => { var g = OwnGames206().Where(x => !FromReplay206(x.Raw)).OrderBy(x => x.T).LastOrDefault(); if (g == null) return; inspectId = g.Id; inspectTab = "review"; Show("match"); UpdateLayout(); Tagged303("replay303"); }); shot("card-crest303", () => { if (narrow) return; Show("plan"); UpdateLayout(); Tagged303("rankicon303"); });
+            for (int ci = 0; ci < 14; ci++) { int cn = ci; shot("card-coach303-" + cn.ToString("00"), () => { var g = OwnGames206().Where(x => x.Live && HasFull206(x)).Skip(cn).FirstOrDefault(); if (g == null) return; matchOpen206.Add(g.Id + ":coach"); inspectId = g.Id; inspectTab = "review"; Show("match"); UpdateLayout(); Tagged303("review:full:coach"); }); }   // what the coaching says on each saved game
+            foreach (var y3 in new[] { "you:focus", "you:foes" }) { string yt = y3; shot("card-" + yt.Replace(":", "-") + "303", () => { youHero206 = ""; Show("you"); UpdateLayout(); Tagged303(yt); }); } shot("card-moments303", () => { var g = OwnGames206().Where(x => FromReplay206(x.Raw)).OrderBy(x => x.T).LastOrDefault(); if (g == null) return; inspectId = g.Id; inspectTab = "review"; Show("match"); UpdateLayout(); Tagged303("view303:moments"); }); shot("card-crosshair303", () => { sel = "1036"; Show("heroes"); UpdateLayout(); Tagged303("hero:crosshairs"); });
+            foreach (int fi0 in new[] { 0, 1, 2, 3, 4 }) { int fi = fi0; shot("card-fight303-" + fi, () => { var g = OwnGames206().Where(x => !FromReplay206(x.Raw) && HasFull206(x)).OrderByDescending(x => Timeline206.Cover(x.Raw)).Skip(fi % 4).FirstOrDefault(); if (g == null) return; var ks = Match206.Kills(g.Raw); views303[g.Id] = new View303 { At = ks[ks.Count / 2].At + 1, Skip = fi == 1 }; inspectId = g.Id; inspectTab = "review"; Show("match"); UpdateLayout(); Tagged303("review:full:" + (fi == 3 ? "turn" : fi == 4 ? "clips" : "fight")); }); }
+            shot("card-viewer-act303", () => { var g = OwnGames206().Where(x => FromReplay206(x.Raw)).OrderBy(x => x.T).LastOrDefault(); if (g == null) return; views303[g.Id] = new View303 { At = 200, Act = true }; inspectId = g.Id; inspectTab = "review"; Show("match"); UpdateLayout(); Tagged303("review:full:viewer"); });
+            for (int vi = 0; vi < 3; vi++) { int vn = vi; foreach (var part in new[] { "viewer", "team", "deaths", "ults", "share" }) { string pt = part; shot("card-" + pt + vn, () => { var g = OwnGames206().Where(x => FromReplay206(x.Raw)).OrderBy(x => x.T).Skip(vn).FirstOrDefault(); if (g == null) return; views303[g.Id] = new View303 { At = new[] { 95.0, 200, 330 }[vn], Heat = vn == 1, Zoom = vn == 2, Focus = vn == 0 ? 3 : -1 }; matchOpen206.Add(g.Id + ":team"); inspectId = g.Id; inspectTab = "review"; Show("match"); UpdateLayout(); Tagged303((pt == "share" ? "review:own:" : "review:full:") + pt); }); } }
+            {   // your rank last read two days ago: the line says old
+                var pl0 = J.G(D, "player") as IDictionary<string, object>; object sa0 = null;
+                shot("plan-stale-source", () => { if (pl0 != null) { pl0.TryGetValue("srcAt", out sa0); pl0["srcAt"] = new Dictionary<string, object> { { "profile", (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds - 172800 } }; } Show("pool"); });
+                if (pl0 != null) { if (sa0 != null) pl0["srcAt"] = sa0; else pl0.Remove("srcAt"); }
             }
             shot("sens", () => { Show("heroes"); UpdateLayout(); });
-            shot("guide", () => Show("guide"));
+            foreach (var gp in GuideParts303) { string k = gp[0]; shot(k == "start" ? "guide" : "guide-" + k, () => { guidePart303 = k; Show("guide"); }); }
             shot("maps", () => Show("maps"));
             if (Map2D("Yggdrasill Path") != null)
             {   // the map viewer on a Convoy map (payload route, spawn routes, checkpoints), then zoomed in with its + button
@@ -190,21 +205,18 @@ namespace RivalsCompanion
                 });
                 mapSel = ms0;
             }
-            shot("guide-open", () => { guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
+            shot("guide-comps-860", () => { Width = 860; Height = 1000; UpdateLayout(); CheckNarrow(); guidePart303 = "comps"; Show("guide"); });
+            shot("guide-open", () => { Width = 1600; Height = 1000; UpdateLayout(); CheckNarrow(); guidePart303 = "app"; guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });
             shot("guide-open-860", () => { Width = 860; Height = 1000; UpdateLayout(); CheckNarrow(); guideOpenAll = true; try { Show("guide"); } finally { guideOpenAll = false; } });   // QC: the folds narrow
-            shot("guide-open-860-restore", () => { Width = 1600; Height = 1000; UpdateLayout(); CheckNarrow(); Show("guide"); });
+            shot("guide-open-860-restore", () => { Width = 1600; Height = 1000; UpdateLayout(); CheckNarrow(); guidePart303 = "start"; Show("guide"); });
             shot("match", () => Show("match")); shot("session", () => { inspectId = ""; Show("session"); }); shot("matchlog", () => Show("matchlog"));
             shot("match-two-screens", () => { shotsTwoScreens = true; Show("match"); }); shotsTwoScreens = false;
-            shot("match-live-off", () => { var k = J.G(cfg, "rivalsvision_live"); cfg["rivalsvision_live"] = false; Show("match"); if (k == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = k; });
-            shot("match-live", () => { LiveUseSample(); liveGameStart = DateTime.Now.AddMinutes(-7); Show("match"); });   // 1.6.0: THIS MATCH panel (time, session, targets)
             LiveClearSample();
-            shot("match-insights", () => { string mid = LiveUseSample(); liveStatus = "offline"; inspectId = mid; inspectTab = "analysis"; Show("match"); if (liveInspectHost != null) { UpdateLayout(); liveInspectHost.BringIntoView(); UpdateLayout(); } });   // 1.6.9 per-player bars (sample scoreboard)
             shot("coach-read", () => { var g0 = J.A(J.G(D, "player"), "recent").FirstOrDefault(); string mid = g0 != null ? J.S(g0, "id") : LiveUseSample(); liveStatus = "offline"; inspectId = mid; inspectTab = "coach"; Show("match"); if (liveInspectHost != null) { UpdateLayout(); liveInspectHost.BringIntoView(); UpdateLayout(); } });   // 2.0 two-zone board + 2D map
             inspectId = ""; LiveClearSample();
-            shot("match-bookmarks", () => { string mid = LiveUseSample(); var r0 = LiveList().FirstOrDefault(r => r.Id == mid); if (r0 == null) return; ToggleSaved(r0); SetReplayTag(mid, "Clutch", true); SetReplayTag(mid, "Learn from it", true); SetReplayNote(mid, "watch the 2nd fight on point"); liveOpen = ""; replayEdit = mid; Show("match"); });
+            shot("match-bookmarks", () => { string mid = LiveUseSample(); var r0 = LiveList().FirstOrDefault(r => r.Id == mid); if (r0 == null) return; ToggleSaved(r0); SetReplayTag(mid, "Clutch", true); SetReplayTag(mid, "Learn from it", true); SetReplayNote(mid, "watch the 2nd fight on point"); replayEdit = mid; Show("match"); });
             LiveClearSample();
             shot("plan-tilt-guard", () => { var mi0 = J.G(D, "mine") as Dictionary<string, object>; var t0 = J.G(mi0, "tilt") as Dictionary<string, object>; if (t0 == null) return; var keep = new Dictionary<string, object>(t0); t0["warn"] = true; t0["ieDrop"] = true; t0["ieLast3"] = 33.0; try { Show("plan"); } finally { t0.Clear(); foreach (var kv in keep) t0[kv.Key] = kv.Value; } });
-            shot("match-postgame", () => { var r0 = J.G(J.G(D, "mine"), "recap"); liveNote = r0 == null ? "" : LivePostGameText(r0); liveNoteBrush = P.Green; liveStatus = "in_lobby"; liveChecked = DateTime.Now; Show("match"); });
             LiveClearSample();
             shot("match-preview", () =>
             {
@@ -221,9 +233,14 @@ namespace RivalsCompanion
             });
             curRows = null; curRead = null; testSavedNames = null; matchMsg = "";
             shot("notes", () => Show("notes"));
+            {   // 3.0.3: the required update over the pages, and the notice while the game runs is the same card
+                var kp3 = pendingUpdate; pendingUpdate = new UpdateInfo { Ver = "3.0.4", Page = "https://github.com/", Must = true };
+                shot("must-update", () => { Show("home"); mustHold303 = DateTime.MinValue; ShowUpdateToast(); }); if (updateToast != null) { shell.Children.Remove(updateToast); updateToast = null; } pendingUpdate = kp3;
+            }
             shot("search-bucky", () => { Show("heroes"); search.Text = "bucky"; OnSearch(); });
             Action<string, Action> dlg = (name, open) =>
             {
+                if (SkipStep(name)) return;
                 try
                 {
                     open(); var w = lastDialog; w.UpdateLayout();
@@ -257,15 +274,10 @@ namespace RivalsCompanion
             shot("impact-match-1440x1680", () => { statsMode = "ranked"; Show("match"); UpdateLayout(); CheckNarrow(); });
             shot("impact-stats-860", () => { Width = 860; Height = 1000; statsMode = "qp"; Show("stats"); UpdateLayout(); CheckNarrow(); });
             shot("impact-match-860", () => { statsMode = "ranked"; Show("match"); UpdateLayout(); CheckNarrow(); });
-            // 1.6.0 Ranked Impact (src\RankedImpact.cs): the card, then Aim clicked open, then a death cause clicked open, and at 860 px
             Func<string, FrameworkElement> rvFind = tag => { Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c))); return all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => Equals(x.Tag, tag)); };
             Action<FrameworkElement> rvClick = el => { if (el != null) { el.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = el }); el.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = el }); UpdateLayout(); } };
-            shot("guide-sense", () => { quizKind206 = "Sense"; Show("guide"); UpdateLayout(); var c = rvFind("guide:trainer206"); if (c != null) { c.BringIntoView(); UpdateLayout(); } quizKind206 = ""; });   // 3.0.2
+            shot("guide-sense", () => { quizKind206 = "Sense"; guidePart303 = "practice"; Show("guide"); UpdateLayout(); var c = rvFind("guide:trainer206"); if (c != null) { c.BringIntoView(); UpdateLayout(); } quizKind206 = ""; });   // 3.0.2
             shot("impact-session", () => { statsMode = "qp"; statsSeason = ""; Show("stats"); UpdateLayout(); var c = rvFind("impact:session"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
-            shot("stats-ranked-impact", () => { statsMode = "ranked"; statsSeason = ""; Show("stats"); UpdateLayout(); var c = rvFind("rvr:card"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
-            shot("stats-ranked-impact-aim", () => { statsMode = "ranked"; statsSeason = ""; Show("stats"); UpdateLayout(); rvClick(rvFind("rvr:area:aim")); var c = rvFind("rvr:area:aim"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
-            shot("stats-ranked-impact-cause", () => { statsMode = "ranked"; statsSeason = ""; Show("stats"); UpdateLayout(); rvClick(rvFind("rvr:cause")); var c = rvFind("rvr:detail"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
-            shot("stats-ranked-impact-860", () => { Width = 860; Height = 1000; statsMode = "ranked"; statsSeason = ""; Show("stats"); UpdateLayout(); CheckNarrow(); UpdateLayout(); var c = rvFind("rvr:card"); if (c != null) { c.BringIntoView(); UpdateLayout(); } });
             shot("stats-season-wrapped-860", () => { Width = 860; Height = 1000; statsMode = "qp"; statsSeason = ""; Show("stats"); UpdateLayout(); CheckNarrow(); UpdateLayout(); Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c))); var wc = all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => Equals(x.Tag, "wrapped:card")); if (wc != null) { wc.BringIntoView(); UpdateLayout(); } });
             shot("stats-prof-860", () => { statsHero = "1036"; statsMode = "ranked"; Show("stats"); UpdateLayout(); CheckNarrow(); UpdateLayout();
                 Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
@@ -278,14 +290,14 @@ namespace RivalsCompanion
         {
             var log = new System.Text.StringBuilder(); int fails = 0, steps = 0; var sw = Stopwatch.StartNew();
             // 2.1: these steps test the row tools (party, hero, notes) on the old RECENT MATCHES list; the app itself draws that list no more
-            var OldListSteps = new[] { "live match: public-page", "solo / duo / stack (1.6.8)", "hero + swaps (1.6.8", "replay companion (1.6.8", "death causes (1.6.8", "replay-event mode (1.6.8", "1.6.8 MATCH overhaul: own" };
+            var OldListSteps = new[] { "solo / duo / stack (1.6.8)", "hero + swaps (1.6.8", "replay companion (1.6.8", "death causes (1.6.8", "replay-event mode (1.6.8", "1.6.8 MATCH overhaul: own" };
             Action<string, Action> step = (name, a) =>
             {
                 if (SkipStep(name)) return;
                 steps++; string m0 = MouseState(); var sw0 = System.Diagnostics.Stopwatch.StartNew();
                 // 1.6.0: the step running now, so a crash that kills the process (no selftest.log) still says where it was
                 try { File.WriteAllText(System.IO.Path.Combine(root, "data", "selftest.running.txt"), DateTime.Now.ToString("HH:mm:ss") + "  step " + steps + ": " + name + "\r\n"); } catch { }
-                try { recentListTest = OldListSteps.Any(name.Contains); { rvPages206 = name.Contains("live match: public-page") || name.Contains("live tracker: 60 s") || name.StartsWith("2.0.1 web updates switch"); try { a(); } finally { rvPages206 = false; } } /* only these wake the retired live pages */ content.UpdateLayout(); UpdateLayout(); }
+                try { recentListTest = OldListSteps.Any(name.Contains); a(); content.UpdateLayout(); UpdateLayout(); }
                 catch (Exception ex) { fails++; log.AppendLine("FAIL " + name + ": " + ex.GetType().Name + " " + ex.Message + " @ " + (ex.StackTrace ?? "").Split('\n').FirstOrDefault()); }
                 if (sw0.ElapsedMilliseconds > 4000) log.AppendLine("SLOW " + name + ": " + (sw0.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s");
                 string m1 = MouseState(); if (m1 != m0) log.AppendLine("MOUSE " + name + ": " + m0 + " -> " + m1);   // read by tools\qc.ps1
@@ -324,7 +336,7 @@ namespace RivalsCompanion
                     var sm = heroes.First(x => x.Name == "Spider-Man"); SelectHero(sm.Id); Show("heroes"); content.UpdateLayout(); UpdateLayout();
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
-                    var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    var texts = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text).Concat(all((DependencyObject)Content).OfType<System.Windows.Documents.Run>().Select(t => t.Text)).ToList();   // the credit line is drawn as runs
                     if (!texts.Contains("Sekkombo / Sakambo") || !texts.Contains("by Sakun")) throw new Exception("Spider-Man's page has no creator combos");
                     if (!all((DependencyObject)Content).OfType<FrameworkElement>().Any(x => (x.Tag as string) == "jump:Combos")) throw new Exception("no JUMP TO target for combos");
                 });
@@ -439,9 +451,10 @@ namespace RivalsCompanion
                     }
                     finally { if (keep == null) dd.Remove("mine"); else dd["mine"] = keep; }
                 });
-                // 1.6.0: the app looks independent: the welcome name never carries RivalsVision's " · Rivals Vision" page-title ending
+                // 1.6.0: the app looks independent: the welcome name never carries a site's page-title ending
                 step(L + "welcome name: no \"Rivals Vision\" on HOME (page title ending cut off, current data clean)", () =>
                 {
+                    if (NameFromPage("<title>A &amp; B Marvel Rivals Stats &amp; Match History - X</title>") != "A & B" || NameFromPage("<title>RivalsTracker</title>") != "") throw new Exception("name from the profile page");
                     foreach (var t in new[] { "Rival · Rivals Vision", "Rival | RivalsVision", "Rival - rivals vision" }) if (StripSiteName(t) != "Rival") throw new Exception("not cut: " + t);
                     if (StripSiteName("A-B") != "A-B") throw new Exception("cut a real name");
                     string nm = J.S(J.G(D, "player"), "name");
@@ -470,7 +483,7 @@ namespace RivalsCompanion
                         Func<object, Dictionary<string, object>> mineWith = g => new Dictionary<string, object> { { "n", 3 }, { "rankGraph", new object[0] }, { "maps", new object[0] }, { "roles", new object[0] },
                             { "recap", new Dictionary<string, object> { { "hero", hid0 }, { "mode", "Quick Play" }, { "map", "X" }, { "win", true }, { "out", "win" }, { "k", 16 }, { "d", 3 }, { "a", 2 }, { "dur", 316 }, { "t", 1797000000.0 }, { "ie", g } } } };
                         pl["ie"] = new Dictionary<string, object> { { "n", 3 }, { "avg", 61.0 }, { "win", 70.0 }, { "loss", 39.0 }, { "seq", new object[] { 81, 17, 50 } }, { "statsN", 1 },
-                            { "heroes", new object[] { new Dictionary<string, object> { { "id", hid0 }, { "g", 3 }, { "v", 61.0 } } } }, { "check", new Dictionary<string, object> { { "rvN", 10 }, { "rvR", 0.84 }, { "perfN", 12 }, { "perfR", 0.83 } } },
+                            { "heroes", new object[] { new Dictionary<string, object> { { "id", hid0 }, { "g", 3 }, { "v", 61.0 } } } }, { "check", new Dictionary<string, object> { { "perfN", 12 }, { "perfR", 0.83 } } },
                             { "session", new Dictionary<string, object> { { "g", 3.0 }, { "w", 2.0 }, { "avg", 66.0 }, { "usual", 57.0 }, { "last", 70.0 }, { "prev", 58.0 }, { "from", 1797000000.0 }, { "to", 1797002400.0 }, { "rank", -12.5 },
                                 { "stats", new object[] { new Dictionary<string, object> { { "k", "d" }, { "r", 0.6 }, { "n", 3.0 }, { "good", true } } } } } } };
                         dd["mine"] = mineWith(ieGame); statsMode = "qp";
@@ -492,8 +505,6 @@ namespace RivalsCompanion
                         string sl = IeSessionLine(J.G(pl["ie"], "session"));
                         if (sl != "3 games (2 won) · Impact 66 (your usual 57) · last game +12 on the one before · rank −12.5 points") throw new Exception("session line reads: " + sl);
                         if (!texts("stats").Any(t => t.StartsWith("▲ Deaths per 10 min: 0.6× what your role usually does"))) throw new Exception("session stat line missing");
-                        if (!LivePostGameText(J.G(dd["mine"], "recap"), J.G(pl["ie"], "session")).Contains("This session: 3 games")) throw new Exception("post-game note has no session");
-                        if (LivePostGameText(J.G(dd["mine"], "recap"), null).Contains("session")) throw new Exception("post-game note invents a session");
                         var st = texts("home").ToList();   // 2.1: the last game is on HOME
                         if (!st.Any(t => t.StartsWith("▲ Final hits 17.1 per 10 min (typical 8.8)"))) throw new Exception("STATS recap shows no plus driver");
                         if (!st.Any(t => t.StartsWith("▼ Damage without final hits"))) throw new Exception("STATS recap shows no minus driver");
@@ -614,7 +625,7 @@ namespace RivalsCompanion
                 {
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
-                    bool hasBtn = all(this).OfType<Border>().Any(b => (b.ToolTip as string ?? "").StartsWith("Notes for Claude"));
+                    bool hasBtn = all(this).OfType<Border>().Any(b => (b.ToolTip as string ?? "").StartsWith("Notes about this tab"));
                     if (hasBtn != TabNotesOn) throw new Exception("NOTE button " + (hasBtn ? "shown" : "missing") + " with tab_notes " + (TabNotesOn ? "on" : "off"));
                     string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-tabnotes-" + Guid.NewGuid().ToString("N"));
                     string wasPage = page;
@@ -816,16 +827,32 @@ namespace RivalsCompanion
                     SetStatus(""); string st = string.Concat(statusLeft.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)) + statusRight.Text;
                     if (st.Contains("data built") || Regex.IsMatch(st, @"\b0 (h|min)\b")) throw new Exception("status line: " + st);
                 });
-                step(L + "heroes: every combo has steps, chips show the ability key, the short line shows", () =>
+                step(L + "heroes: our combos: a key on every step, a damage number per step, a source; Strategists only kill combos; the row draws", () =>
                 {
-                    var empty = heroes.SelectMany(h => J.A(h.Raw, "combos").Where(c => J.S(c, "c").Trim() == "").Select(c => h.Name + ": " + J.S(c, "t"))).ToList();
-                    if (empty.Count > 0) throw new Exception("combos without steps: " + string.Join(" | ", empty.Take(5)));
+                    int n = 0;
+                    foreach (var h in heroes) foreach (var c in J.A(h.Raw, "combos"))
+                    {
+                        n++; string w = h.Name + " / " + J.S(c, "t"); var st = J.S(c, "c").Split('→').Select(x => x.Trim()).ToList();
+                        var bad = st.FirstOrDefault(x => !StepKey.IsMatch(x)); if (bad != null) throw new Exception(w + ": step without a key: " + bad);
+                        if (J.S(c, "src") == "" || !new[] { "kill", "ult", "burst", "tech" }.Contains(J.S(c, "kind"))) throw new Exception(w + ": no source or kind");
+                        if (ComboDmg(c).Length != st.Count) throw new Exception(w + ": " + ComboDmg(c).Length + " damage numbers for " + st.Count + " steps");
+                        if (h.Role == "Strategist" && !h.Multi && J.S(c, "kind") != "kill") throw new Exception(w + ": a Strategist combo that isn't a kill");
+                    }
+                    if (n < 30) throw new Exception("only " + n + " combos of our own");
+                    var s = ComboStep("tap SHIFT Web-Swing x2 (left)"); if (string.Join("|", s) != "Shift|Web-Swing|tap, x2, left") throw new Exception("step read as " + string.Join("|", s));
                     var bp = heroes.FirstOrDefault(h => h.Name == "Black Panther");
                     if (bp == null) return;
                     Func<DependencyObject, IEnumerable<DependencyObject>> walk = null;
                     walk = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => walk(c)));
-                    var words = walk((DependencyObject)ChainView("Spear Toss → Spirit Rend", bp.Raw)).OfType<TextBlock>().Select(t => t.Text).ToList();
-                    if (!words.Contains("RMB") || !words.Contains("Shift") || !words.Contains("Spear Toss")) throw new Exception("combo keys missing: " + string.Join(",", words));
+                    var drawn = walk((DependencyObject)ComboRail("RMB Spear Toss → SHIFT Spirit Rend", bp.Raw, new[] { 40, 0 })).ToList(); var words = drawn.OfType<TextBlock>().Select(t => t.Text).ToList();
+                    if (!words.Contains("RMB") || !words.Contains("Shift") || !words.Contains("Spear Toss") || !words.Contains("40") || words.Contains("0")) throw new Exception("combo row wrong: " + string.Join(",", words));
+                    // a fresh install has no hero pictures until its first download: then each step shows a dot instead
+                    int icons = new[] { new[] { "RMB", "Spear Toss" }, new[] { "Shift", "Spirit Rend" } }.Count(x => ComboIcon(bp.Raw, x[0], x[1]) != null); bool art = File.Exists(System.IO.Path.Combine(U.Root, "data", J.S(J.A(J.G(bp.Raw, "off"), "skills").FirstOrDefault(x => J.S(x, "ic") != ""), "ic").Replace('/', '\\')));
+                    if (art && icons != 2) throw new Exception("combo row without its ability icons");
+                    if (drawn.OfType<System.Windows.Shapes.Rectangle>().Count(x => x.OpacityMask != null) != icons || drawn.OfType<System.Windows.Shapes.Ellipse>().Count() != 2 - icons) throw new Exception("combo row: a step with neither its icon nor the dot that stands in for it");
+                    if (!art) return;
+                    var dp = heroes.FirstOrDefault(x => x.Name == "Deadpool"); Func<string, string, string> pic = (key0, move0) => { var img0 = ComboIcon(dp.Raw, key0, move0); return img0 == null ? "" : Convert.ToString(img0.UriSource); };
+                    if (dp != null && (pic("LMB", "Kick@$$ Katana") == pic("LMB", "Dual Desert Eagles") || pic("RMB", "Headshot!") == pic("RMB", "Hazardous Hijinks"))) throw new Exception("Deadpool: two different moves on one key share a picture");
                 });
                 step(L + "match reader: Replay ID off the end screen, near-white crop doesn't crash, GAME SCREEN picker", () =>
                 {
@@ -847,120 +874,19 @@ namespace RivalsCompanion
                     }
                     finally { shotsTwoScreens = false; }
                 });
-                step(L + "live match: public-page parsing (presence, matches, replay code, scoreboard), card shows status, code, COPY, SAVE, scoreboard", () =>
-                {
-                    string uid = "1234567890"; const string mid = "4964513_1796850505_1310373_11001_12";
-                    string st; bool on; int party; List<LiveMatchRow> rows;
-                    ParsePlayerBoot(RvBoot(LiveSamplePlayerPage(uid, mid)), out st, out on, out party, out rows);
-                    if (st != "in_game" || !on || party != 6) throw new Exception("presence not read: " + st + "/" + on + "/" + party);
-                    if (rows.Count != 1 || rows[0].Id != mid || rows[0].Hero != "1050" || rows[0].K != 11 || !rows[0].HasReplay || rows[0].Out != "win") throw new Exception("match list not read (or a bad match id was kept)");
-                    var b = ParseMatchBoot(RvBoot(LiveSampleMatchPage(uid, mid)), uid);
-                    if (b == null || b.Code != "106485119301" || b.Players.Count != 12 || b.MyCamp != 1 || b.Winner != 1 || b.Score[1] != 2 || b.Bans.Count != 2) throw new Exception("match page not read");
-                    if (RvBoot("<html>no data</html>") != null) throw new Exception("a page without data was accepted");
-                    string e1; bool bo; if (RvGet("/api/players/1/live-game", out e1, out bo) != null || e1 != "not allowed") throw new Exception("an /api/ path was not refused");
-                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
-                    var keepLive = cfg.ContainsKey("rivalsvision_live") ? cfg["rivalsvision_live"] : null;
-                    try
-                    {
-                        if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = uid;   // public copy has no UID: use the sample one (memory only, never saved)
-                        cfg.Remove("rivalsvision_live");   // 1.5.1: no setting = live match on for everyone
-                        if (!RvLiveOn) throw new Exception("live match is off when config.json doesn't mention it (it should be on by default)");
-                        LiveUseSample(); Show("matchlog");
-                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
-                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
-                        var tx = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        foreach (var need in new[] { "IN A MATCH  ·  party of 6", "106485119301", "Copy", "☆ Save", "▾ Scoreboard", "YOUR TEAM  ·  WON", "OTHER TEAM  ·  LOST", "Player 0  · MVP",
-                                                       "▾ PLAN THIS MATCH", "THEIR COMP  ", "SWAP IN YOUR ROLE", "ANY ROLE", "Full counter pick →" })
-                            if (!tx.Contains(need)) throw new Exception("live card is missing \"" + need + "\"");
-                        // switched off in Settings: no status, no codes, no fetches, nothing about a match at all (2.0.6)
-                        cfg["rivalsvision_live"] = false; Show("matchlog");
-                        var tx2 = all(content.Children[content.Children.Count - 1]).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        if (!tx2.Any(t => t.EndsWith(" HOW TO"))) throw new Exception("switch off: no HOW TO");
-                        if (tx2.Contains("106485119301") || tx2.Any(t => t.StartsWith("IN A MATCH")) || tx2.Contains("▾ PLAN THIS MATCH")) throw new Exception("switch off: still shows a live match");
-                        if (RvLiveOn) throw new Exception("switch off: RvLiveOn still true");
-                    }
-                    finally { LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; if (keepLive == null) cfg.Remove("rivalsvision_live"); else cfg["rivalsvision_live"] = keepLive; }
-                });
-                // 1.6.0 live tracker (roadmap 3): poll timing, the in-match panel, and the post-game summary after the profile refresh
-                step(L + "live tracker: 60 s while the game runs / 10 min otherwise, on by default, THIS MATCH panel with targets, post-game Impact summary", () =>
-                {
-                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null; var keepTr = cfg.ContainsKey("live_tracker") ? cfg["live_tracker"] : null;
-                    var pl = J.G(D, "player") as Dictionary<string, object>; object keepTg = pl != null && pl.ContainsKey("targets") ? pl["targets"] : null;
-                    var dd = D as Dictionary<string, object>; object keepMine = dd != null && dd.ContainsKey("mine") ? dd["mine"] : null;
-                    try
-                    {
-                        if (LiveEvery(true) != 60 || LiveEvery(false) != 600) throw new Exception("wrong poll intervals");
-                        if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = "1234567890";   // a fresh install has no UID (the public copy); restored in finally
-                        LiveUseSample(); cfg.Remove("live_tracker");
-                        if (!LiveTrackerOn) throw new Exception("tracker is off when config.json doesn't mention it (it should be on by default)");
-                        if (pl != null) pl["targets"] = new object[] { new Dictionary<string, object> { { "id", heroes[0].Id }, { "g", 9 }, { "k", 20.0 }, { "d", 6.0 }, { "a", 3.0 }, { "tk", 28.5 }, { "td", 4.1 }, { "ta", 4.4 }, { "from", "good" } } };
-                        liveGameStart = DateTime.Now.AddMinutes(-7); Show("matchlog");
-                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
-                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
-                        var tx = all((DependencyObject)Content).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
-                        if (!all((DependencyObject)Content).OfType<Border>().Any(b => b.Tag as string == "live:ingame")) throw new Exception("no THIS MATCH panel while in a match");
-                        if (!tx.Contains("IN A MATCH  ·  7 min  ·  party of 6")) throw new Exception("status line has no match time");
-                        if (pl != null && !tx.Any(t => t.EndsWith(":  28.5+ kills  ·  under 4.1 deaths  ·  4.4+ assists"))) throw new Exception("targets not shown");
-                        if (!all((DependencyObject)Content).OfType<FrameworkElement>().Any(x => (x.ToolTip as string ?? "").Contains("every 60 seconds while Marvel Rivals is running"))) throw new Exception("tracker timing not explained");   // 1.6.5: in the header line's tooltip
-                        // post-game: an old recap waits (retry in 3 min), the new one gives the summary
-                        if (dd != null)
-                        {
-                            Func<double, object> mine = t => new Dictionary<string, object> { { "n", 1 }, { "rankGraph", new object[0] }, { "maps", new object[0] }, { "roles", new object[0] },
-                                { "recap", new Dictionary<string, object> { { "hero", heroes[0].Id }, { "win", true }, { "out", "win" }, { "k", 16 }, { "d", 3 }, { "a", 2 }, { "t", t },
-                                    { "ie", new Dictionary<string, object> { { "s", 80.0 }, { "src", "stats" }, { "drv", new object[0] }, { "pills", new object[] { new Dictionary<string, object> { { "t", "Traded well" }, { "good", true } } } } } } } } };
-                            LivePostGameStart(); livePostWait = true;
-                            dd["mine"] = mine(livePostAfter - 600); LivePostGameLoaded();
-                            if (livePostAt == DateTime.MinValue || livePostAt < DateTime.Now.AddMinutes(2)) throw new Exception("an old game was taken as the new one, or no retry booked");
-                            {   // 1.6.0: while waiting, MATCH's LAST GAME says so instead of passing the old game off as the new one
-                                var wc = MatchLastGameCard() as FrameworkElement;
-                                if (wc == null || !LogicalTreeHelper.GetChildren(((Border)wc).Child).OfType<FrameworkElement>().Any(x => Equals(x.Tag, "impact:last:waiting"))) throw new Exception("LAST GAME doesn't say it's waiting for the new game");
-                            }
-                            var pie = J.G(J.G(dd, "player"), "ie") as Dictionary<string, object>; object keepSes = null;   // the real session would change the sentence
-                            if (pie != null && pie.TryGetValue("session", out keepSes)) pie.Remove("session");
-                            try
-                            {
-                                livePostWait = true; dd["mine"] = mine(livePostAfter + 600); LivePostGameLoaded();
-                                if (livePostAt != DateTime.MinValue) throw new Exception("the new game wasn't recognised");
-                                if (meGuessed || meId != SafeHero(heroes[0].Id)) throw new Exception("YOU wasn't set (confirmed) from the game that just ended");
-                                {   // 1.6.1: a new match makes it a guess again, and the plan says PROVISIONAL
-                                    var keepSt = liveStatus; liveStatus = "in_game"; planPickedByYou = false; GuessMyHero(); planOpen = true;
-                                    try { var hp = new StackPanel(); PlanSection(hp); if (!LogicalTreeHelper.GetChildren(hp).OfType<DependencyObject>().Any() || !meGuessed) throw new Exception("no guess at match start");
-                                        Func<DependencyObject, bool> has = null; has = d => Equals((d as FrameworkElement) != null ? ((FrameworkElement)d).Tag : null, "live:provisional") || LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().Any(has);
-                                        if (!has(hp)) throw new Exception("PLAN THIS MATCH doesn't mark the guessed hero PROVISIONAL"); }
-                                    finally { liveStatus = keepSt; meGuessed = false; }
-                                }
-                                if (liveNote != "Win · 16/3/2 · Impact 80/100 · ✓ Traded well. The match page has the details.") throw new Exception("post-game summary: " + liveNote);
-                            }
-                            finally { if (pie != null && keepSes != null) pie["session"] = keepSes; }
-                        }
-                        cfg["live_tracker"] = false; if (LiveTrackerOn) throw new Exception("switch off doesn't turn the tracker off");
-                    }
-                    finally
-                    {
-                        LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; if (keepTr == null) cfg.Remove("live_tracker"); else cfg["live_tracker"] = keepTr;
-                        if (pl != null) { if (keepTg == null) pl.Remove("targets"); else pl["targets"] = keepTg; }
-                        if (dd != null) { if (keepMine == null) dd.Remove("mine"); else dd["mine"] = keepMine; }
-                    }
-                });
                 // 1.6.0 roadmap 4: Tilt Guard (after-match nudge + RANKED PLAN / STATS card) and replay bookmarks (tags, note, filter)
-                step(L + "tilt guard + replay bookmarks: losing run / impact drop nudges, switch off, card title; tags, note and tag filter on saved codes", () =>
+                step(L + "tilt guard + replay bookmarks: card title; tags, note and tag filter on saved codes", () =>
                 {
-                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null; var keepTg = cfg.ContainsKey("tilt_guard") ? cfg["tilt_guard"] : null;
+                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
                     var dd = D as Dictionary<string, object>; object keepMine = dd != null && dd.ContainsKey("mine") ? dd["mine"] : null;
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
                     all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
                     try
                     {
-                        cfg.Remove("tilt_guard");
                         Func<bool, bool, Dictionary<string, object>> tl = (lost, drop) => new Dictionary<string, object> { { "g", 6 }, { "wr", 30 }, { "allWr", 55 }, { "rg", 0 }, { "warn", lost }, { "ieDrop", drop },
                             { "ieAfter", 41.0 }, { "ieAfterN", 6 }, { "ieAll", 55.0 }, { "ieLast3", 33.0 },
                             { "ranked", new Dictionary<string, object> { { "ieDrop", drop }, { "ieLast3", 33.0 }, { "ieAll", 55.0 }, { "warn", lost } } } };   // 1.6.10: RANKED PLAN reads the ranked-only copy
                         var stk = new Dictionary<string, object> { { "n", 3 }, { "win", false } };
-                        if (TiltGuardText(tl(false, false), stk) != "") throw new Exception("nudge without a reason");
-                        string a = TiltGuardText(tl(true, false), stk);
-                        if (!a.StartsWith("Tilt Guard: 3 losses in a row, and after losing runs your Impact Score drops to 41 (usually 55).") || !a.EndsWith("Take 10 minutes away before the next ranked game, then play one Quick Play game first.")) throw new Exception("losing-run nudge: " + a);
-                        if (!TiltGuardText(tl(false, true), stk).StartsWith("Tilt Guard: your last 3 games averaged an Impact Score of 33 (usually 55).")) throw new Exception("impact-drop nudge");
-                        cfg["tilt_guard"] = false; if (TiltGuardText(tl(true, true), stk) != "") throw new Exception("switch off still nudges"); cfg.Remove("tilt_guard");
                         if (dd != null && J.G(D, "player") != null)   // RANKED PLAN only shows its cards with a profile; a fresh install (the public copy) shows the UID prompt instead
                         {
                             dd["mine"] = new Dictionary<string, object> { { "n", 9 }, { "since", "2026-12-01" }, { "rankGraph", new object[0] }, { "maps", new object[0] }, { "roles", new object[0] }, { "recap", new Dictionary<string, object> { { "hero", "" } } },
@@ -990,13 +916,13 @@ namespace RivalsCompanion
                     }
                     finally
                     {
-                        LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; if (keepTg == null) cfg.Remove("tilt_guard"); else cfg["tilt_guard"] = keepTg;
+                        LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid;
                         if (dd != null) { if (keepMine == null) dd.Remove("mine"); else dd["mine"] = keepMine; }
                     }
                 });
-                step(L + "solo / duo / stack (1.6.8): sources, first click confirms, cycle, clear, dashed unconfirmed, real click, session carry, SHOW MORE, STATS confirmed only", () =>
+                step(L + "solo / duo / stack (1.6.8): sources, first click confirms, cycle, clear, dashed unconfirmed, real click, SHOW MORE, STATS confirmed only", () =>
                 {
-                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null; var keepSes = J.G(cfg, "party_session"); var keepGs = J.G(cfg, "party_autoguess");
+                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
                     var dd = D as Dictionary<string, object>; object keepMine = dd != null && dd.ContainsKey("mine") ? dd["mine"] : null;
                     string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-party-" + Guid.NewGuid().ToString("N") + ".json");
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
@@ -1014,31 +940,16 @@ namespace RivalsCompanion
                     };
                     try
                     {
-                        partyPathTest = tmp; partyTags = null; cfg.Remove("party_session"); cfg.Remove("party_autoguess");
-                        if (PartyGuessOn || PartySessionOn) throw new Exception("guess and session carry must be off by default");
+                        partyPathTest = tmp; partyTags = null;
                         // pure parts
                         if (NextParty("solo") != "duo" || NextParty("duo") != "stack" || NextParty("stack") != "solo") throw new Exception("cycle order solo > duo > stack > solo");
                         if (PartyAfterClick("", "") != "solo" || PartyAfterClick("duo", "guess") != "duo" || PartyAfterClick("stack", "session") != "stack" || PartyAfterClick("duo", "confirmed") != "stack" || PartyAfterClick("stack", "you") != "solo") throw new Exception("click rules");
                         if (PartyChipText("duo", "guess") != "DUO?" || PartyChipText("solo", "session") != "SOLO?" || PartyChipText("stack", "confirmed") != "STACK" || PartyChipText("", "") != "+ Party") throw new Exception("chip text");
                         if (PartyFromSize(1) != "solo" || PartyFromSize(2) != "duo" || PartyFromSize(3) != "stack" || PartyFromSize(6) != "stack" || PartyFromSize(0) != "" || PartyFromSize(7) != "") throw new Exception("size to tag");
-                        int seen = PartyObserve(0, "offline", 0); seen = PartyObserve(seen, "online", 0); if (seen != 1) throw new Exception("online alone should be 1, is " + seen);
-                        seen = PartyObserve(seen, "in_team", 3); seen = PartyObserve(seen, "in_team", 2); if (seen != 2) throw new Exception("the latest team size counts, not the largest: got " + seen);
-                        seen = PartyObserve(seen, "in_game", 6); if (seen != 2) throw new Exception("a whole team of 6 in a match must not count, got " + seen);
-                        if (PartyObserve(seen, "offline", 0) != 0) throw new Exception("offline should forget the size");
                         var mig = new Dictionary<string, object> { { "a", new Dictionary<string, object> { { "p", "duo" }, { "src", "you" } } }, { "b", new Dictionary<string, object> { { "p", "none" }, { "src", "you" } } }, { "c", new Dictionary<string, object> { { "p", "solo" }, { "src", "guess" } } } };
                         MigrateParty(mig);
                         if (J.S(mig["a"], "src") != "confirmed" || J.S(mig["b"], "src") != "none" || J.S(mig["c"], "src") != "guess") throw new Exception("1.6.7 file not read as Confirmed / None / Guessed");
-                        // session carry (pure): 90 minutes after the last confirmed game, never over confirmed / cleared, never as confirmed
-                        var ses = new Dictionary<string, object> { { "g1", new Dictionary<string, object> { { "p", "duo" }, { "src", "confirmed" }, { "t", 1000.0 } } },
-                            { "g3", new Dictionary<string, object> { { "p", "stack" }, { "src", "confirmed" }, { "t", 3000.0 } } }, { "g4", new Dictionary<string, object> { { "p", "none" }, { "src", "none" } } },
-                            { "g5", new Dictionary<string, object> { { "p", "solo" }, { "src", "guess" } } } };
-                        var games = new List<Tuple<string, double>> { Tuple.Create("g1", 1000.0), Tuple.Create("g2", 2000.0), Tuple.Create("g3", 3000.0), Tuple.Create("g4", 3500.0), Tuple.Create("g5", 4000.0), Tuple.Create("g6", 3000.0 + 91 * 60) };
-                        InheritParty(ses, games, PartySessionWindow);
                         string sv;
-                        Func<string, string> tagOf = id => { var v = J.G(ses, id); return J.S(v, "p") + "/" + J.S(v, "src"); };
-                        if (tagOf("g2") != "duo/session" || tagOf("g3") != "stack/confirmed" || tagOf("g4") != "none/none" || tagOf("g5") != "stack/session" || J.G(ses, "g6") != null)
-                            throw new Exception("session carry: " + string.Join(" ", new[] { "g2", "g3", "g4", "g5" }.Select(tagOf)) + " g6 " + (J.G(ses, "g6") == null ? "-" : tagOf("g6")));
-                        if (ses.Values.Count(v => J.S(v, "src") == "confirmed") != 2) throw new Exception("session carry wrote a confirmed tag");
                         // the chip on MATCH
                         if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = "1234567890";
                         string mid = LiveUseSample(); liveFilter = "All"; liveShowAll = false; Show("matchlog");
@@ -1065,9 +976,7 @@ namespace RivalsCompanion
                         click(chip()); if (PartyOf(mid, out sv) != "stack" || sv != "confirmed") throw new Exception("first click on STACK? (session) should confirm STACK");
                         // clear: kept as None, never guessed or carried onto again
                         ClearParty(mid, "Test"); if (PartyOf(mid, out sv) != "" || sv != "none") throw new Exception("clear");
-                        if (ApplyPartyGuess(PartyTags(), mid, "duo")) throw new Exception("a guess overwrote a cleared tag");
                         if (!File.ReadAllText(tmp).Contains("\"none\"")) throw new Exception("a cleared tag must be kept in the file");
-                        if (!ApplyPartyGuess(PartyTags(), "x_new", "stack") || PartyOf("x_new", out sv) != "stack" || sv != "guess") throw new Exception("a guess on an untagged game wasn't kept as a guess");
                         click(chip()); if (PartyOf(mid, out sv) != "solo") throw new Exception("click on a cleared chip should start at SOLO");
                         // filter pills, SHOW MORE
                         liveFilter = "Solo"; Show("matchlog");
@@ -1087,13 +996,8 @@ namespace RivalsCompanion
                             var more = all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == "live:more"); if (more == null) throw new Exception("no SHOW MORE");
                             click(more); if (rowsShown() != 25) throw new Exception("SHOW MORE should show 25, shows " + rowsShown());
                             click(all((DependencyObject)Content).OfType<FrameworkElement>().First(x => (x.Tag as string) == "live:more")); if (rowsShown() != 10) throw new Exception("SHOW LESS should go back to 10");
-                            // session carry on the live list: on only when switched on, unconfirmed only
-                            PartyTags()["9_20"] = new Dictionary<string, object> { { "p", "duo" }, { "src", "confirmed" } };
-                            PartyApplyPending(); if (J.G(PartyTags(), "9_19") != null) throw new Exception("session carry ran while switched off");
-                            cfg["party_session"] = true; PartyApplyPending();
-                            if (PartyOf("9_19", out sv) != "duo" || sv != "session" || PartyOf("9_11", out sv) != "duo" || J.G(PartyTags(), "9_10") != null) throw new Exception("session carry on the list (9 games in 90 minutes)");
                         }
-                        finally { liveRows = keepRows; liveShowAll = false; cfg.Remove("party_session"); }
+                        finally { liveRows = keepRows; liveShowAll = false; }
                         // split text
                         Func<int, int, object, object, object, Dictionary<string, object>> grp = (n, need, wr, ie, rp) => new Dictionary<string, object> { { "n", n }, { "need", need }, { "wr", wr }, { "ie", ie }, { "rp", rp } };
                         if (PartyGroupText(grp(0, 3, null, null, null)) != "No confirmed games yet.") throw new Exception("0 games: " + PartyGroupText(grp(0, 3, null, null, null)));
@@ -1118,12 +1022,11 @@ namespace RivalsCompanion
                     finally
                     {
                         partyPathTest = null; partyTags = null; liveFilter = "All"; try { File.Delete(tmp); File.Delete(tmp + ".bak"); } catch { }
-                        if (keepSes == null) cfg.Remove("party_session"); else cfg["party_session"] = keepSes; if (keepGs == null) cfg.Remove("party_autoguess"); else cfg["party_autoguess"] = keepGs;
                         LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid;
                         if (dd != null) { if (keepMine == null) dd.Remove("mine"); else dd["mine"] = keepMine; }
                     }
                 });
-                step(L + "hero + swaps (1.6.8 Phase 2): one rule for MATCH and STATS, inline fix with a swap and share, reset, no stale hero into a new match", () =>
+                step(L + "hero + swaps (1.6.8 Phase 2): one rule for MATCH and STATS, inline fix with a swap and share, reset", () =>
                 {
                     var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
                     var dd = D as Dictionary<string, object>; object keepMine = dd != null && dd.ContainsKey("mine") ? dd["mine"] : null;
@@ -1137,7 +1040,7 @@ namespace RivalsCompanion
                     };
                     Func<string, FrameworkElement> byTag = t => all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == t);
                     Func<string, double, object> seg = (id, w) => new Dictionary<string, object> { { "id", id }, { "w", w } };
-                    bool keepPick = planPickedByYou, keepGuess = meGuessed; string keepMe = meId;
+                   
                     try
                     {
                         heroFixPathTest = tmp; heroFixes = null;
@@ -1177,22 +1080,11 @@ namespace RivalsCompanion
                         click(byTag("hero:edit:" + mid)); var rs = byTag("hero:reset"); if (rs == null) throw new Exception("no RESET on a fixed game");
                         click(rs); heroFixes = null;
                         if (J.G(HeroFixes(), mid) != null) throw new Exception("RESET didn't remove the fix");
-                        SegsOf(mid, row0.Hero, out src); if (src != "listed") throw new Exception("after RESET the row should use RivalsVision's hero");
-                        // PLAN THIS MATCH: an old game's hero is never carried into a new match
-                        if (dd != null)
-                        {
-                            var hx = heroes[0].Id;
-                            dd["mine"] = new Dictionary<string, object> { { "recap", new Dictionary<string, object> { { "hero", hx }, { "t", UnixNow() - 5 * 3600 } } } };
-                            planPickedByYou = false; meGuessed = true; meId = "none"; GuessMyHero();
-                            if (meId != "none") throw new Exception("a 5 h old game's hero was carried into the new match");
-                            ((Dictionary<string, object>)dd["mine"])["recap"] = new Dictionary<string, object> { { "hero", hx }, { "t", UnixNow() - 600 } };
-                            GuessMyHero(); if (meId != hx || !meGuessed) throw new Exception("the last game's hero (10 min ago) should be the marked guess");
-                        }
+                        SegsOf(mid, row0.Hero, out src); if (src != "listed") throw new Exception("after RESET the row should use the listed hero");
                     }
                     finally
                     {
                         heroFixPathTest = null; heroFixes = null; heroEdit = ""; try { File.Delete(tmp); File.Delete(tmp + ".bak"); } catch { }
-                        planPickedByYou = keepPick; meGuessed = keepGuess; meId = keepMe;
                         LiveClearSample(); if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid;
                         if (dd != null) { if (keepMine == null) dd.Remove("mine"); else dd["mine"] = keepMine; }
                     }
@@ -1283,7 +1175,7 @@ namespace RivalsCompanion
                     if (bl == null || !bl.Text.Contains("ranked lobbies (20 players)") || !bl.Text.Contains("Quick Play (30)") || !bl.Text.Contains("3 high · 2 medium · 1 low")) throw new Exception("bench line: " + (bl == null ? "none" : bl.Text));
                     if (IeBenchLine(null) != null) throw new Exception("no bench line without data");
                 });
-                step(L + "death causes (1.6.8 Phase 5): your tags replace RivalsVision's moments, death cause on a quick note, HOW YOU DIE card, no moments written by the self-test", () =>
+                step(L + "death causes (1.6.8 Phase 5): your tags count, death cause on a quick note, HOW YOU DIE card, no moments written by the self-test", () =>
                 {
                     var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
                     Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
@@ -1295,12 +1187,10 @@ namespace RivalsCompanion
                     };
                     Func<string, FrameworkElement> byTag = t => all((DependencyObject)Content).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == t);
                     Func<string, object> mo = k => new Dictionary<string, object> { { "k", k } };
-                    var rvBad = new object[] { new Dictionary<string, object> { { "src", "rv" }, { "p", -2.0 } } };
                     string mid = null; bool hadSaved = false; object keepEntry = null; bool fileWas = File.Exists(MomentsPath); DateTime fileT = fileWas ? File.GetLastWriteTimeUtc(MomentsPath) : DateTime.MinValue;
                     try
                     {
-                        if (MomentDelta(new[] { mo("first_death") }, rvBad) != -3) throw new Exception("your own moment should replace RivalsVision's");
-                        if (MomentDelta(new object[0], rvBad) != -2) throw new Exception("RivalsVision's count when you logged none");
+                        if (MomentDelta(new[] { mo("first_death") }) != -3) throw new Exception("your own moment should count");
                         if (MomentPoints("dc_staggered") != -2 || MomentPoints("dc_traded") != 0 || DeathKinds.Length != 7 || DeathKinds.Any(k => !MomentKinds.Any(e => e[0] == k))) throw new Exception("death kinds");
                         // a death cause on a quick note
                         if (!uidOk.IsMatch(J.S(cfg, "player_id"))) cfg["player_id"] = "1234567890";
@@ -1436,54 +1326,6 @@ namespace RivalsCompanion
                         if (keepFocus == null) cfg.Remove("focus_directive"); else cfg["focus_directive"] = keepFocus;
                         if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid;
                     }
-                });
-                step(L + "browser helper: only your own summary / analysis / match list are kept; clipboard bundle; .har import deletes the file; userscript; HOW TO", () =>
-                {
-                    string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-bridge-" + Guid.NewGuid().ToString("N"));
-                    Directory.CreateDirectory(tmp); bridgeRawDir = tmp;
-                    var keepUid = cfg.ContainsKey("player_id") ? cfg["player_id"] : null;
-                    try
-                    {
-                        cfg["player_id"] = "1234567890";
-                        string an = "{\"summary\":{\"rated\":{\"best\":[]}}}", su = "{\"heroes\":[],\"seasons\":[]}", ma = "{\"items\":[]}";
-                        if (BridgeTake("/api/players/1234567890/analysis", an) != null) throw new Exception("own analysis refused");
-                        if (BridgeTake("/api/players/999/analysis", an) == null) throw new Exception("someone else's data kept");
-                        if (BridgeTake("/api/players/1234567890/matches?season=current&mode=2", ma) == null) throw new Exception("a filtered match list kept");
-                        if (BridgeTake("/api/players/1234567890/matches?season=all&limit=25&mode=all", ma) != null) throw new Exception("the full match list refused");
-                        if (BridgeTake("/api/players/1234567890/summary", "not json") == null) throw new Exception("bad JSON kept");
-                        if (BridgeTake("/api/matches/1", ma) == null) throw new Exception("a non-player address kept");
-                        if (BridgeTake("/api/players/1234567890/analysis", "{\"summary\":{}}") == null) throw new Exception("analysis without ratings kept");
-                        File.Delete(System.IO.Path.Combine(tmp, "bridge_analysis.json"));
-                        var ser = new JavaScriptSerializer();
-                        string bundle = ser.Serialize(new Dictionary<string, object> { { "timestream", "rv1" }, { "items", new object[] { new Dictionary<string, object> { { "path", "/api/players/1234567890/summary" }, { "body", su } } } } });
-                        if (!bundle.StartsWith("{\"timestream\":\"rv1\"")) throw new Exception("bundle marker shape changed: " + bundle.Substring(0, 30));
-                        if (!BridgeTakeBundle(bundle).StartsWith("Read 1 part")) throw new Exception("clipboard bundle not read");
-                        var saved = ser.DeserializeObject(File.ReadAllText(System.IO.Path.Combine(tmp, "bridge_summary.json")));
-                        if (J.S(saved, "key") != "/api/players/1234567890/summary" || !(J.G(J.G(saved, "v"), "heroes") is object[])) throw new Exception("saved file shape wrong");
-                        // HAR: one good analysis (base64), one other player's, one from another site
-                        Func<string, string, string, object> entry = (url, text, enc) => new Dictionary<string, object> { { "startedDateTime", "2026-12-15T10:00:00Z" }, { "request", new Dictionary<string, object> { { "url", url } } },
-                            { "response", new Dictionary<string, object> { { "status", 200 }, { "content", enc == "" ? new Dictionary<string, object> { { "text", text } } : new Dictionary<string, object> { { "text", text }, { "encoding", enc } } } } } };
-                        string rv = "https://rivalsvision" + ".com";   // fake HAR entries (test data, never requested); split so QC's "no /api/ address in the code" check stays strict
-                        string har = System.IO.Path.Combine(tmp, "net.har");
-                        File.WriteAllText(har, ser.Serialize(new Dictionary<string, object> { { "log", new Dictionary<string, object> { { "entries", new object[] {
-                            entry(rv + "/api/players/1234567890/analysis", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(an)), "base64"),
-                            entry(rv + "/api/players/42/summary", su, ""), entry("https://example.com/api/players/1234567890/summary", su, "") } } } } }));
-                        string hm = HarImport(har);
-                        if (!hm.StartsWith("Imported 1 part") || File.Exists(har)) throw new Exception("HAR not imported or not deleted: " + hm);
-                        if (!File.Exists(System.IO.Path.Combine(tmp, "bridge_analysis.json"))) throw new Exception("HAR analysis not saved");
-                        string bad = System.IO.Path.Combine(tmp, "x.har"); File.WriteAllText(bad, "{}");
-                        if (!HarImport(bad).StartsWith("Couldn't import") || !File.Exists(System.IO.Path.Combine(tmp, "x.not-imported.har"))) throw new Exception("empty HAR not set aside");
-                        string us = BridgeUserScript("0123456789abcdef0123456789abcdef", "1234567890", 47615);
-                        foreach (var need in new[] { "@match        https://rivalsvision.com/*", "@connect      127.0.0.1", "GM_setClipboard", "UID = '1234567890'", "127.0.0.1:47615/rv", "Copy my data for Timestream" })
-                            if (!us.Contains(need)) throw new Exception("userscript missing " + need);
-                        howOpen = true; Show("matchlog");
-                        Func<DependencyObject, IEnumerable<DependencyObject>> all = null;
-                        all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
-                        var tx = all(content).OfType<TextBlock>().Select(x => x.Text).ToList();
-                        foreach (var need in new[] { "▾ HOW TO", "1. LOCAL FIRST (on this PC, nothing sent anywhere)", "2. AFTER A MATCH" })
-                            if (!tx.Contains(need)) throw new Exception("HOW TO missing \"" + need + "\""); if (tx.Any(x => x.Contains("BROWSER HELPER"))) throw new Exception("HOW TO still offers the browser helper");
-                    }
-                    finally { howOpen = false; bridgeRawDir = null; if (keepUid == null) cfg.Remove("player_id"); else cfg["player_id"] = keepUid; try { Directory.Delete(tmp, true); } catch { } }
                 });
                 step(L + "proficiency: pasted RivalsData text gives a preview, skips unknown names, clamps, applies as manual levels", () =>
                 {
@@ -1715,53 +1557,14 @@ namespace RivalsCompanion
                 if (SeasonWrappedCard(null) != null) throw new Exception("a card without data");
                 if (w != null) { statsMode = "qp"; statsSeason = ""; Show("stats"); }
             });
-            step("sync line: account / replay analysis / proficiency, same words everywhere; death titles have meanings", () =>
+            step("sync line: rank and proficiency, same words everywhere", () =>
             {
                 var st = SyncStates(true);
-                if (J.N(J.G(J.G(D, "player"), "srcAt"), "profile") > 0 && !st.Any(x => x.Item1 == "Account")) throw new Exception("no Account state");
-                if (st.Any(x => x.Item2 != "fresh" && x.Item2 != "old" && x.Item2 != "frozen")) throw new Exception("unknown state word");
+                if (J.N(J.G(J.G(D, "player"), "srcAt"), "profile") > 0 && !st.Any(x => x.Item1 == "Rank")) throw new Exception("no Rank state");
+                if (st.Any(x => x.Item2 != "fresh" && x.Item2 != "old")) throw new Exception("unknown state word");
                 var line = SourceAge(true) as TextBlock;
                 if (st.Count > 0 && (line == null || !Equals(line.Tag, "sync:line") || line.ToolTip == null)) throw new Exception("sync line has no tooltip");
-                foreach (var t in new[] { "Opening pick: outgunned 2v1", "overextended", "fought far ahead of their tank", "caught alone", "Walked into a locked lane", "Endsong Inferno hit nobody", "Ult won the fight" })
-                    if (RvMeaning(t) == null) throw new Exception("no meaning for " + t);
-                if (RvMeaning("something new") != null) throw new Exception("a meaning for an unknown title");
                 foreach (var pg in new[] { "home", "mystats", "plan" }) { Show(pg); content.UpdateLayout(); }
-            });
-            step("ranked impact: areas, hover text, click opens details, moments (src\\RankedImpact.cs)", () =>
-            {
-                Func<string, double, Dictionary<string, object>> area = (k, r) => new Dictionary<string, object> { { "k", k }, { "l", k }, { "r", r }, { "t", (r >= 0 ? "+" : "") + r }, { "mean", 50.0 }, { "g", 30.0 }, { "note", "From 30 games." } };
-                var made = new Dictionary<string, object> { { "rating", 1.42 }, { "text", "+1.42" }, { "group", "Platinum Melee DPS" }, { "players", 3280.0 }, { "meaning", "0 is typical" }, { "games", 30.0 }, { "note", "" },
-                    { "seq", new object[] { 0.5, -1.2, 1.4 } }, { "areas", new object[] { area("aim", 1.9), area("survival", -0.8) } },
-                    { "fights", new Dictionary<string, object> { { "played", 546.0 }, { "firstDeathRate", 0.086 }, { "firstDeaths", 47.0 }, { "openingKills", 75.0 }, { "openingKillsWon", 51.0 } } },
-                    { "ults", new Dictionary<string, object> { { "used", 124.0 }, { "kills", 168.0 }, { "nothing", 23.0 }, { "diedWithFull", 27.0 } } },
-                    { "deaths", new Dictionary<string, object> { { "total", 289.0 }, { "mistake", 85.0 }, { "causes", new object[] { new Dictionary<string, object> { { "id", "doveAlone" }, { "t", "dove without follow-up" }, { "c", 27.0 }, { "ex", new object[] { new Dictionary<string, object> { { "u", "1_2_3" }, { "t", 338.1 } } } } } } } } },
-                    { "moments", new object[] { new Dictionary<string, object> { { "u", "1_2_3" }, { "at", 1797142958.0 }, { "h", heroes[0].Id }, { "t", 554.5 }, { "title", "Walked into a locked lane" } } } }, { "read", "2026-12-15 21:39" } };
-                var real = J.G(J.G(D, "player"), "rvRanked");
-                foreach (var src in new object[] { real, made })
-                {
-                    if (src == null) continue;
-                    var card = RankedImpactCard(src) as DependencyObject;
-                    if (card == null) throw new Exception("no card");
-                    Func<DependencyObject, IEnumerable<DependencyObject>> all = null; all = d => new[] { d }.Concat(LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().SelectMany(c => all(c)));
-                    var els = all(card).OfType<FrameworkElement>().ToList();
-                    var areas = els.Where(x => (x.Tag as string ?? "").StartsWith("rvr:area:")).ToList();
-                    if (areas.Count == 0) throw new Exception("no areas of play");
-                    if (areas.Any(x => string.IsNullOrEmpty(x.ToolTip as string))) throw new Exception("an area has no hover text");
-                    var detail = els.First(x => Equals(x.Tag, "rvr:detail"));
-                    areas[0].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = areas[0] });
-                    areas[0].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = areas[0] });
-                    if (detail.Visibility != Visibility.Visible) throw new Exception("clicking an area didn't open its details");
-                    areas[0].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = areas[0] });
-                    areas[0].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = areas[0] });
-                    if (detail.Visibility == Visibility.Visible) throw new Exception("a second click didn't close the details");
-                    if (src == made)
-                    {
-                        if (!els.Any(x => Equals(x.Tag, "rvr:cause"))) throw new Exception("no death causes");
-                        if (!els.Any(x => Equals(x.Tag, "rvr:moment"))) throw new Exception("no moments");
-                        if (!all(card).OfType<TextBlock>().Any(t => t.Text == "−0.8")) throw new Exception("negative area not shown with a minus sign");
-                    }
-                }
-                if (RankedImpactCard(null) != null) throw new Exception("a card without data");
             });
             step("top counters: Wolverine first against Dracula (kit-counters.json top_counters)", () =>
             {
@@ -1879,27 +1682,24 @@ namespace RivalsCompanion
             {
                 Func<object[], Dictionary<string, object>> d = kv => { var x = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) x[(string)kv[i]] = kv[i + 1]; return x; };
                 // every curated file that ships is an object (a missing one is fine: each loader has a default)
-                foreach (var f in new[] { "pro-sens.json", "movement-tech.json", "creator-combos.json", "skin-pictures.json", "skin-videos.json", "map-markers.json", "kit-counters.json", "hero-text.json", "data\\season.json", "data\\creators.json" })
+                foreach (var f in new[] { "pro-sens.json", "movement-tech.json", "creator-combos.json", "skin-pictures.json", "skin-videos.json", "map-markers.json", "kit-counters.json", "hero-text.json", "hero-kit.json", "hero-answers.json", "ranked-maps.json", "data\\season.json", "data\\creators.json" })
                 {
                     var p = System.IO.Path.Combine(root, f); if (!System.IO.File.Exists(p)) continue;
                     if (!(js.DeserializeObject(System.IO.File.ReadAllText(p)) is Dictionary<string, object>)) throw new Exception(f + " is not a JSON object");
                 }
                 using (var st = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("season.json"))
                 using (var rd = new System.IO.StreamReader(st)) if (!(js.DeserializeObject(rd.ReadToEnd()) as Dictionary<string, object>).ContainsKey("current")) throw new Exception("built-in season.json has no current season");
-                if (MmrNeedText(2, 1) != "Needs 3 ranked wins + 3 ranked losses this season, saved with their rank points: you have 2 of 3 wins and 1 of 3 losses. It fills in as you play Competitive.") throw new Exception("mmr need: " + MmrNeedText(2, 1));
+                if (MmrNeedText(2, 1) != "Needs 3 ranked wins + 3 ranked losses this season, saved with their rank points: you have 2 of 3 wins and 1 of 3 losses. It fills in as you play ranked.") throw new Exception("mmr need: " + MmrNeedText(2, 1));
                 if (!MmrNeedText(-1, -1).StartsWith("Needs 3 ranked wins + 3 ranked losses")) throw new Exception("mmr need without data");
                 if (!GradeLine(d(new object[] { "l", "Aim", "n", 2.0 })).Contains("not graded yet (2 of 5 games")) throw new Exception("grade gate: " + GradeLine(d(new object[] { "l", "Aim", "n", 2.0 })));
                 if (GradeLine(d(new object[] { "l", "Survival", "score", 89, "grade", "A", "n", 42 })) != "Survival: A (89/100, last 10 of 42 games)") throw new Exception("grade line");
                 if (LedgerVerdict(d(new object[] { "g", 2.0, "v", "" }), 3) != "needs 3 games" || LedgerVerdict(d(new object[] { "g", 9.0, "v", "weak" }), 3) != "WEAK") throw new Exception("ledger gate");
-                if (GapBadge("leak", 2.0, true) != "FIX FIRST" || GapBadge("leak", 1.6, false) != "BIG GAP" || GapBadge("leak", 0.2, false) != "SMALL GAP" || GapBadge("good", double.NaN, false) != "LOCKED IN" || GapBadge("pool", 1, false) != "") throw new Exception("gap badges");
-                if (BriefingJump("ult")[1] != "match" || BriefingJump("pool")[1] != "pool" || BriefingJump("aim")[1] != "sens") throw new Exception("briefing jumps");
                 if (DrillStatsText(new object[] { d(new object[] { "done", true }), d(new object[] { "done", true }), d(new object[] { "done", false }) }) != "Done in 2 of 3 games · 2 in a row") throw new Exception("drill stats");
                 if (string.Join(",", UtilityGaps(new[] { new[] { "stun", "heal" }, new[] { "shield" } })) != "burst damage,anti-heal,a cleanse") throw new Exception("utility gaps");
                 var bans = BanPicks(d(new object[] { "1", d(new object[] { "wr", 56.0, "pr", 20.0 }), "2", d(new object[] { "wr", 58.0, "pr", 1.0 }), "3", d(new object[] { "wr", 54.0, "pr", 9.0 }), "4", d(new object[] { "wr", 60.0, "pr", 30.0 }) }), new HashSet<string> { "4" }, 2);
                 if (string.Join(",", bans.Select(b => b.Item1)) != "1,3") throw new Exception("ban picks");
                 if (NormalizeStamp("3:40") != "3:40" || NormalizeStamp("3.5") != "3:05" || NormalizeStamp("220") != "3:40" || NormalizeStamp("x") != "") throw new Exception("stamps");
                 if (!BackupAllowed("data/history.json") || !BackupAllowed("notes/a.md") || BackupAllowed("../x.json") || BackupAllowed("Timestream.exe") || BackupAllowed("data/raw/x.html") || BackupAllowed("C:/x")) throw new Exception("backup whitelist");
-                if (SessionStripText(2, 1, 30, 10, 12, 31.6) != "3 games  ·  2W 1L  ·  30/10/12 (K/D 3.0)  ·  32 min played" || SessionStripText(0, 0, 0, 0, 0, 0) != "") throw new Exception("session strip");
                 if (!BoardMatches(d(new object[] { "result", "Victory", "at", "2026-12-16 20:00", "players", new object[] { d(new object[] { "name", "Ana", "hero", "1011" }) } }), "hulk", "All", id => id == "1011" ? "Hulk" : "")) throw new Exception("board search by hero");
                 if (BoardMatches(d(new object[] { "result", "Defeat", "players", new object[0] }), "", "Victory", id => "")) throw new Exception("board result filter");
                 if (MainWindow.LayerOf("hg") != "high" || MainWindow.LayerOf("f") != "flank" || MainWindow.LayerOf("H") != "hp" || MainWindow.LayerOf("ks") != "obj" || MainWindow.LayerOf("m") != "main") throw new Exception("map layers");
@@ -1907,7 +1707,7 @@ namespace RivalsCompanion
             });
             step("1.6.6 skin pictures, best swap by role, map labels", () =>
             {
-                if (SkinPicTag(true, false) != "reveal picture not loaded yet" || SkinPicTag(false, true) != "trailer: hero art shown" || SkinPicTag(false, false) != "no official picture yet") throw new Exception("skin picture tag");
+                if (SkinPicTag(true) != "Picture not loaded yet" || SkinPicTag(false) != "No official picture yet") throw new Exception("skin picture tag");
                 if (!RankedMode("Convoy") || RankedMode("Bounty Annihilation 18 vs 18") || ModeLabel("Bounty Annihilation 18 vs 18") != "BOUNTY ANNIHILATION · 18v18") throw new Exception("mode labels");
                 if (!NoLayoutText("Lower Manhattan").StartsWith("No public layout picture for Lower Manhattan yet")) throw new Exception("no-layout text");
                 if (heroes.Count < 6) return;
@@ -1926,22 +1726,17 @@ namespace RivalsCompanion
                 Action<DependencyObject> walk = null; walk = el => { var fe = el as FrameworkElement; if (fe != null && fe.Tag is string && ((string)fe.Tag).StartsWith("counter:swap:")) cols++; foreach (var ch in LogicalTreeHelper.GetChildren(el).OfType<DependencyObject>()) walk(ch); };
                 walk(card); if (cols != 3) throw new Exception("best swap columns: " + cols);
             });
-            step("1.6.5 ImpactEngine tiers: provisional text, moment points, recap", () =>
+            step("1.6.5 ImpactEngine tiers: moment points, recap", () =>
             {
                 Func<object[], Dictionary<string, object>> d = kv => { var x = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) x[(string)kv[i]] = kv[i + 1]; return x; };
-                string pv = ProvisionalText(63.4, 12, 57, 30, "Hela");
-                if (pv != "Impact so far: about 63 (PROVISIONAL · your usual on Hela over 12 games · low confidence). The real score comes with the game's stats after it ends.") throw new Exception("provisional: " + pv);
-                if (!ProvisionalText(70, 2, 57, 30, "Hela").Contains("about 57 (PROVISIONAL · your usual over 30 games · medium")) throw new Exception("provisional falls back to overall");
-                if (ProvisionalText(double.NaN, 0, double.NaN, 0, "") != null) throw new Exception("provisional with no games");
                 if (MomentPoints("pick") != 3 || MomentPoints("first_death") != -3 || MomentPoints("nope") != 0) throw new Exception("moment points");
                 var mine = new object[] { d(new object[] { "k", "pick" }), d(new object[] { "k", "first_death" }) };
-                var rv = new object[] { d(new object[] { "src", "rv", "p", -2.0 }), d(new object[] { "src", "you", "p", 3.0 }) };
-                if (MomentDelta(mine, rv) != 0) throw new Exception("moment delta: " + MomentDelta(mine, rv));   // 1.6.8 Phase 5: yours replace RivalsVision's
-                if (MomentDelta(new object[0], rv) != -2) throw new Exception("moment delta, RivalsVision's only: " + MomentDelta(new object[0], rv));
-                if (MomentDelta(Enumerable.Repeat((object)d(new object[] { "k", "pick" }), 9), null) != MomentCap) throw new Exception("moment cap");
+                if (MomentDelta(mine) != 0) throw new Exception("moment delta: " + MomentDelta(mine));
+                if (MomentDelta(new object[0]) != 0) throw new Exception("moments from nothing");
+                if (MomentDelta(Enumerable.Repeat((object)d(new object[] { "k", "pick" }), 9)) != MomentCap) throw new Exception("moment cap");
                 string rc = LastGameRecapText(d(new object[] { "win", true, "k", 16.0, "d", 3.0, "a", 2.0, "map", "Tokyo 2099", "mode", "Ranked", "dur", 316.0 }),
                     d(new object[] { "s", 76, "drv", new object[] { d(new object[] { "k", "k", "p", 12.0 }), d(new object[] { "k", "d", "p", -3.0 }) } }), null);
-                if (rc != "WIN · 16/3/2 · Tokyo 2099 · Ranked · 5 min · Impact 76/100 · ▲ k, ▼ d — Timestream") throw new Exception("recap: " + rc);
+                if (rc != "WIN · 16/3/2 · Tokyo 2099 · Ranked · 5 min · Impact 76/100 · ▲ kills, ▼ deaths — Timestream") throw new Exception("recap: " + rc);
             });
             step("1.6.4 hidden MMR estimate: texts and the RANKED PLAN card", () =>
             {
@@ -1950,8 +1745,8 @@ namespace RivalsCompanion
                     "loRank", "Platinum III", "hiRank", "Platinum I", "sure", "low", "wr", 50, "ppg", 3.9, "next", "Platinum II", "toNext", 40, "games", 11,
                     "streak", d(new object[] { "n", 2, "win", true, "bestW", 2, "bestL", 3 }) });
                 string a = MmrLeanText(m), b = MmrEstText(m), c = MmrForecastText(m), e = MmrStreakText(m);
-                if (!a.StartsWith("The game seems to rate you above your rank: your wins give +28.2 points and your losses cost −20.3")) throw new Exception("lean: " + a);
-                if (!b.StartsWith("Your rank: Platinum III (3960). Estimated rating: about Platinum II (4025 points; range Platinum III to Platinum I). How sure: low, from only 10")) throw new Exception("estimate: " + b);
+                if (!a.StartsWith("This estimate puts you above your rank: your wins give +28.2 points and your losses cost 20.3")) throw new Exception("lean: " + a);
+                if (!b.StartsWith("Your rank: Platinum III (3960). Local estimate: about Platinum II (4025 points; range Platinum III to Platinum I). How sure: low, from only 10")) throw new Exception("estimate: " + b);
                 if (c != "At your ranked win rate (50%) a game is worth +3.9 points on average: about 11 games to Platinum II (40 points).") throw new Exception("forecast: " + c);
                 if (!e.StartsWith("Now 2 wins in a row. Longest run: 2 wins, 3 losses.")) throw new Exception("streak: " + e);
                 m["ppg"] = -2.0; m.Remove("games");
@@ -1960,6 +1755,8 @@ namespace RivalsCompanion
                 Show("plan"); content.UpdateLayout();
                 Func<DependencyObject, IEnumerable<DependencyObject>> walk = null; walk = o => new[] { o }.Concat(LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>().SelectMany(x => walk(x)));
                 if (J.G(D, "mine") != null && !walk(content).OfType<FrameworkElement>().Any(x => Equals(x.Tag, "mine:mmr"))) throw new Exception("no Hidden MMR card on RANKED PLAN");
+                foreach (var w in new[] { "not the game's exact internal MMR", "not your lobby's average" }) if (!MmrWhat.Contains(w)) throw new Exception("the estimate isn't labelled as one: " + MmrWhat);
+                if (J.G(D, "mine") != null && !walk(content).OfType<TextBlock>().Any(x => x.Text == MmrWhat)) throw new Exception("RANKED PLAN doesn't say it is a local estimate");
             });
             step("1.6.2 local analytics texts: trend, per-role line, long sessions, proficiency days, cm/360 constant", () =>
             {
@@ -1968,7 +1765,7 @@ namespace RivalsCompanion
                 if (!tr.Contains("average 71, up 22 on the 20 before them (49)")) throw new Exception("trend text: " + tr);
                 if (IeTrendText(null) != "" || IeTrendText(d(new object[] { "dir", "up" })) != "") throw new Exception("trend text without numbers");
                 string rl = IeRoleText(d(new object[] { "r", "Duelist", "g", 58, "ie", 57, "you", d(new object[] { "k", 22.1, "d", 5.7, "a", 3.2 }), "typ", d(new object[] { "k", 18.46, "d", 7.41, "a", 3.38 }) }));
-                if (rl != "Duelist, 58 games: 22.1 kills (typical 18.5), 5.7 deaths (typical 7.4), 3.2 assists (typical 3.4) per 10 min · Impact Score 57") throw new Exception("role text: " + rl);
+                if (rl != "Duelist, 58 games: 22.1 kills (typical 18.5), 5.7 deaths (typical 7.4), 3.2 assists (typical 3.4) per 10 min") throw new Exception("role text: " + rl);
                 string ft = FatigueText(d(new object[] { "early", 70, "earlyN", 12, "late", 40, "lateN", 9, "from", 4, "tired", true, "ieEarly", 58, "ieLate", 44 }));
                 if (!ft.StartsWith("Long sessions cost you: from game 4 of a session you win 40% (9 games, Impact Score 44 (games 1-3: 58))")) throw new Exception("fatigue text: " + ft);
                 if (FatigueText(d(new object[] { "early", 70, "earlyN", 2, "late", 40, "lateN", 9 })) != "") throw new Exception("fatigue text from too few games");
@@ -1976,6 +1773,18 @@ namespace RivalsCompanion
                 if (!pd.Contains("about 25 min a day over the last 14 days, 6 days with a game), that's about 13 days.")) throw new Exception("prof days: " + pd);
                 if (ProfDaysText(300, d(new object[] { "perDay", 24.5, "days", 1 }), "Hela") != "" || ProfDaysText(300, null, "Hela") != "") throw new Exception("prof days from one day of play");
                 if (Math.Abs(Cm360(1000) - 52.251) > 0.001) throw new Exception("cm/360 constant is not 52,251: " + Cm360(1000));
+            });
+            step("3.0.3 Impact per role: three tiles with wins and losses, a role without enough games says so", () =>
+            {
+                Func<object[], Dictionary<string, object>> d = kv => { var x = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) x[(string)kv[i]] = kv[i + 1]; return x; };
+                var duel = d(new object[] { "r", "Duelist", "g", 51, "ie", 47, "w", 24, "win", 62, "loss", 33 }); var tank = d(new object[] { "r", "Vanguard", "g", 5, "ie", 56, "w", 5, "win", 56, "loss", null });
+                if (IeRoleSub(duel) != "51 games, 24 won\n62 in wins, 33 in losses") throw new Exception("role tile: " + IeRoleSub(duel));
+                if (IeRoleSub(tank) != "5 games, 5 won\n56 in wins\nSettles from 10 games") throw new Exception("role tile, few games: " + IeRoleSub(tank));
+                if (IeRoleSub(null) != "Shows from 3 games") throw new Exception("role tile without games: " + IeRoleSub(null));
+                if (IeRolesBlock(new Dictionary<string, object>()) != null) throw new Exception("per role shown without data");
+                var b = (StackPanel)IeRolesBlock(d(new object[] { "roles", new object[] { duel, tank } })); var tiles = b.Children.OfType<UniformGrid>().Single().Children.OfType<Border>().ToList();
+                var shown = tiles.Select(t => ((StackPanel)t.Child).Children.OfType<TextBlock>().ElementAt(0).Text + " " + ((StackPanel)t.Child).Children.OfType<TextBlock>().ElementAt(1).Text).ToArray();
+                if (string.Join(" | ", shown) != "VANGUARD 56 | DUELIST 47 | STRATEGIST —") throw new Exception("role tiles: " + string.Join(" | ", shown));
             });
             step("SENS on the hero page: no SENS tab, typed sens + DPI give eDPI and cm/360, compared with the pros of that playstyle", () =>
             {
@@ -2042,26 +1851,10 @@ namespace RivalsCompanion
                 for (int i = 0; i < 12; i++) { var r = new PlayerRow { Team = i < 6 ? 0 : 1, Name = "Player" + i, HeroId = heroes[i % heroes.Count].Id, K = i, D = 2, A = 3, Damage = 1000 * i, Healing = 0, Blocked = 500 }; if (i == 3) r.Low.Add("name"); rows.Add(r); }
                 curRows = rows; curRead = new MatchRead { Rows = rows }; curResult = "Victory"; curStamp = "2026-12-12 12:00"; matchMsg = "test"; matchMsgBrush = P.Green;
                 Show("matchlog"); curRows = null; curRead = null; Show("matchlog");
-            });
-            step("match reader: fill from a RivalsVision match page (garbled names, missing heroes, wrong K/D/A)", () =>
-            {
-                string uid = "1234567890"; const string mid = "4964513_1796850505_1310373_11001_12";
-                var b = ParseMatchBoot(RvBoot(LiveSampleMatchPage(uid, mid)), uid);
-                var rows = new List<PlayerRow>();
-                for (int i = 0; i < 12; i++) { var r = new PlayerRow { Team = i < 6 ? 0 : 1, Name = i == 2 ? "You've got an upvote Plaver 2" : i == 5 ? "PIayer S" : "Player " + i, K = i == 7 ? 99 : i + 2, D = 3, A = 5, Damage = 1, Healing = 0, Blocked = 500 }; r.Low.Add("hero"); rows.Add(r); }
-                curRows = rows; curRead = new MatchRead { Rows = rows }; curResult = ""; curStamp = "2026-12-12 12:00";
-                try
-                {
-                    string msg = ApplyRvBoard(b);
-                    if (Enumerable.Range(0, 12).Any(i => Get((1011 + i).ToString()) != null && (rows[i].Low.Contains("hero") || rows[i].HeroId != (1011 + i).ToString()))) throw new Exception("heroes not filled: " + msg);
-                    if (rows[2].Name != "Player 2" || rows[5].Name != "Player 5" || rows[7].K != 9) throw new Exception("names or numbers not fixed: " + rows[2].Name + " / " + rows[5].Name + " / " + rows[7].K);
-                    if (rows[3].HeroId != "1014" || curResult != "Victory" || curRead.ReplayId != "106485119301") throw new Exception("hero, result or replay id wrong: " + rows[3].HeroId + " " + curResult);
-                    if (NameSim("xAIterx", "xAlterx") < 0.8 || NameSim("abc", "xyz") > 0.2) throw new Exception("name likeness off");
-                }
-                finally { curRows = null; curRead = null; }
+                if (NameSim("xAIterx", "xAlterx") < 0.8 || NameSim("abc", "xyz") > 0.2) throw new Exception("name likeness off");
             });
             step("settings window: click every pill", () => { ShowSettings(); try { ClickAllPills(lastDialog); } finally { lastDialog.Close(); } });
-            // 1.5.0: one combo list (creators first, RivalsVision after, exact duplicates dropped), SUBMIT A COMBO picks only
+            // 1.5.0: one combo list (creators first, ours after, exact duplicates dropped), SUBMIT A COMBO picks only
             // real moves and sends name + steps + credit; movement card only from movement-tech.json
             step("hero page: one combo list, duplicates dropped, SUBMIT A COMBO sends real steps and the credit", () =>
             {
@@ -2078,9 +1871,10 @@ namespace RivalsCompanion
                 var texts = all(detailScroll).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
                 if (texts.Contains("FROM CREATORS")) throw new Exception("still two combo lists (FROM CREATORS heading)");
                 int expect = CreatorCombosFor(h.Name).Length + J.A(h.Raw, "combos").Count(c => !CreatorCombosFor(h.Name).Any(cc => ComboMoves(J.S(cc, "c")) == ComboMoves(J.S(c, "c"))));
-                if (!texts.Any(t => t.StartsWith(expect + " combo"))) throw new Exception("combo count line missing or wrong (expected " + expect + ")");
+                int shown = all(detailScroll).OfType<Border>().Count(x => (x.Tag as string) == "combo:block"); if (shown != expect) throw new Exception(shown + " combos on the page, expected " + expect);
                 var sb = all(detailScroll).OfType<FrameworkElement>().FirstOrDefault(x => (x.Tag as string) == "combos:submit");
                 if (sb == null) throw new Exception("no SUBMIT A COMBO button");
+                { var cb = all(detailScroll).OfType<Border>().First(x => (x.Tag as string) == "combo:block"); double gap = cb.TranslatePoint(new Point(0, 0), content).Y - sb.TranslatePoint(new Point(0, sb.ActualHeight), content).Y; if (gap < 6) throw new Exception("the line above the first combo sits " + gap.ToString("0") + " px under the submit button"); }
                 lastSubmission = null; click(sb);
                 try
                 {
@@ -2136,7 +1930,17 @@ namespace RivalsCompanion
             Install206SelfTests(step); // 2.0.6: the collector with one click (Install206.cs)
             Auto206SelfTests(step);    // 2.0.6: collector start, replay pick up, start with Windows (Auto206.cs)
             Extra206SelfTests(step);   // 2.1: tier list, trainer, season cards, crosshairs, overlay (Extra206.cs)
-            Data206SelfTests(step);   // 2.0.6: hero and map numbers, guide search (Data206.cs)
+            Play303SelfTests(step);   // 3.0.3: trivia, challenge, crests (Play303.cs)
+            Fight303SelfTests(step); Release303SelfTests(step);   // 3.0.3: fight player, turning point, key moments, recordings (Fight303.cs)
+            View303SelfTests(step);   // 3.0.3: replay viewer, team notes, exported replays (View303.cs)
+            Site303SelfTests(step);   // 3.0.3: buffs and nerfs, 180 days, every matchup, earlier seasons, pickers (Site303.cs)
+            More303SelfTests(step);   // 3.0.3: partners, by rank, party sittings, bans (More303.cs)
+            Own303SelfTests(step);   // 3.0.3: our own match list (Own303.cs)
+            Coach303SelfTests(step);   // 3.0.3: why it mattered and what to do (Coach303.cs)
+            Ways303SelfTests(step);   // 3.0.3: abilities behind final hits and deaths (Ways303.cs)
+            Five303SelfTests(step);   // 3.0.3: time of day, deaths, team share, place, time to charge (Five303.cs)
+            Gaps303SelfTests(step);   // 3.0.3: first kills, ranked tiles, enemy heroes, ult grade, hero averages, overlapping updates (Gaps303.cs)
+            Data206SelfTests(step); Guide303SelfTests(step); Line303SelfTests(step); Threat303SelfTests(step); Pairs303SelfTests(step); Meta303SelfTests(step); Hot303SelfTests(step); Import303SelfTests(step);   // 2.0.6: hero and map numbers, guide search (Data206.cs)
             Board206SelfTests(step);   // 2.0.6: everyone's impact and the match flow from a replay file (Board206.cs)
             Replay206SelfTests(step);   // 2.0.6: importing your own replay file (Replay206.cs)
             Timeline206SelfTests(step);   // 2.1: the full match page from the collector's own reading (Timeline206.cs)
@@ -2337,7 +2141,7 @@ namespace RivalsCompanion
                     foreach (var size in new[] { new Size(w0, h0), new Size(1440, 1000), new Size(860, 1000) })
                     {
                         Width = size.Width; Height = size.Height; UpdateLayout(); CheckNarrow();
-                        foreach (var pg in pages) found.AddRange(AlignScan(pg, (int)size.Width + "px"));
+                        foreach (var pg in pages.Concat(GuideParts303.Skip(1).Select(x => "guide:" + x[0]))) found.AddRange(AlignScan(pg, (int)size.Width + "px"));
                     }
                 }
                 finally { Width = w0; Height = h0; UpdateLayout(); CheckNarrow(); }
@@ -2355,8 +2159,9 @@ namespace RivalsCompanion
         // 1.6.3: the alignment scan behind the self-test step above. Positions are measured on screen (visual tree), not from margins.
         internal List<string> AlignScan(string pg, string at)
         {
-            var outp = new List<string>();
-            Show(pg); content.UpdateLayout(); UpdateLayout();
+            var outp = new List<string>(); string shownPg = pg;
+            if (pg.StartsWith("guide")) { guidePart303 = pg.Length > 6 ? pg.Substring(6) : "start"; shownPg = "guide"; }   // the guide shows one part at a time (Guide303.cs)
+            Show(shownPg); content.UpdateLayout(); UpdateLayout();
             Func<DependencyObject, IEnumerable<DependencyObject>> vis = null;
             vis = d => new[] { d }.Concat(Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(d)).Select(i => VisualTreeHelper.GetChild(d, i)).SelectMany(c => vis(c)));
             Func<FrameworkElement, bool> shown = e => e.IsVisible && e.ActualWidth > 0 && e.ActualHeight > 0;
