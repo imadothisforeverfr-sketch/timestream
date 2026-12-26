@@ -148,7 +148,7 @@ namespace RivalsCompanion
             var me = new Dictionary<string, object>(r.Me); me["heroIds"] = r.Heroes.Cast<object>().ToArray();
             var match = new Dictionary<string, object> { { "endedAt", off.ToString("o", CultureInfo.InvariantCulture) }, { "mode", mode }, { "map", map }, { "result", result }, { "durationSec", Math.Round(r.Dur) } }; if (r.Code != "") match["replayId"] = r.Code;
             code = SaveInboxMatch(new IngestResult { Ok = true, Source = Replay206.Source, Kind = Replay206.Kind, Confidence = 1, Match = match, Me = me, EventList = r.Events.ToArray(), Replay = r.Parts() });
-            if (code != "saved" && code != "upgraded" && code != "filled") { string bad = code; code = ""; return bad == "dup" ? "This game is already saved." : "The game couldn't be saved: " + bad; }
+            if (code != "saved" && code != "upgraded" && code != "filled") { string bad = code; code = ""; return bad == "dup" ? "This game is already saved." : "The game couldn't be saved: " + bad; } SaveMoves303(r);   // the viewer needs the positions here too
             var all = InboxMatches(); string key = all.Keys.FirstOrDefault(x => r.Code != "" ? J.S(all[x], "replayId") == r.Code : J.N(all[x], "t") == t && J.S(all[x], "hero") == h) ?? ""; if (key != "") { ((Dictionary<string, object>)all[key])["typed"] = true; WriteJsonFile(InboxMatchesPath, all, false, true); id = "inbox:" + key; }
             return "Game added ✔ It shows in your list in a few seconds.";
         }
@@ -183,7 +183,7 @@ namespace RivalsCompanion
             {
                 DateTime end; string why, id, code; if (res == "") { err.Text = "Pick win, loss or draw."; return; } if (!GameEnd(date.Text, time.Text, DateTime.Now, out end, out why)) { err.Text = why; return; } if (map == "") { err.Text = "Pick the map."; return; }
                 string m = AddReplayGame(r, end, res.ToLowerInvariant(), mode, map, out id, out code); if (code == "") { err.Text = m; return; }
-                own206 = null; if (id != "") { inspectId = id; inspectTab = "review"; } replayMsg206 = m; SetStatus(m); ScheduleLocalRebuild(FastRebuildSecs, "Your game is in the list ✔"); w.Close();
+                own206 = null; if (id != "") { inspectId = id; inspectTab = "review"; AskPlay303(id); } replayMsg206 = m; SetStatus(m); ScheduleLocalRebuild(FastRebuildSecs, "Your game is in the list ✔"); w.Close();
             }); ok.Tag = "addgame:ok"; ok.HorizontalAlignment = HorizontalAlignment.Left; ok.Margin = new Thickness(0, 10, 0, 0); body.Children.Add(ok);
         }
 

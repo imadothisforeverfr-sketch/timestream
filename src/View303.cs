@@ -261,7 +261,7 @@ namespace RivalsCompanion
         // for the next half hour it looks in Downloads for the file you export there and takes it in by itself.
         DispatcherTimer watchDl303; DateTime watchFrom303, watchTo303; readonly HashSet<string> tookDl303 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         internal static string ViewerUrl303(string code) { return CodeOk303(code) ? "https://rivalsdata.com/replay-viewer/" + code : ""; }
-        string CodeOf303(string id) { object c; if (ReplayCodes.TryGetValue(id, out c) && CodeOk303(Convert.ToString(c, CultureInfo.InvariantCulture))) return Convert.ToString(c, CultureInfo.InvariantCulture); var g = OwnGame206(id); string r = g == null ? "" : J.S(g.Raw, "replayId"); return CodeOk303(r) ? r : ""; }
+        string CodeOf303(string id) { return CodeFor(id); }
         // the files to take: replay exports that are finished, and newer than the click
         internal static List<string> NewExports303(IEnumerable<FileInfo> files, DateTime fromUtc, DateTime nowUtc) { return files.Where(f => f.Name.StartsWith("replay", StringComparison.OrdinalIgnoreCase) && f.Extension.Equals(".json", StringComparison.OrdinalIgnoreCase) && f.LastWriteTimeUtc >= fromUtc && f.LastWriteTimeUtc <= nowUtc.AddSeconds(-2) && f.Length > 1000 && f.Length <= Replay206.MaxBytes).OrderBy(f => f.LastWriteTimeUtc).Select(f => f.FullName).ToList(); }
         void OpenViewer303(string code)
@@ -272,6 +272,34 @@ namespace RivalsCompanion
                 if (DateTime.UtcNow > watchTo303) { watchDl303.Stop(); watchDl303 = null; return; } if (replayBusy206) return; try { string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); if (!Directory.Exists(dl)) return; var fs = NewExports303(new DirectoryInfo(dl).GetFiles("replay*.json"), watchFrom303, DateTime.UtcNow).Where(f => !tookDl303.Contains(f)).ToArray(); if (fs.Length == 0) return; foreach (var f in fs) tookDl303.Add(f); ImportReplays206(fs, false); } catch (Exception ex) { HookError("exported replay", ex); }
             }; watchDl303.Start();
         }
+        // ------------------------------------------------------------ after an import: the replay viewer opens on that game, ready to play
+        // Waits until the new numbers are built (that redraws the page), Marvel Rivals is closed, nothing is being recorded, no dialog is open and
+        // you aren't typing. It never brings the window to the front.
+        string playAsk303 = "", played303 = ""; DispatcherTimer playTick303;
+        // a file you gave always opens; one picked up by itself only when it is new, not when it is read again (imports\done) or already in
+        internal static bool PlaysAfter303(bool drop, string file, string code) { return code != "" && (!drop || code != "dup" && !string.Equals(Path.GetFileName(Path.GetDirectoryName(file) ?? ""), "done", StringComparison.OrdinalIgnoreCase)); }
+        internal static bool PlayDue303(bool building, bool game, bool recording, bool window, bool typing) { return !building && MustWait303(game, recording, window) == "" && !typing; }
+        bool Playing303(string id) { return played303 == id && OnMatches206 && inspectId == id && inspectTab == "review"; }
+        void AskPlay303(string id)
+        {
+            playAsk303 = id; if (SelfTest) return;
+            if (playTick303 == null) { playTick303 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; playTick303.Tick += (o, e) => { try { PlayTick303(); } catch (Exception ex) { playAsk303 = ""; playTick303.Stop(); HookError("open the replay", ex); } }; }
+            playTick303.Start();
+        }
+        void PlayTick303()
+        {
+            if (playAsk303 == "") { playTick303.Stop(); return; }
+            bool building = localRebuild != null && localRebuild.IsEnabled || updater != null && !updater.HasExited;
+            if (!PlayDue303(building, GameUp(), rec303 != null, OwnedWindows.Count > 0, IsActive && Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)) return;
+            string id = playAsk303; playAsk303 = ""; playTick303.Stop(); PlayGame303(id);
+        }
+        // false = this file had no positions, so there is nothing to play; its match page is open all the same
+        bool PlayGame303(string id)
+        {
+            var g = OwnGame206(id); if (g == null) return false; bool can = MovesOf303(g) != null; played303 = can ? id : ""; if (can) { if (id == lookId206) lookId206 = ""; views303[id] = new View303 { At = 0 }; } OpenReview206(id); if (!can) return false;
+            SetStatus("Your replay is open. Press Play to watch it."); ToViewer303(); return true;
+        }
+        void ToViewer303() { Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { var el = FindTag206(liveInspectHost, "review:full:viewer") ?? FindTag206(liveInspectHost, "review:full:fight"); if (el != null) el.BringIntoView(new Rect(0, 0, Math.Max(1, el.ActualWidth), Math.Max(1, content.ActualHeight - 40))); })); }
         // the code in what someone typed or pasted: "Replay ID: 1059 4411 5270" works too; "" = not one
         internal static string TypedCode303(string t) { string c = new string((t ?? "").Where(ch => ch >= '0' && ch <= '9').ToArray()); return c.Length >= 9 && c.Length <= 15 ? c : ""; }
         FrameworkElement GetReplay303(string id)
@@ -279,7 +307,7 @@ namespace RivalsCompanion
             string code = CodeOf303(id); var s = new StackPanel { Tag = "replay303", Margin = new Thickness(0, 10, 0, 0) }; var r = U.Wrap(); const string tip = "Opens your game in RivalsData's replay viewer in your browser. Press Export there with every box ticked; the file is picked up from your Downloads folder by itself";
             if (code != "") { var b = U.Button("Open this game to export it", () => OpenViewer303(code)); b.Tag = "replay303:open"; b.ToolTip = tip; r.Children.Add(b); s.Children.Add(r); return s; }
             var tb = new TextBox { Background = P.Panel2, Foreground = P.Text, CaretBrush = P.Text, BorderBrush = P.Line, Padding = new Thickness(6, 4, 6, 4), Width = 160, MaxLength = 40, FontSize = 14, Tag = "replay303:code", VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 8, 0), ToolTip = "The replay ID, 9 to 15 digits" }; var note = Line206("", 12.5, P.Orange, 4);
-            var go = U.Button("Open this game to export it", () => { string c = TypedCode303(tb.Text); if (c == "") { note.Text = "A replay ID is 9 to 15 digits."; return; } if (ReplayCodes.Any(k => k.Key != id && Convert.ToString(k.Value, CultureInfo.InvariantCulture) == c)) { note.Text = "That ID belongs to another of your games."; return; } if (SelfTest) return; ReplayCodes[id] = c; SaveReplays(); OpenViewer303(c); InspectGame(id, "review"); }); go.Tag = "replay303:save"; go.ToolTip = tip;
+            var go = U.Button("Open this game to export it", () => { string c = TypedCode303(tb.Text); if (c == "") { note.Text = "A replay ID is 9 to 15 digits."; return; } if (AllCodes303().Any(k => k.Key != id && Convert.ToString(k.Value, CultureInfo.InvariantCulture) == c)) { note.Text = "That ID belongs to another of your games."; return; } if (SelfTest) return; ReplayCodes[id] = c; SaveReplays(); OpenViewer303(c); InspectGame(id, "review"); }); go.Tag = "replay303:save"; go.ToolTip = tip;
             s.Children.Add(Line206("Want the replay viewer and every fight for this game? Type its replay ID. In the game: Career > History, open the match.", 12.5, P.Dim)); r.Margin = new Thickness(0, 6, 0, 0); r.Children.Add(tb); r.Children.Add(go); s.Children.Add(r); s.Children.Add(note); return s;
         }
 
@@ -311,6 +339,27 @@ namespace RivalsCompanion
                     foreach (var bad in new[] { "", "../x", "12a" }) eq("code " + bad, ViewerUrl303(bad), ""); eq("backup", BackupAllowed("data/tracks/123.json") + "|" + BackupAllowed("data/tracks/x.json") + "|" + BackupAllowed("data/tracks/../123.json"), "True|False|False"); eq("typed", TypedCode303("Replay ID: 1059 4411 5270") + "|" + TypedCode303("12") + "|" + TypedCode303(null), "105944115270||"); eq("address", ViewerUrl303("123"), "https://rivalsdata.com/replay-viewer/123");
                 }
                 finally { inboxMatchesTest = kP; narrow = kn; views303.Remove("vw"); moves303.Clear(); try { Directory.Delete(dir, true); } catch { } }
+            });
+            step("3.0.3 imported replay: its code is known everywhere, and the viewer opens on the game, ready to play", () =>
+            {
+                eq("opens", string.Join(",", new[] { PlaysAfter303(false, @"C:\d\replay.json", "saved"), PlaysAfter303(false, @"C:\d\replay.json", "dup"), PlaysAfter303(false, @"C:\d\replay.json", ""), PlaysAfter303(true, @"C:\imports\replay.json", "upgraded"), PlaysAfter303(true, @"C:\imports\replay.json", "dup"), PlaysAfter303(true, @"C:\imports\done\replay.json", "upgraded") }), "True,True,False,True,False,False");
+                eq("waits", string.Join(",", new[] { PlayDue303(false, false, false, false, false), PlayDue303(true, false, false, false, false), PlayDue303(false, true, false, false, false), PlayDue303(false, false, true, false, false), PlayDue303(false, false, false, true, false), PlayDue303(false, false, false, false, true) }), "True,False,False,False,False,False");
+                var r = Replay206.Read(ser.Serialize(SampleReplay206()), "me"); string dir = Path.Combine(Path.GetTempPath(), "ts-play-" + Guid.NewGuid().ToString("N")), kP = inboxMatchesTest, kR = replaysPathTest, kp = page, ki = inspectId, kt = inspectTab, ka = playAsk303, kd = played303; var kRep = replays; bool kn = narrow; var kO = own206; string id = "", code;
+                try
+                {
+                    Directory.CreateDirectory(dir); inboxMatchesTest = Path.Combine(dir, "inbox-matches.json"); replaysPathTest = Path.Combine(dir, "replays.json"); replays = null; own206 = null; moves303.Clear();
+                    AddReplayGame(r, new DateTime(2025, 1, 5, 21, 30, 0), "win", "Quick Play", "Arakko", out id, out code); eq("added", code, "saved"); own206 = null;
+                    eq("code from the file", CodeFor(id) + " " + CodeOf303(id) + " " + J.S(AllCodes303(), id), r.Code + " " + r.Code + " " + r.Code); eq("not in the list", ReplayCodes.Count, 0); eq("unknown game", CodeFor("nothing_1"), "");
+                    ReplaySaved[id] = M206("code", "105764114413"); eq("saved game first", CodeFor(id), "105764114413"); ReplayCodes[id] = "106485119301"; eq("code list first", CodeFor(id), "106485119301"); ReplaySaved.Remove(id); ReplayCodes.Remove(id);
+                    AskPlay303(id); eq("asked", playAsk303, id);
+                    foreach (bool nw in new[] { false, true })
+                    {
+                        narrow = nw; Show("home"); LookAt206(id, 200); eq("opened", PlayGame303(id), true); UpdateLayout(); eq("page", page + " " + inspectId + " " + inspectTab, "match " + id + " review");
+                        var el = FindTag206(liveInspectHost, "review:full:viewer"); if (el == null) throw new Exception("no viewer on the page"); eq("at the start", views303[id].At, 0); eq("a play button", all(el).OfType<Border>().Any(x => Equals(x.Tag, "view303:play")), true); eq("known as open", Playing303(id), true);
+                    }
+                    File.Delete(Path.Combine(TracksDir303, r.Code + ".json")); moves303.Clear(); eq("no positions", PlayGame303(id) + " " + inspectId + " " + Playing303(id), "False " + id + " False");
+                }
+                finally { inboxMatchesTest = kP; replaysPathTest = kR; replays = kRep; own206 = null; moves303.Clear(); views303.Remove(id); narrow = kn; playAsk303 = ka; played303 = kd; inspectId = ki; inspectTab = kt; Show(kp); try { Directory.Delete(dir, true); } catch { } }
             });
             step("3.0.3 exported replay: only new, finished replay files are picked up", () =>
             {

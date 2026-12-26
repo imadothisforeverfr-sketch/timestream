@@ -34,6 +34,13 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("3.5.1", "2026-12-26", "Mouse and stats fixes",
+                "Pressing the hotkey or Esc over the game now hands the mouse and keyboard straight back to Marvel Rivals. Before, the game could be on screen without having the mouse.",
+                "Timestream no longer stays on top of the game after a screen read or a click on one of its messages, where it could catch your clicks. If you pinned it on top yourself, it stays there.",
+                "If nothing is saving your new games, a refresh now says so and where to turn the collector on. Before, it only said the stats were refreshed.",
+                "New installs keep the tier list, win rates, counters and maps they came with. With web updates off, the first refresh used to empty them.",
+                "After you import a replay file, the replay viewer opens on that game by itself, ready to play. It waits until Marvel Rivals is closed.",
+                "The replay code in the file is used everywhere: on the match page, by Save this replay and by the times in your notes. Games you add by hand from a file now keep their replay too."),
             new PatchNote("3.5.0", "2026-12-26", "The beta: every game counts by itself",
                 "Timestream is a beta from here on. Everything works, but some parts are new and tried by few people. The envelope at the top sends what goes wrong.",
                 "Updates marked as needed now install by themselves. You see it 20 seconds ahead and can put it off for 10 minutes. It never starts while Marvel Rivals is open or a replay is being recorded, and your player, games and settings stay.",

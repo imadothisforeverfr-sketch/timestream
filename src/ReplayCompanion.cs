@@ -98,7 +98,7 @@ namespace RivalsCompanion
         void StartKeep303(string id)
         {
             if (SavedEntry(id) == null) { SetLiveNote("That game isn't in your list.", P.Orange); return; }
-            SaveReplays(); SetKeep303(id); string code = CodeFor(id); if (code == "") code = J.S(J.G(ReplaySaved, id), "code");
+            SaveReplays(); SetKeep303(id); string code = CodeFor(id);
             if (code != "" && !SelfTest) try { Clipboard.SetText(code); } catch { code = ""; }
             SetLiveNote(Rec303.Supported ? "Now go to the game and play the replay" + (code != "" ? " (its Replay ID is copied)" : "") + ". Recording starts there by itself; " + RecKey303 + " stops it."
                 : "Play the replay in the game and record it with your recorder" + (code != "" ? " (its Replay ID is copied)" : "") + ". When you stop, the video is attached to this game.", P.Green);
@@ -191,7 +191,7 @@ namespace RivalsCompanion
                 return;
             }
             double inClip; var clip = vid == "" ? ClipAt303(id, sec, out inClip) : null; if (clip != null) { ClipAt303(id, sec, out inClip); stampLast = "clip:" + (int)inClip; markHi = id + "|" + st; if (!SelfTest) OpenReplayPlayer(id, clip.Path, (int)inClip); return; }   // 3.0.3: a recording from the folder you picked
-            string code = CodeFor(id); if (code == "") code = J.S(J.G(ReplaySaved, id), "code");
+            string code = CodeFor(id);
             string text = st + (code != "" ? " · Replay ID " + code : "");
             stampLast = "copy:" + text; markHi = id + "|" + st;
             if (!SelfTest)

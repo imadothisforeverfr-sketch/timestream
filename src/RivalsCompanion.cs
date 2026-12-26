@@ -40,7 +40,7 @@ namespace RivalsCompanion
     // ------------------------------------------------------------------ main window
     public partial class MainWindow : Window
     {
-        public const string AppVer = "3.5.0";                 // release.py bumps this
+        public const string AppVer = "3.5.1";                 // release.py bumps this
         public const string UpdateRepo = "imadothisforeverfr-sketch/timestream";                   // GitHub "owner/repo" that publishes releases
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
@@ -160,10 +160,6 @@ namespace RivalsCompanion
                 int noBorder = unchecked((int)0xFFFFFFFE); DwmSetWindowAttribute(hwnd, 34, ref noBorder, 4); // no accent-colour border line
                 HwndSource.FromHwnd(hwnd).AddHook(ChromeHook);
                 SetupHotkey(hwnd);
-            };
-            Deactivated += (s, e) =>
-            {
-                if (shownByHotkey && !topmost && J.S(cfg, "hide_when_game_focused") != "False") HideToGame();
             };
             Closing += (s, e) => { SaveState(); try { QuitRec303(); } catch { } StopMatchAuto(); if (ingest != null) { ingest.Dispose(); ingest = null; } try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HOTKEY_ID); } catch { } };
             PreviewKeyDown += OnKey;
@@ -289,6 +285,8 @@ namespace RivalsCompanion
         }
         IntPtr ChromeHookCore(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
+            // WM_ACTIVATEAPP, leaving: another program (the game) has the mouse now. Done after Windows has finished switching.
+            if (msg == 0x001C && w == IntPtr.Zero && !SelfTest) { Dispatcher.BeginInvoke(new Action(LeftApp303)); return IntPtr.Zero; }
             if (msg == 0x0024) // WM_GETMINMAXINFO
             {
                 RECT wk, mon;
@@ -1078,21 +1076,92 @@ namespace RivalsCompanion
             shownByHotkey = true;
         }
 
+        // Mouse trouble when switching between the game and Timestream (a player's report, 2026-12-26). Coming up over the game
+        // makes the window topmost; it has to stop being that, and the game has to get the focus back, or the game is on
+        // screen without the mouse (no aiming, clicks land in Timestream). Only window handles are used, like Alt+Tab does.
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        IntPtr gameBack = IntPtr.Zero;   // the game window that was in front when Timestream came up over it
+
         public void BringUp()
         {
+            var fg = GetForegroundWindow();
+            if (IsGameTitle(WindowTitle(fg))) gameBack = fg; else if (!IsActive) gameBack = IntPtr.Zero;
             Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Topmost = true;
             Activate();
             SetForegroundWindow(new WindowInteropHelper(this).Handle);
             FocusSearch();
+            // Windows can refuse the focus (a screen read that ends while you play): don't stay on top of a game that kept the mouse
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            t.Tick += (s, e) => { t.Stop(); try { if (!SelfTest && IsVisible && IsGameTitle(WindowTitle(GetForegroundWindow()))) StepBehind303(GetForegroundWindow()); } catch (Exception ex) { HookError("bring up", ex); } };
+            t.Start();
         }
 
         void HideToGame()
         {
             shownByHotkey = false;
             Topmost = topmost;
+            var back = gameBack; gameBack = IntPtr.Zero;
+            // focus first, hide second: Windows only lets the program in front hand the focus on
+            if (back != IntPtr.Zero && IsActive && !SelfTest && IsWindow(back)) { if (IsIconic(back)) ShowWindowAsync(back, 9); SetForegroundWindow(back); }
             if (hotkeyOk) Hide(); else WindowState = WindowState.Minimized;
+        }
+
+        void LeftApp303()
+        {
+            try
+            {
+                if (IsActive || OwnedWindows.Cast<Window>().Any(x => x.IsActive)) return;   // already back
+                gameBack = IntPtr.Zero;
+                if (!IsVisible || WindowState == WindowState.Minimized) { Topmost = topmost; return; }
+                if (topmost) return;   // the user pinned it on top
+                bool dialog = OwnedWindows.Cast<Window>().Any(x => x.IsVisible);   // hiding under an open dialog would strand it
+                if (shownByHotkey && !dialog && J.S(cfg, "hide_when_game_focused") != "False") { HideToGame(); return; }
+                StepBehind303(GetForegroundWindow());
+            }
+            catch (Exception ex) { HookError("left the app", ex); }
+        }
+
+        // No longer topmost, and behind the window in front: switching topmost off alone leaves a window above every normal one.
+        void StepBehind303(IntPtr front)
+        {
+            if (topmost) return;
+            var all = new List<Window> { this }; all.AddRange(OwnedWindows.Cast<Window>().Where(x => x.IsVisible));
+            if (!all.Any(x => x.Topmost)) return;
+            foreach (var x in all) x.Topmost = false;
+            if (front == IntPtr.Zero || !IsWindow(front) || (GetWindowLong(front, -20) & 0x8) != 0) return;   // in front is itself topmost: we are under it already
+            foreach (var x in all) SetWindowPos(new WindowInteropHelper(x).Handle, front, 0, 0, 0, 0, 0x0213);   // no size, move, activate or owner change
+        }
+
+        void FocusSelfTests303(Action<string, Action> step)
+        {
+            step("3.5.1 a refresh says so when nothing saves your games", () =>
+            {
+                if (!NoSource303(false, false).Contains("collector is off") || NoSource303(true, false) != "" || NoSource303(false, true) != "") throw new Exception("wrong note");
+                var keep = cfg.ToDictionary(k => k.Key, k => k.Value);
+                try { cfg["external_ingest"] = false; cfg["match_auto"] = false; if (!RefreshResult(int.MaxValue).Contains("collector is off")) throw new Exception("off: " + RefreshResult(int.MaxValue)); cfg["external_ingest"] = true; if (RefreshResult(int.MaxValue).Contains("collector is off")) throw new Exception("on, but called off"); }
+                finally { cfg.Clear(); foreach (var k in keep) cfg[k.Key] = k.Value; }
+            });
+            step("3.5.1 leaving for the game: no longer on top, and behind it", () =>
+            {
+                Func<Window> mk = () => new Window { Left = -32000, Top = -32000, Width = 200, Height = 100, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+                var game = mk(); bool was = Topmost, pin = topmost; IntPtr me = new WindowInteropHelper(this).Handle;
+                Func<IntPtr, IntPtr, bool> above = (a, b) => { bool first = false, done = false; EnumWindows((h, l) => { if (h == a) { first = true; done = true; } else if (h == b) done = true; return !done; }, IntPtr.Zero); return first; };
+                try
+                {
+                    game.Show(); var g = new WindowInteropHelper(game).Handle;
+                    topmost = false; Topmost = true; if (!above(me, g)) throw new Exception("the test window didn't start on top");
+                    StepBehind303(g);
+                    if (Topmost || (GetWindowLong(me, -20) & 0x8) != 0) throw new Exception("still topmost");
+                    if (!above(g, me)) throw new Exception("still above the game");
+                    topmost = true; Topmost = true; StepBehind303(g); if (!Topmost) throw new Exception("a pinned window lost its pin");
+                }
+                finally { topmost = pin; Topmost = was; game.Close(); }
+            });
         }
 
         void Zoom(double d)
@@ -1285,6 +1354,8 @@ namespace RivalsCompanion
             }
             catch { return -1; }
         }
+        // 3.5.1 (a player: "stats aren't updating"): with nothing that saves games switched on, say that instead of only "No new games"
+        internal static string NoSource303(bool collector, bool screen) { return collector || screen ? "" : "New games aren't being saved: the collector is off (Settings > Collector)"; }
         string RefreshResult(int before)
         {
             double newest; int after = HistCount(out newest);
@@ -1294,7 +1365,8 @@ namespace RivalsCompanion
             else games = "No new games" + (newest > 0 ? " (newest " + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(newest).ToLocalTime().ToString("ddd h:mm tt", CultureInfo.InvariantCulture) + ")" : "");
             double a = ProfileReadSecsAgo();
             string src = double.IsNaN(a) ? "" : "rank read " + AgoText(a);
-            return string.Join("  ·  ", new[] { games, src }.Where(x => x != ""));
+            string off = after > before ? "" : NoSource303(CollectorOn205, MatchAutoOn);
+            return string.Join("  ·  ", new[] { off != "" ? off : games, src }.Where(x => x != ""));
         }
 
         double MinsSince(string file)

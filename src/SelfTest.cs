@@ -302,6 +302,7 @@ namespace RivalsCompanion
                 if (sw0.ElapsedMilliseconds > 4000) log.AppendLine("SLOW " + name + ": " + (sw0.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s");
                 string m1 = MouseState(); if (m1 != m0) log.AppendLine("MOUSE " + name + ": " + m0 + " -> " + m1);   // read by tools\qc.ps1
             };
+            FocusSelfTests303(step);
             var pages = new[] { "home", "heroes", "threats", "counter", "meta", "pool", "prof", "you", "stats", "plan", "guide", "maps", "match", "notes" };
             foreach (var mode in new[] { false, true })
             {

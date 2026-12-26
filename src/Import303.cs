@@ -10,7 +10,7 @@ namespace RivalsCompanion
     {
         internal const string ImportWhat303 = "Bring in my past games, once (needs my UID)";
         internal const string ImportHow303 = "Asks rivalstracker.com and rivalsdata.com one time about your UID only: your last 100 or so games, your ranks and your usual numbers. Nothing about other players is kept. "
-            + "It uses the collector, a second program of about 20 MB that is installed for this if you don't have it. It stays off unless you turn it on.";
+            + "It uses the collector, a second program of about 20 MB that is installed for this if you don't have it. It stays off unless you turn it on, and new games are only added while it is on.";
 
         // the mark the collector puts in the file instead of your UID
         internal static string Who303(string uid)
@@ -72,7 +72,7 @@ namespace RivalsCompanion
                 importInstalled303 = true; InstallCollector206(false, null); return;
             }
             if (updater != null && !updater.HasExited) { ImportSay303("Your past games are here. They show up when the update is done."); return; }
-            string done = importDone303 == "" ? "Your past games are in." : importDone303; ImportEnd303(""); UpdateData(true, false, true, done);
+            string done = importDone303 == "" ? "Your past games are in." : importDone303; string off = NoSource303(CollectorOn205, MatchAutoOn); if (off != "") done += " " + off + "."; ImportEnd303(""); UpdateData(true, false, true, done);
         }
         void ImportRun303(string dir, string uid)
         {

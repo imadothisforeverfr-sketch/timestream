@@ -110,6 +110,17 @@ for _k in ('learn', 'meta', 'tiers', 'analysis', 'areas', 'summary', 'matches'):
 # 1.6.2 (REVIEW-1.6 MNW 6): every source's parser runs on its own. If it throws (a page changed layout, a rate limit left
 # a half page) or its result fails its schema check, that one section falls back to its last good result (lastgood.json,
 # 'sec:<name>'), else to an empty default, and the rest of data.json still builds. data['sections'] says what happened.
+# 3.5.1: a new install has no saved pages and, with web updates off, never gets any: its first rebuild used to empty the tier list, rates,
+# counters and maps it came with. The sections as they were at release (public pages only, written by release.py) stand in; the newer copy wins.
+SEED = load_json(os.path.join(HERE, 'seed-sections.json'), {})
+if not isinstance(SEED, dict): SEED = {}
+
+
+def saved_section(key):
+    c = [x for x in (lastgood.get(key), SEED.get(key)) if isinstance(x, dict) and 'v' in x]
+    return max(c, key=lambda x: str(x.get('at') or '')) if c else None   # the same age: your own
+
+
 sections = {}  # name -> {'ok': bool, 'at': time of the data used, 'why': reason when not ok, 'used': 'fresh' | 'lastgood' | 'default'}
 _NOW = time.strftime('%Y-%m-%d %H:%M')
 
@@ -131,7 +142,7 @@ def section(name, fn, ok=lambda v: bool(v), default=None):
         why = 'no usable data (missing page or failed its check)'
     except Exception as e:
         why = '%s: %s' % (type(e).__name__, str(e)[:200])
-    lg = lastgood.get(key)
+    lg = saved_section(key)
     sections[name] = {'ok': False, 'at': lg['at'] if lg else '', 'why': why, 'used': 'lastgood' if lg else 'default'}
     if not name.startswith('_'): print('skipped %s: %s -> %s' % (name, why, 'last good copy from ' + lg['at'] if lg else 'empty'))
     return json.loads(json.dumps(lg['v'])) if lg else default
@@ -684,7 +695,7 @@ def rank_meta_build():
         if rows:
             rank_meta[slug] = {'h': rows, 'at': time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(f)))}
     rank_meta = {k: v for k, v in rank_meta.items() if len(v['h']) >= 10}   # a half page (rate limit, changed layout) is dropped...
-    prev = (lastgood.get('sec:rank_meta') or {}).get('v') or {}
+    prev = (saved_section('sec:rank_meta') or {}).get('v') or {}
     for k, v in prev.items():
         if k not in rank_meta: rank_meta[k] = v   # ...and that rank keeps its last good table, with its own date
     return rank_meta
@@ -1665,14 +1676,14 @@ try: SEASONS = season_starts(load_json(os.path.join(HERE, 'data', 'season.json')
 except Exception as ex: SEASONS = []; print('  season dates skipped:', ex)
 try:
     _ig = inbox_games(load_json(os.path.join(HERE, 'data', 'inbox-matches.json'), {}), hist.get('matches') or {},
-                      lambda h: next((x.get('role') for x in heroes if x.get('id') == h), ''), SEASONS, (lastgood.get('sec:maps') or {}).get('v') or [])
+                      lambda h: next((x.get('role') for x in heroes if x.get('id') == h), ''), SEASONS, (saved_section('sec:maps') or {}).get('v') or [])
     if _ig:
         hist.setdefault('matches', {}).update(_ig); _INBOX_KEYS = list(_ig)
         print('  inbox games added for this build:', len(_ig))
 except Exception as ex:
     print('  inbox games skipped:', ex)
 try:
-    _im = import_games(BASE, hist.get('matches') or {}, lambda h: next((x.get('role') for x in heroes if x.get('id') == h), ''), SEASONS, (lastgood.get('sec:maps') or {}).get('v') or [])
+    _im = import_games(BASE, hist.get('matches') or {}, lambda h: next((x.get('role') for x in heroes if x.get('id') == h), ''), SEASONS, (saved_section('sec:maps') or {}).get('v') or [])
     if _im:
         hist.setdefault('matches', {}).update(_im); _INBOX_KEYS += list(_im)   # like the inbox games: they stay in the collector's file, not in history.json
         print('  imported past games added for this build:', len(_im))

@@ -235,7 +235,7 @@ namespace RivalsCompanion
         // the match page's player, at this moment
         void Watch303(string id, double at)
         {
-            LookAt206(id, at); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { var el = FindTag206(liveInspectHost, "review:full:viewer") ?? FindTag206(liveInspectHost, "review:full:fight"); if (el != null) el.BringIntoView(new Rect(0, 0, Math.Max(1, el.ActualWidth), Math.Max(1, content.ActualHeight - 40))); }));
+            LookAt206(id, at); ToViewer303();
         }
 
         // ------------------------------------------------------------ your own recordings

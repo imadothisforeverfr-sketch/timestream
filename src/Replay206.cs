@@ -207,7 +207,7 @@ namespace RivalsCompanion
         // saves one read file. id = the game it belongs to; code = saved / upgraded / filled / dup / "" (nothing saved)
         internal string SaveReplay206(Replay206 r, out string id, out string code)
         {
-            id = ""; code = ""; if (!r.Ok) return r.Why; string why; var g = ReplayGame206(r, J.A(J.G(D, "player"), "recent"), ReplayCodes, out why); if (g == null) return why;
+            id = ""; code = ""; if (!r.Ok) return r.Why; string why; var g = ReplayGame206(r, J.A(J.G(D, "player"), "recent"), AllCodes303(), out why); if (g == null) return why;
             id = J.S(g, "id"); double t = J.N(g, "t"), dur = J.N(g, "dur"); if (double.IsNaN(t)) return "The saved game has no time, so the replay can't be added to it."; if (!(Math.Abs(dur - r.Dur) <= 20)) dur = Math.Round(r.Dur);
             string h = H4(J.S(g, "h")); var me = new Dictionary<string, object>(r.Me); me["heroIds"] = (r.Heroes.Contains(h) ? new[] { h }.Concat(r.Heroes.Where(x => x != h)) : r.Heroes).Cast<object>().ToArray();
             foreach (var q in new[] { new[] { "k", "kills" }, new[] { "d", "deaths" }, new[] { "a", "assists" } }) { double v = J.N(g, q[0]); if (v >= 0 && v < 1000) me[q[1]] = v; }   // the file's last scoreboard can be a few seconds short of the end
@@ -235,18 +235,20 @@ namespace RivalsCompanion
                 var got = new List<KeyValuePair<string, Replay206>>(); foreach (var f in files) got.Add(new KeyValuePair<string, Replay206>(f, ReadReplayFile206(f, uid)));
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    replayBusy206 = false; string last = "", msg = ""; bool any = false; var tally = new List<string>(); if (!drop) replayAsk206.Clear();
+                    replayBusy206 = false; string last = "", msg = ""; bool any = false; string play = ""; var tally = new List<string>(); if (!drop) replayAsk206.Clear();
                     foreach (var x in got)
                     {
                         string id = "", code = "", m; try { m = SaveReplay206(x.Value, out id, out code); } catch (Exception ex) { HookError("replay import", ex); m = "The replay couldn't be read: " + ex.Message; }
                         if (!drop && code == "" && x.Value.Ok && x.Value.NotListed) { replayAsk206.Enqueue(x.Value); continue; }   // 2.1: asked below, one by one
-                        msg = (msg == "" ? "" : msg + "\n") + (got.Count > 1 ? Path.GetFileName(x.Key) + ": " : "") + m; if (code != "") last = id; any |= code != "" && code != "dup"; tally.Add(code);
+                        msg = (msg == "" ? "" : msg + "\n") + (got.Count > 1 ? Path.GetFileName(x.Key) + ": " : "") + m; if (code != "") last = id; if (PlaysAfter303(drop, x.Key, code)) play = id; any |= code != "" && code != "dup"; tally.Add(code);
                         if (drop && code != "" && !string.Equals(Path.GetFileName(Path.GetDirectoryName(x.Key)), "done", StringComparison.OrdinalIgnoreCase)) try { string dd = Path.Combine(ImportsDir, "done"); Directory.CreateDirectory(dd); string to = Path.Combine(dd, Path.GetFileName(x.Key)); if (File.Exists(to)) File.Delete(to); File.Move(x.Key, to); } catch { }
                     }
                     if (got.Count > 4) msg = ManyText206(got.Count, tally, replayAsk206.Count, msg);   // 2.1: one line for a whole folder
                     if (drop && !any) return;   // a file waiting for its game: tried again at the next start
                     if (replayAsk206.Count > 0) Dispatcher.BeginInvoke(new Action(AskReplayGame), DispatcherPriority.Background); if (msg == "") return;
                     replayMsg206 = msg; SetStatus(msg.Replace("\n", "  ")); own206 = null; if (any) ScheduleLocalRebuild(FastRebuildSecs, "Your replay is in ✔");
+                    if (!any && last != "" && Playing303(last)) { SetStatus(msg.Replace("\n", "  ")); return; }   // the same file twice: the viewer you are in stays as it is
+                    if (play != "") AskPlay303(play);
                     if (!drop && last != "") OpenReview206(last); else if (OnYou || OnMatches206) Show(page);
                 }));
             });
@@ -279,7 +281,7 @@ namespace RivalsCompanion
         FrameworkElement ReplayButton206()
         {
             var s = new StackPanel { Tag = "replay206", Margin = new Thickness(0, 10, 0, 0) }; var b = U.Button("Import replay file", PickReplay206); b.Tag = "replay206:import"; b.HorizontalAlignment = HorizontalAlignment.Left; b.ToolTip = "Open your game in RivalsData's replay viewer, press Export with every box ticked, then pick that file here. Several at once is fine, and you can also drop files or a whole folder on this window"; s.Children.Add(b);
-            s.Children.Add(Line206("From RivalsData's replay viewer: open your own game, Export with every box ticked, then pick the file here. Other players are kept only as heroes, numbers and where they walked, never names.", 11.5, P.Dim2, 5)); if (replayMsg206 != "") s.Children.Add(Line206(replayMsg206, 12.5, P.Yellow, 4)); return s;
+            s.Children.Add(Line206("From RivalsData's replay viewer: open your own game, Export with every box ticked, then pick the file here. It opens in the replay viewer, ready to play. Other players are kept only as heroes, numbers and where they walked, never names.", 11.5, P.Dim2, 5)); if (replayMsg206 != "") s.Children.Add(Line206(replayMsg206, 12.5, P.Yellow, 4)); return s;
         }
         internal static bool FromReplay206(object raw) { return J.S(raw, "name") == Replay206.Source; }
         // times here count played time only; the replay's own clock also runs through hero select and breaks

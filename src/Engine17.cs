@@ -77,7 +77,7 @@ namespace RivalsCompanion
         // a screenshot-read scoreboard whose YOUR LINE you confirmed, for this game (same replay code, or saved within 20 min of its end)
         Dictionary<string, object> ScreenLineFor(string id, double gameEnd)
         {
-            string code = J.S(J.G(ReplaySaved, id), "code"); if (code == "" && ReplayCodes.ContainsKey(id)) code = J.S(ReplayCodes, id);
+            string code = CodeFor(id);
             foreach (var e in LoadHistory())
             {
                 if (J.S(e, "meConfirmed") != "True") continue;
@@ -308,7 +308,7 @@ namespace RivalsCompanion
         {
             var s = new StackPanel { Tag = "coach:replay", Margin = new Thickness(0, 10, 0, 0) };
             s.Children.Add(U.T("REPLAY", 11, P.Dim2, FontWeights.Bold));
-            string code = CodeFor(id); if (code == "") code = J.S(J.G(ReplaySaved, id), "code");
+            string code = CodeFor(id);
             string vid = VideoOf(id);
             var st = U.T(vid == "" ? "No recording attached to this game yet." : "Your recording is attached; times in your notes open it.", 11.5, P.Dim); st.TextWrapping = TextWrapping.Wrap; st.Tag = "coach:replay:state"; s.Children.Add(st);
             if (code != "")

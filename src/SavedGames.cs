@@ -43,7 +43,18 @@ namespace RivalsCompanion
             try { WriteJsonFile(ReplaysPath, Replays(), badFiles.Contains(ReplaysPath), true); return true; }
             catch (Exception ex) { SetLiveNote("Couldn't save replays.json: " + ex.Message, P.Red); return false; }
         }
-        string CodeFor(string id) { object v; return ReplayCodes.TryGetValue(id, out v) ? Convert.ToString(v, CultureInfo.InvariantCulture) : ""; }
+        // a game's replay code, from wherever it is known: your code list, the game you saved, or the game's own record (an imported replay
+        // file, or the collector, which reads it under the scoreboard). "" = not known
+        string CodeFor(string id)
+        {
+            object v; if (string.IsNullOrEmpty(id)) return ""; string c = ReplayCodes.TryGetValue(id, out v) ? Convert.ToString(v, CultureInfo.InvariantCulture) : ""; if (CodeOk303(c)) return c;
+            c = J.S(J.G(ReplaySaved, id), "code"); if (CodeOk303(c)) return c; var g = OwnGame206(id); c = g == null ? "" : J.S(g.Raw, "replayId"); return CodeOk303(c) ? c : "";
+        }
+        // every known code by game, so an imported file finds its game by its code
+        Dictionary<string, object> AllCodes303()
+        {
+            var o = new Dictionary<string, object>(ReplayCodes); foreach (var g in OwnGames206()) { string c = J.S(g.Raw, "replayId"); if (CodeOk303(c) && !o.ContainsKey(g.Id)) o[g.Id] = c; } return o;
+        }
 
         static readonly Regex uidOk = new Regex(@"^\d{4,12}$"), matchIdOk = new Regex(@"^[0-9_]{8,80}$");
 
@@ -266,7 +277,7 @@ namespace RivalsCompanion
         {
             var col = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
             var row = new DockPanel { LastChildFill = true };
-            string code = ReplaySaved.ContainsKey(r.Id) ? CodeFor(r.Id) : ""; if (code == "" && savedList) code = J.S(J.G(ReplaySaved, r.Id), "code");
+            string code = ReplaySaved.ContainsKey(r.Id) ? CodeFor(r.Id) : "";
             bool saved = KeptByYou206(r.Id);
             var right = U.Row();
             if (code != "")
