@@ -34,6 +34,8 @@ namespace RivalsCompanion
         // PATCH NOTES. Every release adds one entry at the TOP (release.py refuses to publish without an entry for the new version).
         // After updating, each person sees the newest entry once as a small "What's new" popup; all entries stay in the PATCH NOTES tab.
         static readonly PatchNote[] Notes = new[] {
+            new PatchNote("3.5.2", "2026-12-26", "Ranked games count again",
+                "The ranked chart and your ranked hero numbers were empty on many PCs, even with ranked games in Matches. Your games now get their season again. Press Update once if they are not there yet; you don't have to bring your past games in again."),
             new PatchNote("3.5.1", "2026-12-26", "Mouse and stats fixes",
                 "Pressing the hotkey or Esc over the game now hands the mouse and keyboard straight back to Marvel Rivals. Before, the game could be on screen without having the mouse.",
                 "Timestream no longer stays on top of the game after a screen read or a click on one of its messages, where it could catch your clicks. If you pinned it on top yourself, it stays there.",

@@ -116,6 +116,18 @@ SEED = load_json(os.path.join(HERE, 'seed-sections.json'), {})
 if not isinstance(SEED, dict): SEED = {}
 
 
+def season_file(seed=None, path=None):
+    """The season dates: data/season.json, else the copy in seed-sections.json. 3.5.2: the download never had the file (the app has it built in),
+    so on every other PC the games had no season: Quick Play still counted, but the ranked chart and ranked hero numbers stayed empty."""
+    own = load_json(path or os.path.join(HERE, 'data', 'season.json'), {})
+    if isinstance(own, dict) and (own.get('current') or {}).get('start'): return own
+    s = (SEED if seed is None else seed).get('season.json')
+    return s if isinstance(s, dict) else {}
+
+
+assert season_file({'season.json': {'current': {'name': 'Season 1'}}}, os.path.join(HERE, 'no-such-file.json')) == {'current': {'name': 'Season 1'}} and season_file({}, os.path.join(HERE, 'no-such-file.json')) == {}
+
+
 def saved_section(key):
     c = [x for x in (lastgood.get(key), SEED.get(key)) if isinstance(x, dict) and 'v' in x]
     return max(c, key=lambda x: str(x.get('at') or '')) if c else None   # the same age: your own
@@ -1088,7 +1100,7 @@ def season_name():
         try: m = re.search(r'<option[^>]*selected[^>]*>\s*(Season \d+(?:\.5)?)\s*<', open(os.path.join(RAW, f), encoding='utf-8', errors='replace').read())
         except OSError: continue
         if m: return m.group(1)
-    sj = load_json(os.path.join(HERE, 'data', 'season.json'), {}); now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    sj = season_file(); now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     nx, cu = sj.get('next') or {}, sj.get('current') or {}
     return (nx if nx.get('start') and nx['start'] <= now else cu).get('name') or ''
 
@@ -1180,7 +1192,7 @@ _check_hotlist()
 
 
 def season_days():
-    s = load_json(os.path.join(HERE, 'data', 'season.json'), {}); cu = s.get('current') or {}
+    s = season_file(); cu = s.get('current') or {}
     return dict({x.get('name'): str(x.get('start') or '')[:10] for x in s.get('seasons') or [] if x.get('name')}, **({cu['name']: str(cu.get('start') or '')[:10]} if cu.get('name') else {}))
 
 
@@ -1672,7 +1684,7 @@ def _check_inbox_games():
     assert scope_at(t0, {'x': {'t': t0 - 50, 'scope': 'game-7-s23'}}, st) == 'game-7-s23' and scope_at(st[3][0] + 5, {'x': {'t': t0, 'scope': 'game-7-s23'}}, st) == 'game-7-s24'
     assert inbox_games({'a': dict(g, matchId=None, hero='1015')}, {'x': {'t': t0 + 90, 'hero': '1036'}}, lambda h: '') == {} and len(inbox_games({'a': dict(g, matchId=None, hero='1015', typed=True)}, {'x': {'t': t0 + 90, 'hero': '1036'}}, lambda h: '')) == 1
 _INBOX_KEYS = []
-try: SEASONS = season_starts(load_json(os.path.join(HERE, 'data', 'season.json'), {}))
+try: SEASONS = season_starts(season_file())
 except Exception as ex: SEASONS = []; print('  season dates skipped:', ex)
 try:
     _ig = inbox_games(load_json(os.path.join(HERE, 'data', 'inbox-matches.json'), {}), hist.get('matches') or {},
